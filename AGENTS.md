@@ -2,7 +2,7 @@
 
 ## 1. What this repository is
 
-Documentation only: no application code exists yet. The target stack is Next.js 16 App Router, TypeScript, Supabase PostgreSQL with row-level security, Drizzle v1 pinned to a release candidate, Vitest and Playwright. The pins are deliberate; [SPEC §3](docs/SPEC.md#3-technology-baseline) owns the exact versions and the reasons for them.
+An application shell exists: Next.js 16 App Router, Tailwind v4 tokens, shadcn/ui primitives and a /design route. No product features, database code or authentication yet. The target stack is Next.js 16 App Router, TypeScript, Supabase PostgreSQL with row-level security, Drizzle v1 pinned to a release candidate, Vitest and Playwright. The pins are deliberate; [SPEC §3](docs/SPEC.md#3-technology-baseline) owns the exact versions and the reasons for them.
 
 ## 2. Where things live
 
@@ -22,9 +22,9 @@ Every fact has one owner. Read the owner; do not trust a copy.
 
 ## 3. Commands
 
-`npm run format` rewrites Markdown with Prettier; `npm run format:check` verifies it. Both must pass before a change is considered done.
+`pnpm run format` rewrites Markdown with Prettier; `pnpm run format:check` verifies it. Both must pass before a change is considered done. pnpm is the only permitted package manager; never use npm, npx or yarn.
 
-Install, dev, build, test and lint are **not yet available**. They will be added with the scaffold; do not invent command names for them.
+`pnpm install` installs the toolchain, `pnpm run dev` starts the development server and `pnpm run build` builds the application. Test and lint are **not yet available**; they arrive with the first slice, so do not invent command names for them.
 
 ## 4. The six seams
 

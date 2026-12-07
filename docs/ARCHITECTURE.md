@@ -22,7 +22,7 @@ This document is an orientation and reasoning aid. It does not supersede require
 
 ## 1. Project Structure
 
-The tree below projects the target layout from [SPEC §4.1](SPEC.md#41-three-layer-directory-structure--baseline), not a claim that these files already exist. That section also governs when individual feature files should be omitted: create only useful files, not placeholders.
+The tree below projects the target layout from [SPEC §4.1](SPEC.md#41-three-layer-directory-structure--baseline), Only the shell exists today, so treat any path you cannot find as planned rather than missing. That section also governs when individual feature files should be omitted: create only useful files, not placeholders.
 
 ```text
 src/

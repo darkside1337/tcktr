@@ -1,6 +1,6 @@
 # Tcktr — Progress
 
-**As of:** 2026-12-07, the documentation baseline commit. This file is rewritten wholesale whenever it drifts. It is current state only and is not authoritative for anything; the documents it points to are.
+**As of:** 2026-12-07, after the application shell scaffold. This file is rewritten wholesale whenever it drifts. It is current state only and is not authoritative for anything; the documents it points to are.
 
 ## Current milestone / slice
 
@@ -8,24 +8,25 @@ Foundation. No slice started. Next is **S-00 — Walking skeleton**, currently b
 
 ## In flight
 
-- Documentation baseline complete: PRD, SPEC, ARCHITECTURE, ROADMAP, PROGRESS, AGENTS, CONSTRAINTS, REVIEW_REPORT and the ADR set (eleven records plus an index).
-- No implementation work in flight.
+- Application shell and shadcn/ui design system exist in the working tree: Next.js 16 App Router under `src/app`, Tailwind CSS v4 tokens, shadcn/ui primitives and a `/design` route.
+- Design exploration is running on `/design` and feeds the minimal DESIGN.md: semantic colour roles, ticket status and priority tokens, type, spacing, radius, elevation and pinned state matrices.
+- No feature slice, database code or authentication work is in flight.
 
 ## Blocked
 
 - **S-00** is blocked because Spike A0 has not run. Unblocked by running the hosted pooler smoke test ([SPEC §20](SPEC.md#20-technical-spikes-and-release-gates)).
-- **S-00** is blocked because the minimal DESIGN.md does not exist. Unblocked by writing the tokens, primitives and state vocabulary that S-00 declares as an enabler ([ROADMAP §4](ROADMAP.md#s-00--walking-skeleton)).
+- **S-00** is blocked because the minimal DESIGN.md does not exist. Unblocked by promoting the `/design` foundations and state vocabulary into DESIGN.md ([ROADMAP §4](ROADMAP.md#s-00--walking-skeleton)).
 - **S-02** is blocked because Resend sending-domain DNS (SPF, DKIM, DMARC) has not been started. Unblocked by creating the records and waiting out propagation ([ROADMAP §5](ROADMAP.md#5-sequencing-and-critical-path)).
 
 ## Next three actions
 
-1. Run the Spike A0 smoke test against a hosted project.
-2. Start the Resend DNS records the same day, so propagation runs alongside everything else.
-3. Write the minimal DESIGN.md.
+1. Finish design exploration on `/design` and promote it into the minimal DESIGN.md.
+2. Run the Spike A0 smoke test against a hosted project.
+3. Start the Resend DNS records the same day, so propagation runs alongside everything else.
 
 ## Gate status
 
-Criteria are not restated here: see [SPEC §20](SPEC.md#20-technical-spikes-and-release-gates) and the milestone mapping in [ROADMAP §6](ROADMAP.md#6-gate-status). Nothing has been built, so no gate has passed.
+Criteria are not restated here: see [SPEC §20](SPEC.md#20-technical-spikes-and-release-gates) and the milestone mapping in [ROADMAP §6](ROADMAP.md#6-gate-status). The shell builds, but no gate has run, so no gate has passed.
 
 | Gate                                           | State   |
 | ---------------------------------------------- | ------- |

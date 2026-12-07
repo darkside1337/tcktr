@@ -94,7 +94,7 @@ Deployment from documented instructions, seeded demo data, the architecture diag
 - **RLS policy:** as `tcktr_app` with the owner's claim, `tickets` returns zero rows for the new organisation and zero rows for a second organisation inserted directly by the migration role.
 - **Journey:** a new user signs up, creates an organisation, becomes its sole owner and sees the empty ticket list; a user with no membership receives not-found rather than an empty page.
 
-Enablers: initial schema, roles, grants, RLS and the drift gate built with the first migration; the `lib/db` request-scoped transaction wrapper and its fail-closed test; a minimal DESIGN.md (tokens, primitives, state vocabulary). A design system is not demoable, so it rides here as an enabler rather than becoming a fake slice.
+Enablers: initial schema, roles, grants, RLS and the drift gate built with the first migration; the `lib/db` request-scoped transaction wrapper and its fail-closed test; an application shell scaffold and design system (Next.js App Router, Tailwind v4 tokens, shadcn/ui primitives, `/design`); a minimal DESIGN.md (tokens, primitives, state vocabulary). A design system is not demoable, so it rides here as an enabler rather than becoming a fake slice.
 
 ### S-01 — Tenancy hardening
 
