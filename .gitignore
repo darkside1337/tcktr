@@ -1,0 +1,25 @@
+# Dependencies and build output
+node_modules/
+.next/
+out/
+coverage/
+
+# Browser test artifacts
+playwright-report/
+test-results/
+
+# Vercel local state
+.vercel
+
+# Local environment files; keep the example template trackable
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Operating system files
+.DS_Store
+
+# Supabase local state
+supabase/.branches/
+supabase/.temp/
