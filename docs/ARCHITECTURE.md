@@ -4,12 +4,17 @@
 
 This file is an orientation and index, with linked authoritative documents and ADRs owning their respective facts.
 
-| Document                 | Owns                                                                             |
-| ------------------------ | -------------------------------------------------------------------------------- |
-| PRD                      | Product intent: requirements, priorities, personas and success criteria.         |
-| SPEC                     | The normative technical contract: schema, policies, invariants and gates.        |
-| ARCHITECTURE (this file) | Orientation and index: where things live, how pieces fit and where to read next. |
-| ADRs (`docs/adr/`)       | Decision record: context, options considered, decision and consequences.         |
+| Document                          | Owns                                                                             |
+| --------------------------------- | -------------------------------------------------------------------------------- |
+| PRD                               | Product intent: requirements, priorities, personas and success criteria.         |
+| SPEC                              | The normative technical contract: schema, policies, invariants and gates.        |
+| ARCHITECTURE (this file)          | Orientation and index: where things live, how pieces fit and where to read next. |
+| ROADMAP                           | Delivery: milestones, capability slices, order, dependencies and exit criteria.  |
+| PROGRESS                          | Current state: what exists, what has passed and what is blocked.                 |
+| AGENTS                            | Engineering conventions: the canonical seam definitions and working rules.       |
+| CONSTRAINTS                       | The enforceable quality bar and what lowering it looks like.                     |
+| DESIGN (planned, not yet created) | Visual language, tokens, primitives and state vocabulary.                        |
+| ADRs (`docs/adr/`)                | Decision record: context, options considered, decision and consequences.         |
 
 Every fact has exactly one owner; other documents point to it rather than copying it. Project structure, data stores and integrations are inventory sections that are candidates for regeneration from the repository rather than hand-editing, so they cannot silently rot. Schema and grant invariants are mechanically checked by the drift gate in [SPEC §18](SPEC.md#18-migration-and-schema-workflow), making “living” a checked property for that layer.
 
@@ -223,11 +228,11 @@ These are not approvals to change the design. Each transition is contingent on t
 
 ## 10. Project Identification
 
-| Field          | Value                                                                 |
-| -------------- | --------------------------------------------------------------------- |
-| Project        | Tcktr — multi-tenant helpdesk SaaS                                    |
-| Repository URL | Not yet configured; this workspace is not currently a Git repository. |
-| Last updated   | 2026-12-07                                                            |
+| Field          | Value                                                                                        |
+| -------------- | -------------------------------------------------------------------------------------------- |
+| Project        | Tcktr — multi-tenant helpdesk SaaS                                                           |
+| Repository URL | Not yet configured; local repository initialised 2026-12-07 with the documentation baseline. |
+| Last updated   | 2026-12-07                                                                                   |
 
 ## 11. Glossary / Acronyms
 

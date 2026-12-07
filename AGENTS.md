@@ -1,0 +1,71 @@
+# Tcktr — Agent Guide
+
+## 1. What this repository is
+
+Documentation only: no application code exists yet. The target stack is Next.js 16 App Router, TypeScript, Supabase PostgreSQL with row-level security, Drizzle v1 pinned to a release candidate, Vitest and Playwright. The pins are deliberate; [SPEC §3](docs/SPEC.md#3-technology-baseline) owns the exact versions and the reasons for them.
+
+## 2. Where things live
+
+Every fact has one owner. Read the owner; do not trust a copy.
+
+| Document                               | Owns                                                                      | Read it when                                                            |
+| -------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| [PRD](docs/PRD.md)                     | Product intent: requirements, priorities, personas, success criteria.     | You need to know what the product must do, or why.                      |
+| [SPEC](docs/SPEC.md)                   | The normative technical contract: schema, policies, invariants and gates. | You are changing behaviour that a test or migration must enforce.       |
+| [ARCHITECTURE](docs/ARCHITECTURE.md)   | Orientation and index: where pieces live and how they fit together.       | You are new here, or tracing a request path.                            |
+| [ROADMAP](docs/ROADMAP.md)             | Delivery: milestones, slices, order, dependencies and exit criteria.      | You are picking up work, or need the slice's definition of done.        |
+| [PROGRESS](docs/PROGRESS.md)           | Current state: what exists, what passed, what is blocked.                 | You are starting a session, or reporting status.                        |
+| [CONSTRAINTS](docs/CONSTRAINTS.md)     | The enforceable quality bar and what lowering it looks like.              | Before you skip, weaken or rewrite a test, or relax a gate.             |
+| [REVIEW_REPORT](docs/REVIEW_REPORT.md) | Historical: an independent review of the earlier documents.               | You want provenance for a past finding; it is not current requirements. |
+| DESIGN (planned, not yet created)      | Visual language, tokens, primitives and state vocabulary.                 | S-00 adds a minimal version; ROADMAP owns when it expands.              |
+| [docs/adr/](docs/adr/README.md)        | Decision rationale: context, options rejected and consequences.           | A decision looks wrong, or you want to reverse one.                     |
+
+## 3. Commands
+
+`npm run format` rewrites Markdown with Prettier; `npm run format:check` verifies it. Both must pass before a change is considered done.
+
+Install, dev, build, test and lint are **not yet available**. They will be added with the scaffold; do not invent command names for them.
+
+## 4. The six seams
+
+A slice declares which seams it exercises. These definitions are canonical; ROADMAP and every test plan point here.
+
+**domain** — pure logic with no I/O, such as the ticket transition rule. Catches rule errors, including every forbidden pair. Misses wiring and persistence.
+
+**schema** — input validation at the boundary. Catches malformed and hostile input. Misses anything after parse.
+
+**feature operation** — a server operation against real Postgres under real roles. Catches authorization, atomicity and concurrency. Misses presentation.
+
+**RLS policy** — SQL executed as the application role and as a plain user role. Catches cross-tenant and derived-record leaks. Misses application behaviour. Here the database _is_ the public interface, so SQL assertions are correct; everywhere else, asserting through the database instead of through the operation is an anti-pattern.
+
+**HTTP surface** — a Server Action or Route Handler exercised end to end. Catches session, wiring and redirects. Misses deep persistence behaviour.
+
+**journey** — a browser-level user story. Catches whole-system integration. Misses rare paths, which are too slow to enumerate.
+
+## 5. How work is built
+
+These are rules, not advice:
+
+- Red before green. Write the failing test first and watch it fail for the stated reason.
+- One cycle at a time: one failing test, one minimal implementation, repeat.
+- Never write a test after the implementation it covers.
+- Never write all of a slice's tests before implementing any of it. A capability slice decomposes into many cycles; a batch of red tests is the horizontal anti-pattern.
+- Refactoring belongs to review, not to the build cycle.
+
+ROADMAP owns slice definitions and exit criteria; [CONSTRAINTS](docs/CONSTRAINTS.md) owns the enforceable bar.
+
+## 6. Working rules
+
+- One owner per fact: link to it rather than copying it.
+- Anything durable that appears in PROGRESS must be promoted to its owning document in the same session.
+- ADRs are append-only. Supersede an accepted decision with a new record; never edit the old one.
+- Prettier is canonical for Markdown. Do not hand-format around it.
+- Do not restate schema, RLS predicates or capability cells outside SPEC.
+
+## 7. Prohibitions
+
+- Do not edit a decided ADR.
+- Do not claim a gate has passed before its spike ran.
+- Do not invent commands, requirements or version numbers.
+- Do not reformat a document while making an unrelated change.
+- Do not lower a test to reach green.
