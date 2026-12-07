@@ -209,7 +209,7 @@ There is no application scaffold or runnable project command yet. The following 
 
 ## 9. Future Considerations / Roadmap
 
-This section records architectural change points and open verification, not a release plan. [PRD §15](PRD.md#15-release-approach) owns product release sequencing.
+This section records architectural change points and open verification, not a release plan. [ROADMAP.md](ROADMAP.md) owns product release sequencing.
 
 | Change point                 | Why the design may change                                                                                                                                                                                                                       | Current evidence or decision gate                                                                                                      |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |

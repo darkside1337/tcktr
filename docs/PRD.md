@@ -395,22 +395,5 @@ Recorded here so product and engineering trace the same baseline. Detail lives i
 
 ## 15. Release approach
 
-### Foundation
-
-Authentication, profiles, organization creation, membership model, database schema and tested tenant isolation, **including the tested closure of every unintended access path to the data (`SPEC.md §6`)** **[Changed — F-02]**.
-
-### Core helpdesk
-
-Ticket creation (with per-org sequential `#number`), minimal invite-only customer/staff onboarding (`ORG-05`/`ORG-06`/`ORG-10`/`AUTH-07`), assignment, status/priority changes (including staff reopen of closed tickets), and customer/agent conversations **[Changed — F-01; Decided — OD-01, OD-03, OD-13]**. The ticket-event write path (`AUD-06`) is built with the first state-changing mutation.
-
-**Auth email is a gate for this milestone (`D-3`):** custom SMTP configured, SPF/DKIM/DMARC verified, and a real confirmation plus password-reset message received by a non-team address. Without it, `AUTH-03` and `AUTH-07` are P0 requirements that cannot actually be exercised.
-
-### Complete v1
-
-Full invitation management UI (resend/cancel), internal notes (`MSG-04`), attachments with file-signature validation and atomic 500 MB org quota (`ATT-01`..`04`), in-app notifications with Realtime delivery (`NOT-01`..`04`), audit history views (`AUD-01`..`05`), account deletion with anonymization (`AUTH-08`), dashboard, the accessibility gate (`D-10`), and end-to-end coverage.
-
-### Portfolio release
-
-Deployment, seeded demo data, architecture diagram, ERD, ADRs, screenshots and a clear README.
-
-A release must not be considered complete merely because the UI works; the security acceptance criteria are release blockers.
+Release sequencing, milestone scope and exit criteria are owned by [ROADMAP.md](ROADMAP.md).
+The roadmap also references the PRD success criteria and SPEC release gates that determine readiness.
