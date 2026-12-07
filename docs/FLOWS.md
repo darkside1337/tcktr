@@ -176,7 +176,7 @@ Role abbreviations: O owner, A admin, Ag agent, C customer. "All" includes every
 
 **P-14 — Invitations.** **Purpose.** Create, copy, resend and revoke invitation links. **Regions.** The create form for email and role, the pending list with address, role, expiry and status, and a one-time link region after creation or resend. **Actions.** Owner and admin can create, resend and revoke; agents and customers cannot. **States.** First load; none pending with a create action; pending; link shown once with a copy action and a warning that it cannot be retrieved; resend confirmation explaining that the old link dies; revoke confirmation; expired; failure with retry; a duplicate pending invitation for the same address with a resend-instead path. **Entry and exit.** From P-13 or staff navigation; creating stays here with the link, and the invitee's path continues at P-06.
 
-**P-15 — Organisation settings.** **Purpose.** Maintain the organisation's identity. **Regions.** The organisation name and slug, the save action, and a read-only summary of the caller's role. There are no billing, deletion or ownership controls. **Actions.** Owner and admin can edit; agents and customers cannot. **States.** First load; editable; saved; validation beside the field; a slug conflict with an alternative; failure with retry; permission denied through P-23 on direct access. There is no empty state because an organisation always has a name. **Entry and exit.** From staff navigation; saving stays here, and changing the slug changes the URL without silently breaking the current page. This screen has no requirement behind it; see §11.3.
+**P-15 — Organisation settings.** **Purpose.** Maintain the organisation's identity. **Regions.** The organisation name and slug, the save action, and a read-only summary of the caller's role. There are no billing, deletion or ownership controls. **Actions.** Owner and admin can edit; agents and customers cannot. **States.** First load; editable; saved; validation beside the field; a slug conflict with an alternative; failure with retry; permission denied through P-23 on direct access. There is no empty state because an organisation always has a name. **Entry and exit.** From staff navigation; saving stays here, and changing the slug moves the app to the new URL while old links continue to resolve (`ORG-11`). **Constraint.** A slug change warns that the address is changing; it destroys no data, so it takes a plain confirmation rather than the typed tier.
 
 **P-16 — Dashboard.** **Purpose.** Give staff an overview of workload. **Regions.** Counts by status and priority, the caller's assigned and open work, the unassigned queue, and links into the filtered list. Customers do not get this screen. **Actions.** Owner, admin and agent can open any count as a filtered P-08; no mutation happens here. **States.** First load; zero tickets with an invite-a-customer path; populated; stale counts after a mutation with a refresh path; failure with retry. **Entry and exit.** The organisation landing for staff, while a customer reaching the same route is redirected to P-09 rather than refused; each count goes to P-08 with the matching filter in the URL.
 
@@ -363,7 +363,7 @@ Every P0 and P1 requirement from [PRD §7](PRD.md#7-functional-requirements) app
 | P-12 Create ticket                 | TKT-01, TKT-02, ATT-01, ATT-02                                                                     |
 | P-13 Members                       | ORG-07, ORG-08, ORG-09, AUD-02                                                                     |
 | P-14 Invitations                   | ORG-05, ORG-06, ORG-10, AUD-02                                                                     |
-| P-15 Organisation settings         | None. See §11.3.                                                                                   |
+| P-15 Organisation settings         | ORG-11                                                                                             |
 | P-16 Dashboard                     | DASH-01, DASH-02, DASH-03                                                                          |
 | P-17 Audit log                     | AUD-02, AUD-03, AUD-04, AUD-05                                                                     |
 | P-18 Notifications panel           | NOT-01, NOT-02, NOT-03, NOT-04, MSG-06                                                             |
@@ -386,6 +386,7 @@ Every P0 and P1 requirement from [PRD §7](PRD.md#7-functional-requirements) app
 | ORG-05      | P-06, P-14             | ORG-06      | P-06, P-14             |
 | ORG-07      | P-13                   | ORG-08      | P-13, P-21             |
 | ORG-09      | P-13, P-20             | ORG-10      | P-06, P-12, P-14       |
+| ORG-11      | P-15                   |             |                        |
 | TKT-01      | P-12                   | TKT-02      | P-10, P-11, P-12       |
 | TKT-03      | P-08, P-10             | TKT-04      | P-09, P-11             |
 | TKT-05      | P-10                   | TKT-06      | P-10                   |
@@ -407,7 +408,7 @@ Every P0 and P1 requirement from [PRD §7](PRD.md#7-functional-requirements) app
 ### 11.3 Coverage result
 
 - **Requirements with no screen:** ORG-04 and AUD-06. ORG-04 is enforced by the `/o/[orgSlug]` route structure and the membership lookup; AUD-06 is the sequencing rule delivered with S-07. Neither should gain a screen.
-- **Screens with no requirement:** P-15 is the only one. SPEC §4.1 defines the route and the capability matrix grants "manage organisation settings", but no PRD §7 requirement names what is managed. Either the PRD gains a requirement for organisation identity, or the route and its capability are removed. Until then, P-15 should be name and slug only, with no deletion, billing or ownership controls.
+- **Screens with no requirement:** none. P-15 is served by `ORG-11`, added when the gap was found. It remains name and slug only, with no deletion, billing or ownership controls.
 - **Cross-cutting screens:** P-21, P-22 and P-23 carry no feature requirement beyond AUTH-06 and AUD-05; AUTH-06 is also enforced on every protected route. They exist because permission and failure states are designed outcomes, and they should be reviewed as one family.
 - **Unplaced flows:** P-04 and P-05 are not named by any slice; §12 explains the inferred placement.
 
@@ -418,7 +419,7 @@ This maps [ROADMAP §4](ROADMAP.md#4-slice-catalogue) slices to the screens they
 | Slice | Screens delivered                                          | Note                                                                                            |
 | ----- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | S-00  | P-01, P-02, P-03, P-07, P-08, P-21, P-22                   | Sign-in, registration, first organisation and the empty staff list are the walking skeleton.    |
-| S-01  | P-07, P-08, P-21                                           | Adds switching and the no-membership outcome; no new screen.                                    |
+| S-01  | P-07, P-08, P-15, P-21                                     | Adds switching, organisation identity editing and the no-membership outcome.                    |
 | S-02  | P-01, P-02, P-03, P-04, P-05, P-06, P-14                   | Invitation acceptance and password reset; Auth SMTP is the gate for both.                       |
 | S-03  | P-09, P-11, P-12                                           | Customer creates a ticket and lands on its detail.                                              |
 | S-04  | P-08, P-09                                                 | Staff inbox with filters, search and pagination; the customer list is exercised for visibility. |
@@ -432,4 +433,4 @@ This maps [ROADMAP §4](ROADMAP.md#4-slice-catalogue) slices to the screens they
 | S-12  | P-01, P-02, P-08, P-09, P-10, P-11, P-12, P-13, P-14, P-16 | Dashboard, plus the five accessibility flows named in PRD §11.                                  |
 | S-13  | All screens                                                | Deployment, seeded demo data and the scripted demo path; no new product screen.                 |
 
-One gap remains. P-15 is delivered by no slice, consistent with its missing requirement; it needs either a PRD requirement for organisation identity or removal of the route and its capability.
+No gaps remain. Every screen carries at least one requirement, and every P0 and P1 requirement has at least one screen.

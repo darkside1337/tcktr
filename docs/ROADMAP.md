@@ -101,6 +101,7 @@ Enablers: initial schema, roles, grants, RLS and the drift gate built with the f
 - **RLS policy:** a query issued as organisation A for organisation B's ticket returns zero rows; a query issued outside `lib/db` fails with `permission denied`.
 - **HTTP surface:** switching organisation changes the data returned by the same path, and never serves the previous organisation's cached page.
 - **Journey:** a member of two organisations switches between them and sees each list once, with no stale rows from the other.
+- **Feature operation:** an owner renames the organisation and changes its slug; the new slug resolves and the previous slug still resolves to the same organisation (`ORG-11`, P-15).
 
 Enablers: a second-organisation fixture; CI wiring for the drift gate; the cache and revalidation policy for tenant-scoped pages.
 

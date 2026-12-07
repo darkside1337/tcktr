@@ -379,6 +379,7 @@ Logical schema finalized during schema design. All items below reflect resolved 
 `id` (UUID, PK), `name` (text, not null), `slug` (text, unique, not null — used in `/o/[orgSlug]`), `next_ticket_number` (integer, default `1`, not null — atomic per-org sequence for `OD-13`), `storage_used_bytes` (bigint, default `0`, not null — atomic 500 MB quota tracking for `OD-12`), `created_at`, `updated_at`.
 
 - **Column-level grants:** RLS is row-level only, so customers holding `SELECT` on the table can read `next_ticket_number` and `storage_used_bytes`. Grant customers `SELECT (id, name, slug)` only; keep operational columns for staff and `tcktr_app`.
+- **Slug history (`ORG-11`):** `organizations.slug` holds the current slug. `organization_slugs` (`slug` text primary key, `organization_id` FK → `organizations`, `created_at`) is append-only and records every slug an organisation has held, including the current one. Tenant resolution matches `organizations.slug` first, then `organization_slugs`, and redirects to the current slug. Rows are never deleted or reassigned, so a previous slug cannot be claimed by another organisation.
 
 ### 8.3 `memberships`
 

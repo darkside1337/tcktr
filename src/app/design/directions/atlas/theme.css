@@ -1,0 +1,214 @@
+/*
+ * atlas — an open atlas under pale daylight.
+ *
+ * Tailwind entry for this route only. The prefix keeps every utility local to
+ * the guide; the atlas-* custom properties keep the values local too, so three
+ * direction themes can coexist in one checkout without overwriting each other.
+ */
+
+@import "tailwindcss" prefix(atlas);
+
+/* ---------------------------------------------------------------------------
+ * Values. One owner per colour. Everything else references these.
+ * ------------------------------------------------------------------------- */
+
+.atlas-root {
+  /* Day: the four-step surface stack. Snow is paper, fog is canvas, mist is
+     the inset panel, silver is the hairline. */
+  --atlas-snow: #ffffff;
+  --atlas-fog: #eef2f9;
+  --atlas-mist: #e2e8f3;
+  --atlas-silver: #cfd7e5;
+
+  /* The perceptible boundary. Silver is decorative; this is structural. */
+  --atlas-line: #6c7889;
+
+  /* Text and the single heavy surface. */
+  --atlas-ink: #1f2530;
+  --atlas-charcoal: #232a36;
+  --atlas-charcoal-hover: #333c4b;
+  --atlas-charcoal-active: #171c25;
+  --atlas-graphite: #414a59;
+  --atlas-smoke: #596475;
+  --atlas-ash: #6a7586;
+
+  /* Two accents, used as punctuation only, plus coral for error and the one
+     urgent dot. */
+  --atlas-emerald: #1c7d55;
+  --atlas-cobalt: #1f57c0;
+  --atlas-coral: #ad3a2e;
+
+  --atlas-scrim: rgb(31 37 48 / 0.45);
+}
+
+/* Clay: warm paper, same geometry. */
+.atlas-root [data-palette="clay"] {
+  --atlas-snow: #fffdf7;
+  --atlas-fog: #f4ecdd;
+  --atlas-mist: #e9dcc6;
+  --atlas-silver: #d8c7ad;
+  --atlas-line: #7a684f;
+  --atlas-ink: #291f15;
+  --atlas-charcoal: #2e2418;
+  --atlas-charcoal-hover: #40331f;
+  --atlas-charcoal-active: #1d160e;
+  --atlas-graphite: #4a3d2d;
+  --atlas-smoke: #665645;
+  --atlas-ash: #6f5e49;
+  --atlas-emerald: #3a6a45;
+  --atlas-cobalt: #2c5f74;
+  --atlas-coral: #a63f2b;
+  --atlas-scrim: rgb(41 31 21 / 0.45);
+}
+
+/* Dusk: the blue end of daylight, one step deeper. */
+.atlas-root [data-palette="dusk"] {
+  --atlas-snow: #fdfdff;
+  --atlas-fog: #e9edf7;
+  --atlas-mist: #dbe1ee;
+  --atlas-silver: #c8d0e0;
+  --atlas-line: #68748c;
+  --atlas-ink: #1b2030;
+  --atlas-charcoal: #202637;
+  --atlas-charcoal-hover: #2f374c;
+  --atlas-charcoal-active: #141824;
+  --atlas-graphite: #3b4357;
+  --atlas-smoke: #545e73;
+  --atlas-ash: #626d85;
+  --atlas-emerald: #2c6f60;
+  --atlas-cobalt: #3b4fb3;
+  --atlas-coral: #a83a4c;
+  --atlas-scrim: rgb(27 32 48 / 0.5);
+}
+
+@theme inline {
+  --color-snow: var(--atlas-snow);
+  --color-fog: var(--atlas-fog);
+  --color-mist: var(--atlas-mist);
+  --color-silver: var(--atlas-silver);
+  --color-line: var(--atlas-line);
+  --color-ink: var(--atlas-ink);
+  --color-charcoal: var(--atlas-charcoal);
+  --color-charcoal-hover: var(--atlas-charcoal-hover);
+  --color-charcoal-active: var(--atlas-charcoal-active);
+  --color-graphite: var(--atlas-graphite);
+  --color-smoke: var(--atlas-smoke);
+  --color-ash: var(--atlas-ash);
+  --color-emerald: var(--atlas-emerald);
+  --color-cobalt: var(--atlas-cobalt);
+  --color-coral: var(--atlas-coral);
+  --color-scrim: var(--atlas-scrim);
+
+  --font-sen:
+    var(--font-atlas-sen), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, sans-serif;
+
+  --text-caption: 13px;
+  --text-body: 16px;
+  --text-heading-sm: 18px;
+  --text-lead: 19px;
+  --text-heading: 22px;
+  --text-display: 36px;
+  --text-cover: 44px;
+
+  --leading-caption: 20px;
+  --leading-body: 1.65;
+  --leading-body-tight: 1.5;
+  --leading-heading-sm: 1.45;
+  --leading-lead: 30px;
+  --leading-heading: 30px;
+  --leading-display: 44px;
+  --leading-cover: 48px;
+
+  --radius-inline: 6px;
+  --radius-surface: 12px;
+  --radius-pill: 9999px;
+
+  --ease-atlas: cubic-bezier(0.2, 0, 0, 1);
+  --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ---------------------------------------------------------------------------
+ * Base. Scoped to the route wrapper; nothing here leaks past .atlas-root.
+ * ------------------------------------------------------------------------- */
+
+@layer base {
+  .atlas-root {
+    background-color: var(--atlas-fog);
+    color: var(--atlas-ink);
+    font-family: var(--font-atlas-sen), ui-sans-serif, system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  .atlas-root :where(h1, h2, h3, h4, h5, h6) {
+    font-weight: 600;
+    line-height: 1.28;
+  }
+
+  .atlas-root :where(input, textarea, select, button) {
+    font: inherit;
+    color: inherit;
+  }
+
+  .atlas-root ::selection {
+    background-color: var(--atlas-mist);
+    color: var(--atlas-ink);
+  }
+
+  /* A focus ring exists for every interactive element by default; individual
+     controls add the same ring explicitly for clarity in the guide. */
+  .atlas-root
+    :where(
+      a,
+      button,
+      input,
+      textarea,
+      select,
+      summary,
+      [tabindex]
+    ):focus-visible {
+    outline: 2px solid var(--atlas-cobalt);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .atlas-focus:focus-visible {
+    outline: 2px solid var(--atlas-cobalt);
+    outline-offset: 2px;
+  }
+
+  .atlas-focus-inset:focus-visible {
+    outline: 2px solid var(--atlas-cobalt);
+    outline-offset: -2px;
+  }
+
+  /* Pinned versions for the static state matrix. Not used on real controls. */
+  .atlas-focus-pinned {
+    outline: 2px solid var(--atlas-cobalt);
+    outline-offset: 2px;
+  }
+
+  .atlas-focus-pinned-inset {
+    outline: 2px solid var(--atlas-cobalt);
+    outline-offset: -2px;
+  }
+
+  .atlas-scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--atlas-line) transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atlas-root *,
+  .atlas-root *::before,
+  .atlas-root *::after {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.01ms;
+  }
+}
