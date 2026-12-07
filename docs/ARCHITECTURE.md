@@ -10,6 +10,7 @@ This file is an orientation and index, with linked authoritative documents and A
 | SPEC                              | The normative technical contract: schema, policies, invariants and gates.        |
 | ARCHITECTURE (this file)          | Orientation and index: where things live, how pieces fit and where to read next. |
 | ROADMAP                           | Delivery: milestones, capability slices, order, dependencies and exit criteria.  |
+| FLOWS                             | Information architecture: screen inventory, states, routes and journeys.         |
 | PROGRESS                          | Current state: what exists, what has passed and what is blocked.                 |
 | AGENTS                            | Engineering conventions: the canonical seam definitions and working rules.       |
 | CONSTRAINTS                       | The enforceable quality bar and what lowering it looks like.                     |

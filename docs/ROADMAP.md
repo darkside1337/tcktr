@@ -69,7 +69,7 @@ Deployment from documented instructions, seeded demo data, the architecture diag
 
 ## 4. Slice catalogue
 
-`Depends on` means the slice's exit tests cannot pass earlier. Seam names are defined in AGENTS.md; the catalogue names which apply.
+`Depends on` means the slice's exit tests cannot pass earlier. Seam names are defined in AGENTS.md; the catalogue names which apply. Screen coverage per slice is mapped in [FLOWS.md](FLOWS.md); this catalogue does not restate screens.
 
 | ID   | Slice                            | Outcome                                                                                                                                                | Depends on                         | Seams                                                                | Size |
 | ---- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- | -------------------------------------------------------------------- | ---- |
@@ -110,8 +110,9 @@ Enablers: a second-organisation fixture; CI wiring for the drift gate; the cache
 - **Feature operation:** accepting twice with one token fails the second time; regenerating an invitation invalidates the previous link.
 - **Feature operation:** acceptance with a verified address other than the invited address is rejected; an unverified address is rejected even with a valid token.
 - **Journey:** an admin creates an invitation, copies the link, and the invitee signs up, verifies, accepts and appears as a customer member.
+- **Journey:** a user requests a password reset, receives the mail, and sets a new password from the link (`AUTH-03`, P0; screens P-04 and P-05).
 
-Enablers: Spike B (session lifecycle and email verification); Resend SMTP and DNS records verified with a real message; `AUTH-07` enforcement on `/invite/[token]`; audit events for invitation creation, regeneration and acceptance, written at the point of change rather than backfilled by S-10.
+Enablers: Spike B (session lifecycle and email verification); Resend SMTP and DNS records verified with a real message; `AUTH-07` enforcement on `/invite/[token]`; the same mail path exercised for `AUTH-03`; audit events for invitation creation, regeneration and acceptance, written at the point of change rather than backfilled by S-10.
 
 ### S-03 — Create ticket
 

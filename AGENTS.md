@@ -14,6 +14,7 @@ Every fact has one owner. Read the owner; do not trust a copy.
 | [SPEC](docs/SPEC.md)                   | The normative technical contract: schema, policies, invariants and gates. | You are changing behaviour that a test or migration must enforce.       |
 | [ARCHITECTURE](docs/ARCHITECTURE.md)   | Orientation and index: where pieces live and how they fit together.       | You are new here, or tracing a request path.                            |
 | [ROADMAP](docs/ROADMAP.md)             | Delivery: milestones, slices, order, dependencies and exit criteria.      | You are picking up work, or need the slice's definition of done.        |
+| [FLOWS](docs/FLOWS.md)                 | Information architecture: screens, states, routes and user journeys.      | You are designing or changing a screen, or tracing a flow.              |
 | [PROGRESS](docs/PROGRESS.md)           | Current state: what exists, what passed, what is blocked.                 | You are starting a session, or reporting status.                        |
 | [CONSTRAINTS](docs/CONSTRAINTS.md)     | The enforceable quality bar and what lowering it looks like.              | Before you skip, weaken or rewrite a test, or relax a gate.             |
 | [REVIEW_REPORT](docs/REVIEW_REPORT.md) | Historical: an independent review of the earlier documents.               | You want provenance for a past finding; it is not current requirements. |
