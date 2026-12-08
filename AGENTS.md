@@ -29,9 +29,9 @@ Every fact has one owner. Read the owner; do not trust a copy.
 
 ### Supabase MCP
 
-Project-scoped MCP configuration lives in `opencode.json`. The `supabase` server targets the local stack at `http://127.0.0.1:54321/mcp`; start it with `pnpm dlx supabase start` before using the tools. All tools the local server exposes are enabled, so writes are possible.
+The local stack is deliberately minimal: database, API, Auth and mail. Studio, analytics, Edge Runtime, Storage and Realtime are disabled until their slices. Studio serves the local MCP endpoint, so local MCP is unavailable while Studio is off.
 
-Drizzle remains the owner of durable schema changes. Do not use MCP `apply_migration` or ad-hoc DDL through `execute_sql` as a migration path. A `supabase-hosted` connection, when added, must stay project-scoped with `project_ref`. MCP results are not evidence for Spike A0 or A2; those require a real `tcktr_login` connection through Supavisor.
+`supabase-hosted` is the remote inspection path. It is project-scoped and read-only in `opencode.json`. The app's `.env.local` points at the hosted project; the local stack is for RLS and CI tests. Drizzle remains the owner of durable schema changes; do not use MCP `apply_migration` or ad-hoc DDL through `execute_sql` as a migration path. MCP results are not evidence for Spike A0 or A2; those require a real `tcktr_login` connection through Supavisor.
 
 ## 4. The six seams
 
