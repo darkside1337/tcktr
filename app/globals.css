@@ -1,0 +1,200 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Dark is the product default. Light is an explicit opt-in on <html>. */
+@custom-variant dark (&:where(html:not(.light) *));
+
+@theme inline {
+  --font-heading: var(--font-sen);
+  --font-sans: var(--font-sen);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-surface: var(--surface);
+  --color-surface-container: var(--surface-container);
+  --color-control: var(--control);
+  --color-on-surface: var(--on-surface);
+  --color-on-surface-variant: var(--on-surface-variant);
+  --color-disabled: var(--disabled);
+  --color-error: var(--error);
+  --color-focus: var(--focus);
+
+  --color-status-open: var(--status-open);
+  --color-status-in-progress: var(--status-in-progress);
+  --color-status-waiting-for-customer: var(--status-waiting-for-customer);
+  --color-status-resolved: var(--status-resolved);
+  --color-status-closed: var(--status-closed);
+  --color-priority-low: var(--priority-low);
+  --color-priority-normal: var(--priority-normal);
+  --color-priority-high: var(--priority-high);
+  --color-priority-urgent: var(--priority-urgent);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
+  --radius-2xl: 12px;
+  --radius-3xl: 12px;
+  --radius-4xl: 9999px;
+}
+
+:root {
+  color-scheme: dark;
+
+  --background: #101010;
+  --foreground: #f5f5f5;
+  --card: #1c1c1c;
+  --card-foreground: #f5f5f5;
+  --popover: #1c1c1c;
+  --popover-foreground: #f5f5f5;
+  --primary: #2447e8;
+  --primary-hover: #1d3ac4;
+  --primary-foreground: #ffffff;
+  --secondary: #262626;
+  --secondary-foreground: #f5f5f5;
+  --muted: #262626;
+  --muted-foreground: #b0b0b0;
+  --accent: #262626;
+  --accent-foreground: #f5f5f5;
+  --destructive: #fb7185;
+  --border: #3a3a3a;
+  --input: #8f8f8f;
+  --ring: #8fabff;
+  --success: #4ade80;
+  --radius: 0.75rem;
+
+  /* Normative atlas role names. These alias the shadcn-compatible tokens the
+     primitives consume, so both vocabularies resolve to one value. */
+  --surface: var(--card);
+  --surface-container: var(--muted);
+  --control: var(--input);
+  --on-surface: var(--foreground);
+  --on-surface-variant: var(--muted-foreground);
+  --disabled: #969696;
+  --error: var(--destructive);
+  --focus: var(--ring);
+
+  --sidebar: #1c1c1c;
+  --sidebar-foreground: #f5f5f5;
+  --sidebar-primary: #2447e8;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #262626;
+  --sidebar-accent-foreground: #f5f5f5;
+  --sidebar-border: #3a3a3a;
+  --sidebar-ring: #8fabff;
+
+  --chart-1: #8fabff;
+  --chart-2: #4ade80;
+  --chart-3: #fb7185;
+  --chart-4: #b0b0b0;
+  --chart-5: #3a3a3a;
+
+  --status-open: #8fabff;
+  --status-in-progress: #4ade80;
+  --status-waiting-for-customer: #8fabff;
+  --status-resolved: #4ade80;
+  --status-closed: #8f8f8f;
+
+  --priority-low: #b0b0b0;
+  --priority-normal: #f5f5f5;
+  --priority-high: #f5f5f5;
+  --priority-urgent: #fb7185;
+}
+
+.light {
+  color-scheme: light;
+
+  --background: #f7f7f7;
+  --foreground: #111111;
+  --card: #ffffff;
+  --card-foreground: #111111;
+  --popover: #ffffff;
+  --popover-foreground: #111111;
+  --primary: #2447e8;
+  --primary-hover: #1d3ac4;
+  --primary-foreground: #ffffff;
+  --secondary: #ededed;
+  --secondary-foreground: #111111;
+  --muted: #ededed;
+  --muted-foreground: #5c5c5c;
+  --accent: #ededed;
+  --accent-foreground: #111111;
+  --destructive: #b91c1c;
+  --border: #dcdcdc;
+  --input: #767676;
+  --ring: #1d3ac4;
+  --success: #116b33;
+  --disabled: #6e6e6e;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #111111;
+  --sidebar-primary: #2447e8;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ededed;
+  --sidebar-accent-foreground: #111111;
+  --sidebar-border: #dcdcdc;
+  --sidebar-ring: #1d3ac4;
+
+  --chart-1: #1d3ac4;
+  --chart-2: #116b33;
+  --chart-3: #b91c1c;
+  --chart-4: #5c5c5c;
+  --chart-5: #dcdcdc;
+
+  --status-open: #1d3ac4;
+  --status-in-progress: #116b33;
+  --status-waiting-for-customer: #1d3ac4;
+  --status-resolved: #116b33;
+  --status-closed: #6e6e6e;
+
+  --priority-low: #5c5c5c;
+  --priority-normal: #111111;
+  --priority-high: #111111;
+  --priority-urgent: #b91c1c;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}

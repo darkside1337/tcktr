@@ -2,7 +2,7 @@
 
 ## 1. Purpose and ownership
 
-This document owns the product's information architecture: which screens exist, what each is for, which states each must survive, and how a person moves between them. It is the input for visual design on `/design` and the reference for anyone adding a route or a navigation entry.
+This document owns the product's information architecture: which screens exist, what each is for, which states each must survive, and how a person moves between them. It is the input for visual design on `/design-system` and the reference for anyone adding a route or a navigation entry.
 
 It does not own requirements ([PRD §7](PRD.md#7-functional-requirements)), the technical contract ([SPEC §4](SPEC.md#4-application-architecture-and-code-organization), [SPEC §7](SPEC.md#7-multi-tenancy-and-authorization-model), [SPEC §12](SPEC.md#12-storage-design--baseline--od-12-d2), [SPEC §13](SPEC.md#13-realtime-notifications-and-email)), visual language and tokens (DESIGN, planned), or delivery order ([ROADMAP](ROADMAP.md)). Where this document names a status or a capability, it points at the owner rather than restating it.
 
@@ -83,34 +83,30 @@ A person has one account and exactly one role per organisation ([PRD §5](PRD.md
 | Agent    | The staff inbox, all organisation tickets, self-assignment, status, priority, replies and internal notes.                             | The audit log, invitations, settings and member management beyond the staff list needed for assignment.            |
 | Customer | Their own requests, replies while the ticket is not closed, attachments on their messages, and their own notifications.               | Other customers' tickets, internal notes, priority, assignee, the member list, the audit log and staff routes.     |
 
-An unauthenticated visitor reaches only P-01 to P-05, the invitation landing at P-06, and P-21 and P-22. Staff do not create tickets: creation is a customer capability, so no staff surface offers a create action.
+An unauthenticated visitor reaches only P-01, the invitation landing at P-06, and P-21 and P-22. Staff do not create tickets: creation is a customer capability, so no staff surface offers a create action.
 
 ## 4. Route map
 
 Routes marked † are this document's choices inside the structure SPEC defines; they add no capability.
 
-| Group        | Route                                 | Access                                                                             | Notes                                                                            |
-| ------------ | ------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Public       | `/`                                   | Anyone                                                                             | Redirect hint only; sends a signed-in person to their last organisation or P-07. |
-| Public       | `/design`                             | Anyone with the deployment                                                         | Internal reference; never linked from product navigation.                        |
-| Auth         | `/login`                              | Unauthenticated; signed-in users are redirected                                    | P-01.                                                                            |
-| Auth         | `/register`                           | Unauthenticated; signed-in users are redirected                                    | P-02.                                                                            |
-| Auth         | `/verify-email` †                     | Authenticated, unverified                                                          | P-03.                                                                            |
-| Auth         | `/reset-password`                     | Unauthenticated                                                                    | P-04.                                                                            |
-| Auth         | `/reset-password/confirm` †           | Holder of a valid reset link                                                       | P-05.                                                                            |
-| Auth         | `/invite/[token]`                     | Public to open; acceptance requires authentication and a matching verified address | P-06.                                                                            |
-| Account      | `/organisations` †                    | Authenticated; no membership required                                              | P-07.                                                                            |
-| Account      | `/account`                            | Authenticated                                                                      | P-19.                                                                            |
-| Account      | `/account/delete` †                   | Authenticated; blocked for an active owner                                         | P-20.                                                                            |
-| Org-scoped   | `/o/[orgSlug]`                        | Authenticated, active membership; staff see P-16, customers redirect to P-09       | P-16.                                                                            |
-| Org-scoped   | `/o/[orgSlug]/tickets`                | Authenticated, active membership                                                   | P-08 for staff, P-09 for customers; one route, two surfaces.                     |
-| Org-scoped   | `/o/[orgSlug]/tickets/new`            | Authenticated, active customer                                                     | P-12.                                                                            |
-| Org-scoped   | `/o/[orgSlug]/tickets/[ticketNumber]` | Authenticated, active membership, plus ticket visibility                           | P-10 for staff, P-11 for the ticket's customer.                                  |
-| Org-scoped   | `/o/[orgSlug]/members`                | Authenticated, active membership; write actions owner or admin                     | P-13.                                                                            |
-| Org-scoped   | `/o/[orgSlug]/invitations`            | Authenticated, active membership; owner or admin                                   | P-14.                                                                            |
-| Org-scoped   | `/o/[orgSlug]/audit`                  | Authenticated, active membership; owner or admin                                   | P-17.                                                                            |
-| Org-scoped   | `/o/[orgSlug]/settings`               | Authenticated, active membership; owner or admin                                   | P-15.                                                                            |
-| Not a screen | `/api/...`                            | Authenticated where required                                                       | Signed download redirects and non-form HTTP contracts only.                      |
+| Group        | Route                                 | Access                                                                             | Notes                                                                                          |
+| ------------ | ------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Public       | `/`                                   | Anyone                                                                             | Redirect hint only; sends a signed-in person to their last organisation or P-07.               |
+| Public       | `/design-system`                      | Anyone with the deployment                                                         | Internal reference; never linked from product navigation. The old /design path redirects here. |
+| Auth         | `/login`                              | Unauthenticated; signed-in users are redirected                                    | P-01.                                                                                          |
+| Auth         | `/invite/[token]`                     | Public to open; acceptance requires authentication and a matching verified address | P-06.                                                                                          |
+| Account      | `/organisations` †                    | Authenticated; no membership required                                              | P-07.                                                                                          |
+| Account      | `/account`                            | Authenticated                                                                      | P-19.                                                                                          |
+| Account      | `/account/delete` †                   | Authenticated; blocked for an active owner                                         | P-20.                                                                                          |
+| Org-scoped   | `/o/[orgSlug]`                        | Authenticated, active membership; staff see P-16, customers redirect to P-09       | P-16.                                                                                          |
+| Org-scoped   | `/o/[orgSlug]/tickets`                | Authenticated, active membership                                                   | P-08 for staff, P-09 for customers; one route, two surfaces.                                   |
+| Org-scoped   | `/o/[orgSlug]/tickets/new`            | Authenticated, active customer                                                     | P-12.                                                                                          |
+| Org-scoped   | `/o/[orgSlug]/tickets/[ticketNumber]` | Authenticated, active membership, plus ticket visibility                           | P-10 for staff, P-11 for the ticket's customer.                                                |
+| Org-scoped   | `/o/[orgSlug]/members`                | Authenticated, active membership; write actions owner or admin                     | P-13.                                                                                          |
+| Org-scoped   | `/o/[orgSlug]/invitations`            | Authenticated, active membership; owner or admin                                   | P-14.                                                                                          |
+| Org-scoped   | `/o/[orgSlug]/audit`                  | Authenticated, active membership; owner or admin                                   | P-17.                                                                                          |
+| Org-scoped   | `/o/[orgSlug]/settings`               | Authenticated, active membership; owner or admin                                   | P-15.                                                                                          |
+| Not a screen | `/api/...`                            | Authenticated where required                                                       | Signed download redirects and non-form HTTP contracts only.                                    |
 
 Access has three levels: unauthenticated, authenticated without an active membership, and authenticated with one. A suspended, removed or deleted membership is treated as no membership and receives P-21, not P-23. A member without the role for a route receives P-23.
 
@@ -122,12 +118,8 @@ Role abbreviations: O owner, A admin, Ag agent, C customer. "All" includes every
 
 | ID   | Screen                              | Route                                    | Purpose                                                               | Primary action                 | Roles                     | Key states                                                                                                                  |
 | ---- | ----------------------------------- | ---------------------------------------- | --------------------------------------------------------------------- | ------------------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| P-01 | Sign in                             | `/login`                                 | Return an existing account to its landing.                            | Sign in                        | All, pre-role             | Idle, submitting, invalid credentials, unverified address, rate-limited, session-expired notice.                            |
-| P-02 | Register                            | `/register`                              | Create an account and start verification.                             | Create account                 | All, pre-role             | Idle, validation, address already registered, submitting, verification sent, service failure.                               |
-| P-03 | Verify email notice                 | `/verify-email` †                        | Explain that verification is required and offer a resend.             | Resend verification            | All, pre-role             | Awaiting, resent, link expired, verified landing, wrong account, resend throttled.                                          |
-| P-04 | Password reset request              | `/reset-password`                        | Start recovery without revealing whether an address exists.           | Send reset link                | All, pre-role             | Idle, submitted neutrally, throttled, mail failure.                                                                         |
-| P-05 | Password reset confirm              | `/reset-password/confirm` †              | Set a new password from a valid link.                                 | Save new password              | All, pre-role             | Valid link, expired or used link, weak or mismatched password, submitting, success.                                         |
-| P-06 | Invitation acceptance               | `/invite/[token]`                        | Accept an invitation and become a member.                             | Accept invitation              | Matching verified account | Unauthenticated, wrong account, unverified, expired, revoked, already accepted, valid, accepting, failure.                  |
+| P-01 | Sign in                             | `/login`                                 | Return an existing account to its landing.                            | Continue with Google           | All, pre-role             | Idle, redirecting, cancelled at provider, provider error, rate-limited, session-expired notice.                             |
+| P-06 | Invitation acceptance               | `/invite/[token]`                        | Accept an invitation and become a member.                             | Accept invitation              | Matching verified account | Unauthenticated, wrong account, address mismatch, expired, revoked, already accepted, valid, accepting, failure.            |
 | P-07 | Organisation selection and creation | `/organisations` †                       | Choose an organisation or create the first one.                       | Open or create organisation    | All authenticated         | No organisations, one organisation, many, creation validation, creation failure, suspended membership absent.               |
 | P-08 | Ticket list for staff               | `/o/[orgSlug]/tickets`                   | Scan and narrow the organisation queue.                               | Open ticket                    | O, A, Ag                  | First load, no tickets, no matches, failure, paginated, page past the end, stale counts.                                    |
 | P-09 | Ticket list for customers           | `/o/[orgSlug]/tickets`                   | Track the customer's own requests.                                    | Open ticket or new request     | C                         | First load, no requests, no matches, failure, paginated, closed ticket still listed.                                        |
@@ -148,17 +140,9 @@ Role abbreviations: O owner, A admin, Ag agent, C customer. "All" includes every
 
 ## 6. Screen detail
 
-**P-01 — Sign in.** **Purpose.** Return an existing account to its landing. **Regions.** A centred form holds identity fields, the primary sign-in action, recovery and registration links, and a notice slot for a session-expired message. **Actions.** Anyone may sign in; recovery and registration are the only secondary paths. **States.** Idle; submitting with the action held; invalid credentials with the reason beside the field; an unverified address with a resend path; a rate-limited wait message; service failure with retry. Empty and permission-denied do not apply before sign-in. **Entry and exit.** From any protected URL, from sign-out, or directly; success goes to P-07 when there is no organisation, otherwise to the last-used landing, and an invitation in progress returns to P-06.
+**P-01 — Sign in.** **Purpose.** Return an existing account to its landing. **Regions.** A centred panel holds one primary action, "Continue with Google", and a notice slot for a session-expired or provider-error message. There is no second path: v1 has one provider and no stored credential. **Actions.** Anyone may sign in, and an invitation in progress returns to P-06 after sign-in. **States.** Idle; redirecting to the provider; the person cancelling at Google; a provider error with retry; a rate-limited wait; service failure with retry; a session-expired notice. Invalid credentials and unverified addresses cannot occur, and empty and permission-denied do not apply before sign-in. **Entry and exit.** From any protected URL, from sign-out, or directly; success goes to P-07 when there is no organisation, otherwise to the last-used landing, and an invitation in progress returns to P-06.
 
-**P-02 — Register.** **Purpose.** Create an account and start email verification. **Regions.** Display name, email, password, the primary create action, a sign-in link, and a short statement that joining an organisation requires an invitation. **Actions.** Anyone may register. **States.** Idle; field-level validation; an address already registered with a sign-in path; submitting; verification sent; service failure with retry. There is no empty state, and permission-denied does not apply before an account exists. **Entry and exit.** From P-01, an invitation at P-06, or directly; success goes to P-03, and a registration started from an invitation returns to P-06 after verification.
-
-**P-03 — Verify email notice.** **Purpose.** Explain why the account cannot proceed until the address is verified, and offer a resend. **Regions.** The address being verified, the instruction, the resend action with its cooldown, and a change-account link. **Actions.** The signed-in but unverified person can resend; anyone can sign out and use another account. **States.** Awaiting verification; resent with a confirmation; an expired link with a fresh resend; a verified landing with a continue action; wrong account; a throttled resend. **Entry and exit.** From P-02 or from a protected action that requires verification; continue goes to P-07, or back to the interrupted destination, which is P-06 when accepting an invitation.
-
-**P-04 — Password reset request.** **Purpose.** Start password recovery without revealing whether an address exists. **Regions.** A single email field and a neutral submit action; there is no success detail to leak. **Actions.** Anyone may request a reset. **States.** Idle; submitted with the same neutral message for every address; throttled; mail delivery failure with a retry path. Empty and permission-denied do not apply. **Entry and exit.** From P-01; success stays here with the neutral confirmation, and the link in the mail leads to P-05.
-
-**P-05 — Password reset confirm.** **Purpose.** Set a new password from a valid link. **Regions.** The new-password field with its rule, the confirmation field, the save action, and a link back to sign-in. **Actions.** The holder of a valid link can set a password. **States.** Valid link; expired or already-used link with a request-another path; weak or mismatched password beside the field; submitting; success with a sign-in action; service failure with retry. **Entry and exit.** From the reset mail; success goes to P-01 with a confirmation notice, and an invalid link goes to P-04.
-
-**P-06 — Invitation acceptance.** **Purpose.** Accept an invitation and become a member of the organisation named in it. **Regions.** The organisation name, the offered role, the invited address, the accept action, and the reason acceptance is blocked when it is. **Actions.** An authenticated person whose verified address matches may accept; anyone may sign in, register, verify or switch account from here. **States.** Unauthenticated with sign-in and register paths; the wrong signed-in account with a switch path; an unverified address with a verify path; expired, revoked or already-accepted links with an ask-the-administrator-to-resend path; an existing membership in another role, which cannot be converted in place, with an ask-an-administrator path; valid; accepting; failure with retry. The role is shown before acceptance. **Entry and exit.** From a copied link; success goes to P-09 for a customer or P-08 for staff with a one-time confirmation, and failure stays here with the specific reason.
+**P-06 — Invitation acceptance.** **Purpose.** Accept an invitation and become a member of the organisation named in it. **Regions.** The organisation name, the offered role, the invited address, the accept action, and the reason acceptance is blocked when it is. **Actions.** An authenticated person whose verified address matches may accept; anyone may sign in or switch account from here. **States.** Unauthenticated with a sign-in path; the wrong signed-in account with a switch path; expired, revoked or already-accepted links with an ask-the-administrator-to-resend path; an existing membership in another role, which cannot be converted in place, with an ask-an-administrator path; valid; accepting; failure with retry. The role is shown before acceptance. **Entry and exit.** From a copied link; success goes to P-09 for a customer or P-08 for staff with a one-time confirmation, and failure stays here with the specific reason.
 
 **P-07 — Organisation selection and creation.** **Purpose.** Choose the organisation to enter, or create the first one. **Regions.** A list of organisations with the person's role in each, a create action, and an account and sign-out entry. **Actions.** Every authenticated person can open an organisation they belong to, and anyone can create one and become its sole owner. **States.** No organisations with creation as the only meaningful action; one organisation, which redirects straight through; many organisations; creation validation; creation failure with retry; a suspended membership absent from the list. **Entry and exit.** From `/`, the account menu, or after sign-in when no organisation is known; opening goes to P-08 or P-16 by role, and creating goes to the new organisation's P-08 empty state.
 
@@ -201,10 +185,6 @@ R means read or view only; W means the primary action is available; – means un
 | Screen                             | Owner | Admin | Agent     | Customer |
 | ---------------------------------- | ----- | ----- | --------- | -------- |
 | P-01 Sign in                       | n/a   | n/a   | n/a       | n/a      |
-| P-02 Register                      | n/a   | n/a   | n/a       | n/a      |
-| P-03 Verify email notice           | n/a   | n/a   | n/a       | n/a      |
-| P-04 Password reset request        | n/a   | n/a   | n/a       | n/a      |
-| P-05 Password reset confirm        | n/a   | n/a   | n/a       | n/a      |
 | P-06 Invitation acceptance         | W\*   | W\*   | W\*       | W\*      |
 | P-07 Organisation selection        | W     | W     | W         | W        |
 | P-08 Ticket list for staff         | R     | R     | R         | –        |
@@ -235,9 +215,7 @@ Screens are named by ID. The diamond nodes are the decision points.
 
 ```mermaid
 flowchart TD
-  A["P-02 Register"] --> B["P-03 Verify email"] --> C{"Verified?"}
-  C -->|"No"| B
-  C -->|"Yes"| D{"Any organisation?"}
+  A["P-01 Sign in with Google"] --> D{"Any organisation?"}
   D -->|"No"| E["P-07 Create organisation"] --> G["P-08 Empty ticket list"]
   D -->|"Yes"| F["P-07 Select organisation"] --> G
 ```
@@ -247,7 +225,7 @@ flowchart TD
 ```mermaid
 flowchart TD
   A["P-14 Create invitation"] --> B["P-06 Open link"] --> C{"Signed in with matching verified address?"}
-  C -->|"No"| D["P-01, P-02 or P-03, then return"] --> B
+  C -->|"No"| D["P-01 Sign in, then return"] --> B
   C -->|"Yes"| E["Accept; membership active"] --> F["P-09 Customer list"]
   F --> G["P-12 Create ticket"] --> H["P-11 Ticket detail"]
 ```
@@ -350,10 +328,6 @@ Every P0 and P1 requirement from [PRD §7](PRD.md#7-functional-requirements) app
 | Screen                             | Requirement IDs                                                                                    |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------- |
 | P-01 Sign in                       | AUTH-01, AUTH-06                                                                                   |
-| P-02 Register                      | AUTH-01, AUTH-04, AUTH-07                                                                          |
-| P-03 Verify email notice           | AUTH-07                                                                                            |
-| P-04 Password reset request        | AUTH-03                                                                                            |
-| P-05 Password reset confirm        | AUTH-03                                                                                            |
 | P-06 Invitation acceptance         | AUTH-07, ORG-05, ORG-06, ORG-10                                                                    |
 | P-07 Organisation selection        | ORG-01, ORG-02, ORG-03                                                                             |
 | P-08 Ticket list for staff         | TKT-03, TKT-07, TKT-08                                                                             |
@@ -377,10 +351,10 @@ Every P0 and P1 requirement from [PRD §7](PRD.md#7-functional-requirements) app
 
 | Requirement | Screens                | Requirement | Screens                |
 | ----------- | ---------------------- | ----------- | ---------------------- |
-| AUTH-01     | P-01, P-02             | AUTH-02     | P-19                   |
-| AUTH-03     | P-04, P-05             | AUTH-04     | P-02, P-19             |
-| AUTH-05     | P-19                   | AUTH-06     | P-01, P-21, P-22       |
-| AUTH-07     | P-02, P-03, P-06       | AUTH-08     | P-19, P-20             |
+| AUTH-01     | P-01                   | AUTH-02     | P-19                   |
+| AUTH-04     | P-19                   | AUTH-05     | P-19                   |
+| AUTH-06     | P-01, P-21, P-22       | AUTH-07     | P-06                   |
+| AUTH-08     | P-19, P-20             | —           | —                      |
 | ORG-01      | P-07                   | ORG-02      | P-07                   |
 | ORG-03      | P-07                   | ORG-04      | None; invariant        |
 | ORG-05      | P-06, P-14             | ORG-06      | P-06, P-14             |
@@ -410,27 +384,26 @@ Every P0 and P1 requirement from [PRD §7](PRD.md#7-functional-requirements) app
 - **Requirements with no screen:** ORG-04 and AUD-06. ORG-04 is enforced by the `/o/[orgSlug]` route structure and the membership lookup; AUD-06 is the sequencing rule delivered with S-07. Neither should gain a screen.
 - **Screens with no requirement:** none. P-15 is served by `ORG-11`, added when the gap was found. It remains name and slug only, with no deletion, billing or ownership controls.
 - **Cross-cutting screens:** P-21, P-22 and P-23 carry no feature requirement beyond AUTH-06 and AUD-05; AUTH-06 is also enforced on every protected route. They exist because permission and failure states are designed outcomes, and they should be reviewed as one family.
-- **Unplaced flows:** P-04 and P-05 are not named by any slice; §12 explains the inferred placement.
 
 ## 12. Slice mapping
 
 This maps [ROADMAP §4](ROADMAP.md#4-slice-catalogue) slices to the screens they deliver. It does not reorder or rescope a slice.
 
-| Slice | Screens delivered                                          | Note                                                                                            |
-| ----- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| S-00  | P-01, P-02, P-03, P-07, P-08, P-21, P-22                   | Sign-in, registration, first organisation and the empty staff list are the walking skeleton.    |
-| S-01  | P-07, P-08, P-15, P-21                                     | Adds switching, organisation identity editing and the no-membership outcome.                    |
-| S-02  | P-01, P-02, P-03, P-04, P-05, P-06, P-14                   | Invitation acceptance and password reset; Auth SMTP is the gate for both.                       |
-| S-03  | P-09, P-11, P-12                                           | Customer creates a ticket and lands on its detail.                                              |
-| S-04  | P-08, P-09                                                 | Staff inbox with filters, search and pagination; the customer list is exercised for visibility. |
-| S-05  | P-10, P-11                                                 | Conversation and internal notes.                                                                |
-| S-06  | P-08, P-10                                                 | Assignment from the inbox and the detail context rail.                                          |
-| S-07  | P-10, P-11                                                 | Status transitions including reopen; the customer reply path is exercised too.                  |
-| S-08  | P-10, P-11, P-12                                           | Attachments on creation, replies and internal notes.                                            |
-| S-09  | P-10, P-11, P-18                                           | Notification triggers and the panel.                                                            |
-| S-10  | P-10, P-11, P-17                                           | Full ticket history for staff, reduced history for customers, organisation log for owners.      |
-| S-11  | P-13, P-19, P-20, P-21                                     | Account deletion, plus the membership list that shows a deleted member.                         |
-| S-12  | P-01, P-02, P-08, P-09, P-10, P-11, P-12, P-13, P-14, P-16 | Dashboard, plus the five accessibility flows named in PRD §11.                                  |
-| S-13  | All screens                                                | Deployment, seeded demo data and the scripted demo path; no new product screen.                 |
+| Slice | Screens delivered                                    | Note                                                                                            |
+| ----- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| S-00  | P-01, P-07, P-08, P-21, P-22                         | Google sign-in, first organisation and the empty staff list are the walking skeleton.           |
+| S-01  | P-07, P-08, P-15, P-21                               | Adds switching, organisation identity editing and the no-membership outcome.                    |
+| S-02  | P-01, P-06, P-14                                     | Invitation acceptance; Google sign-in is the only credential path.                              |
+| S-03  | P-09, P-11, P-12                                     | Customer creates a ticket and lands on its detail.                                              |
+| S-04  | P-08, P-09                                           | Staff inbox with filters, search and pagination; the customer list is exercised for visibility. |
+| S-05  | P-10, P-11                                           | Conversation and internal notes.                                                                |
+| S-06  | P-08, P-10                                           | Assignment from the inbox and the detail context rail.                                          |
+| S-07  | P-10, P-11                                           | Status transitions including reopen; the customer reply path is exercised too.                  |
+| S-08  | P-10, P-11, P-12                                     | Attachments on creation, replies and internal notes.                                            |
+| S-09  | P-10, P-11, P-18                                     | Notification triggers and the panel.                                                            |
+| S-10  | P-10, P-11, P-17                                     | Full ticket history for staff, reduced history for customers, organisation log for owners.      |
+| S-11  | P-13, P-19, P-20, P-21                               | Account deletion, plus the membership list that shows a deleted member.                         |
+| S-12  | P-01, P-08, P-09, P-10, P-11, P-12, P-13, P-14, P-16 | Dashboard, plus the five accessibility flows named in PRD §11.                                  |
+| S-13  | All screens                                          | Deployment, seeded demo data and the scripted demo path; no new product screen.                 |
 
 No gaps remain. Every screen carries at least one requirement, and every P0 and P1 requirement has at least one screen.

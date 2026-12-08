@@ -2,7 +2,7 @@
 
 ## 1. What this repository is
 
-An application shell exists: Next.js 16 App Router, Tailwind v4 tokens, shadcn/ui primitives and a /design route. No product features, database code or authentication yet. The target stack is Next.js 16 App Router, TypeScript, Supabase PostgreSQL with row-level security, Drizzle v1 pinned to a release candidate, Vitest and Playwright. The pins are deliberate; [SPEC §3](docs/SPEC.md#3-technology-baseline) owns the exact versions and the reasons for them.
+An application shell exists: Next.js 16 App Router, Tailwind v4 tokens, shadcn/ui primitives and a /design-system route. No product features, database code or authentication yet. The target stack is Next.js 16 App Router, TypeScript, Supabase PostgreSQL with row-level security, Drizzle v1 pinned to a release candidate, Vitest and Playwright. The pins are deliberate; [SPEC §3](docs/SPEC.md#3-technology-baseline) owns the exact versions and the reasons for them.
 
 ## 2. Where things live
 
@@ -18,7 +18,7 @@ Every fact has one owner. Read the owner; do not trust a copy.
 | [PROGRESS](docs/PROGRESS.md)           | Current state: what exists, what passed, what is blocked.                 | You are starting a session, or reporting status.                        |
 | [CONSTRAINTS](docs/CONSTRAINTS.md)     | The enforceable quality bar and what lowering it looks like.              | Before you skip, weaken or rewrite a test, or relax a gate.             |
 | [REVIEW_REPORT](docs/REVIEW_REPORT.md) | Historical: an independent review of the earlier documents.               | You want provenance for a past finding; it is not current requirements. |
-| DESIGN (planned, not yet created)      | Visual language, tokens, primitives and state vocabulary.                 | S-00 adds a minimal version; ROADMAP owns when it expands.              |
+| [DESIGN](docs/DESIGN.md)               | Visual language, tokens, primitives and state vocabulary.                 | The normative visual contract and token owner.                          |
 | [docs/adr/](docs/adr/README.md)        | Decision rationale: context, options rejected and consequences.           | A decision looks wrong, or you want to reverse one.                     |
 
 ## 3. Commands
@@ -31,7 +31,7 @@ Every fact has one owner. Read the owner; do not trust a copy.
 
 The local stack is deliberately minimal: database, API, Auth and mail. Studio, analytics, Edge Runtime, Storage and Realtime are disabled until their slices. Studio serves the local MCP endpoint, so local MCP is unavailable while Studio is off.
 
-`supabase-hosted` is the remote inspection path. It is project-scoped and read-only in `opencode.json`. The app's `.env.local` points at the hosted project; the local stack is for RLS and CI tests. Drizzle remains the owner of durable schema changes; do not use MCP `apply_migration` or ad-hoc DDL through `execute_sql` as a migration path. MCP results are not evidence for Spike A0 or A2; those require a real `tcktr_login` connection through Supavisor.
+`supabase-hosted` is the remote path. It is project-scoped and has write access: neither `read_only` nor `skip_elicitations` is set in `opencode.json`, so destructive SQL still asks for confirmation. Writes are for inspection and one-off repairs; Drizzle remains the owner of durable schema changes, and `apply_migration` or ad-hoc DDL through `execute_sql` is not a migration path. The app's `.env.local` points at the hosted project; the local stack is for RLS and CI tests. MCP results are not evidence for Spike A0 or A2; those require a real `tcktr_login` connection through Supavisor.
 
 ## 4. The six seams
 
@@ -63,6 +63,7 @@ ROADMAP owns slice definitions and exit criteria; [CONSTRAINTS](docs/CONSTRAINTS
 
 ## 6. Working rules
 
+- Git uses SSH: the `origin` remote is `git@github.com:darkside1337/tcktr.git`. Do not switch it to HTTPS; pushes authenticate with the SSH key, not browser credentials.
 - One owner per fact: link to it rather than copying it.
 - Anything durable that appears in PROGRESS must be promoted to its owning document in the same session.
 - ADRs are append-only. Supersede an accepted decision with a new record; never edit the old one.
@@ -76,6 +77,10 @@ ROADMAP owns slice definitions and exit criteria; [CONSTRAINTS](docs/CONSTRAINTS
 - Do not invent commands, requirements or version numbers.
 - Do not reformat a document while making an unrelated change.
 - Do not lower a test to reach green.
+
+## 8. Orchestration
+
+Orchestrated delegation runs strictly through the T3 orchestration tools — `delegate_task`, `task_status` and `task_cancel`. Do not launch native subagent tools for orchestration; they are not observable or cancellable from T3.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

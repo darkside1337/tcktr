@@ -1,0 +1,467 @@
+---
+version: alpha
+name: Atlas
+description: A slate, signal-coloured design system for Tcktr's multi-tenant helpdesk. Dark is the product default; a light reading is available.
+---
+
+## Overview
+
+Atlas is the adopted visual language for Tcktr, a multi-tenant helpdesk used by small support teams and their customers. It is a **slate system**: a neutral black, white or gray canvas carrying a single saturated ultramarine action, with colour otherwise reserved for foreground signals — links, focus, progress, error and status dots.
+
+The personality is calm, precise and utilitarian. Staff live in a queue and a conversation for a whole shift, so the interface must stay quiet under repetition: 56px rows, 36px controls, 24px panel padding and no decoration that competes with triage. Customers see one calm column with no queue, no priority vocabulary and no staff chrome.
+
+Two readings share one structure. **Slate** is the default: an almost-black `#101010` canvas with lifted accents. **Slate Light** is enabled by adding the `light` class to `<html>`; it keeps the same ultramarine fill, radii, type and spacing, and swaps only the canvas polarity and the accent values tuned for paper. There is no theme toggle, no media query, and no second design language.
+
+Three rules hold in both readings:
+
+- **Neutral canvas, coloured foreground.** No surface is tinted, no gradient is used, and chroma appears only in text, icons, borders that carry state, and the primary fill.
+- **Structure is a 1px line.** Depth is a gray step on the surface stack, never a shadow.
+- **State is never colour-only.** Every status and priority carries a text label and a glyph; the dot is redundant.
+
+## Colors
+
+The palette has four neutral steps and four foreground signals. Neutrals build the page; signals mark action and state.
+
+- **Canvas and surfaces.** `background` is the page itself, `surface` is paper (panels, rows, dialogs), and `surface-container` is an inset (rails, chips, notes, table headers). A dialog is a surface panel on a scrim, not a floating card.
+- **Lines.** `border` is a 1px hairline for dividers and may be decorative. `control` is the stronger 1px boundary a person must see and target; inputs use control, never the hairline.
+- **Ink.** `on-surface` is body and heading ink. `on-surface-variant` is supporting copy, metadata and captions. `disabled` is for disabled labels only and is never enabled text.
+- **Action.** `primary` is the only saturated fill in the system, carrying a `#ffffff` label at **6.68:1**. It appears once per screen; every other action is outline or ghost.
+- **State.** `success`, `error` and `focus` are foreground colours. Focus is a 2px ring in the reading's cobalt. Status and priority tokens are dot colours; they are always paired with a glyph and a label.
+- **Contrast.** Ink on the dark canvas is **17.45:1**; ink on the light canvas is **17.63:1**; smoke on an inset is **6.98:1** in dark and **5.71:1** in light. Control lines and focus rings clear 3:1 against every surface they sit on.
+
+Dark is the product default: the dark values are the design, and the light values are the alternate reading. The light reading is selected with `<html class="light">`, which remaps every semantic token without changing a component's shape or spacing.
+
+The role names are the normative vocabulary and are exposed as utilities (`bg-surface`, `text-on-surface`, `border-control`, `text-disabled`, `text-error`, `outline-focus`). The primitives also consume shadcn-compatible aliases that resolve to the same values: `surface` = `card`, `surface-container` = `muted`, `on-surface` = `foreground`, `on-surface-variant` = `muted-foreground`, `control` = `input`, `error` = `destructive`, `focus` = `ring`.
+
+```yaml
+colors:
+  primary: "#2447e8"
+  on-primary: "#ffffff"
+  primary-hover: "#1d3ac4"
+  light:
+    background: "#f7f7f7"
+    surface: "#ffffff"
+    surface-container: "#ededed"
+    secondary: "#ededed"
+    border: "#dcdcdc"
+    control: "#767676"
+    on-surface: "#111111"
+    on-surface-variant: "#5c5c5c"
+    disabled: "#6e6e6e"
+    success: "#116b33"
+    focus: "#1d3ac4"
+    error: "#b91c1c"
+    status-open: "#1d3ac4"
+    status-in-progress: "#116b33"
+    status-waiting-for-customer: "#1d3ac4"
+    status-resolved: "#116b33"
+    status-closed: "#6e6e6e"
+    priority-low: "#5c5c5c"
+    priority-normal: "#111111"
+    priority-high: "#111111"
+    priority-urgent: "#b91c1c"
+  dark:
+    background: "#101010"
+    surface: "#1c1c1c"
+    surface-container: "#262626"
+    secondary: "#262626"
+    border: "#3a3a3a"
+    control: "#8f8f8f"
+    on-surface: "#f5f5f5"
+    on-surface-variant: "#b0b0b0"
+    disabled: "#969696"
+    success: "#4ade80"
+    focus: "#8fabff"
+    error: "#fb7185"
+    status-open: "#8fabff"
+    status-in-progress: "#4ade80"
+    status-waiting-for-customer: "#8fabff"
+    status-resolved: "#4ade80"
+    status-closed: "#8f8f8f"
+    priority-low: "#b0b0b0"
+    priority-normal: "#f5f5f5"
+    priority-high: "#f5f5f5"
+    priority-urgent: "#fb7185"
+```
+
+`secondary` is the system's neutral control surface: `{colors.dark.secondary}` in the default dark reading, swapped to `{colors.light.secondary}` on light paper. `primary-hover` is the pressed-down shade of the one saturated fill; the label stays white.
+
+## Typography
+
+One typeface, **Sen**, carries every role. Normal tracking is used at every size — no optical tracking, no letter-spacing, including 13px captions and 36px display. Four weights exist (400, 500, 600, 700), but a screen uses at most three.
+
+- **Display** (36/44, 600) is reserved for a rare full-page state such as a refusal screen. Product screens never shout.
+- **Heading** (22/30, 600) is a screen title, a dialog title or a ticket subject.
+- **Lead** (19/30, 400) is one opening sentence, never a paragraph.
+- **Body** (16/1.65, 400) carries conversation, prose and values. UI rows use the tighter 1.5 leading through the same 16px size.
+- **Caption** (13/20, 400) is metadata, chips, table cells and button labels.
+- **Label** (13/20, 500) is the same size with medium weight for field labels and control text.
+
+```yaml
+typography:
+  display:
+    fontFamily: Sen
+    fontSize: 36px
+    fontWeight: 600
+    lineHeight: 44px
+  heading:
+    fontFamily: Sen
+    fontSize: 22px
+    fontWeight: 600
+    lineHeight: 30px
+  lead:
+    fontFamily: Sen
+    fontSize: 19px
+    fontWeight: 400
+    lineHeight: 30px
+  body:
+    fontFamily: Sen
+    fontSize: 16px
+    fontWeight: 400
+    lineHeight: 1.65
+  caption:
+    fontFamily: Sen
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 20px
+  label:
+    fontFamily: Sen
+    fontSize: 13px
+    fontWeight: 500
+    lineHeight: 20px
+```
+
+## Layout
+
+The staff shell is a 1440px frame with a 200px sidebar and a 1200px content measure. The 200px sidebar belongs to that product staff shell only; the `/design-system` reference page deliberately has no page sidebar. 56px queue rows and 36px controls keep a real queue on one screen without shrinking type. A 4px base raises every gap: 8px inside a control cluster, 16px between cells, 24px inside a panel and 32–48px between regions.
+
+Spacing is deliberately generous rather than dense. Panels are separated by the canvas, not by shadows, and a context rail is 280px wide so the conversation keeps its measure. At 320px the columns drop, rows stack and the composer stays inline; no page scrolls horizontally.
+
+```yaml
+spacing:
+  base: 4px
+  xs: 4px
+  sm: 8px
+  md: 16px
+  lg: 24px
+  xl: 32px
+  2xl: 48px
+  row: 56px
+  control: 36px
+  panel: 24px
+```
+
+## Elevation & Depth
+
+There is no shadow, glow or blur anywhere in the system. Depth is a step on the surface stack: `background` → `surface` → `surface-container`, separated by a 1px hairline in `border`. If two surfaces share a value, the boundary has failed and one step must move.
+
+A dialog is a `surface` panel on a scrim: `rgb(0 0 0 / 0.6)` in dark and `rgb(17 17 17 / 0.45)` in light. The scrim is flat; it does not blur what is behind it. Popovers and menus sit on `surface` with the same 1px border and the same 12px radius as a card.
+
+## Shapes
+
+Three radii, each with one job. **Surface** (12px) is for panels, cards, dialogs, rails and table containers. **Inline** (6px) is for anything that sits inside a line — inputs, selects, textareas, checkboxes and inline code. **Pill** (9999px) is for buttons, chips, status badges, tags and avatars.
+
+Corners are never mixed inside one view: a pill button does not sit in a square dialog, and a 6px input does not sit in a 9999px panel. Borders are 1px; a 2px stroke is reserved for the focus ring.
+
+```yaml
+rounded:
+  inline: 6px
+  surface: 12px
+  pill: 9999px
+```
+
+## Motion & Micro-interaction
+
+Motion is quick and understated. Colour, border and background state changes land in 150ms on a decelerating curve, so hover and focus feel immediate. A 240ms surface transition is reserved for panels and notices; no entrance animation ships today. The spinner turns at 1000ms linear and exists only while a request is in flight.
+
+Nothing loops for decoration and nothing moves on first paint. The focus ring is drawn immediately, never faded in. Status, error and focus never depend on motion to be perceived.
+
+Under `prefers-reduced-motion: reduce`, durations collapse to 0.01ms and iteration count to 1. The spinner becomes a static ring and the skeleton a static band. Transform and entrance animation are not used at all.
+
+```yaml
+motion:
+  state-change:
+    duration: 150ms
+    delay: 0ms
+    timingFunction: cubic-bezier(0.2, 0, 0, 1)
+  surface-enter:
+    duration: 240ms
+    delay: 0ms
+    timingFunction: cubic-bezier(0.2, 0, 0, 1)
+  spinner:
+    duration: 1000ms
+    delay: 0ms
+    timingFunction: linear
+```
+
+## Voice & Content Strategy
+
+- **Tone of voice:** Calm, precise and plain. Write like a competent colleague: short sentences, no exclamation marks, no marketing hyperbole and no apology for a system that is working.
+- **Capitalisation:** Sentence case everywhere — headings, buttons, form labels, menu items and table headers. Only proper names, ticket keys (`TCK-1042`) and the product name are capitalised differently.
+- **Spelling:** British English. Use "organisation", "prioritise", "behaviour" and "colour" in interface copy, matching the product's domain language.
+- **Terminology:** A **ticket** has a **subject**, a **conversation**, **replies**, **internal notes**, a **status**, a **priority** and an **assignee**. Staff work a **queue**; a person is a **member**. Never call a ticket a "case", "issue" or "project".
+- **Button and action labels:** Name the outcome with a verb phrase — "Send reply", "Change status", "Invite member", "Suspend member". Never use "OK", "Submit" or "Yes".
+- **Empty states:** State the cause and offer the next useful action. "No tickets match these filters" gets "Clear filters"; "No invitations yet" gets "Create invitation". Never reuse no-data copy for a filtered-empty state.
+- **Errors and confirmations:** Say what failed, whether anything was saved, and the specific next action. A destructive confirmation names the consequence and what is retained before the person confirms. Confirm in place after success; never rely on a transient toast for an irreversible action.
+- **Numbers and time:** Use relative time in conversation ("12 minutes ago") with the absolute value available on focus or in the accessible name. Dates in tables use `YYYY-MM-DD` or `12 Dec 2026` consistently, and numeric values are separated from units with a space.
+
+## Components
+
+The component vocabulary is built from the tokens above. Buttons are pills with a 36px default height; inputs and selects are 6px inline shapes with a 1px `control` boundary; cards and dialogs are 12px surface panels with a 1px `border` and 24px padding; queue rows are 56px with a hairline divider between them.
+
+Two-polarity convention: the unsuffixed component tokens describe the **default dark reading**. Every `{colors.dark.*}` reference below has a same-named `{colors.light.*}` counterpart, and the `-light` components show the roles that only exist in the light reading. Components do not change shape, type, radius or spacing between readings; only the referenced colour changes.
+
+The fourteen core components are `button-primary`, `button-primary-hover`, `button-secondary`, `button-ghost`, `button-destructive`, `input`, `textarea`, `select`, `checkbox`, `chip`, `card`, `dialog`, `queue-row` and `sidebar-nav`. The remaining entries document the one-job roles that make the system complete: page shell, separators, control outlines, disabled controls, focus rings, success notices, status dots and priority labels.
+
+```yaml
+components:
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    height: "{spacing.control}"
+    padding: "{spacing.md}"
+  button-primary-hover:
+    backgroundColor: "{colors.primary-hover}"
+    textColor: "{colors.on-primary}"
+  button-secondary:
+    backgroundColor: "{colors.dark.secondary}"
+    textColor: "{colors.dark.on-surface}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    height: "{spacing.control}"
+    padding: "{spacing.md}"
+  button-secondary-light:
+    backgroundColor: "{colors.light.secondary}"
+    textColor: "{colors.light.on-surface}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    height: "{spacing.control}"
+    padding: "{spacing.md}"
+  button-ghost:
+    backgroundColor: "{colors.dark.surface}"
+    textColor: "{colors.dark.on-surface}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    height: "{spacing.control}"
+    padding: "{spacing.md}"
+  button-destructive:
+    backgroundColor: "{colors.dark.surface}"
+    textColor: "{colors.dark.error}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    height: "{spacing.control}"
+    padding: "{spacing.md}"
+  input:
+    backgroundColor: "{colors.dark.surface}"
+    textColor: "{colors.dark.on-surface}"
+    typography: "{typography.body}"
+    rounded: "{rounded.inline}"
+    height: "{spacing.control}"
+    padding: "{spacing.md}"
+  textarea:
+    backgroundColor: "{colors.dark.surface}"
+    textColor: "{colors.dark.on-surface}"
+    typography: "{typography.body}"
+    rounded: "{rounded.inline}"
+    padding: "{spacing.md}"
+  select:
+    backgroundColor: "{colors.dark.surface}"
+    textColor: "{colors.dark.on-surface}"
+    typography: "{typography.body}"
+    rounded: "{rounded.inline}"
+    height: "{spacing.control}"
+    padding: "{spacing.md}"
+  checkbox:
+    backgroundColor: "{colors.dark.surface}"
+    textColor: "{colors.dark.on-surface}"
+    rounded: "{rounded.inline}"
+    size: "{spacing.md}"
+  chip:
+    backgroundColor: "{colors.dark.surface-container}"
+    textColor: "{colors.dark.on-surface}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.pill}"
+    height: "{spacing.lg}"
+    padding: "{spacing.sm}"
+  card:
+    backgroundColor: "{colors.dark.surface}"
+    textColor: "{colors.dark.on-surface}"
+    typography: "{typography.body}"
+    rounded: "{rounded.surface}"
+    padding: "{spacing.panel}"
+  dialog:
+    backgroundColor: "{colors.dark.surface}"
+    textColor: "{colors.dark.on-surface}"
+    typography: "{typography.body}"
+    rounded: "{rounded.surface}"
+    padding: "{spacing.panel}"
+  queue-row:
+    backgroundColor: "{colors.dark.surface}"
+    textColor: "{colors.dark.on-surface-variant}"
+    typography: "{typography.caption}"
+    height: "{spacing.row}"
+    padding: "{spacing.md}"
+  sidebar-nav:
+    backgroundColor: "{colors.dark.surface}"
+    textColor: "{colors.dark.on-surface}"
+    typography: "{typography.caption}"
+    padding: "{spacing.sm}"
+  app-shell:
+    backgroundColor: "{colors.dark.background}"
+    textColor: "{colors.dark.on-surface}"
+    typography: "{typography.body}"
+  separator:
+    backgroundColor: "{colors.dark.border}"
+    height: 1px
+  control-outline:
+    backgroundColor: "{colors.dark.control}"
+    height: 1px
+  button-disabled:
+    backgroundColor: "{colors.dark.surface}"
+    textColor: "{colors.dark.disabled}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    height: "{spacing.control}"
+  focus-ring:
+    backgroundColor: "{colors.dark.focus}"
+    height: 2px
+  success-notice:
+    backgroundColor: "{colors.dark.surface}"
+    textColor: "{colors.dark.success}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.inline}"
+    padding: "{spacing.md}"
+  status-dot-open:
+    backgroundColor: "{colors.dark.status-open}"
+    rounded: "{rounded.pill}"
+    size: 6px
+  status-dot-in-progress:
+    backgroundColor: "{colors.dark.status-in-progress}"
+    rounded: "{rounded.pill}"
+    size: 6px
+  status-dot-waiting-for-customer:
+    backgroundColor: "{colors.dark.status-waiting-for-customer}"
+    rounded: "{rounded.pill}"
+    size: 6px
+  status-dot-resolved:
+    backgroundColor: "{colors.dark.status-resolved}"
+    rounded: "{rounded.pill}"
+    size: 6px
+  status-dot-closed:
+    backgroundColor: "{colors.dark.status-closed}"
+    rounded: "{rounded.pill}"
+    size: 6px
+  priority-low:
+    textColor: "{colors.dark.priority-low}"
+    typography: "{typography.label}"
+  priority-normal:
+    textColor: "{colors.dark.priority-normal}"
+    typography: "{typography.label}"
+  priority-high:
+    textColor: "{colors.dark.priority-high}"
+    typography: "{typography.label}"
+  priority-urgent:
+    textColor: "{colors.dark.priority-urgent}"
+    typography: "{typography.label}"
+  app-shell-light:
+    backgroundColor: "{colors.light.background}"
+    textColor: "{colors.light.on-surface}"
+    typography: "{typography.body}"
+  queue-row-light:
+    backgroundColor: "{colors.light.surface}"
+    textColor: "{colors.light.on-surface-variant}"
+    typography: "{typography.caption}"
+    height: "{spacing.row}"
+    padding: "{spacing.md}"
+  chip-light:
+    backgroundColor: "{colors.light.surface-container}"
+    textColor: "{colors.light.on-surface}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.pill}"
+    height: "{spacing.lg}"
+  separator-light:
+    backgroundColor: "{colors.light.border}"
+    height: 1px
+  control-outline-light:
+    backgroundColor: "{colors.light.control}"
+    height: 1px
+  button-destructive-light:
+    backgroundColor: "{colors.light.surface}"
+    textColor: "{colors.light.error}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    height: "{spacing.control}"
+  button-disabled-light:
+    backgroundColor: "{colors.light.surface}"
+    textColor: "{colors.light.disabled}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    height: "{spacing.control}"
+  focus-ring-light:
+    backgroundColor: "{colors.light.focus}"
+    height: 2px
+  success-notice-light:
+    backgroundColor: "{colors.light.surface}"
+    textColor: "{colors.light.success}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.inline}"
+    padding: "{spacing.md}"
+  status-dot-open-light:
+    backgroundColor: "{colors.light.status-open}"
+    rounded: "{rounded.pill}"
+    size: 6px
+  status-dot-in-progress-light:
+    backgroundColor: "{colors.light.status-in-progress}"
+    rounded: "{rounded.pill}"
+    size: 6px
+  status-dot-waiting-for-customer-light:
+    backgroundColor: "{colors.light.status-waiting-for-customer}"
+    rounded: "{rounded.pill}"
+    size: 6px
+  status-dot-resolved-light:
+    backgroundColor: "{colors.light.status-resolved}"
+    rounded: "{rounded.pill}"
+    size: 6px
+  status-dot-closed-light:
+    backgroundColor: "{colors.light.status-closed}"
+    rounded: "{rounded.pill}"
+    size: 6px
+  priority-low-light:
+    textColor: "{colors.light.priority-low}"
+    typography: "{typography.label}"
+  priority-normal-light:
+    textColor: "{colors.light.priority-normal}"
+    typography: "{typography.label}"
+  priority-high-light:
+    textColor: "{colors.light.priority-high}"
+    typography: "{typography.label}"
+  priority-urgent-light:
+    textColor: "{colors.light.priority-urgent}"
+    typography: "{typography.label}"
+```
+
+Notes that the tokens cannot express: every control has a visible 2px focus ring at 2px offset; the chip is neutral with a hairline and a 6px status dot; the internal-note surface is `surface-container` with a lock glyph and an explicit "Only staff can see this" label; and the priority indicator is a glyph plus a word, with a coloured dot only for Urgent.
+
+### Logo
+
+The logo is asset art, not type. The wordmark is outlined Inter with negative tracking, shipped as vectors in `public/brand`, and is never set in Sen; there is no separate logo typeface in the UI. The mark uses lagoon `#08BFA5` and navy `#0B1B35`, which are asset-only values and not UI tokens. Lagoon is never used for text — it measures 2.33:1 on white — and the reverse lockup swaps to white on dark surfaces.
+
+## Do's and Don'ts
+
+- Do use `background` for the page and `surface` for the panels people read on; if two surfaces share a value, move one a step.
+- Do keep the primary fill to one action per screen and let every other action be outline or ghost.
+- Do give every status and priority a text label and a glyph before you give it a colour.
+- Do use a 1px `control` line for anything a person must see and target, and reserve `border` for decorative dividers.
+- Do let 56px rows, 24px panel padding and the surface stack carry hierarchy instead of a shadow.
+- Do draw a 2px cobalt focus ring at 2px offset on every interactive element, in both readings.
+- Do state the consequence before a destructive confirmation and confirm success in place afterwards.
+
+- Don't tint a surface, add a gradient, or introduce a coloured panel inside a neutral shell.
+- Don't use a coloured dot as the only difference between two statuses or priorities.
+- Don't use the hairline as an input boundary; it is a divider, not a boundary.
+- Don't add a shadow, glow, blur or floating card to create depth.
+- Don't set letter-spacing, use a second typeface, or mix a pill control with a square panel.
+- Don't put a light component inside the dark shell or a dark component inside the light one; the whole canvas shares one polarity.
+- Don't give customers priority, assignee, internal notes, the queue or the staff sidebar.

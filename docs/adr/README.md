@@ -6,16 +6,19 @@ Use `Proposed` for a candidate decision awaiting adoption, `Accepted` for the cu
 
 Number records sequentially in the order listed in SPEC §19. Keep an existing number when a decision is superseded; add the replacement as the next number and link the history in its metadata.
 
-| ADR      | Decision                                  | Record                                                                               |
-| -------- | ----------------------------------------- | ------------------------------------------------------------------------------------ |
-| ADR-0001 | Code boundaries                           | [Code boundaries](0001-code-boundaries.md)                                           |
-| ADR-0002 | Auth session handling and Auth mail       | [Auth session handling and Auth mail](0002-auth-session-and-mail.md)                 |
-| ADR-0003 | Driver, transaction RLS and drift gate    | [Driver, transaction RLS and drift gate](0003-driver-transaction-rls-drift.md)       |
-| ADR-0004 | Database roles and Data API               | [Database roles and Data API](0004-database-roles-data-api.md)                       |
-| ADR-0005 | Membership-based tenant authorization     | [Membership-based tenant authorization](0005-membership-tenant-authorization.md)     |
-| ADR-0006 | Visibility of derived records             | [Visibility of derived records](0006-derived-record-visibility.md)                   |
-| ADR-0007 | Privileged operations and audit           | [Privileged operations and audit](0007-privileged-operations-and-audit.md)           |
-| ADR-0008 | Attachment lifecycle and upload transport | [Attachment lifecycle and upload transport](0008-attachment-lifecycle-and-upload.md) |
-| ADR-0009 | Notification delivery                     | [Notification delivery](0009-notification-delivery.md)                               |
-| ADR-0010 | RLS identity helper                       | [RLS identity helper](0010-rls-identity-helper.md)                                   |
-| ADR-0011 | Quota failure direction                   | [Quota failure direction](0011-quota-failure-direction.md)                           |
+| ADR      | Decision                                    | Record                                                                                  |
+| -------- | ------------------------------------------- | --------------------------------------------------------------------------------------- |
+| ADR-0001 | Code boundaries                             | [Code boundaries](0001-code-boundaries.md)                                              |
+| ADR-0002 | Auth session handling and Auth mail         | [Auth session handling and Auth mail](0002-auth-session-and-mail.md)                    |
+| ADR-0003 | Driver, transaction RLS and drift gate      | [Driver, transaction RLS and drift gate](0003-driver-transaction-rls-drift.md)          |
+| ADR-0004 | Database roles and Data API                 | [Database roles and Data API](0004-database-roles-data-api.md)                          |
+| ADR-0005 | Membership-based tenant authorization       | [Membership-based tenant authorization](0005-membership-tenant-authorization.md)        |
+| ADR-0006 | Visibility of derived records               | [Visibility of derived records](0006-derived-record-visibility.md)                      |
+| ADR-0007 | Privileged operations and audit             | [Privileged operations and audit](0007-privileged-operations-and-audit.md)              |
+| ADR-0008 | Attachment lifecycle and upload transport   | [Attachment lifecycle and upload transport](0008-attachment-lifecycle-and-upload.md)    |
+| ADR-0009 | Notification delivery                       | [Notification delivery](0009-notification-delivery.md)                                  |
+| ADR-0010 | RLS identity helper                         | [RLS identity helper](0010-rls-identity-helper.md)                                      |
+| ADR-0011 | Quota failure direction                     | [Quota failure direction](0011-quota-failure-direction.md)                              |
+| ADR-0012 | Adopt Atlas as the design system            | [Adopt Atlas as the design system](0012-adopt-atlas.md)                                 |
+| ADR-0013 | Move the source tree to the repository root | [Move the source tree from src/ to the repository root](0013-root-level-source-tree.md) |
+| ADR-0014 | Google-only sign-in and no Auth email in v1 | [Google-only sign-in and no Auth email in v1](0014-google-only-sign-in.md)              |

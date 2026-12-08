@@ -63,14 +63,14 @@ Next.js 16 Application (Vercel)
   |
   +-- Proxy (proxy.ts): session refresh and routing hints only — never an authorization boundary
   |
-  +-- App Router (src/app/**/page.tsx, route.ts):
+  +-- App Router (app/**/page.tsx, route.ts):
   |     Thin Server Component shells & HTTP Route Handlers; resolve params, coordinate queries, render views
   |
-  +-- Feature Layer (src/features/<feature>/*):
+  +-- Feature Layer (features/<feature>/*):
   |     components/ (UI), schemas.ts (Zod), actions.ts (Server Action adapters),
   |     queries.ts (authorized reads), mutations.ts (authorized writes & domain rules), tests/
   |
-  +-- Shared Infrastructure (src/lib/*):
+  +-- Shared Infrastructure (lib/*):
         auth/ (session verification), tenant/ (org slug resolution), permissions/ (capability helpers),
         db/ (request-scoped RLS transaction wrapper), storage/ (signed URLs & quotas), rate-limit/
               |
@@ -78,10 +78,10 @@ Next.js 16 Application (Vercel)
        Supabase PostgreSQL
          RLS + constraints + indexes + triggers + grants
 
-Supabase Auth ----- identity/session management (verified email required for invites, AUTH-07)
+Supabase Auth ----- identity/session management (Google only, ADR-0014; verified email required for invites, AUTH-07)
 Supabase Storage -- private object storage (reached via storage.objects policies + P-6 helper)
 Supabase Realtime - private user-scoped notification channel only (OD-11, §13)
-Resend ------------ SMTP for Supabase Auth mail: verification + password reset (D3, P0 gate); application email deferred to P2 (NOT-05)
+Google OAuth ------- the only identity provider (ADR-0014); no Auth email in v1; application email deferred to P2 (NOT-05)
 
 Direct browser paths that must be explicitly closed or made equivalent:
   Browser --(publishable key + user JWT)--> Supabase Data API (PostgREST) --> tables   [PROPOSED: closed, §6.2]
@@ -97,7 +97,7 @@ This is a logical architecture, not a claim that all Supabase integrations autom
 | Web framework          | Next.js 16 App Router                                          | **[BASELINE]**; `middleware`→`proxy` rename is **[DOCUMENTED]** | Use supported stable APIs for the selected release. Pin the exact version at setup.                                                                                                                                                                                                                                                                                                                                                                             |
 | Language               | TypeScript                                                     | **[BASELINE — D7]**                                             | Strict mode. Pin **6.0.3**; TypeScript 7 is not usable with `eslint-config-next` / `typescript-eslint` until they ship compiler-API support.                                                                                                                                                                                                                                                                                                                    |
 | Database               | Supabase PostgreSQL                                            | **[BASELINE]**                                                  | PostgreSQL is the source of truth.                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| Identity               | Supabase Auth                                                  | **[BASELINE]**                                                  | Do not implement password storage. Verified email required before invite acceptance (AUTH-07).                                                                                                                                                                                                                                                                                                                                                                  |
+| Identity               | Supabase Auth                                                  | **[BASELINE — ADR-0014]**                                       | Google is the only identity provider in v1. Do not implement password storage. Verified email is read from `auth.users.email_confirmed_at` before invite acceptance (AUTH-07); v1 sends no authentication email.                                                                                                                                                                                                                                                |
 | ORM                    | Drizzle ORM **v1**                                             | **[BASELINE — D7]**, conditional on Spike A1 (§6.6)             | Pin **exactly `1.0.0-rc.6`** — no caret. ESM-only. Declarative RLS via `pgTable.withRLS(...)`; `.enableRLS()` is deprecated and must never be emitted, and the v1 migration layout applies (no `meta/_journal.json`). Revert checkpoint: decided at the **end of the Foundation milestone** — once the first schema, roles and policies exist — falling back to `0.45.x` if v1 is still blocking progress. Later than that and the blast radius is every table. |
 | DB driver              | `drizzle-orm/node-postgres` + `pg`                             | **[BASELINE — D4]**                                             | Not `postgres-js`: it pipelines by default, which is unsafe through the shared transaction pooler. Pool `max` 1–3; set `statement_timeout`, `idle_in_transaction_session_timeout` and `application_name`.                                                                                                                                                                                                                                                       |
 | Migration tooling      | Drizzle Kit **v1**                                             | **[BASELINE — D7]**                                             | Pin **exactly `1.0.0-rc.6`**. Reviewed SQL migrations committed to source control. Use `generate` + `migrate`, and `generate --custom` for all non-declarative objects (roles, grants, `SECURITY DEFINER` functions, triggers, publications) so an RC bump only touches the declarative half. Never `push` for policies (§18).                                                                                                                                  |
@@ -105,7 +105,7 @@ This is a logical architecture, not a claim that all Supabase integrations autom
 | Styling                | Tailwind CSS                                                   | **[BASELINE]**                                                  | Consistent and accessible UI system.                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Storage                | Supabase Storage                                               | **[BASELINE]**                                                  | Private buckets, file-signature validation, atomic 500 MB org quota, and authorized downloads (§12).                                                                                                                                                                                                                                                                                                                                                            |
 | Realtime               | Supabase Realtime                                              | **[BASELINE — OD-11]**                                          | Enabled **for in-app notifications only** (`NOT-01`); private user-scoped channels (`§13`). Not used for ticket/message syncing.                                                                                                                                                                                                                                                                                                                                |
-| Email                  | Resend                                                         | **Split [Changed — D3]**                                        | **Auth SMTP is P0.** Supabase Auth sends `AUTH-03`/`AUTH-07` mail through Resend SMTP; the built-in SMTP (2 messages/hour, team addresses only) cannot serve a real sign-up. SPF/DKIM/DMARC required; `rate_limit_email_sent` still applies. Application/invitation email (`NOT-05`) stays P2; invitations use copyable links (`OD-08`).                                                                                                                        |
+| Email                  | None in v1                                                     | **[Changed — ADR-0014]**                                        | No authentication email: Google asserts the address, so verification and recovery mail do not exist. Application/invitation email (`NOT-05`) stays P2; invitations use copyable links (`OD-08`).                                                                                                                                                                                                                                                                |
 | Unit/integration tests | Vitest                                                         | **[BASELINE]**                                                  | Feature unit tests (`schemas.test.ts`, domain rules) and RLS integration tests colocated in `features/*/tests/`.                                                                                                                                                                                                                                                                                                                                                |
 | Browser tests          | Playwright                                                     | **[BASELINE]**                                                  | Cross-feature end-to-end journeys and multi-tenant security regression tests (`tests/e2e/`).                                                                                                                                                                                                                                                                                                                                                                    |
 | Test database          | Supabase local stack (CLI + Docker) + hosted project on demand | **[BASELINE — D5]**                                             | Local stack for CI, RLS and pgTAP — it runs PgBouncer (not Supavisor) with `db.pooler.enabled=false`, so it cannot prove hosted pooler behaviour. A hosted project, used on demand with a health-check and retry, is required for Spike A2/B/C and `@hosted`-tagged tests. Free-tier project pause is accepted; note the ~2-project cap.                                                                                                                        |
@@ -117,59 +117,57 @@ Pin compatible versions in the package-manager lockfile. Verified current (2026-
 
 ### 4.1 Three-layer directory structure — **[BASELINE]**
 
-Tcktr uses a strict three-tier organization separating **App Router composition (`src/app`)**, **vertical feature ownership (`src/features/*`)**, and **shared technical infrastructure (`src/lib/*`)**:
+Tcktr uses a strict three-tier organization separating **App Router composition (`app`)**, **vertical feature ownership (`features/*`)**, and **shared technical infrastructure (`lib/*`)**:
 
 ```text
-src/
-  app/                           # Thin Next.js App Router shells and HTTP endpoints only
-    (auth)/
-      login/page.tsx
-      register/page.tsx
-      reset-password/page.tsx
-    o/[orgSlug]/                 # All organization-scoped routes live under the org slug (§4.3)
-      layout.tsx                 # Shell UI only; never the sole authorization boundary
-      page.tsx                   # Dashboard overview (coordinates dashboard/ticket queries)
-      tickets/
-        page.tsx                 # Thin Server Component: resolves params/filters, calls queries, renders views
-        new/page.tsx
-        [ticketNumber]/page.tsx
-      members/page.tsx
-      invitations/page.tsx
-      audit/page.tsx
-      settings/page.tsx
-    account/page.tsx             # Profile & account deletion (OD-10)
-    invite/[token]/page.tsx      # Invitation acceptance flow (OD-01, OD-08)
-    api/                         # Route Handlers for non-form HTTP contracts (e.g., signed download redirects)
-  features/                      # Vertical feature slices owning business operations and presentation
+app/                           # Thin Next.js App Router shells and HTTP endpoints only
+  (auth)/
+    login/page.tsx              # One Google action; no register or recovery screens (ADR-0014)
+    auth/callback/route.ts       # PKCE code exchange
+  o/[orgSlug]/                 # All organization-scoped routes live under the org slug (§4.3)
+    layout.tsx                 # Shell UI only; never the sole authorization boundary
+    page.tsx                   # Dashboard overview (coordinates dashboard/ticket queries)
     tickets/
-      components/                # Feature-owned Server and Client Components
-      actions.ts                 # Server Action adapters (validate input, establish context, call mutations)
-      mutations.ts               # Server-only business writes, permission checks, state transitions, transactions
-      queries.ts                 # Server-only authorized reads returning explicitly shaped data
-      schemas.ts                 # Zod schemas and inferred types (browser-safe; zero server imports)
-      tests/                     # Feature-owned unit and integration tests
-        schemas.test.ts
-        mutations.integration.test.ts
-        queries.integration.test.ts
-    organizations/
-    memberships/
-    invitations/
-    conversations/               # Messages, internal notes (OD-02), and reply workflows
-    attachments/
-    notifications/
-    audit/
-    account/                     # Profile management and account deletion/anonymization (OD-10)
-  lib/                           # Reusable technical infrastructure (no feature-specific business logic)
-    auth/                        # Supabase SSR client builders, getClaims()/getUser() session helpers
-    tenant/                      # orgSlug resolution and active-membership lookup helpers
-    permissions/                 # Typed capability matrix & role-check primitives (§7.2.1)
-    db/                          # Request-scoped RLS transaction wrapper (ONLY place opening request connections)
-    storage/                     # Supabase Storage signed-URL helpers and magic-byte inspection utilities
-    rate-limit/                  # Server-side per-user rate-limiting primitives (OD-12)
-    observability/               # Structured logging and typed domain/auth/conflict error classes
-  components/
-    ui/                          # Generic design-system primitives (buttons, inputs, badges, dialogs)
-    shared/                      # Cross-feature layout chrome (org switcher, nav, notification bell)
+      page.tsx                 # Thin Server Component: resolves params/filters, calls queries, renders views
+      new/page.tsx
+      [ticketNumber]/page.tsx
+    members/page.tsx
+    invitations/page.tsx
+    audit/page.tsx
+    settings/page.tsx
+  account/page.tsx             # Profile & account deletion (OD-10)
+  invite/[token]/page.tsx      # Invitation acceptance flow (OD-01, OD-08)
+  api/                         # Route Handlers for non-form HTTP contracts (e.g., signed download redirects)
+features/                      # Vertical feature slices owning business operations and presentation
+  tickets/
+    components/                # Feature-owned Server and Client Components
+    actions.ts                 # Server Action adapters (validate input, establish context, call mutations)
+    mutations.ts               # Server-only business writes, permission checks, state transitions, transactions
+    queries.ts                 # Server-only authorized reads returning explicitly shaped data
+    schemas.ts                 # Zod schemas and inferred types (browser-safe; zero server imports)
+    tests/                     # Feature-owned unit and integration tests
+      schemas.test.ts
+      mutations.integration.test.ts
+      queries.integration.test.ts
+  organizations/
+  memberships/
+  invitations/
+  conversations/               # Messages, internal notes (OD-02), and reply workflows
+  attachments/
+  notifications/
+  audit/
+  account/                     # Profile management and account deletion/anonymization (OD-10)
+lib/                           # Reusable technical infrastructure (no feature-specific business logic)
+  auth/                        # Supabase SSR client builders, getClaims()/getUser() session helpers
+  tenant/                      # orgSlug resolution and active-membership lookup helpers
+  permissions/                 # Typed capability matrix & role-check primitives (§7.2.1)
+  db/                          # Request-scoped RLS transaction wrapper (ONLY place opening request connections)
+  storage/                     # Supabase Storage signed-URL helpers and magic-byte inspection utilities
+  rate-limit/                  # Server-side per-user rate-limiting primitives (OD-12)
+  observability/               # Structured logging and typed domain/auth/conflict error classes
+components/
+  ui/                          # Generic design-system primitives (buttons, inputs, badges, dialogs)
+  shared/                      # Cross-feature layout chrome (org switcher, nav, notification bell)
 drizzle/
   migrations/                    # Committed SQL migrations (tables, grants, RLS policies, triggers, functions)
 tests/
@@ -178,11 +176,11 @@ tests/
 
 #### Layer responsibilities and file conventions
 
-1. **App Router (`src/app/**/page.tsx`):**
+1. **App Router (`app/**/page.tsx`):**
    - Thin Server Component composition shells.
    - Responsibilities: resolve `params` and `searchParams`, coordinate authorized feature reads (`queries.ts`), handle route-level outcomes (`notFound()`, `redirect()`), and compose/render feature-owned views.
    - Prohibitions: must **not** contain business rules, direct Drizzle/database access, feature-specific authorization logic, or substantial feature presentation logic.
-2. **Feature layer (`src/features/<feature>/*`):**
+2. **Feature layer (`features/<feature>/*`):**
    - Owns all business operations, domain rules, data queries/mutations, validation schemas, and feature UI.
    - Create files and folders **only when useful**; not every feature needs every file. Avoid empty files, placeholder folders, and unnecessary abstractions.
    - `components/`: Feature-owned Server Components (default) and Client Components (interactive forms, filters, realtime notification listener).
@@ -191,7 +189,7 @@ tests/
    - `mutations.ts`: Server-only (`import "server-only"`) business writes. Independently verify caller authentication, active membership, and permissions; validate current state (e.g., ticket status transitions, optimistic concurrency `version`); orchestrate atomic database transactions via `lib/db`; record `audit_events` and `notifications` in the same transaction. (If a feature has substantial pure domain rules, such as ticket transition matrices, extract a focused helper module inside the feature rather than creating a generic service layer.)
    - `queries.ts`: Server-only (`import "server-only"`) authorized reads returning explicitly shaped DTOs. Enforce tenant and visibility filters in both query predicates and the underlying RLS transaction context.
    - `tests/`: Colocated unit tests (e.g., `schemas.test.ts`, pure transition tests) and database integration tests (e.g., `queries.integration.test.ts`, `mutations.integration.test.ts`) owned by the feature.
-3. **Shared infrastructure (`src/lib/*`):**
+3. **Shared infrastructure (`lib/*`):**
    - Provides reusable technical capabilities: authentication/session verification (`lib/auth`), tenant slug/membership resolution (`lib/tenant`), role/capability primitives (`lib/permissions`), Drizzle client and request-scoped RLS transaction wrapper (`lib/db`), Storage and file-signature utilities (`lib/storage`), rate limiting (`lib/rate-limit`), and structured logging/errors (`lib/observability`).
    - Must **not** absorb feature-specific business workflows (such as ticket transitions or invitation acceptance rules).
 
@@ -200,7 +198,7 @@ tests/
 - **Server Components are the default** for read-oriented UI in both `app/` and `features/*/components/`.
 - **Client Components (`"use client"`)** are used only when browser interactivity, client state, or the Realtime notification subscription (`OD-11`) requires them.
 - **Server Actions (`actions.ts`)** are transport adapters, not authorization boundaries by themselves; `mutations.ts` must enforce authorization even if called directly.
-- **Route Handlers (`src/app/api/**/route.ts`)** are used for non-form HTTP semantics such as signed download redirects and streaming responses, and must delegate business logic to `features/*/mutations.ts` or `queries.ts` after authenticating and validating input. Attachment **bytes** are never proxied through a Route Handler (`§12`).
+- **Route Handlers (`app/api/**/route.ts`)** are used for non-form HTTP semantics such as signed download redirects and streaming responses, and must delegate business logic to `features/*/mutations.ts` or `queries.ts` after authenticating and validating input. Attachment **bytes** are never proxied through a Route Handler (`§12`).
 - **Proxy (`proxy.ts`) is for session refresh and redirect hints only.** **[DOCUMENTED]** Next.js 16 renamed `middleware` to `proxy` (default Node.js runtime), and Server Functions execute as POST requests to their host route, meaning a Proxy matcher can skip them. Never rely on `proxy.ts` for authorization. **[Changed — F-26]**
 - Do not pass secrets, privileged clients, or `server-only` modules into client bundles.
 
@@ -219,9 +217,11 @@ All organization-scoped routes live under `/o/[orgSlug]/...`. On every request, 
 
 ## 5. Identity, sessions and authentication
 
-Supabase Auth is the identity provider, wrapped by `src/lib/auth`.
+Supabase Auth is the identity provider, wrapped by `lib/auth`. Google is the only configured provider in v1 (**ADR-0014**); the wrapper is the seam that makes a second provider a configuration change rather than a redesign.
 
 Requirements:
+
+- Sign-in uses `signInWithOAuth` with PKCE and an `/auth/callback` route handler that exchanges the code for a session.
 
 - Use the supported Supabase SSR integration for Next.js, with separate browser and server client builders in `lib/auth`.
 - Refresh and propagate session cookies in `proxy.ts` using the current supported SSR guidance. **[DOCUMENTED]**
@@ -233,7 +233,7 @@ Requirements:
   - Baseline rule: use `getClaims()` in `queries.ts` for ordinary reads; use `getUser()` in `mutations.ts` for identity-sensitive operations (invitation acceptance, membership changes, role/email comparisons, and account deletion).
 - **The claims injected into PostgreSQL (`§6.3`) must be the verified claims returned by `lib/auth`**, never a bare JWT decode. **[New — F-11]**
 - **Never store organization roles or memberships in JWT claims or user metadata.** **[New — F-11]** Membership and role are read from `memberships` inside every request transaction so `ORG-08` (immediate access revocation) takes effect immediately.
-- **Email verification (`AUTH-07` — promoted to **P0**):** Supabase Auth must require a **verified** email before an invitation can be accepted (`OD-01`, `OD-08`). Read verification from `auth.users.email_confirmed_at` (via `getUser()`, or inside `P-3`); there is no documented `email_verified` JWT claim. Set `auth.email.enable_confirmations = true` in local config, and treat configured SMTP as a release gate (`§13`).
+- **Email verification (`AUTH-07` — **P0**):** an invitation can be accepted only by a signed-in user whose verified email matches the invited address (`OD-01`, `OD-08`). Read verification from `auth.users.email_confirmed_at` (`getUser()`, or inside `P-3`). Never read `user_metadata.email_verified`: there is no top-level `email_verified` claim, and user metadata is writable by the user (observed on the hosted project, 2026-12-08). Google sets `email_confirmed_at` when it creates the identity, so no confirmation mail exists to send.
 - **Profile provisioning (`AUTH-04`):** create the `profiles` row via a database trigger on `auth.users` or idempotently on first authenticated request (`P-1` in `§6.5`) **[OPEN: TQ-12]**.
 
 ## 6. Database access and RLS integration
@@ -292,7 +292,7 @@ Operations that cannot execute under ordinary user RLS must use an enumerated, r
 
 | #   | Operation                                              | Feature module                                   | Why ordinary RLS cannot do it                                                                        | Guardrails (minimum)                                                                                                                                                                                                                                              |
 | --- | ------------------------------------------------------ | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P-1 | Profile provisioning on sign-up                        | `lib/auth` / `account`                           | Row is created before any membership exists                                                          | Idempotent; writes only `id = auth.uid()`                                                                                                                                                                                                                         |
+| P-1 | Profile provisioning on first sign-in                  | `lib/auth` / `account`                           | Row is created before any membership exists                                                          | Idempotent; writes only `id = auth.uid()`                                                                                                                                                                                                                         |
 | P-2 | Organization creation + initial owner membership       | `organizations/mutations.ts`                     | Creator is not yet a member of the new org                                                           | Atomic transaction; creator becomes sole `owner` (`OD-04`); writes `audit_events`                                                                                                                                                                                 |
 | P-3 | Invitation acceptance → membership creation            | `invitations/mutations.ts`                       | Accepting user is not yet a member (`OD-01`, `OD-08`)                                                | Verifies SHA-256 `token_hash`, `expires_at > now()`, `revoked_at IS NULL`, `accepted_at IS NULL`, and **verified email == invited email**; single-use; atomic; writes `audit_events`                                                                              |
 | P-4 | Notification fan-out                                   | `notifications/mutations.ts`                     | Actor inserts rows for other `recipient_user_id`s (`OD-09`)                                          | Verifies recipient is an `active` member authorized to view the target ticket and event visibility; payload contains IDs/type only, never internal-note text                                                                                                      |
@@ -345,7 +345,7 @@ Roles: `owner`, `admin`, `agent`, `customer`, stored on `memberships` and scoped
 
 \* Admins cannot suspend, remove, or demote the `owner`, and cannot invite or promote a user to `owner` (`OD-04`).
 
-**Single source of truth (`lib/permissions`):** Define this capability matrix once as a typed data structure in `src/lib/permissions/matrix.ts` and drive both `mutations.ts`/`queries.ts` unit tests and PostgreSQL RLS integration tests from the same table.
+**Single source of truth (`lib/permissions`):** Define this capability matrix once as a typed data structure in `lib/permissions/matrix.ts` and drive both `mutations.ts`/`queries.ts` unit tests and PostgreSQL RLS integration tests from the same table.
 
 ### 7.3 Authorization layers
 
@@ -463,7 +463,7 @@ Constraints & lifecycle (`OD-04`, `OD-05`, `OD-10`):
 
 ## 10. Ticket domain rules — **[BASELINE — OD-03]**
 
-Centralize the transition policy as a pure function in `src/features/tickets/domain/transitions.ts` (invoked by `tickets/mutations.ts` and `conversations/mutations.ts`, and mirrored by a PostgreSQL validation trigger):
+Centralize the transition policy as a pure function in `features/tickets/domain/transitions.ts` (invoked by `tickets/mutations.ts` and `conversations/mutations.ts`, and mirrored by a PostgreSQL validation trigger):
 
 | From                                          | To                     | Who                                                | Trigger / Notes                                                           |
 | --------------------------------------------- | ---------------------- | -------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -539,9 +539,9 @@ Notifications are inserted atomically in the same transaction as the triggering 
 
 ### Email — **[BASELINE — OD-08]**
 
-- **Supabase Auth SMTP — P0, Core release gate (`D3`):** `AUTH-03` (password reset) and `AUTH-07` (sign-up verification) are delivered through **Resend SMTP**. The built-in SMTP sends only 2 messages per hour and only to pre-authorized team addresses, so a real sign-up cannot complete without custom SMTP. SPF, DKIM and DMARC are required on the sending domain, `rate_limit_email_sent` still applies, and Auth mail is sent from an `auth.` subdomain to isolate sending reputation.
+- **No authentication email in v1 (`ADR-0014`):** Google asserts the address and `email_confirmed_at` is set at first sign-in, so there is no verification or recovery mail. No SMTP provider, SPF/DKIM/DMARC records or `auth.` sending subdomain are required, and `rate_limit_email_sent` does not apply.
 - **Transactional application email (`NOT-05`, P2):** deferred. Invitations in v1 generate a copyable `/invite/[token]` link in the UI (`OD-08`); an admin can regenerate it, which revokes the previous token immediately and shows the new one once.
-- Local development captures Auth mail in Inbucket/Mailpit — no real sends, no provider credentials.
+- The local stack still runs its mail service for future slices, but v1 exercises no mail path.
 
 ## 14. Caching and data freshness
 
@@ -551,13 +551,13 @@ Notifications are inserted atomically in the same transaction as the triggering 
 
 ## 15. Testing strategy
 
-### Feature unit tests (`src/features/*/tests/*.test.ts`)
+### Feature unit tests (`features/*/tests/*.test.ts`)
 
 - Zod input validation (`schemas.test.ts` — verifying browser-safe imports and boundary rejections).
 - Pure ticket transition rules (`tickets/tests/transitions.test.ts` — all `OD-03` transitions, customer reopen behavior, staff reopen of `closed` tickets).
 - Capability matrix enforcement (`lib/permissions` unit tests covering every cell of `§7.2.1`).
 
-### Feature integration tests (`src/features/*/tests/*.integration.test.ts`, real PostgreSQL + Supabase roles) **[OPEN: TQ-10]**
+### Feature integration tests (`features/*/tests/*.integration.test.ts`, real PostgreSQL + Supabase roles) **[OPEN: TQ-10]**
 
 - **Fail-closed wrapper:** any query outside `lib/db`'s `withUserTransaction` fails with `permission denied`.
 - **Data API closure:** requests to PostgREST with a valid user JWT and publishable key cannot read or mutate domain tables (`§6.2`).
@@ -614,12 +614,15 @@ Separate local, preview/test, and production environments:
 9. Scoped Realtime notifications channel (`OD-11`) and transactional fan-out (`OD-09`). [ADR:](adr/0009-notification-delivery.md)
 10. RLS identity helper (`private.current_user_id`) and the hosted `auth`-schema limitation (`D1`). [ADR:](adr/0010-rls-identity-helper.md)
 11. Attachment lifecycle and quota failure direction — over-count, never under-count (`D2`). [ADR:](adr/0011-quota-failure-direction.md)
+12. Design-system adoption — Atlas, slate dark as the default, light via the `light` class, and foreground-only colour. [ADR:](adr/0012-adopt-atlas.md)
+13. Root-level source tree — `app/`, `features/`, `lib/` and `components/` at the repository root, with `@/*` mapped to `./*`. [ADR:](adr/0013-root-level-source-tree.md)
+14. Google-only sign-in and no Auth email in v1 — provider assertion of a verified address, `getClaims` on an asymmetric key, the local credential bypass for tests, and the removal of `AUTH-03`. [ADR:](adr/0014-google-only-sign-in.md)
 
 ## 20. Technical spikes and release gates
 
 Spike A is split, because it tests independent layers. Conflating them makes any failure ambiguous — you cannot tell whether the role, the helper, the driver or the pooler broke.
 
-**Order of work:** A0 before any schema work. Start Resend domain setup (SPF/DKIM/DMARC on the `auth.` subdomain) the same day — DNS propagation is external lead time that blocks Spike B.
+**Order of work:** A0 before any schema work. Nothing external gates the sequence: sign-in is Google-only, so there is no mail path to set up (ADR-0014).
 
 ### Spike A0 — Hosted pooler feasibility (binary, ~30 minutes, hosted)
 
@@ -643,11 +646,11 @@ Local runs PgBouncer with pooling disabled, so it cannot prove Supavisor. Agains
 - `statement_timeout` and `idle_in_transaction_session_timeout` behave as configured.
 - Data API closure: with the Data API disabled, `/rest/v1/tickets` rejects a valid user JWT while Storage and Realtime continue to work.
 
-### Spike B — Supabase SSR session lifecycle & email verification
+### Spike B — Supabase SSR session lifecycle & Google sign-in
 
 - `proxy.ts` cookie refresh; `getClaims()` / `getUser()` verification in `lib/auth`.
-- `AUTH-07` verified-email enforcement for `/invite/[token]` via `email_confirmed_at`, including a negative test for an unconfirmed user holding a valid token.
-- Real Auth mail delivered through Resend SMTP to a non-team address.
+- Google sign-in end to end: the `/auth/callback` PKCE exchange, and the observed claims — `email` top-level, `provider` in `app_metadata`, no top-level `email_verified`, `alg` an asymmetric `ES256` with a `kid`.
+- `AUTH-07` enforcement for `/invite/[token]` via `email_confirmed_at`, including a negative test with a verified address that does not match the invitation. Google identities are always confirmed, so the unconfirmed-user case is constructible only against the local stack with email confirmations on (ADR-0014).
 - Non-cached authenticated responses, including copying `@supabase/ssr`'s `cache-control`, `expires` and `pragma` headers onto any replacement response.
 
 ### Spike C — Storage, quota & Realtime notifications
@@ -666,7 +669,7 @@ Local runs PgBouncer with pooling disabled, so it cannot prove Supavisor. Agains
 - Any privileged operation not enumerated in `§6.5`, or any `SECURITY DEFINER` function callable by `authenticated`/`anon` that accepts a user-id argument.
 - Any breach of `OD-12` attachment limits, file-signature checks, or the atomic org storage quota invariant.
 - Any domain RLS policy referencing `auth.uid()` directly instead of `private.current_user_id()`.
-- Any Core release without a working Auth SMTP path.
+- Any Core release without working Google sign-in.
 
 ## 21. Open technical questions
 

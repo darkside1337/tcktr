@@ -1,0 +1,106 @@
+"use client";
+
+import { clsx } from "cn";
+import { useEffect, useState } from "react";
+
+export type SectionLink = {
+  id: string;
+  label: string;
+};
+
+const focusRing =
+  "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+export function SectionNav({ sections }: { sections: SectionLink[] }) {
+  const [active, setActive] = useState(sections[0]?.id ?? "");
+
+  useEffect(() => {
+    const update = () => {
+      const marker = window.innerHeight * 0.35;
+      let current = sections[0]?.id ?? "";
+
+      for (const section of sections) {
+        const element = document.getElementById(section.id);
+
+        if (element && element.getBoundingClientRect().top <= marker) {
+          current = section.id;
+        }
+      }
+
+      setActive(current);
+    };
+
+    const observer = new IntersectionObserver(update, {
+      rootMargin: "-10% 0px -55% 0px",
+      threshold: 0,
+    });
+
+    sections.forEach((section) => {
+      const element = document.getElementById(section.id);
+
+      if (element) observer.observe(element);
+    });
+
+    update();
+
+    return () => observer.disconnect();
+  }, [sections]);
+
+  const jump = (id: string) => {
+    setActive(id);
+    document.getElementById(id)?.scrollIntoView();
+    history.replaceState(null, "", `#${id}`);
+  };
+
+  return (
+    <>
+      <div className="order-last basis-full xl:hidden">
+        <label htmlFor="section-jump" className="sr-only">
+          Jump to section
+        </label>
+        <select
+          id="section-jump"
+          value={active}
+          onChange={(event) => jump(event.target.value)}
+          className={clsx(
+            "h-9 w-full rounded-md border border-border bg-card px-3 text-sm text-foreground",
+            focusRing,
+          )}
+        >
+          {sections.map((section) => (
+            <option key={section.id} value={section.id}>
+              {section.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <nav
+        aria-label="Page sections"
+        className="order-last hidden basis-full min-w-0 items-center gap-1 overflow-x-auto p-1 xl:flex"
+      >
+        {sections.map((section) => {
+          const current = section.id === active;
+
+          return (
+            <a
+              key={section.id}
+              href={`#${section.id}`}
+              aria-current={current ? "location" : undefined}
+              onClick={() => setActive(section.id)}
+              className={clsx(
+                "shrink-0 rounded-full px-3 py-1.5 text-[13px] leading-5 font-medium whitespace-nowrap transition-colors duration-150",
+                current
+                  ? "bg-muted text-foreground"
+                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                focusRing,
+              )}
+            >
+              {section.label}
+            </a>
+          );
+        })}
+      </nav>
+    </>
+  );
+}

@@ -4,7 +4,7 @@
     "servers": {
       "supabase-hosted": {
         "type": "remote",
-        "url": "https://mcp.supabase.com/mcp?project_ref=mxkjvdiukaibfgsustwy&read_only=true&features=database,development,debugging,docs"
+        "url": "https://mcp.supabase.com/mcp?project_ref=mxkjvdiukaibfgsustwy&features=database,development,debugging,docs"
       }
     }
   }

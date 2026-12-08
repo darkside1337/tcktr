@@ -26,7 +26,7 @@ A release is not complete because the UI works. The release blockers in [SPEC §
 
 Authentication, profiles, organisation creation, the membership model, the database schema and tested tenant isolation, including the tested closure of every unintended access path to the data ([SPEC §6](SPEC.md#6-database-access-and-rls-integration)).
 
-Two facts shape the schedule. **Spike A0 precedes all schema work**: if hosted transaction pooling cannot preserve transaction-local role and claims, [SPEC §6.6](SPEC.md#66-fallback-strategy--baseline) changes the authorisation layer, and building the schema first would mean building it twice. **Resend DNS setup starts on day one of Foundation**: SPF, DKIM and DMARC propagation is external lead time, and it blocks the invite slice in the next milestone.
+Two facts shape the schedule. **Spike A0 precedes all schema work**: if hosted transaction pooling cannot preserve transaction-local role and claims, [SPEC §6.6](SPEC.md#66-fallback-strategy--baseline) changes the authorisation layer, and building the schema first would mean building it twice. Sign-in is Google-only with no Auth email ([ADR-0014](adr/0014-google-only-sign-in.md)), so nothing external gates the sequence.
 
 **Exit criteria**
 
@@ -38,12 +38,12 @@ Two facts shape the schedule. **Spike A0 precedes all schema work**: if hosted t
 
 Ticket creation with per-organisation sequential `#number`, minimal invite-only customer and staff onboarding (`ORG-05`/`ORG-06`/`ORG-10`/`AUTH-07`), assignment, status and priority changes including staff reopen of closed tickets, and customer/agent conversation. The ticket-event write path (`AUD-06`) is built with the first state-changing mutation.
 
-**Auth email is a gate for this milestone:** custom SMTP configured, SPF/DKIM/DMARC verified, and a real confirmation plus password-reset message received by a non-team address. Without it `AUTH-03` and `AUTH-07` are P0 requirements that cannot be exercised, and the invitation flow is not real.
+**Sign-in is Google-only ([ADR-0014](adr/0014-google-only-sign-in.md)), so this milestone has no email gate.** `AUTH-07` binds acceptance to the verified Google address; there is no verification or password-reset mail to exercise, and invitations stay copyable links.
 
 **Exit criteria**
 
 - PRD §12 criteria 1, 3, 4, 5, 7 and 11 hold under test.
-- Spike B passes, and the Auth SMTP gate is exercised end to end.
+- Spike B passes, including Google sign-in end to end and an invitation accepted by a verified address.
 - No SPEC §20 release blocker is open on a shipped flow.
 
 ### Complete v1
@@ -75,7 +75,7 @@ Deployment from documented instructions, seeded demo data, the architecture diag
 | ---- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- | -------------------------------------------------------------------- | ---- |
 | S-00 | Walking skeleton                 | A user signs in, creates an organisation, becomes its sole owner, and sees an empty ticket list from a real RLS-bound query.                           | —                                  | feature operation, RLS policy, journey                               | M    |
 | S-01 | Tenancy hardening                | Two organisations, switching, no cross-tenant cache bleed, a fail-closed assertion, and the drift gate running in CI.                                  | S-00                               | RLS policy, HTTP surface, journey                                    | M    |
-| S-02 | Invite and accept                | An admin invites by email; the invitee accepts with a verified address and becomes a customer.                                                         | S-01, working Auth SMTP            | domain, feature operation, HTTP surface, journey                     | M    |
+| S-02 | Invite and accept                | An admin invites by email; the invitee accepts with the verified Google address they signed in with and becomes a customer.                            | S-01, Spike B                      | domain, feature operation, HTTP surface, journey                     | M    |
 | S-03 | Create ticket                    | A customer creates a ticket; the per-organisation number is assigned atomically; the initial public message is written in the same transaction.        | S-02                               | domain, schema, feature operation, RLS policy                        | M    |
 | S-04 | Staff inbox                      | Staff see all organisation tickets with status, priority and assignee filters, search by number or subject, and deterministic pagination.              | S-03                               | feature operation, RLS policy, HTTP surface                          | M    |
 | S-05 | Conversation                     | Public replies work in both directions; internal notes are invisible to customers through every derived record.                                        | S-03                               | feature operation, RLS policy, journey                               | M    |
@@ -94,7 +94,7 @@ Deployment from documented instructions, seeded demo data, the architecture diag
 - **RLS policy:** as `tcktr_app` with the owner's claim, `tickets` returns zero rows for the new organisation and zero rows for a second organisation inserted directly by the migration role.
 - **Journey:** a new user signs up, creates an organisation, becomes its sole owner and sees the empty ticket list; a user with no membership receives not-found rather than an empty page.
 
-Enablers: initial schema, roles, grants, RLS and the drift gate built with the first migration; the `lib/db` request-scoped transaction wrapper and its fail-closed test; an application shell scaffold and design system (Next.js App Router, Tailwind v4 tokens, shadcn/ui primitives, `/design`); a minimal DESIGN.md (tokens, primitives, state vocabulary). A design system is not demoable, so it rides here as an enabler rather than becoming a fake slice.
+Enablers: initial schema, roles, grants, RLS and the drift gate built with the first migration; the `lib/db` request-scoped transaction wrapper and its fail-closed test; an application shell scaffold and design system (Next.js App Router, Tailwind v4 tokens, shadcn/ui primitives, `/design-system`); the DESIGN.md contract (tokens, primitives, state vocabulary). A design system is not demoable, so it rides here as an enabler rather than becoming a fake slice.
 
 ### S-01 — Tenancy hardening
 
@@ -109,11 +109,10 @@ Enablers: a second-organisation fixture; CI wiring for the drift gate; the cache
 
 - **Domain:** an invitation older than seven days is rejected at acceptance.
 - **Feature operation:** accepting twice with one token fails the second time; regenerating an invitation invalidates the previous link.
-- **Feature operation:** acceptance with a verified address other than the invited address is rejected; an unverified address is rejected even with a valid token.
-- **Journey:** an admin creates an invitation, copies the link, and the invitee signs up, verifies, accepts and appears as a customer member.
-- **Journey:** a user requests a password reset, receives the mail, and sets a new password from the link (`AUTH-03`, P0; screens P-04 and P-05).
+- **Feature operation:** acceptance with a verified address other than the invited address is rejected.
+- **Journey:** an admin creates an invitation, copies the link, and the invitee signs in with Google, accepts and appears as a customer member.
 
-Enablers: Spike B (session lifecycle and email verification); Resend SMTP and DNS records verified with a real message; `AUTH-07` enforcement on `/invite/[token]`; the same mail path exercised for `AUTH-03`; audit events for invitation creation, regeneration and acceptance, written at the point of change rather than backfilled by S-10.
+Enablers: Spike B (session lifecycle and Google sign-in); `AUTH-07` enforcement on `/invite/[token]`, including the local-stack unconfirmed case; audit events for invitation creation, regeneration and acceptance, written at the point of change rather than backfilled by S-10.
 
 ### S-03 — Create ticket
 
@@ -197,7 +196,7 @@ Enablers: account deletion registered in the SPEC §6.5 privileged operations re
 - **Feature operation:** workload counts match seeded fixtures per organisation and never include another organisation's rows.
 - **Journey:** the five core flows pass automated accessibility checks with zero critical or serious violations, and one keyboard-only pass is recorded.
 
-Enablers: the DESIGN.md expansion; an accessibility check in the end-to-end suite; the five PRD §11 flows (sign-in and register, ticket list and filters, create ticket, ticket thread and reply, member and invite management) named in the test plan before the slice starts.
+Enablers: the DESIGN.md expansion; an accessibility check in the end-to-end suite; the five PRD §11 flows (sign-in, ticket list and filters, create ticket, ticket thread and reply, member and invite management) named in the test plan before the slice starts.
 
 ### S-13 — Portfolio release
 
@@ -236,14 +235,14 @@ flowchart TD
 
 **Parallel work.** S-04 can run alongside S-05 once S-03 lands. S-06 and S-12 follow S-04 independently. S-08 follows S-05 and does not wait for status transitions. S-10 and S-11 can run once their stated dependencies clear, and S-11 is deliberately early because account deletion constrains the membership and assignment model that later slices consume.
 
-**External lead time.** S-02 is blocked by Auth SMTP and Spike B, not by code; it cannot start until a real verification message reaches a non-team address. Spike A0 and A2 need hosted project access, which is a prerequisite rather than a task. S-13 needs a deployment target and credentials, so those are requested during Complete v1 rather than discovered at the end.
+**External lead time.** S-02 is blocked by Spike B, not by code. Spike A0 and A2 need hosted project access, which is a prerequisite rather than a task. S-13 needs a deployment target and credentials, so those are requested during Complete v1 rather than discovered at the end.
 
 ## 6. Gate status
 
 | Milestone     | Gates it depends on                                                                                                  |
 | ------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Foundation    | SPEC §20 Spike A0 before schema, A1 during S-00, A2 before criterion 10 is claimed; SPEC §18 drift gate in CI.       |
-| Core helpdesk | SPEC §20 Spike B and the Auth SMTP gate; no open release blocker for shipped flows.                                  |
+| Core helpdesk | SPEC §20 Spike B; no open release blocker for shipped flows.                                                         |
 | Complete v1   | SPEC §20 Spike C, including the TQ-19 branch; no open release blocker; PRD §11 accessibility requirement.            |
 | Portfolio     | SPEC §22 definition of technical completion; PRD §12 criterion 12; all gates above recorded as passed, not asserted. |
 
@@ -251,7 +250,7 @@ flowchart TD
 
 - **P2, deferred:** email notifications for selected events (`NOT-05`); response-time and workload trend reporting (`DASH-04`); the metrics deferred in PRD §13.
 - **Non-goals:** [PRD §4](PRD.md#4-non-goals-for-v1) remains the exhaustive list. Nothing deferred there may re-enter through a slice description.
-- **Design:** DESIGN.md is minimal at S-00 and expanded at S-12. It is an enabler at both points, never a slice, because design work has no standalone demo.
+- **Design:** DESIGN.md is the normative visual contract from S-00; S-12 expands the screen-level accessibility and journey coverage, not the token contract. It is an enabler, never a slice, because design work has no standalone demo.
 - **Unresolved technical questions** do not become roadmap items. They are settled by the spike named in SPEC §21, and the affected slice absorbs the outcome.
 
 ## 8. Change policy

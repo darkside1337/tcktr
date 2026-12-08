@@ -4,18 +4,18 @@
 
 This file is an orientation and index, with linked authoritative documents and ADRs owning their respective facts.
 
-| Document                          | Owns                                                                             |
-| --------------------------------- | -------------------------------------------------------------------------------- |
-| PRD                               | Product intent: requirements, priorities, personas and success criteria.         |
-| SPEC                              | The normative technical contract: schema, policies, invariants and gates.        |
-| ARCHITECTURE (this file)          | Orientation and index: where things live, how pieces fit and where to read next. |
-| ROADMAP                           | Delivery: milestones, capability slices, order, dependencies and exit criteria.  |
-| FLOWS                             | Information architecture: screen inventory, states, routes and journeys.         |
-| PROGRESS                          | Current state: what exists, what has passed and what is blocked.                 |
-| AGENTS                            | Engineering conventions: the canonical seam definitions and working rules.       |
-| CONSTRAINTS                       | The enforceable quality bar and what lowering it looks like.                     |
-| DESIGN (planned, not yet created) | Visual language, tokens, primitives and state vocabulary.                        |
-| ADRs (`docs/adr/`)                | Decision record: context, options considered, decision and consequences.         |
+| Document                 | Owns                                                                              |
+| ------------------------ | --------------------------------------------------------------------------------- |
+| PRD                      | Product intent: requirements, priorities, personas and success criteria.          |
+| SPEC                     | The normative technical contract: schema, policies, invariants and gates.         |
+| ARCHITECTURE (this file) | Orientation and index: where things live, how pieces fit and where to read next.  |
+| ROADMAP                  | Delivery: milestones, capability slices, order, dependencies and exit criteria.   |
+| FLOWS                    | Information architecture: screen inventory, states, routes and journeys.          |
+| PROGRESS                 | Current state: what exists, what has passed and what is blocked.                  |
+| AGENTS                   | Engineering conventions: the canonical seam definitions and working rules.        |
+| CONSTRAINTS              | The enforceable quality bar and what lowering it looks like.                      |
+| [DESIGN](DESIGN.md)      | Visual language: colour roles, typography, spacing, motion, components and voice. |
+| ADRs (`docs/adr/`)       | Decision record: context, options considered, decision and consequences.          |
 
 Every fact has exactly one owner; other documents point to it rather than copying it. Project structure, data stores and integrations are inventory sections that are candidates for regeneration from the repository rather than hand-editing, so they cannot silently rot. Schema and grant invariants are mechanically checked by the drift gate in [SPEC §18](SPEC.md#18-migration-and-schema-workflow), making “living” a checked property for that layer.
 
@@ -26,46 +26,48 @@ This document is an orientation and reasoning aid. It does not supersede require
 The tree below projects the target layout from [SPEC §4.1](SPEC.md#41-three-layer-directory-structure--baseline), Only the shell exists today, so treat any path you cannot find as planned rather than missing. That section also governs when individual feature files should be omitted: create only useful files, not placeholders.
 
 ```text
-src/
-├── app/                              # Thin App Router composition and HTTP endpoints
-│   ├── (auth)/                       # Authentication pages
-│   ├── o/[orgSlug]/                  # Organisation-scoped pages; layout is presentation only
-│   ├── account/                      # Account pages
-│   ├── invite/[token]/               # Invitation acceptance page
-│   └── api/                          # Optional Route Handlers for non-form HTTP contracts
-├── features/                         # Vertical feature ownership: UI, validation, reads and writes
-│   ├── tickets/                      # Ticket workflows; representative optional feature shape
-│   │   ├── components/                # Optional feature-owned Server/Client Components
-│   │   ├── actions.ts                 # Optional Server Action adapters
-│   │   ├── mutations.ts               # Optional server-only writes and domain operations
-│   │   ├── queries.ts                 # Optional server-only authorized reads
-│   │   ├── schemas.ts                 # Optional browser-safe Zod schemas and types
-│   │   └── tests/                     # Optional colocated unit and integration tests
-│   ├── organizations/                # Organisation workflows
-│   ├── memberships/                   # Membership workflows
-│   ├── invitations/                   # Invitation workflows
-│   ├── conversations/                 # Messages, internal notes and replies
-│   ├── attachments/                   # Attachment authorization and lifecycle
-│   ├── notifications/                 # Persistent notification workflows and UI
-│   ├── audit/                         # Audit history
-│   └── account/                       # Profile and account deletion workflows
-├── lib/                               # Shared technical infrastructure, not feature workflows
-│   ├── auth/                          # Supabase SSR clients and verified session helpers
-│   ├── tenant/                        # Organisation slug and membership context
-│   ├── permissions/                   # Capability matrix and role helpers
-│   ├── db/                            # Sole request-connection and RLS transaction boundary
-│   ├── storage/                       # Signed URL and file-signature helpers
-│   ├── rate-limit/                    # Per-user rate-limiting primitives
-│   └── observability/                 # Structured logging and typed errors
-└── components/
-    ├── ui/                            # Generic interface primitives
-    └── shared/                        # Cross-feature navigation and layout chrome
+app/                              # Thin App Router composition and HTTP endpoints
+├── (auth)/                       # Authentication pages
+├── o/[orgSlug]/                  # Organisation-scoped pages; layout is presentation only
+├── account/                      # Account pages
+├── invite/[token]/               # Invitation acceptance page
+└── api/                          # Optional Route Handlers for non-form HTTP contracts
+
+features/                         # Vertical feature ownership: UI, validation, reads and writes
+├── tickets/                      # Ticket workflows; representative optional feature shape
+│   ├── components/                # Optional feature-owned Server/Client Components
+│   ├── actions.ts                 # Optional Server Action adapters
+│   ├── mutations.ts               # Optional server-only writes and domain operations
+│   ├── queries.ts                 # Optional server-only authorized reads
+│   ├── schemas.ts                 # Optional browser-safe Zod schemas and types
+│   └── tests/                     # Optional colocated unit and integration tests
+├── organizations/                # Organisation workflows
+├── memberships/                   # Membership workflows
+├── invitations/                   # Invitation workflows
+├── conversations/                 # Messages, internal notes and replies
+├── attachments/                   # Attachment authorization and lifecycle
+├── notifications/                 # Persistent notification workflows and UI
+├── audit/                         # Audit history
+└── account/                       # Profile and account deletion workflows
+
+lib/                               # Shared technical infrastructure, not feature workflows
+├── auth/                          # Supabase SSR clients and verified session helpers
+├── tenant/                        # Organisation slug and membership context
+├── permissions/                   # Capability matrix and role helpers
+├── db/                            # Sole request-connection and RLS transaction boundary
+├── storage/                       # Signed URL and file-signature helpers
+├── rate-limit/                    # Per-user rate-limiting primitives
+└── observability/                 # Structured logging and typed errors
+
+components/
+├── ui/                            # Generic interface primitives
+└── shared/                        # Cross-feature navigation and layout chrome
 
 drizzle/
-└── migrations/                        # Reviewed schema, grants, private helpers and other SQL changes
+└── migrations/                    # Reviewed schema, grants, private helpers and other SQL changes
 
 tests/
-└── e2e/                               # Cross-feature Playwright journeys and security tests
+└── e2e/                           # Cross-feature Playwright journeys and security tests
 ```
 
 `app/` composes features; feature modules own business rules; `lib/` supplies reusable infrastructure. Keeping these boundaries prevents route shells and shared helpers from becoming competing owners of authorization or domain behaviour. The tree omits individual route files and most feature internals to stay navigable. The feature subfiles are optional and created only when useful; no `services/`, `repositories/` or controller layer is implied. The exact conventions and prohibitions are in [SPEC §4](SPEC.md#4-application-architecture-and-code-organization).
@@ -86,13 +88,11 @@ flowchart LR
     ST[(Private Storage)]
     RT[Realtime]
   end
-  R[Resend SMTP]
   U -->|HTTPS and session cookies| A
   A -->|verified identity and request-scoped DB connection| DB
-  A -->|sign-in and session verification| AU
+  A -->|Google sign-in via PKCE and session verification| AU
   U -->|signed upload or download URL| ST
   U <-->|private notification channel| RT
-  AU -->|verification and reset mail| R
   A -->|authorize and mint signed URLs| ST
   RT -->|notification access via database policies| DB
 ```
@@ -117,7 +117,7 @@ The component boundaries below describe the target runtime, not separately deplo
 
 **Name:** Tcktr web application. **Technology/deployment:** Next.js App Router, React and TypeScript on Vercel ([SPEC §3](SPEC.md#3-technology-baseline)).
 
-- Server-rendered pages and feature-owned components live under `src/app/` and `src/features/*/components/`; pages compose authorized feature queries ([SPEC §4.1–4.2](SPEC.md#41-three-layer-directory-structure--baseline)).
+- Server-rendered pages and feature-owned components live under `app/` and `features/*/components/`; pages compose authorized feature queries ([SPEC §4.1–4.2](SPEC.md#41-three-layer-directory-structure--baseline)).
 - Server Actions adapt validated form input to mutations; they are not the authorization boundary ([SPEC §4.2](SPEC.md#42-nextjs-execution-rules)).
 - Route Handlers serve non-form HTTP contracts, such as signed-download redirects. Attachment bytes bypass the app route and go to Storage ([SPEC §4.2 and §12](SPEC.md#12-storage-design--baseline--od-12-d2)).
 - The browser uses Realtime for notification signals; it reloads protected data through the normal authorization path ([SPEC §13](SPEC.md#13-realtime-notifications-and-email)).
@@ -128,7 +128,7 @@ There is no separate backend service in the target design. Server-side building 
 
 | Building block       | Responsibility and technology                                                                                                                                                                                         | Normative source                                                                                 |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Request transaction  | `src/lib/db` binds verified claims to transaction-local PostgreSQL role/context using Drizzle and `node-postgres`; pooled connection state must not outlive the transaction.                                          | [SPEC §6.3–6.4](SPEC.md#63-request-scoped-transaction-model-libdb--proposed-validate-in-spike-a) |
+| Request transaction  | `lib/db` binds verified claims to transaction-local PostgreSQL role/context using Drizzle and `node-postgres`; pooled connection state must not outlive the transaction.                                              | [SPEC §6.3–6.4](SPEC.md#63-request-scoped-transaction-model-libdb--proposed-validate-in-spike-a) |
 | Private SQL helpers  | PostgreSQL `private` schema functions provide caller identity, visibility and explicitly privileged operations. Caller identity is resolved in the database because the app role cannot rely on `auth` schema access. | [SPEC §6.2–6.5](SPEC.md#65-privileged-operations-register--new--f-04)                            |
 | Attachment pipeline  | App server reserves quota and issues a Storage upload target; Storage receives bytes; server verifies the stored object and finalizes it.                                                                             | [SPEC §12](SPEC.md#12-storage-design--baseline--od-12-d2)                                        |
 | Notification fan-out | A database transaction persists notifications alongside the triggering mutation; Realtime signals changes to the user's notification surface.                                                                         | [SPEC §6.5 and §13](SPEC.md#13-realtime-notifications-and-email)                                 |
@@ -168,7 +168,6 @@ Supabase Auth stores credentials and session identity. `profiles` is the applica
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | Supabase | PostgreSQL via pooled application connection; Auth via SSR integration; Storage via signed URLs; Realtime via private notification channels. | A valid session alone does not establish current organisation membership or capability. Storage and Realtime paths still require their own authorization. | [SPEC §§5–6, 12–13](SPEC.md#5-identity-sessions-and-authentication) |
 | Vercel   | Hosts the Next.js application and request handlers.                                                                                          | It is not a database authorization layer; its request body limit also rules out proxying attachment bytes in the selected design.                         | [SPEC §12 and §17](SPEC.md#17-environment-and-deployment)           |
-| Resend   | SMTP provider used by Supabase Auth for verification and password-reset messages.                                                            | It is not the application notification or invitation-delivery system; transactional application email remains deferred.                                   | [SPEC §3 and §13](SPEC.md#13-realtime-notifications-and-email)      |
 
 The PRD's engineering decisions register is the concise cross-document index for D-01 to D-07 ([PRD §14](PRD.md#engineering-decisions-register-d-01-d-07)).
 
@@ -261,7 +260,7 @@ ADRs are **to be created** under `docs/adr/NNNN-title.md`; identifiers follow [S
 | Decision                          | ADR                                                     | Chosen                                                                                                                                           | Authoritative source                                                                                                                                        |
 | --------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Code boundaries                   | [ADR-0001](adr/0001-code-boundaries.md)                 | Thin `app/`, vertical `features/`, shared `lib/`.                                                                                                | [SPEC §4](SPEC.md#4-application-architecture-and-code-organization)                                                                                         |
-| Auth session and mail             | [ADR-0002](adr/0002-auth-session-and-mail.md)           | Verified claims for reads, fresh user lookup for identity-sensitive mutations, and Resend SMTP as the P0 Auth-mail gate.                         | [SPEC §5, §13](SPEC.md#5-identity-sessions-and-authentication), [PRD D3](PRD.md#engineering-decisions-register-d-01-d-07)                                   |
+| Auth session and mail             | [ADR-0002](adr/0002-auth-session-and-mail.md)           | Verified claims for reads and fresh user lookup for identity-sensitive mutations; the mail half is superseded by ADR-0014.                       | [SPEC §5](SPEC.md#5-identity-sessions-and-authentication)                                                                                                   |
 | Driver, transaction RLS and drift | [ADR-0003](adr/0003-driver-transaction-rls-drift.md)    | Pin Drizzle `1.0.0-rc.6`, use `node-postgres` with transaction-scoped role/claims, and build the drift gate with the first migration.            | [PRD D4/D7](PRD.md#engineering-decisions-register-d-01-d-07), [SPEC §3, §6, §18](SPEC.md#6-database-access-and-rls-integration)                             |
 | Database roles and Data API       | [ADR-0004](adr/0004-database-roles-data-api.md)         | Dedicated fail-closed app role; prove hosted support before relying on it.                                                                       | [SPEC §6.2, TQ-02](SPEC.md#62-database-roles-and-data-api-exposure--proposed-open-tq-02-new--f-02)                                                          |
 | Membership authorization          | [ADR-0005](adr/0005-membership-tenant-authorization.md) | Membership-scoped roles and one capability source.                                                                                               | [SPEC §7](SPEC.md#7-multi-tenancy-and-authorization-model)                                                                                                  |
@@ -271,5 +270,8 @@ ADRs are **to be created** under `docs/adr/NNNN-title.md`; identifiers follow [S
 | Notification delivery             | [ADR-0009](adr/0009-notification-delivery.md)           | Persist transactionally; Realtime permissions may lag revocation, so events carry IDs and clients re-query under RLS.                            | [SPEC §13](SPEC.md#13-realtime-notifications-and-email)                                                                                                     |
 | RLS identity helper               | [ADR-0010](adr/0010-rls-identity-helper.md)             | Policies use `private.current_user_id()`, never `auth.uid()`; evaluate the identity helper once per statement.                                   | [PRD D1](PRD.md#engineering-decisions-register-d-01-d-07), [SPEC §6.2–6.3](SPEC.md#63-request-scoped-transaction-model-libdb--proposed-validate-in-spike-a) |
 | Quota failure direction           | [ADR-0011](adr/0011-quota-failure-direction.md)         | Reclaim only after object deletion is confirmed; over-count rather than under-count.                                                             | [PRD D2](PRD.md#engineering-decisions-register-d-01-d-07), [SPEC §12](SPEC.md#12-storage-design--baseline--od-12-d2)                                        |
+| Design system                     | [ADR-0012](adr/0012-adopt-atlas.md)                     | Atlas: slate dark by default, light via `.light`, foreground-only colour, semantic tokens in `app/globals.css`.                                  | [DESIGN](DESIGN.md), [PRD §10](PRD.md#10-ux-requirements)                                                                                                   |
+| Source tree root                  | [ADR-0013](adr/0013-root-level-source-tree.md)          | `app/`, `features/`, `lib/` and `components/` at the repository root; `@/*` maps to `./*`.                                                       | [SPEC §4.1](SPEC.md#41-three-layer-directory-structure--baseline)                                                                                           |
+| Google-only sign-in               | [ADR-0014](adr/0014-google-only-sign-in.md)             | Google is the only provider; no Auth email, verification read from `email_confirmed_at`, local credentials for tests only.                       | [SPEC §5, §13](SPEC.md#5-identity-sessions-and-authentication), [PRD D3](PRD.md#14-product-decisions-register-all-resolved-in-v12)                          |
 
 Rejected alternatives and reversal consequences belong in each ADR; this index deliberately does not duplicate them.
