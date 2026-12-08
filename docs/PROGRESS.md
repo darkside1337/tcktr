@@ -1,10 +1,10 @@
 # Tcktr — Progress
 
-**As of:** 2026-12-08, after validating Google-only sign-in against the hosted project. This file is rewritten wholesale whenever it drifts. It is current state only and is not authoritative for anything; the documents it points to are.
+**As of:** 2026-12-08, after Spike A0 passed against the hosted transaction pooler and the Google callback was confirmed registered. This file is rewritten wholesale whenever it drifts. It is current state only and is not authoritative for anything; the documents it points to are.
 
 ## Current milestone / slice
 
-Foundation. No slice started. Next is **S-00 — Walking skeleton**, blocked only by Spike A0.
+Foundation. S-00 is next and unblocked. No slice started.
 
 ## In flight
 
@@ -12,32 +12,31 @@ Foundation. No slice started. Next is **S-00 — Walking skeleton**, blocked onl
 - [DESIGN.md](DESIGN.md) owns the tokens, component rules, contrast contract and voice. [globals.css](../app/globals.css) implements the semantic tokens and status/priority roles; [layout.tsx](../app/layout.tsx) loads Sen and the tooltip provider.
 - `/design-system` is the single living internal reference: identity, logo, dark and light tokens, primitives, state matrices, product vocabulary, a staff-queue specimen with no page sidebar, ticket detail, customer shell and accessibility. `/design` redirects there; there are no separate guide routes.
 - The shadcn/base-ui primitives in `components/ui` are restyled to Atlas, including the newly installed table, dialog, alert-dialog, dropdown-menu, popover, tooltip, sheet, tabs, checkbox, radio-group, switch, avatar, scroll-area, pagination, breadcrumb, toggle and toggle-group.
-- No feature slice or database code is in flight. The hosted project is linked; Google is enabled as the only provider and a real sign-in produced a session on 2026-12-08 ([ADR-0014](adr/0014-google-only-sign-in.md)). The local stack has no external provider: it exists for RLS and CI tests.
+- No feature slice or database code is in flight. Spike A0 passed: `SET LOCAL ROLE` and both claim settings survive transaction-mode pooling and reset between transactions ([evidence](spikes/A0.md)). No schema or application code changed, and the temporary roles were dropped.
+- The hosted project is linked. Google is enabled as the only provider and a real sign-in produced a session on 2026-12-08 ([ADR-0014](adr/0014-google-only-sign-in.md)). The Google OAuth client accepts `https://mxkjvdiukaibfgsustwy.supabase.co/auth/v1/callback`; an unauthenticated `/auth/v1/authorize` probe reached Google's sign-in page. The local stack has no external provider: it exists for RLS and CI tests.
 
 ## Blocked
 
-- **S-00** is blocked because Spike A0 has not run. Unblocked by running the hosted pooler smoke test ([SPEC §20](SPEC.md#20-technical-spikes-and-release-gates)).
-
-The previous S-00 design blocker is resolved: the design system and its normative owner now exist.
+Nothing blocks S-00. Spike A2 remains pending and must pass before PRD §12 criterion 10 is claimed.
 
 ## Next three actions
 
-1. Run the Spike A0 smoke test against a hosted project.
-2. Confirm the Google OAuth client still carries the hosted callback URL, then treat sign-in as done rather than pending.
-3. Begin S-00: the authenticated shell, organisation creation and the empty P-08 staff queue, built from the Atlas tokens and primitives in `/design-system`.
+1. Begin S-00: the authenticated shell, organisation creation and the empty P-08 staff queue, built from the Atlas tokens and primitives in `/design-system`.
+2. Run Spike A1 with the first migration: authenticated Drizzle and RLS over a direct connection, including the §18 drift gate.
+3. Run Spike A2 against the hosted pooler before PRD §12 criterion 10 is claimed.
 
 ## Gate status
 
-Criteria are not restated here: see [SPEC §20](SPEC.md#20-technical-spikes-and-release-gates) and the milestone mapping in [ROADMAP §6](ROADMAP.md#6-gate-status). The shell and design system exist, but no gate has run, so no gate has passed.
+Criteria are not restated here: see [SPEC §20](SPEC.md#20-technical-spikes-and-release-gates) and the milestone mapping in [ROADMAP §6](ROADMAP.md#6-gate-status). A0 is the only gate that has run; the shell and design system exist.
 
-| Gate                                           | State   |
-| ---------------------------------------------- | ------- |
-| A0 — hosted pooler feasibility                 | Not run |
-| A1 — authenticated Drizzle + RLS               | Not run |
-| A2 — hosted pooler behaviour, Data API closure | Not run |
-| B — SSR sessions and Google sign-in            | Not run |
-| C — storage, quota and Realtime                | Not run |
-| TQ-19 — signed-upload policy branch            | Open    |
+| Gate                                           | State                             |
+| ---------------------------------------------- | --------------------------------- |
+| A0 — hosted pooler feasibility                 | Passed ([evidence](spikes/A0.md)) |
+| A1 — authenticated Drizzle + RLS               | Not run                           |
+| A2 — hosted pooler behaviour, Data API closure | Not run                           |
+| B — SSR sessions and Google sign-in            | Not run                           |
+| C — storage, quota and Realtime                | Not run                           |
+| TQ-19 — signed-upload policy branch            | Open                              |
 
 ## Pointers
 
