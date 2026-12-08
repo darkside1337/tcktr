@@ -201,7 +201,7 @@ Trust in an identifier is never sufficient on its own: a slug, ticket number, at
 
 ## 8. Development & Testing Environment
 
-There is no application scaffold or runnable project command yet. The following is the planned toolchain; commands should be added with the scaffold rather than inferred here.
+The application shell exists and is runnable: `pnpm run dev`, `pnpm run build`, `pnpm run start`, `pnpm run format` and `pnpm run format:check` are the current commands. The database, auth, test and lint toolchain is not installed yet; its commands are added with the first slice (S-00) rather than inferred here.
 
 - Start the local Supabase stack through the CLI and Docker once scaffolded. It supports local RLS and database integration tests; it does not prove hosted pooler behaviour ([SPEC §3 and §20](SPEC.md#20-technical-spikes-and-release-gates)).
 - Use Vitest for feature unit and PostgreSQL/Supabase-role integration suites, including `pgTAP` where specified ([SPEC §15](SPEC.md#15-testing-strategy)).
