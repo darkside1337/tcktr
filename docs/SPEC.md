@@ -7,7 +7,7 @@
 | Product          | **Tcktr**                                                                                                                                            |
 | Status           | Revised baseline — **product decisions (`OD-01`–`OD-13`) and code organization convention adopted; architecture validation required via Spikes A–C** |
 | Version          | 1.3 (supersedes 1.2)                                                                                                                                 |
-| Related document | `PRD.md` (Tcktr PRD v1.2), `REVIEW_REPORT.md`                                                                                                        |
+| Related document | `PRD.md` (Tcktr PRD v1.2)                                                                                                                            |
 | Framework        | Next.js 16 App Router                                                                                                                                |
 | Database         | Supabase PostgreSQL                                                                                                                                  |
 | ORM              | Drizzle ORM                                                                                                                                          |
@@ -16,14 +16,13 @@
 
 Every non-trivial statement in this document carries or sits under one of these statuses. Treat untagged prose as **[BASELINE]**.
 
-| Tag                      | Meaning                                                                                                                                                                          |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **[BASELINE]**           | Chosen project direction (including resolved `OD-01`–`OD-13` and adopted code organization). Chosen, not yet proven in code.                                                     |
-| **[DOCUMENTED]**         | Vendor documentation reviewed during the independent review (2026-12-07; sources in `REVIEW_REPORT.md` Appendix A) states this behavior. It has **not** been exercised in Tcktr. |
-| **[PROPOSED]**           | A proposed technical approach that needs spike validation or final confirmation.                                                                                                 |
-| **[ASSUMPTION]**         | Something treated as true that nobody has checked yet.                                                                                                                           |
-| **[OPEN: TQ-xx]**        | Unresolved technical question (§21).                                                                                                                                             |
-| **[Changed/New — F-xx]** | Change introduced by the independent review; see `REVIEW_REPORT.md`.                                                                                                             |
+| Tag               | Meaning                                                                                                                                                                                                                          |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **[BASELINE]**    | Chosen project direction (including resolved `OD-01`–`OD-13` and adopted code organization). Chosen, not yet proven in code.                                                                                                     |
+| **[DOCUMENTED]**  | Vendor documentation reviewed during the independent review (2026-12-07; sources in [`vendor-sources.md`](vendor-sources.md#appendix-a--what-i-checked-and-where)) states this behavior. It has **not** been exercised in Tcktr. |
+| **[PROPOSED]**    | A proposed technical approach that needs spike validation or final confirmation.                                                                                                                                                 |
+| **[ASSUMPTION]**  | Something treated as true that nobody has checked yet.                                                                                                                                                                           |
+| **[OPEN: TQ-xx]** | Unresolved technical question (§21).                                                                                                                                                                                             |
 
 ---
 
@@ -49,8 +48,8 @@ Engineering principles:
 5. **One source of truth:** business invariants are centralized in feature modules and protected by database constraints where possible.
 6. **Observable correctness:** critical security and workflow behavior is tested.
 7. **Incremental complexity:** do not introduce abstractions, folders, or layers before a requirement needs them.
-8. **Fail closed:** forgetting a security wrapper must produce an error, never silently broader access. **[New — F-02]**
-9. **Every access path counts:** the browser can reach Supabase-provided endpoints (Data API, Storage, and Realtime) directly. Rules that hold only in Tcktr's own server code do not hold. **[New — F-02]**
+8. **Fail closed:** forgetting a security wrapper must produce an error, never silently broader access.
+9. **Every access path counts:** the browser can reach Supabase-provided endpoints (Data API, Storage, and Realtime) directly. Rules that hold only in Tcktr's own server code do not hold.
 
 ## 2. System context
 
@@ -199,10 +198,10 @@ tests/
 - **Client Components (`"use client"`)** are used only when browser interactivity, client state, or the Realtime notification subscription (`OD-11`) requires them.
 - **Server Actions (`actions.ts`)** are transport adapters, not authorization boundaries by themselves; `mutations.ts` must enforce authorization even if called directly.
 - **Route Handlers (`app/api/**/route.ts`)** are used for non-form HTTP semantics such as signed download redirects and streaming responses, and must delegate business logic to `features/*/mutations.ts` or `queries.ts` after authenticating and validating input. Attachment **bytes** are never proxied through a Route Handler (`§12`).
-- **Proxy (`proxy.ts`) is for session refresh and redirect hints only.** **[DOCUMENTED]** Next.js 16 renamed `middleware` to `proxy` (default Node.js runtime), and Server Functions execute as POST requests to their host route, meaning a Proxy matcher can skip them. Never rely on `proxy.ts` for authorization. **[Changed — F-26]**
+- **Proxy (`proxy.ts`) is for session refresh and redirect hints only.** **[DOCUMENTED]** Next.js 16 renamed `middleware` to `proxy` (default Node.js runtime), and Server Functions execute as POST requests to their host route, meaning a Proxy matcher can skip them. Never rely on `proxy.ts` for authorization.
 - Do not pass secrets, privileged clients, or `server-only` modules into client bundles.
 
-### 4.3 Active organization context — **[BASELINE] [New — F-07]**
+### 4.3 Active organization context — **[BASELINE]**
 
 All organization-scoped routes live under `/o/[orgSlug]/...`. On every request, `lib/tenant` resolves `orgSlug` to `organization_id` from the database and verifies the caller's **active** membership and role for that organization inside the request-scoped transaction. Do not store "current organization" in a cookie or client state as a source of truth (a "last used organization" cookie is permitted solely as a redirect hint on `/`).
 
@@ -226,13 +225,13 @@ Requirements:
 - Use the supported Supabase SSR integration for Next.js, with separate browser and server client builders in `lib/auth`.
 - Refresh and propagate session cookies in `proxy.ts` using the current supported SSR guidance. **[DOCUMENTED]**
 - Never accept a client-supplied user ID. Never trust `getSession()` data on the server for authorization decisions: **[DOCUMENTED]** it reads the cookie without revalidation.
-- **Verification method per operation [PROPOSED] [OPEN: TQ-11] [New — F-11]:**
+- **Verification method per operation [PROPOSED] [OPEN: TQ-11]:**
   - **[DOCUMENTED]** `getClaims()` verifies the token signature (locally against cached public keys on asymmetric-key projects; via the Auth server on legacy symmetric-secret projects).
   - **[ASSUMPTION]** Local verification means a token for a user who has since signed out or been banned remains valid until expiry; hence roles never live in JWT claims.
   - **[DOCUMENTED]** `getUser()` queries the Auth server for a fresh user record at the cost of a network round trip.
   - Baseline rule: use `getClaims()` in `queries.ts` for ordinary reads; use `getUser()` in `mutations.ts` for identity-sensitive operations (invitation acceptance, membership changes, role/email comparisons, and account deletion).
-- **The claims injected into PostgreSQL (`§6.3`) must be the verified claims returned by `lib/auth`**, never a bare JWT decode. **[New — F-11]**
-- **Never store organization roles or memberships in JWT claims or user metadata.** **[New — F-11]** Membership and role are read from `memberships` inside every request transaction so `ORG-08` (immediate access revocation) takes effect immediately.
+- **The claims injected into PostgreSQL (`§6.3`) must be the verified claims returned by `lib/auth`**, never a bare JWT decode.
+- **Never store organization roles or memberships in JWT claims or user metadata.** Membership and role are read from `memberships` inside every request transaction so `ORG-08` (immediate access revocation) takes effect immediately.
 - **Email verification (`AUTH-07` — **P0**):** an invitation can be accepted only by a signed-in user whose verified email matches the invited address (`OD-01`, `OD-08`). Read verification from `auth.users.email_confirmed_at` (`getUser()`, or inside `P-3`). Never read `user_metadata.email_verified`: there is no top-level `email_verified` claim, and user metadata is writable by the user (observed on the hosted project, 2026-12-08). Google sets `email_confirmed_at` when it creates the identity, so no confirmation mail exists to send.
 - **Profile provisioning (`AUTH-04`):** create the `profiles` row via a database trigger on `auth.users` or idempotently on first authenticated request (`P-1` in `§6.5`) **[OPEN: TQ-12]**.
 
@@ -240,9 +239,9 @@ Requirements:
 
 ### 6.1 Required behavior
 
-All Drizzle queries in `features/*/queries.ts` and `features/*/mutations.ts` executed for an authenticated user must run through `lib/db`'s request-scoped transaction wrapper under a database role and request context for which PostgreSQL evaluates that user's RLS policies. Ordinary user operations must never connect with a role that bypasses RLS, and the _default_ state of a database connection must fail closed (`permission denied` on domain tables). **[Changed — F-02]**
+All Drizzle queries in `features/*/queries.ts` and `features/*/mutations.ts` executed for an authenticated user must run through `lib/db`'s request-scoped transaction wrapper under a database role and request context for which PostgreSQL evaluates that user's RLS policies. Ordinary user operations must never connect with a role that bypasses RLS, and the _default_ state of a database connection must fail closed (`permission denied` on domain tables).
 
-### 6.2 Database roles and Data API exposure — **[PROPOSED] [OPEN: TQ-02] [New — F-02]**
+### 6.2 Database roles and Data API exposure — **[PROPOSED] [OPEN: TQ-02]**
 
 1. **Close Data API on domain tables:** Domain tables in `public` (or a dedicated schema) have **no** `SELECT`/`INSERT`/`UPDATE`/`DELETE` grants to `anon`, `authenticated`, or `service_role` via PostgREST, preventing clients from bypassing `mutations.ts` workflow rules via direct REST calls.
 2. **Dedicated application role:** Request-path transactions in `lib/db` execute under a dedicated role (`tcktr_app`, `NOLOGIN`, non-owner, no `BYPASSRLS`), entered via `SET LOCAL ROLE tcktr_app` from a restricted login role. All domain RLS policies target `TO tcktr_app`, and all domain tables use `ENABLE ROW LEVEL SECURITY` **and** `FORCE ROW LEVEL SECURITY`. Create the roles explicitly:
@@ -271,7 +270,7 @@ All Drizzle queries in `features/*/queries.ts` and `features/*/mutations.ts` exe
 1. Receive verified claims from `lib/auth` (`§5`).
 2. Acquire a connection from the pool using the non-owner, non-`BYPASSRLS` login role.
 3. Begin a PostgreSQL transaction (`BEGIN`).
-4. Execute `SET LOCAL ROLE tcktr_app` (hardcoded identifier, never user-supplied) and set both claim settings with **bound parameters**: `set_config('request.jwt.claims', $1, true)` and `set_config('request.jwt.claim.sub', $2, true)`. Both are required: some local-stack `auth.uid()` implementations read only the singular key, so setting the JSON claims alone breaks parity between local and hosted. **[New — F-17, D1]**
+4. Execute `SET LOCAL ROLE tcktr_app` (hardcoded identifier, never user-supplied) and set both claim settings with **bound parameters**: `set_config('request.jwt.claims', $1, true)` and `set_config('request.jwt.claim.sub', $2, true)`. Both are required: some local-stack `auth.uid()` implementations read only the singular key, so setting the JSON claims alone breaks parity between local and hosted. **[D1]**
 5. Pass the transaction-scoped Drizzle `tx` handle into `fn(tx)` (`queries.ts` or `mutations.ts`).
 6. Commit on success or roll back on any thrown error (transaction-local role and claims reset automatically at transaction end).
 7. Release the connection on every path.
@@ -284,7 +283,7 @@ All Drizzle queries in `features/*/queries.ts` and `features/*/mutations.ts` exe
 - Migrations run over a direct (non-pooled) connection separate from runtime request execution.
 - Integration tests must verify: (a) sequential requests for two different users on a single-connection pool (`max: 1`) have zero identity leakage, and (b) an unwrapped Drizzle query fails closed.
 
-### 6.5 Privileged operations register — **[New — F-04]**
+### 6.5 Privileged operations register
 
 Operations that cannot execute under ordinary user RLS must use an enumerated, reviewed mechanism (`SECURITY DEFINER` PostgreSQL function with pinned `SET search_path = ''`, restricted `EXECUTE` grants, and internal authorization checks). Any privileged bypass outside this table is a release blocker.
 
@@ -359,7 +358,7 @@ Roles: `owner`, `admin`, `agent`, `customer`, stored on `memberships` and scoped
 - Enable and force RLS on every domain table; default to deny-all.
 - Use `USING` for row visibility/update eligibility and `WITH CHECK` for inserted/updated row validity.
 - Avoid recursive policies on `memberships` by using `STABLE` `SECURITY DEFINER` role-lookup helpers with pinned `search_path`.
-- Apply visibility restrictions to every table that can expose internal-note existence or content: `messages`, `message_attachments`, `audit_events`, and `notifications`. **[New — F-03]**
+- Apply visibility restrictions to every table that can expose internal-note existence or content: `messages`, `message_attachments`, `audit_events`, and `notifications`.
 - Test every policy with real Supabase-role JWT contexts through `lib/db`.
 
 ## 8. Proposed data model
@@ -585,7 +584,7 @@ Playwright tests covering multi-org switching, invite-only customer onboarding (
 
 Separate local, preview/test, and production environments:
 
-- `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (client-safe). **[Changed — F-26]**
+- `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (client-safe).
 - `DATABASE_URL` (restricted login role for `lib/db` request transactions) and `DIRECT_DATABASE_URL` (migrations only).
 - `SUPABASE_SECRET_KEY` (server-only, never imported in client bundles or ordinary feature queries).
 - `NEXT_PUBLIC_APP_URL` (used when formatting copyable `/invite/[token]` links in `OD-08`).
