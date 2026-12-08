@@ -27,6 +27,12 @@ Every fact has one owner. Read the owner; do not trust a copy.
 
 `pnpm install` installs the toolchain, `pnpm run dev` starts the development server and `pnpm run build` builds the application. Test and lint are **not yet available**; they arrive with the first slice, so do not invent command names for them.
 
+### Supabase MCP
+
+Project-scoped MCP configuration lives in `opencode.json`. The `supabase` server targets the local stack at `http://127.0.0.1:54321/mcp`; start it with `pnpm dlx supabase start` before using the tools. All tools the local server exposes are enabled, so writes are possible.
+
+Drizzle remains the owner of durable schema changes. Do not use MCP `apply_migration` or ad-hoc DDL through `execute_sql` as a migration path. A `supabase-hosted` connection, when added, must stay project-scoped with `project_ref`. MCP results are not evidence for Spike A0 or A2; those require a real `tcktr_login` connection through Supavisor.
+
 ## 4. The six seams
 
 A slice declares which seams it exercises. These definitions are canonical; ROADMAP and every test plan point here.
