@@ -2,7 +2,7 @@
 
 ## What this is
 
-This file is the enforceable quality bar. It exists because agents under pressure quietly weaken tests, assertions and specifications to reach green, and a written bar makes that visible in the diff. The agreed bar is not a number: every declared seam is exercised, and every slice's exit tests pass. There is deliberately no coverage threshold.
+This file is the enforceable quality bar. It exists because agents under pressure quietly weaken tests, assertions and specifications to reach green, and a written bar makes that visible in the diff. The agreed bar is not a number: every [declared seam](SEAMS.md) is exercised, and every slice's exit tests pass. There is deliberately no coverage threshold.
 
 ## Non-negotiable constraints
 

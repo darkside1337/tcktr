@@ -4,7 +4,7 @@
 
 This document owns delivery: milestones, capability slices, their order, dependencies and exit criteria. It answers what is built next and how we know a slice is finished.
 
-It defers everything else. [PRD.md](PRD.md) owns requirements, priorities and success criteria; [SPEC.md](SPEC.md) owns the technical contract; [PROGRESS.md](PROGRESS.md) owns current state; [AGENTS.md](AGENTS.md) owns engineering conventions, including the canonical definitions of the seam names used here; [docs/adr/](adr/README.md) owns decision rationale.
+It defers everything else. [PRD.md](PRD.md) owns requirements, priorities and success criteria; [SPEC.md](SPEC.md) owns the technical contract; [PROGRESS.md](PROGRESS.md) owns current state; [AGENTS.md](../AGENTS.md) owns engineering conventions; [SEAMS.md](SEAMS.md) owns the canonical seam definitions used here; [docs/adr/](adr/README.md) owns decision rationale.
 
 Release sequencing, milestone scope and exit criteria moved here from PRD §15. The PRD now points here and does not duplicate them.
 
@@ -69,7 +69,7 @@ Deployment from documented instructions, seeded demo data, the architecture diag
 
 ## 4. Slice catalogue
 
-`Depends on` means the slice's exit tests cannot pass earlier. Seam names are defined in AGENTS.md; the catalogue names which apply. Screen coverage per slice is mapped in [FLOWS.md](FLOWS.md); this catalogue does not restate screens.
+`Depends on` means the slice's exit tests cannot pass earlier. Seam names are defined in [SEAMS.md](SEAMS.md); the catalogue names which apply. Screen coverage per slice is mapped in [FLOWS.md](FLOWS.md); this catalogue does not restate screens.
 
 | ID   | Slice                            | Outcome                                                                                                                                                | Depends on                         | Seams                                                                | Size |
 | ---- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- | -------------------------------------------------------------------- | ---- |
