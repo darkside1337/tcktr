@@ -314,7 +314,7 @@ function Overlays() {
             {(
               [
                 ["np-status", "Status", "Open"],
-                ["np-assignee", "Assignee", "Priya Nair"],
+                ["np-assignee", "Assignee", "Emma Nair"],
               ] as const
             ).map(([id, label, value]) => (
               <div key={id} className="flex flex-col gap-1.5">
@@ -499,10 +499,10 @@ function Identity() {
     <Surface>
       <div className="flex items-center gap-3">
         <Avatar size="lg">
-          <AvatarFallback>PN</AvatarFallback>
+          <AvatarFallback>EH</AvatarFallback>
         </Avatar>
         <div className="min-w-0">
-          <p className={`font-medium ${UI}`}>Priya Nair</p>
+          <p className={`font-medium ${UI}`}>Emma Nair</p>
           <p className={CAP}>Agent</p>
         </div>
       </div>
@@ -573,10 +573,10 @@ function Segments() {
 
 const AUDIT: Array<[LucideIcon, string, string]> = [
   [ArrowUp, "Maya moved TCK-1042 to In progress", "12 minutes ago"],
-  [UserPlus, "Priya assigned TCK-1042 to herself", "18 minutes ago"],
+  [UserPlus, "Emma assigned TCK-1042 to herself", "18 minutes ago"],
   [StickyNote, "Daniel added a note to TCK-1041", "41 minutes ago"],
   [Mail, "Maya invited nadia@northwindsupply", "2 hours ago"],
-  [UserCog, "Priya changed Tom Becker's role", "Yesterday"],
+  [UserCog, "Emma changed Tom Becker's role", "Yesterday"],
 ];
 
 function AuditList() {

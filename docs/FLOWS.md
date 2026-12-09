@@ -65,7 +65,7 @@ Use it to check that a screen has a requirement behind it, to design every state
 
 - **Infinite scroll in the staff inbox.** Agents audit a queue; without a total and a page position they cannot tell whether they have seen everything.
 - **Optimistic assignment or status change.** A concurrent update can conflict; show pending, then confirmed or conflicted, never success before the server accepts it.
-- **A customer-facing vocabulary that mirrors the internal workflow.** Priority, assignee, "unassigned" and raw enum labels tell customers about a system they are not in.
+- **A customer-facing vocabulary that mirrors the internal workflow.** Priority, assignee, "unassigned" and raw enum labels tell customers about a system they are not in. The customer status labels are **Open**, **In progress**, **Waiting for you**, **Resolved** and **Closed**: `waiting_for_customer` reads "Waiting for you", because the customer owes the reply. Staff screens keep their own wording.
 - **Date-only timestamps in a reply stream.** Relative time with the absolute value on focus makes sequence readable.
 - **A dialog containing attachments or a long description.** Dismissal loses work and the file picker fights the dialog.
 - **The same shell for staff and customers.** It leaks queues, members and audit.
@@ -137,6 +137,21 @@ Role abbreviations: O owner, A admin, Ag agent, C customer. "All" includes every
 | P-21 | Not found and no access             | In place; no route                       | Refuse without confirming that a resource exists.                     | Return to own landing          | All                       | Unknown route, unknown slug, no membership, suspended or removed membership, another customer's ticket.                     |
 | P-22 | Error and session expired           | In place; no route                       | Recover from a failed request or a lost session.                      | Sign in or retry               | All                       | Transient failure, session expired mid-action, repeated failure, draft preserved, action already completed.                 |
 | P-23 | Access denied for role              | In place; no route                       | Explain a role boundary inside an organisation the person belongs to. | Go to an allowed screen        | All members               | Agent on audit, invitations or settings; customer on a staff route; admin on an owner-only action.                          |
+
+### 5.1 Screen to component map
+
+The components each designed screen's frames use, aggregated across states and widths. Frame ids, counts and per-state variants are not repeated here.
+
+| Screen                           | Components                                                                                                                                                                                                                               |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P-01 Sign in                     | AuthCard, AuthShell, ErrorNotice, GoogleButton                                                                                                                                                                                           |
+| P-06 Invitation acceptance       | AccountLine, AuthCard, AuthShell, Button, ErrorNotice, InviteDetails, QuietAction                                                                                                                                                        |
+| P-07 Organisation selection      | AccountLine, AuthCard, AuthShell, Button, Dialog, Input, OrgPickerRow, QuietAction                                                                                                                                                       |
+| P-08 Ticket list for staff       | AppHeader, Button, EmptyState, FilterOption, FilterSelect, PageHeader, Pagination, QueueRow, SearchField, SidebarNav, SidebarNavItem                                                                                                     |
+| P-09 Ticket list for customers   | Button, CustomerHeader, EmptyState, FilterSelect, PageHeader, Pagination, RequestRow, SearchField                                                                                                                                        |
+| P-10 Ticket detail for staff     | AppHeader, AttachmentRow, BackLink, Button, DetailChoice, DetailSheet, HistoryRow, MessageEntry, PersonRow, PriorityLabel, QuietAction, RailSection, SidebarNav, SidebarNavItem, StatusBadge, Textarea, TicketDetailsBody, TicketSummary |
+| P-11 Ticket detail for customers | AttachmentRow, BackLink, Button, CustomerHeader, MessageEntry, QuietAction, RequestComposer, StatusBadge, Textarea                                                                                                                       |
+| P-12 Create ticket               | AttachmentField, BackLink, Button, CustomerHeader, Input, QuietAction, Textarea                                                                                                                                                          |
 
 ## 6. Screen detail
 

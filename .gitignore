@@ -23,3 +23,8 @@ test-results/
 # Supabase local state
 supabase/.branches/
 supabase/.temp/
+
+.agents
+
+# Temporary design working file; deleted when the Doop designs are ported
+docs/DESIGN-BATCHES.md

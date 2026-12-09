@@ -197,7 +197,7 @@ motion:
 ## Voice & Content Strategy
 
 - **Tone of voice:** Calm, precise and plain. Write like a competent colleague: short sentences, no exclamation marks, no marketing hyperbole and no apology for a system that is working.
-- **Capitalisation:** Sentence case everywhere — headings, buttons, form labels, menu items and table headers. Only proper names, ticket keys (`TCK-1042`) and the product name are capitalised differently.
+- **Capitalisation:** Sentence case everywhere — headings, buttons, form labels, menu items and table headers. Only proper names, ticket keys (`TCK-1042`) and the product name are capitalised differently. A ticket key renders as `TCK-<number>`, the number being the per-organisation sequence; the URL carries the bare number.
 - **Spelling:** British English. Use "organisation", "prioritise", "behaviour" and "colour" in interface copy, matching the product's domain language.
 - **Terminology:** A **ticket** has a **subject**, a **conversation**, **replies**, **internal notes**, a **status**, a **priority** and an **assignee**. Staff work a **queue**; a person is a **member**. Never call a ticket a "case", "issue" or "project".
 - **Button and action labels:** Name the outcome with a verb phrase — "Send reply", "Change status", "Invite member", "Suspend member". Never use "OK", "Submit" or "Yes".
@@ -209,7 +209,9 @@ motion:
 
 The component vocabulary is built from the tokens above. Buttons are pills with a 36px default height; inputs and selects are 6px inline shapes with a 1px `control` boundary; cards and dialogs are 12px surface panels with a 1px `border` and 24px padding; queue rows are 56px with a hairline divider between them.
 
-Two-polarity convention: the unsuffixed component tokens describe the **default dark reading**. Every `{colors.dark.*}` reference below has a same-named `{colors.light.*}` counterpart, and the `-light` components show the roles that only exist in the light reading. Components do not change shape, type, radius or spacing between readings; only the referenced colour changes.
+A control is 36px tall at fine pointers. At `pointer: coarse` it keeps that 36px visual and gains a 44px target through padding or a pseudo-element, so desktop density and touch comfort are both true. Never infer pointer type from viewport width.
+
+Two-polarity convention: the unsuffixed component tokens describe the **default dark reading**. Every `{colors.dark.*}` reference below has a same-named `{colors.light.*}` counterpart, and the `-light` components show the roles that only exist in the light reading. Components do not change shape, type, radius or spacing between readings; only the referenced colour changes. The canvas documents the dark reading only; the light reading is verified in the browser against the same tokens.
 
 The fourteen core components are `button-primary`, `button-primary-hover`, `button-secondary`, `button-ghost`, `button-destructive`, `input`, `textarea`, `select`, `checkbox`, `chip`, `card`, `dialog`, `queue-row` and `sidebar-nav`. The remaining entries document the one-job roles that make the system complete: page shell, separators, control outlines, disabled controls, focus rings, success notices, status dots and priority labels.
 
@@ -443,6 +445,8 @@ components:
 ```
 
 Notes that the tokens cannot express: every control has a visible 2px focus ring at 2px offset; the chip is neutral with a hairline and a 6px status dot; the internal-note surface is `surface-container` with a lock glyph and an explicit "Only staff can see this" label; and the priority indicator is a glyph plus a word, with a coloured dot only for Urgent.
+
+The single documented exception to the ultramarine-fill rule is the Google sign-in button: Google's official white button with the real multicolour G mark, never recoloured or restyled to Atlas. It appears only on the sign-in screen ([P-01](FLOWS.md)).
 
 ### Logo
 

@@ -441,7 +441,7 @@ function Composer({ audience }: { audience: "staff" | "customer" }) {
 const HISTORY = [
   ["Elena Fischer opened the request", conversation[0]],
   ["Daniel added an internal note", conversation[3]],
-  ["Priya sent the last reply", conversation[5]],
+  ["Emma sent the last reply", conversation[5]],
 ] as const;
 
 function RailRow({ label, children }: { label: string; children: ReactNode }) {

@@ -1427,7 +1427,7 @@ function Controls() {
               >
                 <Input
                   id="design-assignee"
-                  defaultValue="Priya Nair"
+                  defaultValue="Emma Hartley"
                   className="text-base"
                 />
               </Field>
@@ -1494,7 +1494,7 @@ function Controls() {
             </p>
             <div className="mt-2 flex items-center gap-3">
               <Initials initials="MO" size="sm" />
-              <Initials initials="PN" size="default" />
+              <Initials initials="EH" size="default" />
               <Initials initials="EF" size="lg" />
               <span className="text-[13px] leading-5 text-muted-foreground">
                 A name always sits beside it.
@@ -2002,7 +2002,7 @@ function FilterBar() {
             </SelectGroup>
           </SelectContent>
         </Select>
-        <Select items={ASSIGNEE_FILTER_ITEMS} defaultValue="priya">
+        <Select items={ASSIGNEE_FILTER_ITEMS} defaultValue="emma">
           <SelectTrigger
             aria-label="Filter by assignee"
             className="w-full text-base"
@@ -2027,7 +2027,7 @@ function FilterBar() {
         </span>
         <FilterChip label="Status: Open" />
         <FilterChip label="Priority: High" />
-        <FilterChip label="Assignee: Priya Nair" />
+        <FilterChip label="Assignee: Emma Hartley" />
         <button
           type="button"
           className={clsx(
