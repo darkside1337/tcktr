@@ -137,6 +137,8 @@ The staff shell is a 1440px frame with a 200px sidebar and a 1200px content meas
 
 Spacing is deliberately generous rather than dense. Panels are separated by the canvas, not by shadows, and a context rail is 280px wide so the conversation keeps its measure. At 320px the columns drop, rows stack and the composer stays inline; no page scrolls horizontally.
 
+**Admin tables (P-13, P-14, P-17).** Members, invitations and audit share one six-column grid, set per table as `--admin-grid: minmax(0, 1fr) 148px 132px 112px 128px 56px`: the record cell first, four fixed information columns, then a 56px trailing action cell. The panel is 1176px at 1440 (1440 − 200 rail − 2×32 padding). The header is 40px in caption weight 600 on `surface-container` with a hairline below; rows are 64px with a hairline divider and 16px column gaps. Member headers read Member / Role / Status / Added / Last active / (empty); invitation headers read Recipient / Role / Status / Sent / Expires / (empty). Status is text, never colour alone: Active uses `success`, Suspended `error`, Removed `disabled`; Pending uses `on-surface-variant`, Expired and Revoked `disabled`. At 900px and below the table becomes stacked record cards with no header row.
+
 ```yaml
 spacing:
   base: 4px
@@ -213,7 +215,11 @@ A control is 36px tall at fine pointers. At `pointer: coarse` it keeps that 36px
 
 Two-polarity convention: the unsuffixed component tokens describe the **default dark reading**. Every `{colors.dark.*}` reference below has a same-named `{colors.light.*}` counterpart, and the `-light` components show the roles that only exist in the light reading. Components do not change shape, type, radius or spacing between readings; only the referenced colour changes. The canvas documents the dark reading only; the light reading is verified in the browser against the same tokens.
 
-The fourteen core components are `button-primary`, `button-primary-hover`, `button-secondary`, `button-ghost`, `button-destructive`, `input`, `textarea`, `select`, `checkbox`, `chip`, `card`, `dialog`, `queue-row` and `sidebar-nav`. The remaining entries document the one-job roles that make the system complete: page shell, separators, control outlines, disabled controls, focus rings, success notices, status dots and priority labels.
+The fourteen core components are `button-primary`, `button-primary-hover`, `button-secondary`, `button-ghost`, `button-destructive`, `input`, `textarea`, `select`, `checkbox`, `chip`, `card`, `dialog`, `queue-row` and `sidebar-nav`. The remaining entries document the one-job roles that make the system complete: page shell, separators, control outlines, disabled controls, focus rings, notices, status dots and priority labels.
+
+**Notices.** `InlineNotice` carries three tones. `error` is a blocking run-in sentence in error ink with no panel; `warning` is a quiet neutral notice and `success` confirms an action in place, both on a `surface-container` panel with the 12px surface radius and 8px/16px padding.
+
+**Confirmation dialogs.** A confirmation is one step through `ConfirmDialog`: a Cancel ghost and a confirm labelled verb plus object. Plain confirmation covers recoverable or renaming actions — a slug change, suspend, remove, reactivate, resend or revoke. The destructive tone is reserved for actions that end access: suspend, remove and revoke; a slug change and reactivation stay primary. Typed confirmation is kept for irreversible identity deletion only (P-20); the action list and its consequences belong to [FLOWS §2.3](FLOWS.md#23-confirmation-tiers) and are not restated here. The body names the consequence and what is retained, never a blanket "Are you sure?", and saving settings never opens a dialog.
 
 ```yaml
 components:
@@ -330,11 +336,11 @@ components:
     backgroundColor: "{colors.dark.focus}"
     height: 2px
   success-notice:
-    backgroundColor: "{colors.dark.surface}"
+    backgroundColor: "{colors.dark.surface-container}"
     textColor: "{colors.dark.success}"
-    typography: "{typography.caption}"
-    rounded: "{rounded.inline}"
-    padding: "{spacing.md}"
+    typography: "{typography.body}"
+    rounded: "{rounded.surface}"
+    padding: "{spacing.sm} {spacing.md}"
   status-dot-open:
     backgroundColor: "{colors.dark.status-open}"
     rounded: "{rounded.pill}"
