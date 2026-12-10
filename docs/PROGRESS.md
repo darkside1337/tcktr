@@ -1,6 +1,6 @@
 # Tcktr — Progress
 
-**As of:** 2026-12-09, after Spike A0 passed against the hosted transaction pooler and the Google callback was confirmed registered. This file is rewritten wholesale whenever it drifts. It is current state only and is not authoritative for anything; the documents it points to are.
+**As of:** 2026-12-10, after the batch 4–6 Doop design audit and cleanup. This file is rewritten wholesale whenever it drifts. It is current state only and is not authoritative for anything; the documents it points to are.
 
 ## Current milestone / slice
 
@@ -12,7 +12,7 @@ Foundation. S-00 is next and unblocked. No slice started.
 - [DESIGN.md](DESIGN.md) owns the tokens, component rules, contrast contract and voice. [globals.css](../app/globals.css) implements the semantic tokens and status/priority roles; [layout.tsx](../app/layout.tsx) loads Sen and the tooltip provider.
 - `/design-system` is the single living internal reference: identity, logo, dark and light tokens, primitives, state matrices, product vocabulary, a staff-queue specimen with no page sidebar, ticket detail, customer shell and accessibility. `/design` redirects there; there are no separate guide routes.
 - The shadcn/base-ui primitives in `components/ui` are restyled to Atlas, including the newly installed table, dialog, alert-dialog, dropdown-menu, popover, tooltip, sheet, tabs, checkbox, radio-group, switch, avatar, scroll-area, pagination, breadcrumb, toggle and toggle-group.
-- Three design batches are complete on the Doop canvas: 39 frames — 14 staff, 13 customer and 12 auth — each independently reviewed on 9 December. Two component-prop limits remain: `Pagination` has no page-count prop and `QuietAction` has no `aria-label` prop. `Input` gained `invalid`, `error`, `type` and a working `placeholder` binding in batch 3.
+- Three design batches and their follow-up audit are complete on the Doop canvas and signed off by the human on 10 December: 39 app frames — 14 staff, 13 customer and 12 auth — reviewed on 9 December, then audited and corrected on 10 December (batch 4), and now `ready_for_dev`; the component catalogue was cleaned and `MessageEntry` gained a phone-head prop (batch 5); the prototype now covers 61 interactions, including the staff phone/tablet surface (batch 6). Canvas totals: 85 frames, of which 39 screens are approved and the 46 reference frames (45 catalogue, one Atlas sheet) stay `draft`; 45 components. Two component-prop limits remain: `Pagination` has no page-count prop and `QuietAction` has no `aria-label` prop. `Input` gained `invalid`, `error`, `type` and a working `placeholder` binding in batch 3.
 - No feature slice or database code is in flight. Spike A0 passed: `SET LOCAL ROLE` and both claim settings survive transaction-mode pooling and reset between transactions ([evidence](spikes/A0.md)). No schema or application code changed, and the temporary roles were dropped.
 - The hosted project is linked. Google is enabled as the only provider and a real sign-in produced a session on 2026-12-08 ([ADR-0014](adr/0014-google-only-sign-in.md)). The Google OAuth client accepts `https://mxkjvdiukaibfgsustwy.supabase.co/auth/v1/callback`; an unauthenticated `/auth/v1/authorize` probe reached Google's sign-in page. The local stack has no external provider: it exists for RLS and CI tests.
 

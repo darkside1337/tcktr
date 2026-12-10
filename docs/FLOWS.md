@@ -150,8 +150,8 @@ The components each designed screen's frames use, aggregated across states and w
 | P-08 Ticket list for staff       | AppHeader, Button, EmptyState, FilterOption, FilterSelect, PageHeader, Pagination, QueueRow, SearchField, SidebarNav, SidebarNavItem                                                                                                     |
 | P-09 Ticket list for customers   | Button, CustomerHeader, EmptyState, FilterSelect, PageHeader, Pagination, RequestRow, SearchField                                                                                                                                        |
 | P-10 Ticket detail for staff     | AppHeader, AttachmentRow, BackLink, Button, DetailChoice, DetailSheet, HistoryRow, MessageEntry, PersonRow, PriorityLabel, QuietAction, RailSection, SidebarNav, SidebarNavItem, StatusBadge, Textarea, TicketDetailsBody, TicketSummary |
-| P-11 Ticket detail for customers | AttachmentRow, BackLink, Button, CustomerHeader, MessageEntry, QuietAction, RequestComposer, StatusBadge, Textarea                                                                                                                       |
-| P-12 Create ticket               | AttachmentField, BackLink, Button, CustomerHeader, Input, QuietAction, Textarea                                                                                                                                                          |
+| P-11 Ticket detail for customers | AttachmentRow, BackLink, Button, CustomerHeader, MessageEntry, QuietAction, RequestComposer, StatusBadge, Textarea, TicketHead                                                                                                           |
+| P-12 Create ticket               | AttachmentField, BackLink, Button, CustomerHeader, Input, QuietAction, RequestHead, Textarea                                                                                                                                             |
 
 ## 6. Screen detail
 
