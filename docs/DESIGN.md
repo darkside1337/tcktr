@@ -450,7 +450,7 @@ The single documented exception to the ultramarine-fill rule is the Google sign-
 
 ### Logo
 
-The logo is asset art, not type. The wordmark is outlined Inter with negative tracking, shipped as vectors in `public/brand`, and is never set in Sen; there is no separate logo typeface in the UI. The mark uses lagoon `#08BFA5` and navy `#0B1B35`, which are asset-only values and not UI tokens. Lagoon is never used for text — it measures 2.33:1 on white — and the reverse lockup swaps to white on dark surfaces.
+The logo is asset art, not type. The wordmark is outlined Inter with negative tracking, shipped as vectors in `public/brand`, and is never set in Sen; there is no separate logo typeface in the UI. The mark uses lagoon `#08BFA5` and navy `#0B1B35`, which are asset-only values and not UI tokens. Lagoon is never used for text — it measures 2.33:1 on white — and the reverse lockup swaps to white on dark surfaces. The reverse file is transparent art: it carries no plate or backing, so it must sit on a dark surface such as the app navy `#0B1B35` or the `#101010` canvas rather than composited on its own.
 
 ## Do's and Don'ts
 
