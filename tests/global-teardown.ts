@@ -2,11 +2,37 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
+import { deleteRunOwnedRows, findRunOrganizationIds } from "./support/cleanup";
 
 const RUN_IDS_DIR = "test-results/run-ids";
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1"];
 
-export default async function globalTeardown() {
+export function readRunIds(runIdsDir: string) {
+  const files = existsSync(runIdsDir)
+    ? readdirSync(runIdsDir).filter((file) => file.endsWith(".json"))
+    : [];
+
+  const runIds = new Set<string>();
+  for (const file of files) {
+    try {
+      const parsed = JSON.parse(
+        readFileSync(join(runIdsDir, file), "utf8"),
+      ) as { runId?: unknown };
+      if (typeof parsed.runId === "string") {
+        runIds.add(parsed.runId);
+      }
+    } catch {
+      console.warn(`Could not read e2e run id file ${file}`);
+    }
+  }
+
+  return { runIds, files };
+}
+
+// Deletes only the rows and users that carry one of the recorded run ids, and
+// does so per run so a crashed worker's memberships can never block the next
+// run's profiles from being removed.
+export async function teardownRunIds(runIdsDir = RUN_IDS_DIR) {
   if (existsSync(".env.test")) {
     process.loadEnvFile(".env.test");
   }
@@ -27,29 +53,9 @@ export default async function globalTeardown() {
     return;
   }
 
-  if (!existsSync(RUN_IDS_DIR)) {
-    return;
-  }
-
-  const files = readdirSync(RUN_IDS_DIR).filter((file) =>
-    file.endsWith(".json"),
-  );
+  const { runIds, files } = readRunIds(runIdsDir);
   if (files.length === 0) {
     return;
-  }
-
-  const runIds = new Set<string>();
-  for (const file of files) {
-    try {
-      const parsed = JSON.parse(
-        readFileSync(join(RUN_IDS_DIR, file), "utf8"),
-      ) as { runId?: unknown };
-      if (typeof parsed.runId === "string") {
-        runIds.add(parsed.runId);
-      }
-    } catch {
-      console.warn(`Could not read e2e run id file ${file}`);
-    }
   }
 
   const admin = createClient(supabaseUrl, secretKey, {
@@ -58,7 +64,7 @@ export default async function globalTeardown() {
 
   // Only users whose address carries a run id from this checkout's files are
   // in scope; another run's users are never touched.
-  const ids: string[] = [];
+  const usersByRun = new Map<string, string[]>();
   for (let page = 1; ; page += 1) {
     const { data, error } = await admin.auth.admin.listUsers({
       page,
@@ -68,10 +74,18 @@ export default async function globalTeardown() {
       break;
     }
     for (const user of data.users) {
-      const email = user.email ?? "";
+      const email = (user.email ?? "").toLowerCase();
       for (const runId of runIds) {
-        if (email.includes(runId)) {
+        const prefix = `e2e+${runId}`.toLowerCase();
+        const boundary = email[prefix.length];
+        if (
+          email.startsWith(prefix) &&
+          email.endsWith("@example.test") &&
+          (boundary === "@" || boundary === "-")
+        ) {
+          const ids = usersByRun.get(runId) ?? [];
           ids.push(user.id);
+          usersByRun.set(runId, ids);
           break;
         }
       }
@@ -81,21 +95,26 @@ export default async function globalTeardown() {
     }
   }
 
-  if (ids.length > 0) {
+  if (runIds.size > 0) {
     const database = new pg.Client({ connectionString: directDatabaseUrl });
     await database.connect();
     try {
-      // Profiles have no FK to auth.users, so remove them before the users
-      // that would otherwise leave orphan rows behind.
-      await database.query(
-        "delete from public.profiles where id = any($1::uuid[])",
-        [ids],
-      );
+      for (const runId of runIds) {
+        const userIds = usersByRun.get(runId) ?? [];
+        const organizationIds = await findRunOrganizationIds(
+          database,
+          runId,
+          userIds,
+        );
+        await deleteRunOwnedRows(database, { organizationIds, userIds });
 
-      for (const id of ids) {
-        const { error } = await admin.auth.admin.deleteUser(id);
-        if (error) {
-          console.warn(`Could not delete e2e user ${id}: ${error.message}`);
+        // Profiles have no FK to auth.users and are gone by now, so the auth
+        // users can be removed without leaving orphan rows behind.
+        for (const id of userIds) {
+          const { error } = await admin.auth.admin.deleteUser(id);
+          if (error) {
+            console.warn(`Could not delete e2e user ${id}: ${error.message}`);
+          }
         }
       }
     } finally {
@@ -104,6 +123,10 @@ export default async function globalTeardown() {
   }
 
   for (const file of files) {
-    rmSync(join(RUN_IDS_DIR, file));
+    rmSync(join(runIdsDir, file));
   }
+}
+
+export default async function globalTeardown() {
+  await teardownRunIds();
 }

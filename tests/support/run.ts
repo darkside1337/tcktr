@@ -9,6 +9,12 @@ import {
 } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import pg from "pg";
+import {
+  deleteRunOwnedRows,
+  findRunOrganizationIds,
+  type TrackedIds,
+  type TrackedTable,
+} from "./cleanup";
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1"];
 const RUN_IDS_DIR = "test-results/run-ids";
@@ -30,18 +36,6 @@ export type OrganizationSeed = {
   slug: string;
   members: MembershipSeed[];
 };
-
-type TrackedTable =
-  | "notifications"
-  | "audit_events"
-  | "message_attachments"
-  | "messages"
-  | "tickets"
-  | "invitations"
-  | "memberships"
-  | "organization_slugs"
-  | "organizations"
-  | "profiles";
 
 type LocalEnv = {
   supabaseUrl: string;
@@ -198,6 +192,7 @@ export class Run {
 
   async cleanup() {
     let failure: unknown;
+    let rowsFailed = false;
 
     try {
       if (this.pgClient) {
@@ -205,6 +200,7 @@ export class Run {
           await this.pgConnecting;
         } catch (error) {
           failure ??= error;
+          rowsFailed = true;
         }
 
         if (this.pgConnecting) {
@@ -213,6 +209,7 @@ export class Run {
             await this.deleteRows(this.pgClient);
           } catch (error) {
             failure ??= error;
+            rowsFailed = true;
           }
         }
       }
@@ -226,7 +223,9 @@ export class Run {
       }
     }
 
-    if (this.userIds.length > 0) {
+    // If row deletion failed, keep the users: their email is the only handle
+    // global teardown has to retry the rows on the next run.
+    if (this.userIds.length > 0 && !rowsFailed) {
       try {
         for (const id of this.userIds) {
           const { error } = await this.admin.auth.admin.deleteUser(id);
@@ -281,124 +280,25 @@ export class Run {
     return [...(this.tracked.get(table) ?? [])];
   }
 
-  private async organizationIds(db: pg.Client): Promise<string[]> {
-    const ids = new Set(this.trackedIds("organizations"));
-
-    const bySlug = await db.query<{ organization_id: string }>(
-      "select organization_id from public.organization_slugs where slug like $1",
-      [`e2e-${this.id}-%`],
-    );
-    for (const row of bySlug.rows) {
-      ids.add(row.organization_id);
+  private trackedSnapshot(): TrackedIds {
+    const snapshot: TrackedIds = {};
+    for (const [table, ids] of this.tracked) {
+      snapshot[table] = [...ids];
     }
-
-    if (this.userIds.length > 0) {
-      const byMember = await db.query<{ organization_id: string }>(
-        "select distinct organization_id from public.memberships where user_id = any($1::uuid[])",
-        [this.userIds],
-      );
-      for (const row of byMember.rows) {
-        ids.add(row.organization_id);
-      }
-    }
-
-    return [...ids];
+    return snapshot;
   }
 
   private async deleteRows(db: pg.Client) {
-    const organizationIds = await this.organizationIds(db);
-    const userIds = this.userIds;
-
-    await db.query(
-      `delete from public.notifications
-        where id = any($1::uuid[])
-           or organization_id = any($2::uuid[])
-           or recipient_user_id = any($3::uuid[])`,
-      [this.trackedIds("notifications"), organizationIds, userIds],
-    );
-
-    // Audit rows are append-only and the trigger fires for the fixture role
-    // too, so suspend it for the delete and always restore it.
-    const auditIds = this.trackedIds("audit_events");
-    if (
-      auditIds.length > 0 ||
-      organizationIds.length > 0 ||
-      userIds.length > 0
-    ) {
-      await db.query(
-        "alter table public.audit_events disable trigger audit_events_append_only",
-      );
-      try {
-        await db.query(
-          `delete from public.audit_events
-            where id = any($1::uuid[])
-               or organization_id = any($2::uuid[])
-               or actor_user_id = any($3::uuid[])`,
-          [auditIds, organizationIds, userIds],
-        );
-      } finally {
-        await db.query(
-          "alter table public.audit_events enable trigger audit_events_append_only",
-        );
-      }
+    const organizationIds = new Set(this.trackedIds("organizations"));
+    for (const id of await findRunOrganizationIds(db, this.id, this.userIds)) {
+      organizationIds.add(id);
     }
 
-    await db.query(
-      `delete from public.message_attachments
-        where id = any($1::uuid[])
-           or organization_id = any($2::uuid[])
-           or uploaded_by = any($3::uuid[])`,
-      [this.trackedIds("message_attachments"), organizationIds, userIds],
-    );
-
-    await db.query(
-      `delete from public.messages
-        where id = any($1::uuid[])
-           or organization_id = any($2::uuid[])
-           or author_user_id = any($3::uuid[])`,
-      [this.trackedIds("messages"), organizationIds, userIds],
-    );
-
-    await db.query(
-      `delete from public.tickets
-        where id = any($1::uuid[])
-           or organization_id = any($2::uuid[])
-           or customer_user_id = any($3::uuid[])
-           or assignee_user_id = any($3::uuid[])`,
-      [this.trackedIds("tickets"), organizationIds, userIds],
-    );
-
-    await db.query(
-      `delete from public.invitations
-        where id = any($1::uuid[])
-           or organization_id = any($2::uuid[])
-           or invited_by = any($3::uuid[])`,
-      [this.trackedIds("invitations"), organizationIds, userIds],
-    );
-
-    await db.query(
-      `delete from public.memberships
-        where id = any($1::uuid[])
-           or organization_id = any($2::uuid[])
-           or user_id = any($3::uuid[])`,
-      [this.trackedIds("memberships"), organizationIds, userIds],
-    );
-
-    await db.query(
-      `delete from public.organization_slugs
-        where slug = any($1::text[])
-           or organization_id = any($2::uuid[])`,
-      [this.trackedIds("organization_slugs"), organizationIds],
-    );
-
-    await db.query(
-      "delete from public.organizations where id = any($1::uuid[])",
-      [organizationIds],
-    );
-
-    await db.query("delete from public.profiles where id = any($1::uuid[])", [
-      userIds,
-    ]);
+    await deleteRunOwnedRows(db, {
+      organizationIds: [...organizationIds],
+      userIds: this.userIds,
+      trackedIds: this.trackedSnapshot(),
+    });
   }
 }
 

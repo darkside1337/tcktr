@@ -13,8 +13,13 @@ if (existsSync(".env.test")) {
 }
 
 // A dedicated port keeps e2e independent of a developer's dev server on 3000.
-const baseURL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3100";
-const port = new URL(baseURL).port || "3000";
+// A host without an explicit port still needs the resolved port in the URL, or
+// Playwright would poll port 80 while Next binds another one.
+const configuredUrl = new URL(
+  process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3100",
+);
+const port = configuredUrl.port || "3100";
+const baseURL = `${configuredUrl.protocol}//${configuredUrl.hostname}:${port}`;
 
 const serverEnv = Object.fromEntries(
   Object.entries(process.env).filter(
@@ -46,8 +51,20 @@ export default defineConfig({
     {
       name: "chromium",
       testMatch: /e2e\/.*\.spec\.ts/,
+      // Mobile has its own device project; the production smoke has its own
+      // config and must never run against the dev server.
+      testIgnore: [/e2e\/mobile-.*\.spec\.ts/, /e2e\/smoke\//],
       dependencies: ["setup"],
       use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      // A real touch device: hasTouch and a coarse pointer, so the
+      // [@media(pointer:coarse)] layouts are exercised instead of emulated by
+      // a narrow desktop viewport.
+      name: "mobile-smoke",
+      testMatch: /e2e\/mobile-.*\.spec\.ts/,
+      dependencies: ["setup"],
+      use: { ...devices["Pixel 7"] },
     },
   ],
   webServer: {
