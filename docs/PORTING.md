@@ -29,6 +29,7 @@ Build S-00 as a walking skeleton, one screen at a time, and extract chrome and p
 2. **P-07 organisations** — the list, the create dialog, and the organisation-plus-owner-membership transaction. This is S-00's feature operation, so it is tested before the UI is finished.
 3. **P-08 staff queue** — the full page composition against the real empty query: shell, header, filters, list region and pager. Its header bell renders without a count: S-00 has no notification read, and S-09 supplies it with P-18. Do not invent a placeholder number or drop the bell.
 4. **P-21 no access** — the bare `StateSurface`, reached because a person with no membership must get not-found rather than an empty queue ([ROADMAP S-00](ROADMAP.md#s-00--walking-skeleton)).
+5. **P-22 error and session expired** — the in-page state that keeps filters, pager and draft, not the `error.tsx` boundary (§5).
 
 After S-00 the rule stays the same: a screen's slice brings its primitives, and a primitive is promoted on second use. By the end the set is large; building it up front is the anti-pattern, not the plan.
 
@@ -58,7 +59,7 @@ Create files when a screen needs them. The tree is a shape, not a checklist.
 
 **No geometry constants inside a primitive.** Shell widths, the conversation split and the account column belong to the shell or the page grid. A primitive uses spacing tokens, `min-w-0` and intrinsic sizing. A `w-[1176px]` anywhere below the shell means the port has failed.
 
-**Touch is `pointer: coarse`, not 390 px.** The frame's 390 behaviour is a layout reflow; the larger target applies to a coarse pointer at any width. P-09 and P-12 are the screens that expose the difference.
+**Touch is `pointer: coarse`, not 390 px.** The frame's 390 behaviour is a layout reflow; the target size rule is [DESIGN §Components](DESIGN.md#components), and it applies to a coarse pointer at any width. P-09 and P-12 are the screens that expose the difference.
 
 **Server by default.** A primitive is a Server Component unless it owns state, focus or an event. `"use client"` goes on that leaf, never on the page or the shell.
 
@@ -72,8 +73,8 @@ Create files when a screen needs them. The tree is a shape, not a checklist.
 
 - **`params` and `searchParams` are Promises.** `await` them in pages and layouts. Validate `searchParams` with a schema before it reaches a query; a type assertion is not validation. P-08, P-09, P-13, P-17 and P-18 all carry filter or panel state through the URL.
 - **A layout is async and receives `params`, but it does not re-render on client navigation.** That is the constraint, not "a layout cannot know the role". Chrome is chosen once per layout instance. A mutation that changes the viewer's own membership or role must end in a redirect or `router.refresh()`; a slug change is a different segment and resolves again. See [ADR-0015](adr/0015-organisation-chrome-is-presentation.md).
-- **The layout is presentation, never authorization.** P-08 and P-09 share a URL, and so do P-10 and P-11, so chrome must come from the layout; authorization must not. Every query and mutation re-verifies membership and capability independently (SPEC §4.4.4). The layout's role is a rendering input, never a permission.
-- **Loading is a Suspense boundary around the region, not a whole-page skeleton.** P-08's loading frame keeps header, filters and pager in place with `aria-busy` on the list. `loading.tsx` alone cannot do that.
+- **The layout is presentation, never authorization.** Staff and customer surfaces share routes ([FLOWS §4](FLOWS.md#4-route-map)), so chrome must come from the layout; authorization must not. Every query and mutation re-verifies membership and capability independently (SPEC §4.4.4). The layout's role is a rendering input, never a permission.
+- **Loading is a Suspense boundary around the region, not a whole-page skeleton.** `loading.tsx` alone cannot keep the header, filters and pager in place with `aria-busy` on the list; the first-load recipe is [FLOWS §9](FLOWS.md#9-cross-screen-states).
 - **`error.tsx` is a crash boundary, not P-22.** A segment error replaces the page, so the filters, pager and draft that P-22 preserves would vanish. P-22 is a state inside the page; session expiry arrives as returned action state. In 16.5.1 the props are `{ error, retry }`, not `reset`. `global-error.tsx` is not P-22 either.
 - **`notFound()` for P-21, from the root.** Unknown route, unknown slug, no membership and another customer's ticket all resolve to one bare `StateSurface`. A `not-found.tsx` placed under `/o/[orgSlug]` renders inside that layout and inherits the staff or customer chrome the surface must not have. Keep it at `app/not-found.tsx`; the root layout carries no chrome, so the surface stays bare.
 - **Do not enable `forbidden()`.** It maps to P-23 conceptually, but it is experimental in 16.5.1 behind `authInterrupts`. Render P-23 from the page's role check before the forbidden screen renders. P-21 stays 404-shaped for another customer's ticket; a 403 would confirm that the ticket exists.
@@ -100,7 +101,7 @@ Create files when a screen needs them. The tree is a shape, not a checklist.
 
 ## 8. Refuse
 
-- Porting all 57 components before the first slice. S-00 needs about five.
+- Porting every component before the first slice (the set is [UI-REFERENCE §3](UI-REFERENCE.md#3-canvas-map)). S-00 needs about five.
 - Treating `app/design-system/page.tsx` as a page template. It is a 2,700-line living reference.
 - A role-neutral shell, or the same shell for staff and customers (FLOWS §2.6).
 - Duplicating shell markup per page, or branching the shell inside a page.
@@ -108,7 +109,7 @@ Create files when a screen needs them. The tree is a shape, not a checklist.
 - Porting the 200–380 px prototype overlays as screens, or every state frame as a route.
 - Shipping a stripped page because a later slice owns part of it. Port the composition whole and disable what cannot act yet.
 - `any`-ing Base UI props to get green, or using `asChild` out of Radix habit.
-- Chasing the measured offsets inside a frame, or inventing a breakpoint between 1440, 834 and 390.
+- Chasing the measured offsets inside a frame, or inventing a breakpoint beyond the width classes in [UI-REFERENCE §2](UI-REFERENCE.md#2-how-to-read-a-frame).
 - Enabling experimental `authInterrupts` for one screen, or caching an authenticated route.
 - Writing a third design document. Frames, tokens, copy and tree already have owners.
 
