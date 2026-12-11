@@ -138,7 +138,7 @@ Trust in an identifier is never sufficient on its own: a slug, ticket number, at
 
 ## 8. Development & Testing Environment
 
-The application shell exists and is runnable: `pnpm run dev`, `pnpm run build`, `pnpm run start`, `pnpm run format` and `pnpm run format:check` are the current commands ([package.json](../package.json)). The hosted Supabase project is linked with Google as the only auth provider, and the local Supabase stack used for local development and CI has run; the test and lint tooling is not installed yet. [PROGRESS](PROGRESS.md#in-flight) records current state, and the missing commands are added with the first slice (S-00) rather than inferred here.
+The application shell exists and is runnable: `pnpm run dev`, `pnpm run build`, `pnpm run start`, `pnpm run format` and `pnpm run format:check` are the current commands ([package.json](../package.json)). The hosted Supabase project is linked with Google as the only auth provider, and the local Supabase stack used for local development and CI has run. Tests and lint run with `pnpm run test:unit`, `pnpm run test:integration`, `pnpm run test:e2e` and `pnpm run lint`; `pnpm run verify` runs the static checks and both Vitest projects, and `pnpm run verify:full` adds the browser suite. [PROGRESS](PROGRESS.md#in-flight) records current state.
 
 - Start the local Supabase stack through the CLI and Docker once scaffolded. It supports local RLS and database integration tests; it does not prove hosted pooler behaviour ([SPEC §3](SPEC.md#3-technology-baseline) and [§20](SPEC.md#20-technical-spikes-and-release-gates)).
 - Use Vitest for feature unit and PostgreSQL/Supabase-role integration suites, including `pgTAP` where specified ([SPEC §15](SPEC.md#15-testing-strategy)).
