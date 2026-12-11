@@ -89,23 +89,24 @@ pnpm db:reset
 pnpm db:env
 ```
 
-| Command                 | Runs                                                                      |
-| ----------------------- | ------------------------------------------------------------------------- |
-| `pnpm test:unit`        | Vitest unit project only. No database.                                    |
-| `pnpm test:integration` | Vitest integration project against local Postgres; one file at a time.    |
-| `pnpm test:e2e`         | Playwright: setup project, then every `tests/e2e/*.spec.ts` on port 3100. |
-| `pnpm test`             | Both Vitest projects.                                                     |
-| `pnpm test:coverage`    | Both Vitest projects with V8 coverage; informational, no thresholds.      |
-| `pnpm verify`           | `format:check`, `typecheck`, `lint` and both Vitest projects.             |
-| `pnpm verify:unit`      | The same without the database: `test:unit` only.                          |
-| `pnpm verify:full`      | `verify`, then e2e.                                                       |
+| Command                 | Runs                                                                   |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `pnpm test:unit`        | Vitest unit project only. No database.                                 |
+| `pnpm test:integration` | Vitest integration project against local Postgres; one file at a time. |
+| `pnpm test:e2e`         | Playwright: setup, desktop specs and the mobile project on port 3100.  |
+| `pnpm test:e2e:prod`    | Production smoke: `next build && next start` on port 3200.             |
+| `pnpm test`             | Both Vitest projects.                                                  |
+| `pnpm test:coverage`    | Both Vitest projects with V8 coverage; informational, no thresholds.   |
+| `pnpm verify`           | `format:check`, `typecheck`, `lint` and both Vitest projects.          |
+| `pnpm verify:unit`      | The same without the database: `test:unit` only.                       |
+| `pnpm verify:full`      | `verify`, then e2e.                                                    |
 
 Coverage writes `text`, `html` and `lcov` reports to `coverage/` (git-ignored). HTML opens at `coverage/index.html`; the text summary is printed to the terminal. It includes `features/**`, `lib/**` and `app/**`, excludes test files and `drizzle/migrations/**`, and never fails on a percentage.
 
 Production smoke builds the app and serves it from its own server on port 3200:
 
 ```sh
-pnpm exec playwright test --config playwright.prod.config.ts
+pnpm test:e2e:prod
 ```
 
-It runs the public-only specs in `tests/e2e/smoke/`. The production build has no test session route, so those specs sign nobody in; they supplement, and do not replace, the dev-server e2e suite. There is no package script for this config yet.
+It runs the public-only specs in `tests/e2e/smoke/`. The production build has no test session route, so those specs sign nobody in; they supplement, and do not replace, the dev-server e2e suite.

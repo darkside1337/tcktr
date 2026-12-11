@@ -22,6 +22,7 @@
     "test:integration": "vitest run --project integration",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "test:e2e:prod": "playwright test --config playwright.prod.config.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "verify": "pnpm format:check && pnpm typecheck && pnpm lint && pnpm test",
