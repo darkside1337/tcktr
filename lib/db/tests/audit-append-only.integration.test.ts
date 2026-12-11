@@ -113,6 +113,20 @@ afterAll(async () => {
 });
 
 describe("audit_events append-only", () => {
+  it("does not grant tcktr_app UPDATE or DELETE", async () => {
+    const result = await postgres.query<{
+      can_update: boolean;
+      can_delete: boolean;
+    }>(
+      `select has_table_privilege('tcktr_app', 'public.audit_events', 'update') as can_update,
+              has_table_privilege('tcktr_app', 'public.audit_events', 'delete') as can_delete`,
+    );
+
+    // Grants, not the trigger, are the first barrier; 42501 alone cannot tell
+    // them apart, so assert the privilege surface directly.
+    expect(result.rows[0]).toEqual({ can_update: false, can_delete: false });
+  });
+
   it("denies tcktr_app UPDATE and DELETE at the privilege layer", async () => {
     // tcktr_app holds INSERT and SELECT only, so the statement fails before
     // RLS or the trigger is reached.

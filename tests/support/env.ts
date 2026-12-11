@@ -20,20 +20,35 @@ export function loadTestEnv() {
   process.env.TZ = "UTC";
 }
 
-function assertLocalValue(name: string, value: string) {
-  let host: string;
-  try {
-    host = new URL(value).hostname;
-  } catch {
-    throw new Error(`${name} is not a valid URL; refusing to run tests`);
-  }
-
-  if (!LOCAL_HOSTS.has(host)) {
+function assertLocalHost(name: string, host: string) {
+  // WHATWG keeps IPv6 brackets in hostname, so "[::1]" must match "::1".
+  const normalized = host.replace(/^\[|\]$/g, "");
+  if (!LOCAL_HOSTS.has(normalized)) {
     throw new Error(
       `${name} points at ${host}. Integration and e2e tests only run against ` +
         "the local Supabase stack (localhost, 127.0.0.1 or ::1); refusing to " +
         "run so a truncate or fixture delete cannot reach another database.",
     );
+  }
+}
+
+function assertLocalValue(name: string, value: string) {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${name} is not a valid URL; refusing to run tests`);
+  }
+
+  assertLocalHost(name, url.hostname);
+
+  // pg accepts a host override in the query string, which would silently
+  // redirect the connection away from the hostname we just checked.
+  for (const key of ["host", "hostaddr"]) {
+    const override = url.searchParams.get(key);
+    if (override) {
+      assertLocalHost(`${name} (${key})`, override);
+    }
   }
 }
 

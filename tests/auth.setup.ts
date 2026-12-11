@@ -26,6 +26,14 @@ const email = `e2e+${runId}@example.test`;
 const password = `E2e-${randomUUID()}-aA1!`;
 const runIdsDir = "test-results/run-ids";
 
+// Record the run id before creating anything: if user creation or sign-in
+// fails, teardown can still find and remove the user by this id.
+mkdirSync(runIdsDir, { recursive: true });
+writeFileSync(
+  join(runIdsDir, `${runId}.json`),
+  `${JSON.stringify({ runId }, null, 2)}\n`,
+);
+
 setup(
   "create a confirmed test user and save the session",
   async ({ request }) => {
@@ -72,11 +80,5 @@ setup(
 
     mkdirSync("test-results", { recursive: true });
     await request.storageState({ path: "test-results/auth.json" });
-
-    mkdirSync(runIdsDir, { recursive: true });
-    writeFileSync(
-      join(runIdsDir, `${runId}.json`),
-      `${JSON.stringify({ runId }, null, 2)}\n`,
-    );
   },
 );
