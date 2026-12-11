@@ -88,9 +88,9 @@ colors:
 
 ## Typography
 
-One typeface, **Sen**, carries every role. Normal tracking is used at every size — no optical tracking, no letter-spacing, including 13px captions and 36px display. Four weights exist (400, 500, 600, 700), but a screen uses at most three.
+One typeface, **Sen**, carries every role. Normal tracking is used at every size — no optical tracking, no letter-spacing, including 13px captions and 34px display. Four weights exist (400, 500, 600, 700), but a screen uses at most three.
 
-- **Display** (36/44, 600) is reserved for a rare full-page state such as a refusal screen. Product screens never shout.
+- **Display** (34/44, 600) is reserved for a rare full-page state such as a refusal screen. Product screens never shout.
 - **Heading** (22/30, 600) is a screen title, a dialog title or a ticket subject.
 - **Lead** (19/30, 400) is one opening sentence, never a paragraph.
 - **Body** (16/1.65, 400) carries conversation, prose and values. UI rows use the tighter 1.5 leading through the same 16px size.
@@ -101,7 +101,7 @@ One typeface, **Sen**, carries every role. Normal tracking is used at every size
 typography:
   display:
     fontFamily: Sen
-    fontSize: 36px
+    fontSize: 34px
     fontWeight: 600
     lineHeight: 44px
   heading:
@@ -133,7 +133,7 @@ typography:
 
 ## Layout
 
-The staff shell is a 1440px frame with a 200px sidebar and a 1200px content measure. The 200px sidebar belongs to that product staff shell only; the `/design-system` reference page deliberately has no page sidebar. 56px queue rows and 36px controls keep a real queue on one screen without shrinking type. A 4px base raises every gap: 8px inside a control cluster, 16px between cells, 24px inside a panel and 32–48px between regions.
+The staff shell is a 1440px frame with a 200px sidebar and a 1240px main column (1176px content measure with 32px gutters). The 200px sidebar belongs to that product staff shell only; the `/design-system` reference page deliberately has no page sidebar. 56px queue rows and 36px controls keep a real queue on one screen without shrinking type. A 4px base raises every gap: 8px inside a control cluster, 16px between cells, 24px inside a panel and 32–48px between regions.
 
 Spacing is deliberately generous rather than dense. Panels are separated by the canvas, not by shadows, and a context rail is 280px wide so the conversation keeps its measure. At 320px the columns drop, rows stack and the composer stays inline; no page scrolls horizontally.
 

@@ -379,7 +379,7 @@ All 13 product decisions from the v1.1 review are now resolved and locked into t
 
 ### Engineering decisions register (`D-01`–`D-07`)
 
-Recorded here so product and engineering trace the same baseline. Detail lives in `SPEC.md`.
+Recorded here so product and engineering trace the same baseline. Detail lives in [SPEC.md](SPEC.md).
 
 | ID       | Topic                            | Decision                                                                                                                                                                                                                  |
 | -------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -17,6 +17,7 @@ Tcktr is a multi-tenant customer support ticketing app (Next.js 16 App Router, T
 | [CONSTRAINTS](docs/CONSTRAINTS.md)   | The enforceable quality bar and what lowering it looks like.              | Before you skip, weaken or rewrite a test, or relax a gate.       |
 | [SEAMS](docs/SEAMS.md)               | The six canonical test seams and what each catches and misses.            | You are choosing or writing tests.                                |
 | [DESIGN](docs/DESIGN.md)             | Visual language, tokens, primitives and state vocabulary.                 | The normative visual contract and token owner.                    |
+| [UI-REFERENCE](docs/UI-REFERENCE.md) | Screen to frame index, composition, geometry and code-time limits.        | You are porting a screen or starting a slice with UI in it.       |
 | [docs/adr/](docs/adr/README.md)      | Decision rationale: context, options rejected and consequences.           | A decision looks wrong, or you want to reverse one.               |
 
 **Test seams.** The six seams and what each catches and misses are in [SEAMS](docs/SEAMS.md).

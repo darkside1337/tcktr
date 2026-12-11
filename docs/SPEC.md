@@ -225,7 +225,7 @@ Requirements:
 - Use the supported Supabase SSR integration for Next.js, with separate browser and server client builders in `lib/auth`.
 - Refresh and propagate session cookies in `proxy.ts` using the current supported SSR guidance. **[DOCUMENTED]**
 - Never accept a client-supplied user ID. Never trust `getSession()` data on the server for authorization decisions: **[DOCUMENTED]** it reads the cookie without revalidation.
-- **Verification method per operation [PROPOSED] [OPEN: TQ-11]:**
+- **Verification method per operation:**
   - **[DOCUMENTED]** `getClaims()` verifies the token signature (locally against cached public keys on asymmetric-key projects; via the Auth server on legacy symmetric-secret projects).
   - **[ASSUMPTION]** Local verification means a token for a user who has since signed out or been banned remains valid until expiry; hence roles never live in JWT claims.
   - **[DOCUMENTED]** `getUser()` queries the Auth server for a fresh user record at the cost of a network round trip.
@@ -233,7 +233,7 @@ Requirements:
 - **The claims injected into PostgreSQL (`§6.3`) must be the verified claims returned by `lib/auth`**, never a bare JWT decode.
 - **Never store organization roles or memberships in JWT claims or user metadata.** Membership and role are read from `memberships` inside every request transaction so `ORG-08` (immediate access revocation) takes effect immediately.
 - **Email verification (`AUTH-07` — **P0**):** an invitation can be accepted only by a signed-in user whose verified email matches the invited address (`OD-01`, `OD-08`). Read verification from `auth.users.email_confirmed_at` (`getUser()`, or inside `P-3`). Never read `user_metadata.email_verified`: there is no top-level `email_verified` claim, and user metadata is writable by the user (observed on the hosted project, 2026-12-08). Google sets `email_confirmed_at` when it creates the identity, so no confirmation mail exists to send.
-- **Profile provisioning (`AUTH-04`):** create the `profiles` row via a database trigger on `auth.users` or idempotently on first authenticated request (`P-1` in `§6.5`) **[OPEN: TQ-12]**.
+- **Profile provisioning (`AUTH-04`):** create the `profiles` row via a database trigger on `auth.users` or idempotently on first authenticated request (`P-1` in `§6.5`).
 
 ## 6. Database access and RLS integration
 
@@ -556,7 +556,7 @@ Notifications are inserted atomically in the same transaction as the triggering 
 - Pure ticket transition rules (`tickets/tests/transitions.test.ts` — all `OD-03` transitions, customer reopen behavior, staff reopen of `closed` tickets).
 - Capability matrix enforcement (`lib/permissions` unit tests covering every cell of `§7.2.1`).
 
-### Feature integration tests (`features/*/tests/*.integration.test.ts`, real PostgreSQL + Supabase roles) **[OPEN: TQ-10]**
+### Feature integration tests (`features/*/tests/*.integration.test.ts`, real PostgreSQL + Supabase roles)
 
 - **Fail-closed wrapper:** any query outside `lib/db`'s `withUserTransaction` fails with `permission denied`.
 - **Data API closure:** requests to PostgREST with a valid user JWT and publishable key cannot read or mutate domain tables (`§6.2`).
@@ -616,6 +616,7 @@ Separate local, preview/test, and production environments:
 12. Design-system adoption — Atlas, slate dark as the default, light via the `light` class, and foreground-only colour. [ADR:](adr/0012-adopt-atlas.md)
 13. Root-level source tree — `app/`, `features/`, `lib/` and `components/` at the repository root, with `@/*` mapped to `./*`. [ADR:](adr/0013-root-level-source-tree.md)
 14. Google-only sign-in and no Auth email in v1 — provider assertion of a verified address, `getClaims` on an asymmetric key, the local credential bypass for tests, and the removal of `AUTH-03`. [ADR:](adr/0014-google-only-sign-in.md)
+15. Organisation-scoped chrome — the `/o/[orgSlug]` layout resolves active membership for presentation only, chooses the staff or customer shell, and never acts as the authorization boundary; queries and mutations re-verify independently (`§4.1`, `§4.4`). [ADR:](adr/0015-organisation-chrome-is-presentation.md)
 
 ## 20. Technical spikes and release gates
 
