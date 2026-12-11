@@ -1,0 +1,50 @@
+// Typed application error taxonomy (SPEC §16). Callers map these to returned
+// state; they are not a substitute for database-enforced authorization.
+export class ValidationError extends Error {
+  constructor(message = "Invalid input") {
+    super(message);
+    this.name = "ValidationError";
+  }
+}
+
+export class UnauthenticatedError extends Error {
+  constructor(message = "Authentication required") {
+    super(message);
+    this.name = "UnauthenticatedError";
+  }
+}
+
+export class ForbiddenError extends Error {
+  constructor(message = "Forbidden") {
+    super(message);
+    this.name = "ForbiddenError";
+  }
+}
+
+export class NotFoundError extends Error {
+  constructor(message = "Not found") {
+    super(message);
+    this.name = "NotFoundError";
+  }
+}
+
+export class ConflictError extends Error {
+  constructor(message = "Conflict") {
+    super(message);
+    this.name = "ConflictError";
+  }
+}
+
+export class QuotaExceededError extends Error {
+  constructor(message = "Quota exceeded") {
+    super(message);
+    this.name = "QuotaExceededError";
+  }
+}
+
+export class RateLimitError extends Error {
+  constructor(message = "Too many requests") {
+    super(message);
+    this.name = "RateLimitError";
+  }
+}
