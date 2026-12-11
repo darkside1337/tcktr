@@ -10,7 +10,7 @@ This file owns three things and nothing else:
 2. **How the screen is put together** — the component order, the props actually used, and the measurements that are not visible in prose.
 3. **What is code-time** — the behaviour, focus and announcement contract a still cannot hold.
 
-It does not own routes, copy or state lists ([FLOWS](FLOWS.md) §5–§6), tokens, voice or component contracts ([DESIGN](DESIGN.md)), slice order ([ROADMAP](ROADMAP.md) §4), schema or policy ([SPEC](SPEC.md)), or file locations ([ARCHITECTURE](ARCHITECTURE.md)). Every sheet links rather than restates. Frame ids and build history are not repeated here either: the per-batch record stays in the local `DESIGN-BATCHES.md`, and this file is the committed owner of the screen ↔ frame mapping.
+It does not own routes, copy or state lists ([FLOWS](FLOWS.md) §5–§6), tokens, voice or component contracts ([DESIGN](DESIGN.md)), slice order ([ROADMAP](ROADMAP.md) §4), schema or policy ([SPEC](SPEC.md)), or file locations ([ARCHITECTURE](ARCHITECTURE.md)). Every sheet links rather than restates. Frame ids and build history are not repeated here either: the per-batch record stays in the local `DESIGN-BATCHES.md`, and this file is the committed owner of the screen ↔ frame mapping. The procedure for turning a sheet into code — build order, primitive rules and Next.js structure — is [PORTING](PORTING.md).
 
 **Screens.** There are nineteen: P-01 and P-06–P-23. P-02–P-05 were the register, verify-email and password-reset screens; they are retired, and [ADR 0014](adr/0014-google-only-sign-in.md) records why the numbering has a gap.
 
@@ -32,7 +32,7 @@ The canvas is the only source of pixels. Nine rules keep a port faithful:
 
 Canvas `1Zrgvw7P9K`. Pages: **Atlas** (design system sheet), **Components** (57 primitives), **Staff**, **Customer**, **Auth & account**, **States**.
 
-172 frames in total: 110 `ready_for_dev`, 61 `draft`, 1 `needs_review` (the `InlineNotice` component main). Of these, 108 are approved screen frames and 4 are draft prototype overlays. Frames are static documents; the prototype wiring between them is not a routing contract, and code routes come from FLOWS §4.
+172 frames in total: 110 `ready_for_dev`, 61 `draft`, 1 `needs_review` (the `InlineNotice` component main). The approved frames are 108 screen frames plus the two `StateSurface` reference compositions; the draft frames are the four prototype overlays, 56 component frames and the Atlas sheet. Frames are static documents; the prototype wiring between them is not a routing contract, and code routes come from FLOWS §4.
 
 ## 4. Shell geometry
 
@@ -79,7 +79,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 
 **At 390.** The card fills the column at 358 with 16 px gutters; the button goes full width; the caption is trimmed to two lines.
 
-**Code-time.** Redirecting keeps the single action in place, disabled, labelled "Redirecting to Google…" with the spinner and the cancel sentence beneath. Cancelling at the provider and a rate-limited wait are copy from FLOWS §6. The provider-error notice is `tone="error"` with the button as the retry. The session-expired notice and the deletion-success notice are state-driven, not routes. Success goes to P-07 when no organisation is known, otherwise the last-used landing; an invitation in progress returns to P-06. No skip link: there is no navigation before the card.
+**Code-time.** Redirecting keeps the single action in place, disabled, labelled "Redirecting to Google…" with the spinner and the cancel sentence beneath. Cancelling at the provider and a rate-limited wait are copy from FLOWS §6. The provider-error notice is `tone="error"` with the button as the retry. The session-expired notice and the deletion-success notice are state-driven, not routes. Success goes to P-07 when no organisation is known, otherwise the last-used landing; an invitation in progress returns to P-06. The skip link FLOWS §2.5 requires of every shell targets the card; there is no navigation before it.
 
 **Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-01 and §8.1; [DESIGN §Components](DESIGN.md#components) for `AuthShell`, `AuthCard`, `GoogleButton`, `InlineNotice`; [ADR 0014](adr/0014-google-only-sign-in.md).
 
