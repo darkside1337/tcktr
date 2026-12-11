@@ -27,10 +27,14 @@ Build S-00 as a walking skeleton, one screen at a time, and extract chrome and p
 
 1. **P-01 sign-in** — `AuthShell`, `AuthCard`, `GoogleButton`, the OAuth action and `/auth/callback`. The first journey test is this screen plus the redirect.
 2. **P-07 organisations** — the list, the create dialog, and the organisation-plus-owner-membership transaction. This is S-00's feature operation, so it is tested before the UI is finished.
-3. **P-08 empty staff queue** — the staff shell appears here for the first time. Its header bell renders without a count: S-00 has no notification read, and S-09 supplies it with P-18. Do not invent a placeholder number.
+3. **P-08 staff queue** — the full page composition against the real empty query: shell, header, filters, list region and pager. Its header bell renders without a count: S-00 has no notification read, and S-09 supplies it with P-18. Do not invent a placeholder number or drop the bell.
 4. **P-21 no access** — the bare `StateSurface`, reached because a person with no membership must get not-found rather than an empty queue ([ROADMAP S-00](ROADMAP.md#s-00--walking-skeleton)).
 
 After S-00 the rule stays the same: a screen's slice brings its primitives, and a primitive is promoted on second use. By the end the set is large; building it up front is the anti-pattern, not the plan.
+
+**Port the whole screen, not the slice's corner of it.** At a screen's first slice, compose every region and control the reference frame draws — filter row, pager, composer, rail, empty and failure slots — even when the operation behind a control lands later. A page missing its filters, pager and rail is not reviewable, and it gets rebuilt twice.
+
+Completeness is structural, not invented. Data-bound regions show the real query's real state, usually empty; never seeded rows, and never a mock that hides a missing authorization path. A control whose operation is not built yet is rendered visibly disabled with a reason attached, then becomes live in the slice that owns the operation. Never hide it, and never ship it inert but enabled. No disabled control introduced by a screen may survive the slice that owns its operation.
 
 Each slice declares its seams in ROADMAP. S-00 declares feature operation, RLS policy and journey. Write the failing test at the declared seam first and watch it fail for the stated reason; do not write a screen's tests after the screen. [SEAMS](SEAMS.md) says what each altitude catches and misses.
 
@@ -102,6 +106,7 @@ Create files when a screen needs them. The tree is a shape, not a checklist.
 - Duplicating shell markup per page, or branching the shell inside a page.
 - Hiding a forbidden action with CSS instead of not rendering it.
 - Porting the 200–380 px prototype overlays as screens, or every state frame as a route.
+- Shipping a stripped page because a later slice owns part of it. Port the composition whole and disable what cannot act yet.
 - `any`-ing Base UI props to get green, or using `asChild` out of Radix habit.
 - Chasing the measured offsets inside a frame, or inventing a breakpoint between 1440, 834 and 390.
 - Enabling experimental `authInterrupts` for one screen, or caching an authenticated route.
