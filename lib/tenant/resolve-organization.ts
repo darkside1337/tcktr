@@ -77,7 +77,8 @@ export async function resolveOrganizationForClaims(
   };
 }
 
-// Memoised per request so the layout and a page share one presentation read.
+// Memoised per request for the layout's presentation read only. Pages
+// re-verify independently through resolveOrganizationForClaims (ADR-0015).
 export const resolveOrganization = cache(
   async (slug: string): Promise<ResolvedOrganization | null> => {
     return resolveOrganizationForClaims(await getVerifiedClaims(), slug);
