@@ -23,3 +23,4 @@ Number records sequentially in the order listed in SPEC §19. Keep an existing n
 | ADR-0013 | Move the source tree to the repository root              | [Move the source tree from src/ to the repository root](0013-root-level-source-tree.md)                    |
 | ADR-0014 | Google-only sign-in and no Auth email in v1              | [Google-only sign-in and no Auth email in v1](0014-google-only-sign-in.md)                                 |
 | ADR-0015 | Organisation chrome is presentation                      | [Organisation chrome is presentation, resolved in the layout](0015-organisation-chrome-is-presentation.md) |
+| ADR-0016 | Reading preference is per browser                        | [The reading is a per-browser preference](0016-reading-preference.md)                                      |

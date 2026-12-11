@@ -10,7 +10,7 @@ Atlas is the adopted visual language for Tcktr, a multi-tenant helpdesk used by 
 
 The personality is calm, precise and utilitarian. Staff live in a queue and a conversation for a whole shift, so the interface must stay quiet under repetition: 56px rows, 36px controls, 24px panel padding and no decoration that competes with triage. Customers see one calm column with no queue, no priority vocabulary and no staff chrome.
 
-Two readings share one structure. **Slate** is the default: an almost-black `#101010` canvas with lifted accents. **Slate Light** is enabled by adding the `light` class to `<html>`; it keeps the same ultramarine fill, radii, type and spacing, and swaps only the canvas polarity and the accent values tuned for paper. There is no theme toggle, no media query, and no second design language.
+Two readings share one structure. **Slate** is the default: an almost-black `#101010` canvas with lifted accents. **Slate Light** is enabled by adding the `light` class to `<html>`; it keeps the same ultramarine fill, radii, type and spacing, and swaps only the canvas polarity and the accent values tuned for paper. The person chooses the reading once, in the Appearance section of their account (P-19); there is no media query, no operating-system preference, and no second design language.
 
 Three rules hold in both readings:
 
@@ -29,7 +29,7 @@ The palette has four neutral steps and four foreground signals. Neutrals build t
 - **State.** `success`, `error` and `focus` are foreground colours. Focus is a 2px ring in the reading's cobalt. Status and priority tokens are dot colours; they are always paired with a glyph and a label.
 - **Contrast.** Ink on the dark canvas is **17.45:1**; ink on the light canvas is **17.63:1**; smoke on an inset is **6.98:1** in dark and **5.71:1** in light. Control lines and focus rings clear 3:1 against every surface they sit on.
 
-Dark is the product default: the dark values are the design, and the light values are the alternate reading. The light reading is selected with `<html class="light">`, which remaps every semantic token without changing a component's shape or spacing.
+Dark is the product default: the dark values are the design, and the light values are the alternate reading. The light reading is selected with `<html class="light">`, which remaps every semantic token without changing a component's shape or spacing. The class is set from the reading the person chose at P-19 and is remembered in that browser; nothing else sets it.
 
 The role names are the normative vocabulary and are exposed as utilities (`bg-surface`, `text-on-surface`, `border-control`, `text-disabled`, `text-error`, `outline-focus`). The primitives also consume shadcn-compatible aliases that resolve to the same values: `surface` = `card`, `surface-container` = `muted`, `on-surface` = `foreground`, `on-surface-variant` = `muted-foreground`, `control` = `input`, `error` = `destructive`, `focus` = `ring`.
 
@@ -213,9 +213,11 @@ The component vocabulary is built from the tokens above. Buttons are pills with 
 
 A control is 36px tall at fine pointers. At `pointer: coarse` it keeps that 36px visual and gains a 44px target through padding or a pseudo-element, so desktop density and touch comfort are both true. Never infer pointer type from viewport width.
 
-Two-polarity convention: the unsuffixed component tokens describe the **default dark reading**. Every `{colors.dark.*}` reference below has a same-named `{colors.light.*}` counterpart, and the `-light` components show the roles that only exist in the light reading. Components do not change shape, type, radius or spacing between readings; only the referenced colour changes. The canvas documents the dark reading as the design and carries four light composites (P-01, P-08, P-09 and P-13) as the reading's proof; light is a token derivation on the root, never a copied dark frame.
+Two-polarity convention: the unsuffixed component tokens describe the **default dark reading**. Every `{colors.dark.*}` reference below has a same-named `{colors.light.*}` counterpart, and the `-light` components show the roles that only exist in the light reading. Components do not change shape, type, radius or spacing between readings; only the referenced colour changes. The canvas documents the dark reading as the design and carries five light composites (P-01, P-08, P-09, P-13 and P-19) as the reading's proof; light is a token derivation on the root, never a copied dark frame.
 
 The fourteen core components are `button-primary`, `button-primary-hover`, `button-secondary`, `button-ghost`, `button-destructive`, `input`, `textarea`, `select`, `checkbox`, `chip`, `card`, `dialog`, `queue-row` and `sidebar-nav`. The remaining entries document the one-job roles that make the system complete: page shell, separators, control outlines, disabled controls, focus rings, notices, status dots and priority labels. The screen-level primitives that compose these pieces into a screen are defined under [Screen-level primitives](#screen-level-primitives).
+
+**Appearance.** `ThemeToggle` is the one control that changes the reading: a 36px group of two options on the `control` boundary with the 6px inline radius, each a glyph and a written word — crescent Dark, sun Light. The selected option takes the `secondary` fill and a semibold label, so the state is never colour alone; the unselected option is `on-surface-variant`. It sits in a single `SettingsSection` titled Appearance on P-19, applies at once and has no Save. Dark is the default, the choice is remembered in the browser rather than on the account or the organisation, and the reading never follows the operating system (implemented per shadcn's [Next.js dark-mode guide](https://ui.shadcn.com/docs/dark-mode/next.md)).
 
 **Notices.** `InlineNotice` carries three tones. `error` is a blocking run-in sentence in error ink with no panel; `warning` is a quiet neutral notice and `success` confirms an action in place, both on a `surface-container` panel with the 12px surface radius and 8px/16px padding.
 

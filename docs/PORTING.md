@@ -15,7 +15,7 @@ It owns the translation procedure and port-time rules. It does not own frames or
 | Copy-only state                       | A prop, variant or returned action state                                                | One component, different content. Never a route, never a new page.                                 |
 | `StateSurface` frame                  | One component with `size="page" \| "inline"`                                            | P-21, P-22 and P-23 are one family, not three layouts.                                             |
 | `var(--…)` in frame HTML              | `app/globals.css` `@theme inline`                                                       | Already maps the Atlas roles; add nothing. A raw value in a frame is a frame defect.               |
-| `data-doop-theme="light"`             | `.light` on `<html>`                                                                    | A token block, not a theme toggle or a second tree (DESIGN §Colors).                               |
+| `data-doop-theme="light"`             | `.light` on `<html>`, set from the browser's remembered reading                         | A token block, not a second tree (DESIGN §Colors); the only control is P-19's `ThemeToggle`.       |
 
 Do not read CSS off a composite. The shell numbers live once in [UI-REFERENCE §4](UI-REFERENCE.md#4-shell-geometry), and the row, control and spacing rhythm in [DESIGN §Layout](DESIGN.md#layout) and [§Components](DESIGN.md#components). A measured offset inside a frame is a consequence of its content, not a constant.
 

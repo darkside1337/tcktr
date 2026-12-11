@@ -23,16 +23,16 @@ The canvas is the only source of pixels. Nine rules keep a port faithful:
 3. **Component names here are design primitives, not code symbols.** `QueueRow` is a contract in DESIGN; the code component that satisfies it may be named differently. Ids shown in frame HTML (`c65wy6xj6p`) are canvas internals.
 4. **Three width classes only:** 1440, 390, and 834 where a tablet genuinely breaks (P-10, P-13, P-17). Do not invent a breakpoint between them.
 5. **A state without a frame is not missing.** Compose it from the family's reference frame plus the verbatim copy in FLOWS §6, which is complete for copy-only states. Never invent a layout, and never add a frame to "cover" it.
-6. **Light is a token derivation.** Dark is the design. Four screens carry `data-doop-theme="light"` frames as proof of the derivation (P-01, P-08, P-09, P-13); every other screen's light reading comes from the tokens, verified in the browser at port.
+6. **Light is a token derivation.** Dark is the design. Five screens carry `data-doop-theme="light"` frames as proof of the derivation (P-01, P-08, P-09, P-13 and P-19); every other screen's light reading comes from the tokens, verified in the browser at port. The reading is chosen at P-19 and remembered in that browser.
 7. **`ready_for_dev` means port it; `draft` does not.** Every screen frame below is approved. The few `draft` frames left are prototype surfaces (200–380 px overlays) and component mains; they are never screens.
 8. **The code-time list is binding.** It names behaviour the frame cannot show — focus trapping, `aria-busy`, announcements, URL state, optimistic updates. Skipping an item is a defect, not a simplification.
 9. **If a frame and a document disagree, stop and ask.** Do not pick silently. Copy lives in FLOWS, tokens and component rules in DESIGN, pixels on the canvas; a genuine conflict is a bug in one of the three.
 
 ## 3. Canvas map
 
-Canvas `1Zrgvw7P9K`. Pages: **Atlas** (design system sheet), **Components** (57 primitives), **Staff**, **Customer**, **Auth & account**, **States**.
+Canvas `1Zrgvw7P9K`. Pages: **Atlas** (design system sheet), **Components** (58 primitives), **Staff**, **Customer**, **Auth & account**, **States**.
 
-172 frames in total: 110 `ready_for_dev`, 61 `draft`, 1 `needs_review` (the `InlineNotice` component main). The approved frames are 108 screen frames plus the two `StateSurface` reference compositions; the draft frames are the four prototype overlays, 56 component frames and the Atlas sheet. Frames are static documents; the prototype wiring between them is not a routing contract, and code routes come from FLOWS §4.
+174 frames in total: 110 `ready_for_dev`, 63 `draft`, 1 `needs_review` (the `InlineNotice` component main). The approved frames are 108 screen frames plus the two `StateSurface` reference compositions; the draft frames are the four prototype overlays, 57 component mains, the Atlas sheet and the P-19 light composite. Frames are static documents; the prototype wiring between them is not a routing contract, and code routes come from FLOWS §4.
 
 ## 4. Shell geometry
 
@@ -422,24 +422,25 @@ The two overlays are prototype surfaces, not screens; they exist so the bell can
 
 `/account` · every authenticated person, membership optional · primary action: save the profile or sign out · slices S-11, S-12
 
-**Frames.** Reference: `mZptYafNkN` (memberships, 1440×1512).
+**Frames.** Reference: `mZptYafNkN` (memberships, 1440×1754).
 
 | State                   | Width     | Frame        |
 | ----------------------- | --------- | ------------ |
-| memberships (reference) | 1440×1512 | `mZptYafNkN` |
-| saved                   | 1440×1605 | `k5w0xxxA-b` |
-| validation              | 1440×1540 | `KV_dk80l3f` |
-| owner blocked           | 1440×1424 | `ckzdFyqIbO` |
-| no memberships          | 1440×1398 | `KCyDP5D783` |
-| phone                   | 390×1701  | `_bRzxq1g0d` |
+| memberships (reference) | 1440×1754 | `mZptYafNkN` |
+| saved                   | 1440×1847 | `k5w0xxxA-b` |
+| validation              | 1440×1782 | `KV_dk80l3f` |
+| owner blocked           | 1440×1666 | `ckzdFyqIbO` |
+| no memberships          | 1440×1640 | `KCyDP5D783` |
+| phone                   | 390×1990  | `_bRzxq1g0d` |
+| light                   | 1440×1754 | `JTtx0RrPF6` |
 
-**Composition.** `AuthShell` at 560 (its `state` width, not the 400 card) → the `h1` landing → three `SettingsSection`s: profile (`AvatarField`, name, email), memberships (`MembershipRow` list), account (sign out and delete account) → `InlineNotice` for the saved state.
+**Composition.** `AuthShell` at 560 (its `state` width, not the 400 card) → the `h1` landing → four `SettingsSection`s: profile (`AvatarField`, name, email), appearance (`ThemeToggle`), organisations (`MembershipRow` list), and account (sign out and delete account) → `InlineNotice` for the saved state.
 
-**Geometry.** One 560 px column at x 440 — no rail and no organisation chrome, because the route is account-scoped. Sections 560 wide at y 235, 730 and 1093; every height is content-sized.
+**Geometry.** One 560 px column at x 440 — no rail and no organisation chrome, because the route is account-scoped. Sections 560 wide at y 235, 730, 972 and 1335; every height is content-sized.
 
-**At 390.** 358 wide, sections stack, membership rows become stacked records whose Role and Status cells carry hidden labels; 1701 tall.
+**At 390.** 358 wide, sections stack, membership rows become stacked records whose Role and Status cells carry hidden labels; 1990 tall.
 
-**Code-time.** Avatar upload and removal; Remove is gated on a non-empty photo and stays out of the keyboard order. Saved announces `role="status"`. Validation follows P-12. The owner block names each organisation that blocks deletion. No memberships links to P-07. Delete account goes to P-20, and for an active owner it is blocked here. Sign-out has no confirmation and returns to P-01. Avatar failure and sign-out are copy rows.
+**Code-time.** Avatar upload and removal; Remove is gated on a non-empty photo and stays out of the keyboard order. The reading is a two-option radiogroup: arrow keys move selection, the choice is written to browser storage and applied as `light` on `<html>` before first paint (a cookie read in the server render or a blocking head script, never a post-hydration effect), and there is no Save and no operating-system preference. The implementation follows shadcn's [Next.js dark-mode guide](https://ui.shadcn.com/docs/dark-mode/next.md): `next-themes` on the class strategy with `defaultTheme="dark"` and no `enableSystem`, so the class is still applied before first paint and never from the operating system. Saved announces `role="status"`. Validation follows P-12. The owner block names each organisation that blocks deletion. No memberships links to P-07. Delete account goes to P-20, and for an active owner it is blocked here. Sign-out has no confirmation and returns to P-01. Avatar failure and sign-out are copy rows.
 
 **Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-19; [DESIGN §Components](DESIGN.md#components) for `AvatarField`, `MembershipRow`, `AuthShell`; [ADR 0006](adr/0006-derived-record-visibility.md).
 

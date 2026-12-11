@@ -617,6 +617,7 @@ Separate local, preview/test, and production environments:
 13. Root-level source tree — `app/`, `features/`, `lib/` and `components/` at the repository root, with `@/*` mapped to `./*`. [ADR:](adr/0013-root-level-source-tree.md)
 14. Google-only sign-in and no Auth email in v1 — provider assertion of a verified address, `getClaims` on an asymmetric key, the local credential bypass for tests, and the removal of `AUTH-03`. [ADR:](adr/0014-google-only-sign-in.md)
 15. Organisation-scoped chrome — the `/o/[orgSlug]` layout resolves active membership for presentation only, chooses the staff or customer shell, and never acts as the authorization boundary; queries and mutations re-verify independently (`§4.1`, `§4.4`). [ADR:](adr/0015-organisation-chrome-is-presentation.md)
+16. Reading preference — dark as the default, light chosen by the person in P-19's Appearance section, remembered in the browser and applied as the existing `light` class; no account storage, no media query, no operating-system preference, no second design language. [ADR:](adr/0016-reading-preference.md)
 
 ## 20. Technical spikes and release gates
 
