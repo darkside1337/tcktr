@@ -125,11 +125,11 @@ beforeAll(async () => {
   );
   await postgres.query(
     `insert into public.tickets
-       (id, organization_id, number, customer_user_id, subject, status, priority, updated_at)
+       (id, organization_id, number, customer_user_id, assignee_user_id, subject, status, priority, updated_at)
      values
-       ($1, $3, 1, $5, 'Invoice shows the wrong address', 'open', 'high', '2026-12-01T10:00:00Z'),
-       ($2, $3, 2, $5, 'CSV import failed', 'in_progress', 'urgent', '2026-12-02T10:00:00Z'),
-       ($4, $6, 1, $7, 'Tenant B ticket', 'open', 'normal', '2026-12-03T10:00:00Z')`,
+       ($1, $3, 1, $5, $8, 'Invoice shows the wrong address', 'open', 'high', '2026-12-01T10:00:00Z'),
+       ($2, $3, 2, $5, null, 'CSV import failed', 'in_progress', 'urgent', '2026-12-02T10:00:00Z'),
+       ($4, $6, 1, $7, null, 'Tenant B ticket', 'open', 'normal', '2026-12-03T10:00:00Z')`,
     [
       ids.ticketA1,
       ids.ticketA2,
@@ -138,6 +138,7 @@ beforeAll(async () => {
       ids.customerA,
       ids.orgB,
       ids.customerB,
+      ids.staffA,
     ],
   );
   await postgres.query(
@@ -224,6 +225,29 @@ describe("listTickets", () => {
       filters({ q: "1" }),
     );
     expect(byNumber.rows.map((row) => row.number)).toEqual([1]);
+  });
+
+  it("filters by assignee, including unassigned, and searches a tck- number", async () => {
+    const unassigned = await listTickets(
+      claimsFor(ids.staffA),
+      ids.orgA,
+      filters({ assignee: "unassigned" }),
+    );
+    expect(unassigned.rows.map((row) => row.number)).toEqual([2]);
+
+    const assigned = await listTickets(
+      claimsFor(ids.staffA),
+      ids.orgA,
+      filters({ assignee: ids.staffA }),
+    );
+    expect(assigned.rows.map((row) => row.number)).toEqual([1]);
+
+    const byTicketNumber = await listTickets(
+      claimsFor(ids.staffA),
+      ids.orgA,
+      filters({ q: "tck-2" }),
+    );
+    expect(byTicketNumber.rows.map((row) => row.number)).toEqual([2]);
   });
 
   it("never returns another tenant's ticket", async () => {

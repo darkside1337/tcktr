@@ -16,6 +16,7 @@ const ids = {
   admin: "93000000-0000-4000-8000-000000000001",
   nonmember: "93000000-0000-4000-8000-000000000002",
   suspended: "93000000-0000-4000-8000-000000000003",
+  removed: "93000000-0000-4000-8000-000000000004",
   organization: "9a300000-0000-4000-8000-000000000001",
 } as const;
 
@@ -35,7 +36,7 @@ async function cleanFixtures() {
   await postgres.query(
     `delete from public.memberships
        where organization_id = $1 or user_id = any($2::uuid[])`,
-    [ids.organization, [ids.admin, ids.nonmember, ids.suspended]],
+    [ids.organization, [ids.admin, ids.nonmember, ids.suspended, ids.removed]],
   );
   await postgres.query(
     `delete from public.organization_slugs where slug = any($1::text[])`,
@@ -46,7 +47,7 @@ async function cleanFixtures() {
   ]);
   await postgres.query(
     `delete from public.profiles where id = any($1::uuid[])`,
-    [[ids.admin, ids.nonmember, ids.suspended]],
+    [[ids.admin, ids.nonmember, ids.suspended, ids.removed]],
   );
 }
 
@@ -59,8 +60,9 @@ beforeAll(async () => {
     `insert into public.profiles (id, display_name) values
        ($1, 'Admin'),
        ($2, 'Nonmember'),
-       ($3, 'Suspended')`,
-    [ids.admin, ids.nonmember, ids.suspended],
+       ($3, 'Suspended'),
+       ($4, 'Removed')`,
+    [ids.admin, ids.nonmember, ids.suspended, ids.removed],
   );
   await postgres.query(
     `insert into public.organizations (id, name, slug) values ($1, 'Tenant Works', $2)`,
@@ -75,8 +77,9 @@ beforeAll(async () => {
   await postgres.query(
     `insert into public.memberships (organization_id, user_id, role, status) values
        ($1, $2, 'admin', 'active'),
-       ($1, $3, 'customer', 'suspended')`,
-    [ids.organization, ids.admin, ids.suspended],
+       ($1, $3, 'customer', 'suspended'),
+       ($1, $4, 'customer', 'removed')`,
+    [ids.organization, ids.admin, ids.suspended, ids.removed],
   );
 });
 
@@ -131,6 +134,12 @@ describe("resolveOrganizationForClaims", () => {
         claimsFor(ids.nonmember),
         slugs.current,
       ),
+    ).toBeNull();
+  });
+
+  it("returns null for a removed membership", async () => {
+    expect(
+      await resolveOrganizationForClaims(claimsFor(ids.removed), slugs.current),
     ).toBeNull();
   });
 

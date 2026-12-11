@@ -64,7 +64,8 @@ describe("queue search params", () => {
     });
   });
 
-  it("rejects a page below one or above the cap", () => {
+  it("accepts the page cap and rejects a page below one or above it", () => {
+    expect(parseQueueSearchParams({ page: "100000" }).page).toBe(100000);
     expect(parseQueueSearchParams({ page: "0" }).page).toBe(1);
     expect(parseQueueSearchParams({ page: "-4" }).page).toBe(1);
     expect(parseQueueSearchParams({ page: "100001" }).page).toBe(1);

@@ -13,8 +13,18 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  process.env.NEXT_PUBLIC_SUPABASE_URL = env.url;
-  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = env.key;
+  // Assigning `undefined` would leave the literal string "undefined"; a
+  // variable that was originally unset has to be deleted instead.
+  for (const [name, value] of Object.entries({
+    NEXT_PUBLIC_SUPABASE_URL: env.url,
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: env.key,
+  })) {
+    if (value === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = value;
+    }
+  }
 });
 
 describe("browser client factory", () => {

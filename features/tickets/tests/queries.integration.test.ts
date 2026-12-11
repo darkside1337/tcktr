@@ -70,7 +70,7 @@ type TableName = (typeof tables)[number]["table"];
 
 const expectedByRole: Record<
   string,
-  { userId: string; expected: Record<TableName, string[]> }
+  { userId: string | null; expected: Record<TableName, string[]> }
 > = {
   owner: {
     userId: ids.profileOwnerA,
@@ -135,6 +135,22 @@ const expectedByRole: Record<
       // A user may always read their own profile (SPEC §8.1); everything
       // tenant-scoped is denied by default.
       profiles: [ids.profileNonmember],
+      organizations: [],
+      organization_slugs: [],
+      memberships: [],
+      invitations: [],
+      tickets: [],
+      messages: [],
+      message_attachments: [],
+      audit_events: [],
+      notifications: [],
+    },
+  },
+  anonymous: {
+    // No verified subject at all: every table, including profiles, is empty.
+    userId: null,
+    expected: {
+      profiles: [],
       organizations: [],
       organization_slugs: [],
       memberships: [],

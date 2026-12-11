@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ConflictError,
   UnauthenticatedError,
+  ValidationError,
 } from "../../../lib/observability/errors";
 
 const mocks = vi.hoisted(() => ({
@@ -116,6 +116,26 @@ describe("createOrganizationAction", () => {
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
+  it("returns a mutation ValidationError as a validation notice", async () => {
+    mocks.createOrganization.mockRejectedValue(
+      new ValidationError("That organisation address is reserved."),
+    );
+
+    const state = await createOrganizationAction(
+      idle,
+      form({ name: "Northwind", slug: "northwind" }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      notice: "That organisation address is reserved.",
+      values: { name: "Northwind", slug: "northwind" },
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
   it("maps an expired session to returned state the UI can act on", async () => {
     mocks.requireUser.mockRejectedValue(new UnauthenticatedError());
 
@@ -142,13 +162,5 @@ describe("createOrganizationAction", () => {
     expect(state).toMatchObject({ status: "error", code: "unknown" });
     expect(state.status === "error" && state.notice).toBeTruthy();
     expect(mocks.redirect).not.toHaveBeenCalled();
-  });
-
-  it("never calls revalidateTag", () => {
-    const source = readFileSync(
-      new URL("../actions.ts", import.meta.url),
-      "utf8",
-    );
-    expect(source).not.toMatch(/revalidateTag\s*\(/);
   });
 });

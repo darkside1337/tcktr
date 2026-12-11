@@ -340,4 +340,24 @@ describe("createOrganization", () => {
       audits: 0,
     });
   });
+
+  it("rejects a malformed subject as unauthenticated and writes nothing", async () => {
+    const malformed = { sub: "not-a-uuid", claims: { sub: "not-a-uuid" } };
+
+    // current_user_id() returns null for a non-uuid claim, so the definer
+    // raises 28000 and the mutation maps it to UnauthenticatedError.
+    await expect(
+      createOrganization(malformed, {
+        name: "Malformed Subject",
+        slug: slugs.invalid,
+      }),
+    ).rejects.toBeInstanceOf(UnauthenticatedError);
+
+    expect(await countsFor(slugs.invalid)).toEqual({
+      organizations: 0,
+      slugs: 0,
+      memberships: 0,
+      audits: 0,
+    });
+  });
 });
