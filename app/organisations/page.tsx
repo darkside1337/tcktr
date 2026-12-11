@@ -1,0 +1,82 @@
+import { redirect } from "next/navigation";
+import { AccountLine } from "../../components/shared/account-line";
+import { AuthCard } from "../../components/shared/auth-card";
+import { AuthShell } from "../../components/shared/auth-shell";
+import { CreateOrganizationDialog } from "../../features/organizations/components/create-organization-dialog";
+import { OrgPickerRow } from "../../features/organizations/components/org-picker-row";
+import { listOrganizationsForUser } from "../../features/organizations/queries";
+import { getVerifiedClaims, getVerifiedUser } from "../../lib/auth/server";
+import { SignOutAction } from "./sign-out-action";
+
+export const dynamic = "force-dynamic";
+
+function monogramFor(name: string): string {
+  return name.trim().slice(0, 1).toUpperCase() || "?";
+}
+
+export default async function OrganisationsPage() {
+  const claims = await getVerifiedClaims();
+  if (!claims) {
+    redirect("/login");
+  }
+
+  const organizations = await listOrganizationsForUser();
+
+  // One organisation is not a choice: go straight to its queue without
+  // rendering the picker.
+  if (organizations.length === 1) {
+    redirect(`/o/${organizations[0].slug}/tickets`);
+  }
+
+  const user = await getVerifiedUser();
+  if (!user) {
+    redirect("/login");
+  }
+
+  const hasOrganizations = organizations.length > 0;
+  const fullName = user.user_metadata?.full_name;
+  const displayName = typeof fullName === "string" ? fullName : undefined;
+
+  return (
+    <AuthShell
+      footer={
+        <AccountLine
+          email={user.email ?? ""}
+          name={displayName}
+          action={<SignOutAction />}
+        />
+      }
+    >
+      <AuthCard
+        title="Choose an organisation"
+        lead={
+          hasOrganizations
+            ? "Open the organisation you want to work in."
+            : "You are not a member of an organisation yet."
+        }
+      >
+        {hasOrganizations ? (
+          <ul className="flex flex-col gap-2">
+            {organizations.map((organization) => (
+              <li key={organization.id}>
+                <OrgPickerRow
+                  organization={organization}
+                  monogram={monogramFor(organization.name)}
+                  href={`/o/${organization.slug}/tickets`}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-base leading-[1.65] text-muted-foreground">
+            Create one to carry your team’s tickets. You will be its owner, and
+            you can invite agents and customers afterwards.
+          </p>
+        )}
+        <CreateOrganizationDialog
+          triggerVariant={hasOrganizations ? "secondary" : "default"}
+        />
+      </AuthCard>
+    </AuthShell>
+  );
+}
