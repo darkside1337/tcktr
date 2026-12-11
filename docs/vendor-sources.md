@@ -24,7 +24,7 @@ Checks were made on 2026-12-07 through public web sources. "Vendor" = the produc
 
 - That any of the proposed role, grant and `SET LOCAL ROLE` arrangements works on your hosted Supabase project and chosen pooler mode (including EXECUTE rights of a custom role on Supabase's auth helper functions, and `FORCE ROW LEVEL SECURITY` behavior).
 - Which Data API default privileges apply to _your_ project (depends on its creation date and settings).
-- Supabase Auth settings: how to require verified email, JWT lifetime, and whether the default email sender suits production traffic.
+- ~~Supabase Auth settings: how to require verified email, JWT lifetime, and whether the default email sender suits production traffic.~~ The email half is resolved: v1 sends no authentication email ([ADR-0014](adr/0014-google-only-sign-in.md); [SPEC §13](SPEC.md#13-realtime-notifications-and-email)), so there is no verification or recovery mail to configure. Session and JWT handling remain covered by [ADR-0002](adr/0002-auth-session-and-mail.md).
 - That Drizzle Kit can or cannot manage triggers, `SECURITY DEFINER` functions and grants (only RLS/policy/role support was confirmed).
 - PostgreSQL foreign-key limitations (no constants, no partial unique index target): stated from general PostgreSQL knowledge, not re-checked here.
 - Platform request-size limits that affect proxying uploads through Next.js on Vercel.
