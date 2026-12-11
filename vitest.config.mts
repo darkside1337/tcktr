@@ -3,6 +3,12 @@ import { defineConfig } from "vitest/config";
 
 // Two altitudes, one command: `test` runs both projects; `--project integration`
 // narrows to the RLS/database seam.
+const setupFiles = ["tests/support/vitest-setup.ts"];
+const integrationSetupFiles = [
+  ...setupFiles,
+  "tests/support/vitest-integration-setup.ts",
+];
+
 export default defineConfig({
   resolve: {
     // `server-only` throws unless resolved with the react-server condition;
@@ -14,13 +20,18 @@ export default defineConfig({
     },
   },
   test: {
+    allowOnly: false,
     projects: [
       {
         test: {
           name: "unit",
+          allowOnly: false,
+          setupFiles,
           include: [
             "features/**/*.test.ts",
             "lib/**/*.test.ts",
+            "tests/unit/**/*.test.ts",
+            "tests/unit/**/*.test.tsx",
             "!features/**/*.integration.test.ts",
             "!lib/**/*.integration.test.ts",
           ],
@@ -29,6 +40,8 @@ export default defineConfig({
       {
         test: {
           name: "integration",
+          allowOnly: false,
+          setupFiles: integrationSetupFiles,
           include: [
             "features/**/*.integration.test.ts",
             "lib/**/*.integration.test.ts",

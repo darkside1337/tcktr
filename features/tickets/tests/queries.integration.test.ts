@@ -1,10 +1,5 @@
-import { existsSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-
-if (existsSync(".env.test")) {
-  process.loadEnvFile(".env.test");
-}
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -168,6 +163,91 @@ const ownerBKeys: Record<TableName, string[]> = {
 
 let postgres: pg.Client;
 
+const fixtureOrganizationIds = [ids.orgA, ids.orgB, ids.orgC];
+const fixtureProfileIds = [
+  ids.profileOwnerA,
+  ids.profileStaffA,
+  ids.profileCustomerA,
+  ids.profileOwnerB,
+  ids.profileCustomerB,
+  ids.profileOwnerC,
+  ids.profileNonmember,
+];
+
+// This file owns only its fixture rows. Every assertion is scoped to them, so
+// a parallel run or a developer's unrelated data cannot change the result,
+// and nothing outside these ids is ever deleted.
+function scopeFor(table: TableName): { where: string; values: unknown[] } {
+  if (table === "profiles") {
+    return { where: "id = any($1::uuid[])", values: [fixtureProfileIds] };
+  }
+  if (table === "organizations") {
+    return { where: "id = any($1::uuid[])", values: [fixtureOrganizationIds] };
+  }
+  return {
+    where: "organization_id = any($1::uuid[])",
+    values: [fixtureOrganizationIds],
+  };
+}
+
+// Audit rows are append-only and the trigger fires for the migration role too.
+async function cleanFixtures() {
+  await postgres.query(
+    "alter table public.audit_events disable trigger audit_events_append_only",
+  );
+  try {
+    await postgres.query(
+      "delete from public.audit_events where organization_id = any($1::uuid[])",
+      [fixtureOrganizationIds],
+    );
+  } finally {
+    await postgres.query(
+      "alter table public.audit_events enable trigger audit_events_append_only",
+    );
+  }
+
+  await postgres.query(
+    `delete from public.notifications
+      where organization_id = any($1::uuid[]) or recipient_user_id = any($2::uuid[])`,
+    [fixtureOrganizationIds, fixtureProfileIds],
+  );
+  await postgres.query(
+    `delete from public.message_attachments
+      where organization_id = any($1::uuid[]) or uploaded_by = any($2::uuid[])`,
+    [fixtureOrganizationIds, fixtureProfileIds],
+  );
+  await postgres.query(
+    "delete from public.messages where organization_id = any($1::uuid[])",
+    [fixtureOrganizationIds],
+  );
+  await postgres.query(
+    `delete from public.tickets
+      where organization_id = any($1::uuid[]) or customer_user_id = any($2::uuid[])`,
+    [fixtureOrganizationIds, fixtureProfileIds],
+  );
+  await postgres.query(
+    "delete from public.invitations where organization_id = any($1::uuid[])",
+    [fixtureOrganizationIds],
+  );
+  await postgres.query(
+    `delete from public.memberships
+      where organization_id = any($1::uuid[]) or user_id = any($2::uuid[])`,
+    [fixtureOrganizationIds, fixtureProfileIds],
+  );
+  await postgres.query(
+    "delete from public.organization_slugs where organization_id = any($1::uuid[])",
+    [fixtureOrganizationIds],
+  );
+  await postgres.query(
+    "delete from public.organizations where id = any($1::uuid[])",
+    [fixtureOrganizationIds],
+  );
+  await postgres.query(
+    "delete from public.profiles where id = any($1::uuid[])",
+    [fixtureProfileIds],
+  );
+}
+
 async function queryAs(
   userId: string | null,
   text: string,
@@ -196,9 +276,11 @@ async function queryAs(
 }
 
 async function keysAs(userId: string | null, table: TableName, key: string) {
+  const scope = scopeFor(table);
   const rows = await queryAs(
     userId,
-    `select ${key}::text as key from public.${table} order by 1`,
+    `select ${key}::text as key from public.${table} where ${scope.where} order by 1`,
+    scope.values,
   );
   return rows.map((row) => row.key as string);
 }
@@ -206,20 +288,9 @@ async function keysAs(userId: string | null, table: TableName, key: string) {
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  await postgres.query(`
-    truncate table
-      public.notifications,
-      public.audit_events,
-      public.message_attachments,
-      public.messages,
-      public.tickets,
-      public.invitations,
-      public.memberships,
-      public.organization_slugs,
-      public.organizations,
-      public.profiles
-    restart identity cascade;
+  await cleanFixtures();
 
+  await postgres.query(`
     insert into public.profiles (id, display_name) values
       ('${ids.profileOwnerA}', 'Owner A'),
       ('${ids.profileStaffA}', 'Staff A'),
@@ -295,6 +366,9 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  if (postgres) {
+    await cleanFixtures();
+  }
   await postgres?.end();
 });
 

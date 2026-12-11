@@ -18,11 +18,13 @@
     "db:gate": "node scripts/db/gate.mjs",
     "db:gate:selftest": "node scripts/db/gate.mjs --selftest",
     "test": "node scripts/db/run-vitest.mjs",
+    "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "verify": "pnpm format:check && pnpm typecheck && pnpm lint && pnpm test"
+    "verify": "pnpm format:check && pnpm typecheck && pnpm lint && pnpm test:unit",
+    "verify:full": "pnpm verify && pnpm test:integration && pnpm test:e2e"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

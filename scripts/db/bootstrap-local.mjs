@@ -66,7 +66,7 @@ const envFile = [
   `NEXT_PUBLIC_SUPABASE_URL=${status.API_URL}`,
   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${status.PUBLISHABLE_KEY}`,
   `SUPABASE_SECRET_KEY=${status.SECRET_KEY}`,
-  "NEXT_PUBLIC_APP_URL=http://localhost:3000",
+  "NEXT_PUBLIC_APP_URL=http://localhost:3100",
   "E2E_TEST_AUTH=1",
   "",
 ].join("\n");

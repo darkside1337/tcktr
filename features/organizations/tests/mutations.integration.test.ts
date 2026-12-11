@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
@@ -9,10 +8,6 @@ import {
   ValidationError,
 } from "../../../lib/observability/errors";
 import { createOrganization } from "../mutations";
-
-if (existsSync(".env.test")) {
-  process.loadEnvFile(".env.test");
-}
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 

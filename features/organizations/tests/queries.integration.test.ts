@@ -1,13 +1,8 @@
-import { existsSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
 import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
 import { listOrganizationsForClaims } from "../queries";
-
-if (existsSync(".env.test")) {
-  process.loadEnvFile(".env.test");
-}
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 

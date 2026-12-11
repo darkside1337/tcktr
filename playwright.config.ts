@@ -1,18 +1,20 @@
 import { existsSync, readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 import { defineConfig, devices } from "@playwright/test";
 
 // .env.test is authoritative: override inherited values so a shell export or
 // .env.local can never point this run at the hosted project.
 if (existsSync(".env.test")) {
-  for (const line of readFileSync(".env.test", "utf8").split("\n")) {
-    const match = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());
-    if (match) {
-      process.env[match[1]] = match[2];
-    }
+  for (const [key, value] of Object.entries(
+    parseEnv(readFileSync(".env.test", "utf8")),
+  )) {
+    process.env[key] = value;
   }
 }
 
-const baseURL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+// A dedicated port keeps e2e independent of a developer's dev server on 3000.
+const baseURL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3100";
+const port = new URL(baseURL).port || "3000";
 
 const serverEnv = Object.fromEntries(
   Object.entries(process.env).filter(
@@ -31,6 +33,7 @@ export default defineConfig({
   globalTeardown: "./tests/global-teardown.ts",
   use: {
     baseURL,
+    timezoneId: "UTC",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
@@ -48,7 +51,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "pnpm dev",
+    command: `pnpm exec next dev --port ${port}`,
     url: baseURL,
     // Always start our own server so it inherits .env.test and can never point
     // at a hosted project left running on the port.
