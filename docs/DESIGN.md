@@ -88,7 +88,7 @@ colors:
 
 ## Typography
 
-One typeface, **Sen**, carries every role. Normal tracking is used at every size — no optical tracking, no letter-spacing, including 13px captions and 34px display. Four weights exist (400, 500, 600, 700), but a screen uses at most three.
+One typeface, **Sen**, carries every role. Normal tracking is used at every size — no optical tracking, no letter-spacing, including 13px captions and 34px display. Four weights exist (400, 500, 600, 700), but a screen uses at most three. The only lettering outside Sen is the brand wordmark, which is outlined asset art rather than UI type (see [Logo](#logo)).
 
 - **Display** (34/44, 600) is reserved for a rare full-page state such as a refusal screen. Product screens never shout.
 - **Heading** (22/30, 600) is a screen title, a dialog title or a ticket subject.
@@ -174,7 +174,7 @@ rounded:
 
 ## Motion & Micro-interaction
 
-Motion is quick and understated. Colour, border and background state changes land in 150ms on a decelerating curve, so hover and focus feel immediate. A 240ms surface transition is reserved for panels and notices; no entrance animation ships today. The spinner turns at 1000ms linear and exists only while a request is in flight.
+Motion is quick and understated. Colour, border and background state changes land in 150ms on a decelerating curve, so hover and focus feel immediate. A 240ms surface transition (`surface-enter`) is defined for panels and notices, but no entrance animation ships today: the token is reserved for a surface that enters, not applied on first paint. The spinner turns at 1000ms linear and exists only while a request is in flight.
 
 Nothing loops for decoration and nothing moves on first paint. The focus ring is drawn immediately, never faded in. Status, error and focus never depend on motion to be perceived.
 
@@ -215,7 +215,7 @@ A control is 36px tall at fine pointers. At `pointer: coarse` it keeps that 36px
 
 Two-polarity convention: the unsuffixed component tokens describe the **default dark reading**. Every `{colors.dark.*}` reference below has a same-named `{colors.light.*}` counterpart, and the `-light` components show the roles that only exist in the light reading. Components do not change shape, type, radius or spacing between readings; only the referenced colour changes. The canvas documents the dark reading as the design and carries four light composites (P-01, P-08, P-09 and P-13) as the reading's proof; light is a token derivation on the root, never a copied dark frame.
 
-The fourteen core components are `button-primary`, `button-primary-hover`, `button-secondary`, `button-ghost`, `button-destructive`, `input`, `textarea`, `select`, `checkbox`, `chip`, `card`, `dialog`, `queue-row` and `sidebar-nav`. The remaining entries document the one-job roles that make the system complete: page shell, separators, control outlines, disabled controls, focus rings, notices, status dots and priority labels.
+The fourteen core components are `button-primary`, `button-primary-hover`, `button-secondary`, `button-ghost`, `button-destructive`, `input`, `textarea`, `select`, `checkbox`, `chip`, `card`, `dialog`, `queue-row` and `sidebar-nav`. The remaining entries document the one-job roles that make the system complete: page shell, separators, control outlines, disabled controls, focus rings, notices, status dots and priority labels. The screen-level primitives that compose these pieces into a screen are defined under [Screen-level primitives](#screen-level-primitives).
 
 **Notices.** `InlineNotice` carries three tones. `error` is a blocking run-in sentence in error ink with no panel; `warning` is a quiet neutral notice and `success` confirms an action in place, both on a `surface-container` panel with the 12px surface radius and 8px/16px padding.
 
@@ -456,7 +456,43 @@ components:
 
 Notes that the tokens cannot express: every control has a visible 2px focus ring at 2px offset; the chip is neutral with a hairline and a 6px status dot; the internal-note surface is `surface-container` with a lock glyph and an explicit "Only staff can see this" label; and the priority indicator is a glyph plus a word, with a coloured dot only for Urgent.
 
-The single documented exception to the ultramarine-fill rule is the Google sign-in button: Google's official white button with the real multicolour G mark, never recoloured or restyled to Atlas. It appears only on the sign-in screen ([P-01](FLOWS.md)).
+The single documented exception to the ultramarine-fill rule is the Google sign-in button: Google's official white button with the real multicolour G mark, never recoloured or restyled to Atlas. It appears only on the sign-in screen ([P-01](FLOWS.md#5-screen-inventory)).
+
+### Screen-level primitives
+
+The core components and one-job roles above are the vocabulary; these are the named compositions a screen is built from. Each is a contract, not a code symbol, and each uses only the tokens already defined.
+
+- `AuthShell` — the full-page auth frame: `background` canvas with no header or rail, the decorative lockup at 22px and a footer slot; a 400px card column, or 560px for account routes.
+- `AuthCard` — the 12px `surface` panel with a 1px `border` and 24px padding holding the `h1`, the lead and one action; on auth screens the card is the page.
+- `GoogleButton` — Google's official white button with the multicolour G mark, never recoloured to Atlas; the one exception to the ultramarine fill and the only action on sign-in.
+- `InviteDetails` — the facts panel of organisation, role and invited address, each a caption label over its value on `surface-container`.
+- `AccountLine` — the signed-in identity line: monogram avatar, name and address, with a `QuietAction` to sign in, switch account or sign out.
+- `OrgPickerRow` — a 56px `surface` row with the organisation monogram, name and role, the whole row one link, lifting to `surface-container` on hover.
+- `QueueRow` — the staff queue row: 56px, one anchor carrying subject, ticket key, `StatusBadge`, priority and activity, a hairline divider between rows and no column header.
+- `FilterSelect` — a 36px inline `select` with a `control` boundary for one preset filter; at 390 it collapses into a sheet.
+- `SearchField` — a 36px inline input with a leading search glyph and a clear action; the typed term lives in the URL.
+- `RequestRow` — the customer list row: 56px desktop and 72px at 390, carrying subject, status and time, the whole row one link.
+- `CustomerHeader` — the 56px customer header inset to the 880 column, compact at 390, with no rail.
+- `RailSection` — one 278px block in the ticket rail: a caption heading, its value and one action, on `surface`.
+- `MessageEntry` — one message in the thread: author, relative time as `<time>`, the body at the 660px measure and its attachments.
+- `DetailSheet` — the phone and tablet sheet that carries the ticket rail's summary and details, opened from that summary.
+- `TicketDetailsBody` — the contents of the Ticket details sheet: the rail facts, stacked.
+- `TicketHead` — the ticket head band: subject as `h1`, `StatusBadge`, key and dates.
+- `RequestComposer` — the pinned foot composer for customers: `Textarea`, attachments and Send.
+- `AttachmentField` — the file input with per-file progress and a running total; `state="uploading"` shows the progress.
+- `RequestHead` — the create-request head: `h1` plus the attachment limits.
+- `MemberRow` — one 64px admin table row: member, role, status, added, last active and the action cell.
+- `RowMenu` — the trailing 56px action-cell trigger opening a menu of status-appropriate actions; a sheet at 390.
+- `InvitationRow` — the invitation table row: recipient, role, status, sent, expires and the action cell.
+- `CopyField` — the read-only one-time link field with a Copy action and `copied` feedback.
+- `SettingsSection` — the 720px settings block: an `h2`, a short description, its fields and Save and Discard.
+- `StatCard` — the dashboard count card: a number, its label and a link carrying the filter query.
+- `AuditRow` — the 64px audit table row: actor, action, target and time as `<time>`, inside a `role="table"`.
+- `NotificationPanel` — the bell's 380px popover on `surface` with the 12px radius and 1px border, no scrim at wide width, a full-height sheet at 390.
+- `NotificationItem` — one 64px alert link: type glyph, organisation and relative time in caption, and the title; unread adds a dot in focus ink.
+- `AvatarField` — the profile photo control: the current avatar, upload and Remove, gated on a non-empty photo.
+- `MembershipRow` — one membership record: organisation, role and status, with hidden cell labels at 390.
+- `StateSurface` — the page or inline state panel: 480px at page size with a 34/44 `h1`, or inline inside the shell, always a title, a cause and one exit.
 
 ### Logo
 
