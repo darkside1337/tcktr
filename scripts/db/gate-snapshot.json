@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "hash": "df34082667772908cd2755edc85aa7b6d141979771df987174918929c8f8d3a6",
+  "counts": {
+    "tables": 10,
+    "policies": 22,
+    "functions": 11,
+    "triggers": 7,
+    "grants": 43,
+    "indexes": 36
+  },
+  "tables": [
+    "audit_events",
+    "invitations",
+    "memberships",
+    "message_attachments",
+    "messages",
+    "notifications",
+    "organization_slugs",
+    "organizations",
+    "profiles",
+    "tickets"
+  ]
+}

@@ -429,9 +429,9 @@ Constraints & lifecycle (`OD-04`, `OD-05`, `OD-10`):
 
 ### 8.8 `audit_events` — **[BASELINE — OD-06, OD-07]**
 
-`id` (UUID, PK), `organization_id` (FK → `organizations`, not null), `ticket_id` (nullable), `actor_user_id` (FK → `profiles`, nullable), `actor_type` (`user|system`), `entity_type` (`ticket|membership|invitation`), `entity_id` (UUID, not null), `event_type` (text, not null — constrained to an enumerated closed set), `payload` (jsonb, not null), `created_at`.
+`id` (UUID, PK), `organization_id` (FK → `organizations`, not null), `ticket_id` (nullable), `actor_user_id` (FK → `profiles`, nullable), `actor_type` (`user|system`), `entity_type` (`organization|ticket|membership|invitation`), `entity_id` (UUID, not null), `event_type` (text, not null — constrained to an enumerated closed set), `payload` (jsonb, not null), `created_at`.
 
-- **Closed vocabulary:** `event_type` carries a `CHECK` constraint over the known set (`ticket.created`, `ticket.status_changed`, `ticket.assigned`, `ticket.unassigned`, `ticket.priority_changed`, `membership.*`, `invitation.*`). The customer-facing policy is written as an **allowlist** over this set; a free-text column makes an allowlist silently incomplete and a denylist leak on the next event type added.
+- **Closed vocabulary:** `event_type` carries a `CHECK` constraint over the known set (`organization.created`, `ticket.created`, `ticket.status_changed`, `ticket.assigned`, `ticket.unassigned`, `ticket.priority_changed`, `membership.*`, `invitation.*`). Organisation creation records `organization.created` with payload `{name, slug}`. The customer-facing policy is written as an **allowlist** over this set; a free-text column makes an allowlist silently incomplete and a denylist leak on the next event type added.
 
 - Composite FK `(organization_id, ticket_id)` → `tickets(organization_id, id)` when `ticket_id` is non-null.
 - Append-only: `UPDATE` and `DELETE` revoked from `tcktr_app` and blocked by trigger.

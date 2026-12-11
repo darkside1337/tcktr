@@ -15,6 +15,7 @@ test-results/
 .env
 .env.local
 .env.*.local
+.env.test
 !.env.example
 
 # Operating system files
@@ -28,3 +29,5 @@ supabase/.temp/
 
 # Temporary design working file; deleted when the Doop designs are ported
 docs/DESIGN-BATCHES.md
+# TypeScript incremental build artifact
+*.tsbuildinfo

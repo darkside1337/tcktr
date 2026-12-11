@@ -1,0 +1,29 @@
+import { readFileSync } from "node:fs";
+import pg from "pg";
+
+// Applies supabase/seed.sql after Drizzle migrations. The file is comment-only
+// until a slice needs fixtures; it is never schema and never a rival runner.
+const seedPath = "supabase/seed.sql";
+const sql = readFileSync(seedPath, "utf8");
+const executable = sql
+  .split("\n")
+  .map((line) => line.trim())
+  .filter((line) => line.length > 0 && !line.startsWith("--"))
+  .join("\n");
+
+if (executable.length === 0) {
+  console.log("seed: no executable statements, skipping");
+  process.exit(0);
+}
+
+const connectionString =
+  process.env.DIRECT_DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const client = new pg.Client({ connectionString });
+
+try {
+  await client.connect();
+  await client.query(sql);
+  console.log(`seed: applied ${seedPath}`);
+} finally {
+  await client.end();
+}
