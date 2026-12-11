@@ -1,0 +1,58 @@
+// Role vocabulary and predicates. The capability matrix itself is owned by
+// SPEC §7.2.1 and lands with the slice that consumes it; these helpers only
+// name the role groupings every consumer shares.
+
+export const ORGANIZATION_ROLES = [
+  "owner",
+  "admin",
+  "agent",
+  "customer",
+] as const;
+
+export type OrganizationRole = (typeof ORGANIZATION_ROLES)[number];
+
+export const STAFF_ROLES = ["owner", "admin", "agent"] as const;
+
+export type StaffRole = (typeof STAFF_ROLES)[number];
+
+export const ADMINISTRATOR_ROLES = ["owner", "admin"] as const;
+
+export type AdministratorRole = (typeof ADMINISTRATOR_ROLES)[number];
+
+export type OwnerRole = "owner";
+
+export const MEMBERSHIP_STATUSES = [
+  "active",
+  "suspended",
+  "removed",
+  "deleted_user",
+] as const;
+
+export type MembershipStatus = (typeof MEMBERSHIP_STATUSES)[number];
+
+function isOneOf<T extends string>(
+  values: readonly T[],
+  value: unknown,
+): value is T {
+  return (
+    typeof value === "string" && (values as readonly string[]).includes(value)
+  );
+}
+
+export function isOrganizationRole(value: unknown): value is OrganizationRole {
+  return isOneOf(ORGANIZATION_ROLES, value);
+}
+
+export function isStaffRole(value: unknown): value is StaffRole {
+  return isOneOf(STAFF_ROLES, value);
+}
+
+export function isAdministratorRole(
+  value: unknown,
+): value is AdministratorRole {
+  return isOneOf(ADMINISTRATOR_ROLES, value);
+}
+
+export function isOwnerRole(value: unknown): value is OwnerRole {
+  return value === "owner";
+}
