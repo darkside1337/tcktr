@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test as setup } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 
@@ -23,6 +24,7 @@ const runId =
   process.env.E2E_RUN_ID ?? randomUUID().replace(/-/g, "").slice(0, 10);
 const email = `e2e+${runId}@example.test`;
 const password = `E2e-${randomUUID()}-aA1!`;
+const runIdsDir = "test-results/run-ids";
 
 setup(
   "create a confirmed test user and save the session",
@@ -31,17 +33,22 @@ setup(
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    const { data: listed, error: listError } = await admin.auth.admin.listUsers(
-      {
-        page: 1,
+    // A long-lived local database can hold more than one page of users, so
+    // page through until this run's address is found or the list ends.
+    let existing: { id: string; email?: string } | undefined;
+    for (let page = 1; ; page += 1) {
+      const { data, error } = await admin.auth.admin.listUsers({
+        page,
         perPage: 200,
-      },
-    );
-    expect(listError).toBeNull();
+      });
+      expect(error).toBeNull();
 
-    const existing = listed.users.find(
-      (user) => user.email?.toLowerCase() === email,
-    );
+      const users = data?.users ?? [];
+      existing = users.find((user) => user.email?.toLowerCase() === email);
+      if (existing || users.length < 200) {
+        break;
+      }
+    }
 
     if (existing) {
       const { error } = await admin.auth.admin.updateUserById(existing.id, {
@@ -65,5 +72,11 @@ setup(
 
     mkdirSync("test-results", { recursive: true });
     await request.storageState({ path: "test-results/auth.json" });
+
+    mkdirSync(runIdsDir, { recursive: true });
+    writeFileSync(
+      join(runIdsDir, `${runId}.json`),
+      `${JSON.stringify({ runId }, null, 2)}\n`,
+    );
   },
 );

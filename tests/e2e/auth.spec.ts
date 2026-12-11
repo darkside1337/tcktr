@@ -1,5 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expectNoBlockingAxe } from "../support/axe";
+import { box } from "../support/geometry";
+import { expect, test } from "../support/run";
 
 test.describe("P-01 sign in", () => {
   test("signed out, it has one Google action and no credential fields", async ({
@@ -96,18 +97,7 @@ test.describe("P-01 sign in", () => {
   test("has no serious or critical axe violations", async ({ page }) => {
     await page.goto("/login");
 
-    const results = await new AxeBuilder({ page }).analyze();
-    const blocking = results.violations.filter(
-      (violation) =>
-        violation.impact === "serious" || violation.impact === "critical",
-    );
-
-    expect(
-      blocking.map((violation) => ({
-        id: violation.id,
-        nodes: violation.nodes.length,
-      })),
-    ).toEqual([]);
+    await expectNoBlockingAxe(page);
   });
 
   test("the card keeps the 400 column at 1440 and fills 358 at 390", async ({
@@ -118,24 +108,24 @@ test.describe("P-01 sign in", () => {
 
     const card = page.locator("#auth-card");
     const button = page.getByRole("button", { name: "Continue with Google" });
-    const wideCard = await card.boundingBox();
-    const wideButton = await button.boundingBox();
+    const wideCard = await box(card);
+    const wideButton = await box(button);
     expect(wideCard).not.toBeNull();
     expect(wideButton).not.toBeNull();
-    expect(Math.round(wideCard!.x)).toBe(520);
-    expect(Math.round(wideCard!.width)).toBe(400);
-    expect(Math.round(wideButton!.width)).toBe(400 - 48 - 2);
+    expect(Math.round(wideCard.x)).toBe(520);
+    expect(Math.round(wideCard.width)).toBe(400);
+    expect(Math.round(wideButton.width)).toBe(400 - 48 - 2);
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/login");
 
-    const phoneCard = await card.boundingBox();
-    const phoneButton = await button.boundingBox();
+    const phoneCard = await box(card);
+    const phoneButton = await box(button);
     expect(phoneCard).not.toBeNull();
     expect(phoneButton).not.toBeNull();
-    expect(Math.round(phoneCard!.x)).toBe(16);
-    expect(Math.round(phoneCard!.width)).toBe(358);
-    expect(Math.round(phoneButton!.width)).toBe(358 - 48 - 2);
+    expect(Math.round(phoneCard.x)).toBe(16);
+    expect(Math.round(phoneCard.width)).toBe(358);
+    expect(Math.round(phoneButton.width)).toBe(358 - 48 - 2);
   });
 });
 

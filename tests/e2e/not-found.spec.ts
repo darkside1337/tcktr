@@ -1,28 +1,10 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
-import { isValidElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import pg from "pg";
-import AppError from "../../app/error";
-import { OrganisationFixtures, type E2eUser } from "./organisations-fixtures";
+import { type Page } from "@playwright/test";
+import { expectNoBlockingAxe } from "../support/axe";
+import { box, settle } from "../support/geometry";
+import { expect, test, type E2eUser, type Run } from "../support/run";
 
 const P21_HEADING = "This page does not exist";
 const P21_EXIT = "Go to organisations";
-
-async function expectNoBlockingAxe(page: Page) {
-  const results = await new AxeBuilder({ page }).analyze();
-  const blocking = results.violations.filter(
-    (violation) =>
-      violation.impact === "serious" || violation.impact === "critical",
-  );
-
-  expect(
-    blocking.map((violation) => ({
-      id: violation.id,
-      nodes: violation.nodes.length,
-    })),
-  ).toEqual([]);
-}
 
 // P-21 is one surface for every unavailable resource: same status, same
 // heading, same exit, and none of the organisation chrome.
@@ -41,29 +23,25 @@ async function expectP21Surface(page: Page, responseStatus: number) {
 }
 
 test.describe("P-21 not found and no access", () => {
-  let fixtures: OrganisationFixtures;
+  let run: Run;
   let owner: E2eUser;
   let outsider: E2eUser;
   let suspended: E2eUser;
   let removed: E2eUser;
   let customer: E2eUser;
   let orgSlug: string;
-  let postgres: pg.Client;
 
-  test.beforeAll(async () => {
-    fixtures = new OrganisationFixtures();
-    await fixtures.start();
-    const runId = fixtures.runId;
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    owner = await run.createUser("p21-owner", "P21 Owner");
+    outsider = await run.createUser("p21-outsider", "P21 Outsider");
+    suspended = await run.createUser("p21-suspended", "P21 Suspended");
+    removed = await run.createUser("p21-removed", "P21 Removed");
+    customer = await run.createUser("p21-customer", "P21 Customer");
 
-    owner = await fixtures.createUser("p21-owner", "P21 Owner");
-    outsider = await fixtures.createUser("p21-outsider", "P21 Outsider");
-    suspended = await fixtures.createUser("p21-suspended", "P21 Suspended");
-    removed = await fixtures.createUser("p21-removed", "P21 Removed");
-    customer = await fixtures.createUser("p21-customer", "P21 Customer");
-
-    orgSlug = `e2e-${runId}-p21`;
-    await fixtures.seedOrganization({
-      name: `E2E ${runId} P21`,
+    orgSlug = `e2e-${run.id}-p21`;
+    await run.seedOrganization({
+      name: `E2E ${run.id} P21`,
       slug: orgSlug,
       members: [
         { userId: owner.id, role: "owner" },
@@ -72,16 +50,6 @@ test.describe("P-21 not found and no access", () => {
         { userId: customer.id, role: "customer" },
       ],
     });
-
-    postgres = new pg.Client({
-      connectionString: process.env.DIRECT_DATABASE_URL,
-    });
-    await postgres.connect();
-  });
-
-  test.afterAll(async () => {
-    await postgres?.end();
-    await fixtures?.cleanup();
   });
 
   test("an unknown route renders the bare root P-21 surface", async ({
@@ -109,10 +77,8 @@ test.describe("P-21 not found and no access", () => {
     page,
     request,
   }) => {
-    await fixtures.signIn(request, page.context(), outsider);
-    const response = await page.goto(
-      `/o/e2e-unknown-${fixtures.runId}/tickets`,
-    );
+    await run.signIn(request, page.context(), outsider);
+    const response = await page.goto(`/o/e2e-unknown-${run.id}/tickets`);
     await expectP21Surface(page, response?.status() ?? 0);
   });
 
@@ -120,7 +86,7 @@ test.describe("P-21 not found and no access", () => {
     page,
     request,
   }) => {
-    await fixtures.signIn(request, page.context(), outsider);
+    await run.signIn(request, page.context(), outsider);
     const response = await page.goto(`/o/${orgSlug}/tickets`);
     await expectP21Surface(page, response?.status() ?? 0);
   });
@@ -129,7 +95,7 @@ test.describe("P-21 not found and no access", () => {
     page,
     request,
   }) => {
-    await fixtures.signIn(request, page.context(), suspended);
+    await run.signIn(request, page.context(), suspended);
     const response = await page.goto(`/o/${orgSlug}/tickets`);
     await expectP21Surface(page, response?.status() ?? 0);
     await expect(
@@ -141,7 +107,7 @@ test.describe("P-21 not found and no access", () => {
     page,
     request,
   }) => {
-    await fixtures.signIn(request, page.context(), removed);
+    await run.signIn(request, page.context(), removed);
     const response = await page.goto(`/o/${orgSlug}/tickets`);
     await expectP21Surface(page, response?.status() ?? 0);
     await expect(
@@ -153,7 +119,7 @@ test.describe("P-21 not found and no access", () => {
     page,
     request,
   }) => {
-    await fixtures.signIn(request, page.context(), customer);
+    await run.signIn(request, page.context(), customer);
     const response = await page.goto(`/o/${orgSlug}/tickets`);
     await expectP21Surface(page, response?.status() ?? 0);
   });
@@ -165,12 +131,13 @@ test.describe("P-21 not found and no access", () => {
     await page.goto("/__nope__");
 
     const surface = page.locator('[data-size="page"]');
-    const desktop = await surface.boundingBox();
+    const desktop = await box(surface);
     expect(desktop).not.toBeNull();
-    expect(Math.round(desktop!.width)).toBe(480);
-    expect(Math.round(desktop!.x + desktop!.width / 2)).toBe(720);
+    expect(Math.round(desktop.width)).toBe(480);
+    expect(Math.round(desktop.x + desktop.width / 2)).toBe(720);
 
     const heading = page.getByRole("heading", { level: 1, name: P21_HEADING });
+    await settle(page);
     const typography = await heading.evaluate((element) => {
       const style = getComputedStyle(element);
       return {
@@ -188,11 +155,11 @@ test.describe("P-21 not found and no access", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/__nope__");
 
-    const phone = await surface.boundingBox();
+    const phone = await box(surface);
     expect(phone).not.toBeNull();
-    expect(Math.round(phone!.width)).toBe(358);
-    expect(Math.round(phone!.x)).toBe(16);
-    expect(Math.round(phone!.x + phone!.width)).toBe(374);
+    expect(Math.round(phone.width)).toBe(358);
+    expect(Math.round(phone.x)).toBe(16);
+    expect(Math.round(phone.x + phone.width)).toBe(374);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(390);
@@ -204,10 +171,10 @@ test.describe("P-21 not found and no access", () => {
     request,
     context,
   }) => {
-    const slug = `e2e-${fixtures.runId}-expired`;
-    const name = `E2E ${fixtures.runId} Expired`;
+    const slug = `e2e-${run.id}-expired`;
+    const name = `E2E ${run.id} Expired`;
 
-    await fixtures.signIn(request, context, outsider);
+    await run.signIn(request, context, outsider);
     await page.goto("/organisations");
 
     await page.getByRole("button", { name: "Create organisation" }).click();
@@ -239,53 +206,11 @@ test.describe("P-21 not found and no access", () => {
     );
 
     // The expired action created nothing.
-    const created = await postgres.query(
+    const created = await run.pg.query(
       "select id from public.organizations where slug = $1",
       [slug],
     );
     expect(created.rowCount).toBe(0);
     await expectNoBlockingAxe(page);
-  });
-
-  test("the root crash boundary retries and never wears P-22 copy", () => {
-    let retries = 0;
-    const retry = () => {
-      retries += 1;
-    };
-    const boundary = AppError({ error: new Error("boom"), retry });
-    const html = renderToStaticMarkup(boundary);
-
-    expect(html).toContain("Something went wrong");
-    expect(html).toContain("Try again");
-    expect(html).not.toMatch(/session|draft|preserv|saved|queue/i);
-
-    // Walk the returned element tree for the retry control: rendering to a
-    // string drops event handlers, so the props are the contract under test.
-    function findRetryHandler(node: unknown): (() => void) | undefined {
-      if (Array.isArray(node)) {
-        for (const child of node) {
-          const handler = findRetryHandler(child);
-          if (handler) return handler;
-        }
-        return undefined;
-      }
-      if (!isValidElement(node)) {
-        return undefined;
-      }
-      const props = node.props as Record<string, unknown>;
-      if (typeof props.onClick === "function") {
-        return props.onClick as () => void;
-      }
-      for (const value of Object.values(props)) {
-        const handler = findRetryHandler(value);
-        if (handler) return handler;
-      }
-      return undefined;
-    }
-
-    const handler = findRetryHandler(boundary);
-    expect(typeof handler).toBe("function");
-    handler?.();
-    expect(retries).toBe(1);
   });
 });

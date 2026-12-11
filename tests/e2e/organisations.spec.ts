@@ -1,24 +1,9 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
-import { OrganisationFixtures, type E2eUser } from "./organisations-fixtures";
-
-async function expectNoBlockingAxe(page: Page) {
-  const results = await new AxeBuilder({ page }).analyze();
-  const blocking = results.violations.filter(
-    (violation) =>
-      violation.impact === "serious" || violation.impact === "critical",
-  );
-
-  expect(
-    blocking.map((violation) => ({
-      id: violation.id,
-      nodes: violation.nodes.length,
-    })),
-  ).toEqual([]);
-}
+import { expectNoBlockingAxe } from "../support/axe";
+import { box } from "../support/geometry";
+import { expect, test, type E2eUser, type Run } from "../support/run";
 
 test.describe("P-07 organisation selection and creation", () => {
-  let fixtures: OrganisationFixtures;
+  let run: Run;
   let noOrg: E2eUser;
   let oneOrg: E2eUser;
   let manyOrgs: E2eUser;
@@ -29,19 +14,18 @@ test.describe("P-07 organisation selection and creation", () => {
   let suspendedHiddenName: string;
   let conflictSlug: string;
 
-  test.beforeAll(async () => {
-    fixtures = new OrganisationFixtures();
-    await fixtures.start();
-    const runId = fixtures.runId;
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    const runId = run.id;
 
-    noOrg = await fixtures.createUser("no-org", "No Org");
-    oneOrg = await fixtures.createUser("one-org", "One Org");
-    manyOrgs = await fixtures.createUser("many-orgs", "Many Orgs");
-    suspended = await fixtures.createUser("suspended", "Suspended");
-    conflict = await fixtures.createUser("conflict", "Conflict");
+    noOrg = await run.createUser("no-org", "No Org");
+    oneOrg = await run.createUser("one-org", "One Org");
+    manyOrgs = await run.createUser("many-orgs", "Many Orgs");
+    suspended = await run.createUser("suspended", "Suspended");
+    conflict = await run.createUser("conflict", "Conflict");
 
     oneOrgSlug = `e2e-${runId}-one`;
-    await fixtures.seedOrganization({
+    await run.seedOrganization({
       name: `E2E ${runId} One`,
       slug: oneOrgSlug,
       members: [{ userId: oneOrg.id, role: "owner" }],
@@ -50,41 +34,37 @@ test.describe("P-07 organisation selection and creation", () => {
     const manyA = `E2E ${runId} Many A`;
     const manyB = `E2E ${runId} Many B`;
     manyOrgNames = [manyA, manyB];
-    await fixtures.seedOrganization({
+    await run.seedOrganization({
       name: manyA,
       slug: `e2e-${runId}-many-a`,
       members: [{ userId: manyOrgs.id, role: "owner" }],
     });
-    await fixtures.seedOrganization({
+    await run.seedOrganization({
       name: manyB,
       slug: `e2e-${runId}-many-b`,
       members: [{ userId: manyOrgs.id, role: "customer" }],
     });
 
     suspendedHiddenName = `E2E ${runId} Suspended Hidden`;
-    await fixtures.seedOrganization({
+    await run.seedOrganization({
       name: suspendedHiddenName,
       slug: `e2e-${runId}-suspended-hidden`,
       members: [{ userId: suspended.id, role: "agent", status: "suspended" }],
     });
 
     conflictSlug = `e2e-${runId}-conflict`;
-    await fixtures.seedOrganization({
+    await run.seedOrganization({
       name: `E2E ${runId} Taken`,
       slug: conflictSlug,
       members: [],
     });
   });
 
-  test.afterAll(async () => {
-    await fixtures?.cleanup();
-  });
-
   test("a user with no organisation creates one from the dialog", async ({
     page,
     request,
   }) => {
-    await fixtures.signIn(request, page.context(), noOrg);
+    await run.signIn(request, page.context(), noOrg);
     await page.goto("/organisations");
 
     await expect(
@@ -101,23 +81,23 @@ test.describe("P-07 organisation selection and creation", () => {
     const name = dialog.getByLabel("Organisation name");
     const slug = dialog.getByLabel("Web address");
 
-    await name.fill(`E2E ${fixtures.runId} Created`);
-    await expect(slug).toHaveValue(`e2e-${fixtures.runId}-created`);
+    await name.fill(`E2E ${run.id} Created`);
+    await expect(slug).toHaveValue(`e2e-${run.id}-created`);
 
-    await slug.fill(`e2e-${fixtures.runId}-created-edited`);
-    await name.fill(`E2E ${fixtures.runId} Renamed`);
-    await expect(slug).toHaveValue(`e2e-${fixtures.runId}-created-edited`);
+    await slug.fill(`e2e-${run.id}-created-edited`);
+    await name.fill(`E2E ${run.id} Renamed`);
+    await expect(slug).toHaveValue(`e2e-${run.id}-created-edited`);
 
     await dialog.getByRole("button", { name: "Create organisation" }).click();
 
-    await page.waitForURL(`**/o/e2e-${fixtures.runId}-created-edited/tickets`);
+    await page.waitForURL(`**/o/e2e-${run.id}-created-edited/tickets`);
   });
 
   test("one organisation redirects straight through", async ({
     page,
     request,
   }) => {
-    await fixtures.signIn(request, page.context(), oneOrg);
+    await run.signIn(request, page.context(), oneOrg);
     await page.goto("/organisations");
 
     await page.waitForURL(`**/o/${oneOrgSlug}/tickets`);
@@ -130,7 +110,7 @@ test.describe("P-07 organisation selection and creation", () => {
     page,
     request,
   }) => {
-    await fixtures.signIn(request, page.context(), manyOrgs);
+    await run.signIn(request, page.context(), manyOrgs);
     await page.goto("/organisations");
 
     await expect(
@@ -152,7 +132,7 @@ test.describe("P-07 organisation selection and creation", () => {
     page,
     request,
   }) => {
-    await fixtures.signIn(request, page.context(), suspended);
+    await run.signIn(request, page.context(), suspended);
     await page.goto("/organisations");
 
     // A suspended membership is not an organisation the person can open, so
@@ -171,7 +151,7 @@ test.describe("P-07 organisation selection and creation", () => {
     page,
     request,
   }) => {
-    await fixtures.signIn(request, page.context(), conflict);
+    await run.signIn(request, page.context(), conflict);
     await page.goto("/organisations");
 
     await page.getByRole("button", { name: "Create organisation" }).click();
@@ -179,7 +159,7 @@ test.describe("P-07 organisation selection and creation", () => {
     const name = dialog.getByLabel("Organisation name");
     const slug = dialog.getByLabel("Web address");
 
-    await name.fill(`E2E ${fixtures.runId} Conflict`);
+    await name.fill(`E2E ${run.id} Conflict`);
     await expect(slug).toHaveValue(conflictSlug);
 
     await dialog.getByRole("button", { name: "Create organisation" }).click();
@@ -196,7 +176,7 @@ test.describe("P-07 organisation selection and creation", () => {
     await expect(slugError).toHaveAttribute("role", "alert");
     await expect(slugError).toContainText("already in use");
 
-    await expect(name).toHaveValue(`E2E ${fixtures.runId} Conflict`);
+    await expect(name).toHaveValue(`E2E ${run.id} Conflict`);
     await expect(slug).toHaveValue(conflictSlug);
 
     await expectNoBlockingAxe(page);
@@ -206,7 +186,7 @@ test.describe("P-07 organisation selection and creation", () => {
     page,
     request,
   }) => {
-    await fixtures.signIn(request, page.context(), manyOrgs);
+    await run.signIn(request, page.context(), manyOrgs);
     await page.goto("/organisations");
 
     await page.getByRole("button", { name: "Sign out" }).click();
@@ -221,52 +201,52 @@ test.describe("P-07 organisation selection and creation", () => {
     page,
     request,
   }) => {
-    await fixtures.signIn(request, page.context(), manyOrgs);
+    await run.signIn(request, page.context(), manyOrgs);
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/organisations");
 
     const card = page.locator("#auth-card");
-    const wideCard = await card.boundingBox();
+    const wideCard = await box(card);
     expect(wideCard).not.toBeNull();
-    expect(Math.round(wideCard!.x)).toBe(520);
-    expect(Math.round(wideCard!.width)).toBe(400);
+    expect(Math.round(wideCard.x)).toBe(520);
+    expect(Math.round(wideCard.width)).toBe(400);
 
     const row = page.getByRole("link", {
       name: new RegExp(manyOrgNames[0]),
     });
-    const rowBox = await row.boundingBox();
+    const rowBox = await box(row);
     expect(rowBox).not.toBeNull();
-    expect(Math.round(rowBox!.height)).toBe(56);
+    expect(Math.round(rowBox.height)).toBe(56);
 
     await page.getByRole("button", { name: "Create organisation" }).click();
     const dialog = page.getByRole("dialog");
-    const wideDialog = await dialog.boundingBox();
+    const wideDialog = await box(dialog);
     expect(wideDialog).not.toBeNull();
-    expect(Math.round(wideDialog!.width)).toBe(520);
-    expect(Math.round(wideDialog!.x)).toBe(460);
+    expect(Math.round(wideDialog.width)).toBe(520);
+    expect(Math.round(wideDialog.x)).toBe(460);
     await page.keyboard.press("Escape");
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/organisations");
 
-    const phoneCard = await card.boundingBox();
+    const phoneCard = await box(card);
     expect(phoneCard).not.toBeNull();
-    expect(Math.round(phoneCard!.x)).toBe(16);
-    expect(Math.round(phoneCard!.width)).toBe(358);
+    expect(Math.round(phoneCard.x)).toBe(16);
+    expect(Math.round(phoneCard.width)).toBe(358);
 
     await page.getByRole("button", { name: "Create organisation" }).click();
-    const phoneDialog = await dialog.boundingBox();
+    const phoneDialog = await box(dialog);
     expect(phoneDialog).not.toBeNull();
-    expect(Math.round(phoneDialog!.width)).toBe(358);
-    expect(Math.round(phoneDialog!.x)).toBe(16);
+    expect(Math.round(phoneDialog.width)).toBe(358);
+    expect(Math.round(phoneDialog.x)).toBe(16);
   });
 
   test("the dialog is keyboard-operable and the page has no blocking axe violations", async ({
     page,
     request,
   }) => {
-    await fixtures.signIn(request, page.context(), manyOrgs);
+    await run.signIn(request, page.context(), manyOrgs);
     await page.goto("/organisations");
 
     await expectNoBlockingAxe(page);
