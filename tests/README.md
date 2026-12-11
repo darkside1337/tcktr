@@ -1,0 +1,111 @@
+# Tcktr — Test Harness
+
+The [seam definitions](../docs/SEAMS.md) say what each altitude proves. This file says where those tests live, how the shared fixtures work, and how to run them. The quality bar is [CONSTRAINTS](../docs/CONSTRAINTS.md): there is no coverage threshold, and no test may be skipped or weakened to reach green.
+
+## Layout
+
+| Path                                             | Holds                                                                                   | Runner      |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------- | ----------- |
+| `features/<feature>/tests/*.test.ts`             | Unit tests for that feature: schemas, domain rules, action and query wiring.            | Vitest unit |
+| `features/<feature>/tests/*.integration.test.ts` | Feature operations against the local Postgres stack under real roles.                   | Integration |
+| `lib/<module>/tests/*.test.ts`                   | Unit tests for shared infrastructure and pure helpers.                                  | Vitest unit |
+| `lib/<module>/tests/*.integration.test.ts`       | Database, session, transaction and policy infrastructure.                               | Integration |
+| `tests/unit/*.test.ts(x)`                        | Unit tests for app-level surfaces that have no feature home, such as the root boundary. | Vitest unit |
+| `tests/e2e/*.spec.ts`                            | Playwright browser journeys, including accessibility and geometry checks.               | Playwright  |
+| `tests/support/`                                 | Fixtures and helpers shared by one or both runners.                                     | —           |
+| `tests/auth.setup.ts`                            | Playwright setup project: one signed-in storage state for the run.                      | Playwright  |
+| `tests/global-teardown.ts`                       | Sweeps e2e users and rows left by interrupted runs.                                     | Playwright  |
+
+Naming selects the project: a file ending in `.integration.test.ts` runs only in the integration project; every other `*.test.ts(x)` under `features/`, `lib/` or `tests/unit/` runs in the unit project. `tests/e2e/*.spec.ts` is Playwright only.
+
+Put a test at the lowest seam that can catch its bug. A rule or schema goes next to its module; anything that needs real roles, transactions or SQL belongs in the integration project; a whole user story goes in `tests/e2e/`. Do not put database tests in `tests/unit/`, and do not make an integration test prove presentation.
+
+## The run fixture
+
+`tests/support/run.ts` exports `test` and `expect`. Importing Playwright's `test` directly skips the fixture, so e2e specs use this module instead.
+
+Each test gets a fresh `Run`; the fixture starts it before the test and always calls `cleanup()` afterwards, including on failure or retry. A run writes `test-results/run-ids/<run.id>.json` so global teardown can find its leftovers, and `run.id` is embedded in every email and slug it creates. The fixture refuses a Supabase URL or direct database URL outside `localhost`, `127.0.0.1` and `::1`.
+
+- `createUser(key, displayName)` creates a confirmed auth user through the Admin API, inserts its `profiles` row and returns `{ id, email, password }`. `key` must be unique within the test.
+- `seedOrganization({ name, slug, members })` inserts the organisation, its `organization_slugs` row and one membership per entry (`role`, optional `status`), and returns the organisation id. Name slugs `e2e-${run.id}-...` so cleanup can find anything the helpers did not insert.
+- `signIn(request, context, user)` posts to `/api/test/session` and copies the resulting cookies into the browser context.
+- `run.pg` is a lazily connected direct database client for assertions and setup. Call `run.track(table, id)` for any row created outside the helpers so cleanup removes it.
+- `cleanup()` deletes tracked rows in dependency order and then the auth users. It is automatic; do not delete these rows in the test body.
+
+```ts
+import { expect, test } from "../support/run";
+
+test("an owner reaches the empty queue", async ({ page, request, run }) => {
+  const owner = await run.createUser("owner", "Ada Lovelace");
+  const slug = `e2e-${run.id}-owner`;
+
+  await run.seedOrganization({
+    name: `E2E ${run.id}`,
+    slug,
+    members: [{ userId: owner.id, role: "owner" }],
+  });
+  await run.signIn(request, page.context(), owner);
+
+  await page.goto(`/o/${slug}/tickets`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Queue" }),
+  ).toBeVisible();
+});
+```
+
+## Determinism
+
+- **Clock.** `tests/support/env.ts` loads `.env.test` (without overriding a deliberate shell export) and sets `TZ=UTC` before any test module is imported. Playwright also pins `timezoneId: "UTC"`. Do not build expectations around the machine's local time.
+- **Fonts.** Web fonts settle after first paint. Call `settle(page)` before layout assertions, or read boxes through `box(locator)`, which waits for `document.fonts.ready` and two animation frames. Never compare a raw `boundingBox()` taken before that.
+- **No sleeps.** Never use `waitForTimeout`. Use web-first assertions (`expect(locator).toBeVisible()`) or `page.waitForURL` so the condition is what is awaited.
+- **One worker, no retries.** Playwright runs `workers: 1`, `fullyParallel: false` and `retries: 0`. A failure is reproducible by rerunning it; a retry that hides it is not allowed.
+- **Ports.** E2E owns port `3100` (`NEXT_PUBLIC_APP_URL` in `.env.test`); Playwright always starts its own `next dev` there and refuses to reuse an existing server, so a developer's `3000` server is irrelevant. The production smoke owns `3200` via `playwright.prod.config.ts`, which builds and starts its own server, so it cannot collide with either.
+- **Local only.** The integration setup requires `DATABASE_URL` and `DIRECT_DATABASE_URL`, checks `NEXT_PUBLIC_SUPABASE_URL` when it is set, and fails closed unless they point at the local stack. No test may touch the hosted project.
+
+## Flake policy
+
+A flake is a bug in the product or the harness, not noise to retry away. Reproduce it, find the cause, and fix it before the slice closes. Quarantine is allowed only with a linked issue that names the owner and the exit condition; until then the test stays in the suite. Skipping or deleting an assertion to get green is a [constraint violation](../docs/CONSTRAINTS.md). `allowOnly` is off in both Vitest projects, so a stray `it.only` cannot silently narrow the run.
+
+## Seam to test map
+
+Definitions live in [SEAMS](../docs/SEAMS.md); this table only says where each altitude is exercised today.
+
+| Seam              | Tests today                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| domain            | `lib/permissions/tests/roles.test.ts`, `lib/auth/tests/display-name.test.ts`, `lib/auth/tests/proxy-helpers.test.ts`                                                                                                                                                                                                                                            |
+| schema            | `features/organizations/tests/schemas.test.ts`, `features/tickets/tests/schemas.test.ts`                                                                                                                                                                                                                                                                        |
+| feature operation | `features/organizations/tests/mutations.integration.test.ts`, `features/organizations/tests/queries.integration.test.ts`, `features/tickets/tests/list-tickets.integration.test.ts`, `lib/auth/tests/ensure-profile.integration.test.ts`, `lib/tenant/tests/resolve-organization.integration.test.ts`, `lib/db/tests/with-user-transaction.integration.test.ts` |
+| RLS policy        | `features/tickets/tests/queries.integration.test.ts` (the `RLS policy` block), `lib/db/tests/rls-write.integration.test.ts`, `lib/db/tests/audit-append-only.integration.test.ts`                                                                                                                                                                               |
+| HTTP surface      | `features/auth/tests/test-session-route.test.ts`, `features/organizations/tests/actions.test.ts`                                                                                                                                                                                                                                                                |
+| journey           | `tests/e2e/auth.spec.ts`, `tests/e2e/journey.spec.ts`, `tests/e2e/not-found.spec.ts`, `tests/e2e/organisations.spec.ts`, `tests/e2e/queue.spec.ts`                                                                                                                                                                                                              |
+
+## How to run
+
+The integration and e2e projects need the local stack and a generated `.env.test`:
+
+```sh
+pnpm db:start
+pnpm db:reset
+pnpm db:env
+```
+
+| Command                 | Runs                                                                      |
+| ----------------------- | ------------------------------------------------------------------------- |
+| `pnpm test:unit`        | Vitest unit project only. No database.                                    |
+| `pnpm test:integration` | Vitest integration project against local Postgres; one file at a time.    |
+| `pnpm test:e2e`         | Playwright: setup project, then every `tests/e2e/*.spec.ts` on port 3100. |
+| `pnpm test`             | Both Vitest projects.                                                     |
+| `pnpm test:coverage`    | Both Vitest projects with V8 coverage; informational, no thresholds.      |
+| `pnpm verify`           | `format:check`, `typecheck`, `lint` and both Vitest projects.             |
+| `pnpm verify:unit`      | The same without the database: `test:unit` only.                          |
+| `pnpm verify:full`      | `verify`, then e2e.                                                       |
+
+Coverage writes `text`, `html` and `lcov` reports to `coverage/` (git-ignored). HTML opens at `coverage/index.html`; the text summary is printed to the terminal. It includes `features/**`, `lib/**` and `app/**`, excludes test files and `drizzle/migrations/**`, and never fails on a percentage.
+
+Production smoke builds the app and serves it from its own server on port 3200:
+
+```sh
+pnpm exec playwright test --config playwright.prod.config.ts
+```
+
+It runs the public-only specs in `tests/e2e/smoke/`. The production build has no test session route, so those specs sign nobody in; they supplement, and do not replace, the dev-server e2e suite. There is no package script for this config yet.

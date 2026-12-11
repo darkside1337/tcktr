@@ -2,7 +2,7 @@
 
 Tcktr is a multi-tenant customer support ticketing app (Next.js 16 App Router, TypeScript, Supabase Postgres under RLS, Drizzle, Vitest, Playwright). `pnpm` only; never npm, npx or yarn. Version pins are deliberate and [SPEC §3](docs/SPEC.md#3-technology-baseline) owns them.
 
-**Commands.** `pnpm install` installs the toolchain, `pnpm run dev` starts the development server and `pnpm run build` builds the application. `pnpm run format` and `pnpm run format:check` must pass before a change is done. Prettier is canonical for Markdown, so do not hand-format around it. Test and lint do not exist yet; do not invent their names.
+**Commands.** `pnpm install` installs the toolchain, `pnpm run dev` starts the development server and `pnpm run build` builds the application. `pnpm run format` and `pnpm run format:check` must pass before a change is done. Prettier is canonical for Markdown, so do not hand-format around it. Test and lint run with `pnpm run test:unit`, `pnpm run test:integration`, `pnpm run test:e2e` and `pnpm run lint`; `pnpm run verify` runs the format, typecheck, lint and both Vitest projects, `pnpm run verify:unit` skips the database, and `pnpm run verify:full` adds the browser suite.
 
 ## Where things live
 

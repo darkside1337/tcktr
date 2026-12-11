@@ -21,6 +21,17 @@ export default defineConfig({
   },
   test: {
     allowOnly: false,
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "html", "lcov"],
+      include: ["features/**", "lib/**", "app/**"],
+      exclude: [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/tests/**",
+        "drizzle/migrations/**",
+      ],
+    },
     projects: [
       {
         test: {
