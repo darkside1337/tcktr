@@ -10,7 +10,7 @@ This file owns three things and nothing else:
 2. **How the screen is put together** — the component order, the props actually used, and the measurements that are not visible in prose.
 3. **What is code-time** — the behaviour, focus and announcement contract a still cannot hold.
 
-It does not own routes, copy or state lists ([FLOWS](FLOWS.md) §5–§6), tokens, voice or component contracts ([DESIGN](DESIGN.md)), slice order ([ROADMAP](ROADMAP.md) §4), schema or policy ([SPEC](SPEC.md)), or file locations ([ARCHITECTURE](ARCHITECTURE.md)). Every sheet links rather than restates. Frame ids and build history are not repeated here either: the per-batch record stays in the local `DESIGN-BATCHES.md`, and this file is the committed owner of the screen ↔ frame mapping. The procedure for turning a sheet into code — build order, primitive rules and Next.js structure — is [PORTING](PORTING.md).
+It does not own routes, copy or state lists ([FLOWS](FLOWS.md) §5–§6), tokens, voice or component contracts ([DESIGN](DESIGN.md)), slice order ([ROADMAP](ROADMAP.md) §4), schema or policy ([SPEC](SPEC.md)), or file locations ([ARCHITECTURE](ARCHITECTURE.md)). Every sheet links rather than restates. This file is the committed owner of the screen ↔ frame mapping and of the frame ids in §6; build history is not repeated here. The procedure for turning a sheet into code — build order, primitive rules and Next.js structure — is [PORTING](PORTING.md).
 
 **Screens.** There are nineteen: P-01 and P-06–P-23. P-02–P-05 were the register, verify-email and password-reset screens; they are retired, and [ADR 0014](adr/0014-google-only-sign-in.md) records why the numbering has a gap.
 
@@ -42,18 +42,18 @@ Measured from the frames with `inspect_frame`. The values repeat across screens,
 | ------------------ | --------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------- |
 | 1440 staff         | Header 56 full-bleed, fixed rail 200, main 1240           | 1176 inside main — 32 px gutters          | `h1` 22/30, 32 px below the header                                      |
 | 1440 customer      | Header 56, inset to the column (x 280, 880 wide), no rail | 880 — one centred column                  | Page header and list share the column; the header is not full-bleed     |
-| 1440 auth/account  | No chrome                                                 | 400 card (`AuthCard`) centred, top at 289 | P-19 is the exception: `AuthShell` at 560 for account routes            |
-| 1440 state surface | No chrome                                                 | 480 surface centred (`StateSurface`)      | `h1` 34/44 on the page-sized variant                                    |
+| 1440 auth/account  | No chrome                                                 | 400 card (`AuthCard`) centred, top at 289 | P-19 and P-20 are the exceptions: `AuthShell` at 560 for account routes |
+| 1440 state surface | P-21 bare; P-22 and P-23 in the normal shell              | 480 surface centred (`StateSurface`)      | `h1` 34/44 on the page-sized variant                                    |
 | 834 tablet         | Header 56, fixed rail 200, main 634                       | 568 — 33 px gutters                       | P-10, P-13, P-17 only                                                   |
 | 390 phone          | Header 56                                                 | 358 — 16 px gutters                       | Navigation, filters and menus open as sheets; actions sit in a foot bar |
 
-Tokens are not restated: colours, type scale (13/16/22/34), radii (6/12/pill), spacing (4/8/16/24/32/48) and the 56 px row come from DESIGN §Colors, §Typography and §Layout. A frame that uses a raw value instead of a variable is a defect in the frame, not licence to hard-code it.
+Tokens are not restated: colours, type, radii, spacing and row height come from [DESIGN](DESIGN.md) §Colors, §Typography, §Shapes and §Layout. A frame that uses a raw value instead of a variable is a defect in the frame, not licence to hard-code it.
 
-Two mechanical rules hold across screens: rows are 56 px on lists and 64 px on the admin tables, and controls are 36 px visually but carry a 44 px target at coarse pointers — viewport width is not a proxy for touch.
+Two mechanical rules hold across screens: rows are 56 px on lists and 64 px on the admin tables, and controls are 36 px visually but carry a 44 px target at coarse pointers — viewport width is not a proxy for touch. The staff rail is `SidebarNav` built from `SidebarNavItem`s.
 
 ## 5. Slice projection
 
-[FLOWS §12](FLOWS.md#12-slice-mapping) owns the slice-to-screen mapping, and every sheet header also names its slices. This file does not repeat the table.
+[FLOWS §12](FLOWS.md#12-slice-mapping) owns the slice-to-screen mapping, and every sheet header also names its slices. A header's tags name every slice that touches the screen, which can be broader than the screens a slice delivers; where the two differ, FLOWS §12 is authoritative for delivery. This file does not repeat the table.
 
 ## 6. Screen sheets
 
@@ -149,7 +149,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 | phone — filters               | 390   | `RnzftEaUmx` |
 | phone — empty                 | 390   | `fqkfli_0pt` |
 
-**Composition.** `AppHeader` (staff variant, bell with unread count, account menu) → `PageHeader` with the queue title, the ticket count and the one primary action → a filter row of three `FilterSelect`s plus `SearchField` → rows of `QueueRow` → `Pagination`. The canvas rows are single anchors carrying subject, key, status, priority and activity in one row; there is no column-header band.
+**Composition.** `AppHeader` (staff variant, bell with unread count, account menu) → `PageHeader` with the queue title, the ticket count and the one primary action → a filter row of three `FilterSelect`s with `FilterOption` menus plus `SearchField` → rows of `QueueRow` → `Pagination`. The canvas rows are single anchors carrying subject, key, status, priority and activity in one row; there is no column-header band.
 
 **Geometry.** Shell: header 56, rail 200, main 1240, content 1176 (32 px gutters). `PageHeader` starts 32 px below the header; the filter row holds 36 px controls at y 199; the 56 px rows start at y 252; the foot band is 56 px, the range label at the left edge and the pager at the right.
 
@@ -202,7 +202,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 | phone — closed          | 390       | `IMO1wvZXzC` |
 | phone — ticket details  | 390       | `GwrT8TsZLY` |
 
-**Composition.** `AppHeader` plus rail → `BackLink` → the ticket head with the subject as `h1` and a `StatusBadge` → the thread of `MessageEntry` → the composer (`Textarea`, Reply/Internal note tabs, Cancel and Send) → a right rail of six `RailSection`s. Phone and tablet reach the rail as a summary plus `DetailSheet`.
+**Composition.** `AppHeader` plus rail → `BackLink` → the ticket head with the subject as `h1` and a `StatusBadge` → the thread of `MessageEntry` → the composer (`Textarea`, Reply/Internal note tabs, Cancel and Send) → a right rail of six `RailSection`s carrying `PriorityLabel`, `PersonRow`, `HistoryRow` and `DetailChoice`. Phone and tablet reach the rail as a summary plus `DetailSheet`.
 
 **Geometry.** Content 1176: a 68 px head band at y 88, then two columns — 872 for the thread and composer, 280 for the rail, 24 px apart, from y 180 to the foot. Rail sections are 278 wide. The frame is 960 tall, not 900, and the conflict frame is content-sized at 1026.
 
