@@ -73,7 +73,7 @@ import { LogoShowcase } from "./_components/logo-showcase";
 import { NewPrimitives } from "./_components/new-primitives";
 import { Screens } from "./_components/screens";
 import { SectionNav } from "./_components/section-nav";
-import { TcktrLogo } from "./_components/tcktr-logo";
+import { TcktrLogo } from "@/components/shared/tcktr-logo";
 
 export const metadata: Metadata = {
   title: "Tcktr design system — Atlas",

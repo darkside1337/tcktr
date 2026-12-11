@@ -2,7 +2,7 @@ import { ArrowUpRight } from "lucide-react";
 import { clsx } from "cn";
 import type { ReactNode } from "react";
 
-import { TcktrLogo } from "./tcktr-logo";
+import { TcktrLogo } from "@/components/shared/tcktr-logo";
 
 const ARRANGEMENTS = [
   {
