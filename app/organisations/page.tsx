@@ -39,6 +39,7 @@ export default async function OrganisationsPage() {
 
   return (
     <AuthShell
+      skipLabel="Skip to content"
       footer={
         <AccountLine
           email={user.email ?? ""}

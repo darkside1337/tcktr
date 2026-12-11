@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { InlineNotice } from "../../../components/shared/inline-notice";
 import { Button } from "../../../components/ui/button";
 import {
   Dialog,
@@ -27,6 +29,10 @@ const SLUG_ID = "org-slug";
 const NAME_ERROR_ID = "org-name-error";
 const SLUG_ERROR_ID = "org-slug-error";
 const SLUG_HINT_ID = "org-slug-hint";
+const SIGN_IN_HREF = `/login?${new URLSearchParams({
+  reason: "session-expired",
+  next: "/organisations",
+}).toString()}`;
 
 type CreateOrganizationDialogProps = {
   triggerVariant?: "default" | "secondary";
@@ -45,14 +51,16 @@ export function CreateOrganizationDialog({
   const summaryRef = useRef<HTMLDivElement>(null);
 
   const fieldErrors = state.status === "error" ? state.fieldErrors : {};
+  const sessionExpired =
+    state.status === "error" && state.code === "unauthenticated";
 
   // Focus the summary after a failed submit; this is a DOM side effect, not
   // derived state, so it belongs in an effect rather than during render.
   useEffect(() => {
-    if (state.status === "error") {
+    if (state.status === "error" && !sessionExpired) {
       summaryRef.current?.focus();
     }
-  }, [state]);
+  }, [state, sessionExpired]);
 
   function handleNameChange(event: React.ChangeEvent<HTMLInputElement>) {
     const value = event.target.value;
@@ -89,7 +97,19 @@ export function CreateOrganizationDialog({
           </DialogDescription>
         </DialogHeader>
         <form action={formAction} className="flex flex-col gap-4">
-          {state.status === "error" ? (
+          {sessionExpired ? (
+            <InlineNotice tone="warning" title="Your session expired.">
+              Your organisation name and web address are still here.{" "}
+              <Link
+                href={SIGN_IN_HREF}
+                className="font-medium text-foreground underline underline-offset-2"
+              >
+                Sign in again
+              </Link>{" "}
+              to finish creating it.
+            </InlineNotice>
+          ) : null}
+          {state.status === "error" && !sessionExpired ? (
             <div
               ref={summaryRef}
               tabIndex={-1}
@@ -133,6 +153,7 @@ export function CreateOrganizationDialog({
               onChange={handleNameChange}
               placeholder="Northwind"
               autoComplete="organization"
+              readOnly={sessionExpired}
               autoFocus
               className="pointer-coarse:h-11"
               aria-invalid={fieldErrors.name ? true : undefined}
@@ -153,6 +174,7 @@ export function CreateOrganizationDialog({
               value={slug}
               onChange={handleSlugChange}
               placeholder="northwind"
+              readOnly={sessionExpired}
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
@@ -195,7 +217,7 @@ export function CreateOrganizationDialog({
             </DialogClose>
             <Button
               type="submit"
-              disabled={pending}
+              disabled={pending || sessionExpired}
               className="pointer-coarse:h-11"
             >
               {pending ? "Creating organisation…" : "Create organisation"}

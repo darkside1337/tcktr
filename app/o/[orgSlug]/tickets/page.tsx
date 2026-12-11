@@ -50,9 +50,9 @@ function QueueFailure({ retryHref }: { retryHref: string }) {
         size="inline"
         icon="alert"
         title="The queue could not be loaded"
-        explanation="Your filters and search are unchanged. Nothing was lost."
+        explanation="Your search and filters are still applied. Nothing has changed."
         actions={retryAction(retryHref)}
-        note="Trying again reloads this address with the same filters."
+        note="If this keeps happening, tell an administrator."
       />
     </div>
   );
