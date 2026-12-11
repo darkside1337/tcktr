@@ -10,14 +10,19 @@ export default defineConfig({
           name: "unit",
           include: [
             "features/**/*.test.ts",
+            "lib/**/*.test.ts",
             "!features/**/*.integration.test.ts",
+            "!lib/**/*.integration.test.ts",
           ],
         },
       },
       {
         test: {
           name: "integration",
-          include: ["features/**/*.integration.test.ts"],
+          include: [
+            "features/**/*.integration.test.ts",
+            "lib/**/*.integration.test.ts",
+          ],
           fileParallelism: false,
           testTimeout: 30000,
           hookTimeout: 30000,
