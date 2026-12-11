@@ -1,0 +1,86 @@
+import { z } from "zod";
+
+// Browser-safe: no server-only, database or Node imports. The queue page and
+// its tests share these parsers, and the URL is the only place filter state
+// lives (PORTING §6).
+
+export const TICKET_STATUSES = [
+  "open",
+  "in_progress",
+  "waiting_for_customer",
+  "resolved",
+  "closed",
+] as const;
+
+export type TicketStatus = (typeof TICKET_STATUSES)[number];
+
+export const TICKET_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
+
+export type TicketPriority = (typeof TICKET_PRIORITIES)[number];
+
+export const QUEUE_PAGE_SIZE = 10;
+
+const SEARCH_MAX_LENGTH = 200;
+const PAGE_MAX = 100_000;
+
+// Every field is independent: an invalid status never discards a valid search
+// term or page number. `catch` is the fallback, so the page never throws on a
+// hand-edited URL.
+export const queueSearchParamsSchema = z.object({
+  q: z.string().trim().max(SEARCH_MAX_LENGTH).optional().catch(undefined),
+  status: z.enum(TICKET_STATUSES).optional().catch(undefined),
+  priority: z.enum(TICKET_PRIORITIES).optional().catch(undefined),
+  assignee: z
+    .union([z.literal("unassigned"), z.uuid()])
+    .optional()
+    .catch(undefined),
+  page: z.coerce.number().int().min(1).max(PAGE_MAX).catch(1),
+});
+
+export type QueueSearchParams = z.infer<typeof queueSearchParamsSchema>;
+
+export type QueueFilters = {
+  q: string;
+  status?: TicketStatus;
+  priority?: TicketPriority;
+  assignee?: string;
+  page: number;
+};
+
+export function parseQueueSearchParams(
+  input: Record<string, string | string[] | undefined> | undefined,
+): QueueFilters {
+  const parsed = queueSearchParamsSchema.parse(input ?? {});
+
+  return {
+    q: parsed.q ?? "",
+    status: parsed.status,
+    priority: parsed.priority,
+    assignee: parsed.assignee,
+    page: parsed.page,
+  };
+}
+
+export function hasActiveFilters(filters: QueueFilters): boolean {
+  return Boolean(
+    filters.q || filters.status || filters.priority || filters.assignee,
+  );
+}
+
+// One canonical address for a filter set: page 1 is the bare URL, and the key
+// order is stable so a redirect and a link cannot disagree.
+export function buildQueueHref(
+  organizationSlug: string,
+  filters: QueueFilters,
+): string {
+  const params = new URLSearchParams();
+
+  if (filters.q) params.set("q", filters.q);
+  if (filters.status) params.set("status", filters.status);
+  if (filters.priority) params.set("priority", filters.priority);
+  if (filters.assignee) params.set("assignee", filters.assignee);
+  if (filters.page > 1) params.set("page", String(filters.page));
+
+  const query = params.toString();
+  return `/o/${organizationSlug}/tickets${query ? `?${query}` : ""}`;
+}

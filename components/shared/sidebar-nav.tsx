@@ -1,0 +1,160 @@
+import Link from "next/link";
+import {
+  Inbox,
+  LayoutDashboard,
+  Mail,
+  ScrollText,
+  Settings,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import { cn } from "cn";
+
+type NavEntry = {
+  key: string;
+  label: string;
+  icon: LucideIcon;
+  href?: string;
+  active?: boolean;
+  disabledReason?: string;
+};
+
+type SidebarNavProps = {
+  organizationSlug: string;
+  // Two instances can render at once (desktop rail and phone sheet), so the
+  // described-by ids must be unique per instance.
+  idPrefix: string;
+  className?: string;
+};
+
+function SidebarNavItem({
+  entry,
+  idPrefix,
+}: {
+  entry: NavEntry;
+  idPrefix: string;
+}) {
+  const Icon = entry.icon;
+  const reasonId = `${idPrefix}-${entry.key}-reason`;
+  const base =
+    "flex h-9 w-full items-center gap-2 rounded-md px-2 text-[13px] leading-5 transition-colors [@media(pointer:coarse)]:h-11";
+
+  if (entry.disabledReason) {
+    return (
+      <>
+        <button
+          type="button"
+          aria-disabled="true"
+          aria-describedby={reasonId}
+          className={cn(base, "cursor-not-allowed text-disabled")}
+        >
+          <Icon aria-hidden="true" className="size-4 shrink-0" />
+          <span className="min-w-0 truncate">{entry.label}</span>
+        </button>
+        <span id={reasonId} className="sr-only">
+          {entry.disabledReason}
+        </span>
+      </>
+    );
+  }
+
+  return (
+    <Link
+      href={entry.href ?? "#"}
+      aria-current={entry.active ? "page" : undefined}
+      className={cn(
+        base,
+        "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        entry.active && "bg-secondary font-medium text-foreground",
+      )}
+    >
+      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      <span className="min-w-0 truncate">{entry.label}</span>
+    </Link>
+  );
+}
+
+// The staff rail: grouped destinations plus a foot. Items whose screen does not
+// exist yet stay visible, muted and described, never hidden and never enabled.
+export function SidebarNav({
+  organizationSlug,
+  idPrefix,
+  className,
+}: SidebarNavProps) {
+  const queueHref = `/o/${organizationSlug}/tickets`;
+
+  const workspace: NavEntry[] = [
+    {
+      key: "dashboard",
+      label: "Dashboard",
+      icon: LayoutDashboard,
+      disabledReason: "The dashboard arrives in a later release.",
+    },
+    {
+      key: "queue",
+      label: "Queue",
+      icon: Inbox,
+      href: queueHref,
+      active: true,
+    },
+  ];
+
+  const organisation: NavEntry[] = [
+    {
+      key: "members",
+      label: "Members",
+      icon: Users,
+      disabledReason: "Member management arrives in a later release.",
+    },
+    {
+      key: "invitations",
+      label: "Invitations",
+      icon: Mail,
+      disabledReason: "Invitations arrive in a later release.",
+    },
+    {
+      key: "audit",
+      label: "Audit log",
+      icon: ScrollText,
+      disabledReason: "The audit log arrives in a later release.",
+    },
+  ];
+
+  const foot: NavEntry[] = [
+    {
+      key: "settings",
+      label: "Settings",
+      icon: Settings,
+      disabledReason: "Organisation settings arrive in a later release.",
+    },
+  ];
+
+  return (
+    <nav
+      aria-label="Staff navigation"
+      className={cn("flex h-full flex-col gap-4 p-2", className)}
+    >
+      <div className="flex flex-col gap-1">
+        <p className="px-2 text-[13px] leading-5 font-medium text-muted-foreground">
+          Workspace
+        </p>
+        {workspace.map((entry) => (
+          <SidebarNavItem key={entry.key} entry={entry} idPrefix={idPrefix} />
+        ))}
+      </div>
+      <div className="flex flex-col gap-1">
+        <p className="px-2 text-[13px] leading-5 font-medium text-muted-foreground">
+          Organisation
+        </p>
+        {organisation.map((entry) => (
+          <SidebarNavItem key={entry.key} entry={entry} idPrefix={idPrefix} />
+        ))}
+      </div>
+      <div className="mt-auto flex flex-col gap-1 border-t border-border pt-2">
+        {foot.map((entry) => (
+          <SidebarNavItem key={entry.key} entry={entry} idPrefix={idPrefix} />
+        ))}
+      </div>
+    </nav>
+  );
+}
