@@ -1,7 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
-import { expect, test, type E2eUser, type Run } from "../support/run";
+import {
+  expect,
+  test,
+  type E2eUser,
+  type InvitationSeed,
+  type Run,
+} from "../support/run";
 
 const EXPIRED_AT = "2026-12-02T09:00:00Z";
 
@@ -14,12 +20,55 @@ function cookiePath(value: string | undefined): string {
   }
 }
 
+async function inviteReturnCookie(page: import("@playwright/test").Page) {
+  const cookies = await page.context().cookies();
+  return cookies.find((cookie) => cookie.name === "tcktr_invite_return");
+}
+
 type OtpExchange = { code: string; verifier: string };
 
 type MailpitMessage = {
   ID: string;
   To: { Address: string }[];
 };
+
+async function getJson<T>(url: URL): Promise<T> {
+  return (await (await fetch(url)).json()) as T;
+}
+
+async function waitForVerifyUrl(
+  mailpitUrl: URL,
+  email: string,
+): Promise<string> {
+  let verifyUrl: string | undefined;
+  for (let attempt = 0; attempt < 60 && !verifyUrl; attempt += 1) {
+    const list = await getJson<{ messages?: MailpitMessage[] }>(
+      new URL("/api/v1/messages", mailpitUrl),
+    );
+    const message = list.messages?.find((candidate) =>
+      candidate.To.some(
+        (recipient) => recipient.Address.toLowerCase() === email.toLowerCase(),
+      ),
+    );
+
+    if (message) {
+      const detail = await getJson<{ Text?: string }>(
+        new URL(`/api/v1/message/${message.ID}`, mailpitUrl),
+      );
+      verifyUrl = detail.Text?.match(/https?:\/\/\S+\/verify\?[^\s]+/)?.[0];
+    }
+
+    if (!verifyUrl) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+
+  if (!verifyUrl) {
+    throw new Error("the local sign-in email did not arrive");
+  }
+
+  return verifyUrl;
+}
 
 // A real local PKCE code: the app's invite return is exercised through the
 // same /auth/callback the Google provider reaches, via the local email
@@ -56,32 +105,7 @@ async function pkceCodeForEmail(
   const mailpitUrl = new URL(supabaseUrl);
   mailpitUrl.port = "54324";
 
-  let verifyUrl: string | undefined;
-  for (let attempt = 0; attempt < 60 && !verifyUrl; attempt += 1) {
-    const list = (await (
-      await fetch(new URL("/api/v1/messages", mailpitUrl))
-    ).json()) as { messages?: MailpitMessage[] };
-    const message = list.messages?.find((candidate) =>
-      candidate.To.some(
-        (recipient) => recipient.Address.toLowerCase() === email.toLowerCase(),
-      ),
-    );
-
-    if (message) {
-      const detail = (await (
-        await fetch(new URL(`/api/v1/message/${message.ID}`, mailpitUrl))
-      ).json()) as { Text?: string };
-      verifyUrl = detail.Text?.match(/https?:\/\/\S+\/verify\?[^\s]+/)?.[0];
-    }
-
-    if (!verifyUrl) {
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-  }
-
-  if (!verifyUrl) {
-    throw new Error("the local sign-in email did not arrive");
-  }
+  const verifyUrl = await waitForVerifyUrl(mailpitUrl, email);
 
   const verified = await fetch(verifyUrl, { redirect: "manual" });
   const location = verified.headers.get("location");
@@ -161,6 +185,27 @@ test.describe("P-06 invitation acceptance", () => {
     });
   });
 
+  async function addMembership(
+    userId: string,
+    role: string,
+    status = "active",
+  ) {
+    await run.pg.query(
+      "insert into public.memberships (organization_id, user_id, role, status) values ($1, $2, $3, $4)",
+      [organizationId, userId, role, status],
+    );
+  }
+
+  function seedInvite(overrides: Partial<InvitationSeed> = {}) {
+    return run.seedInvitation({
+      organizationId,
+      email: invitee.email,
+      role: "customer",
+      invitedBy: owner.id,
+      ...overrides,
+    });
+  }
+
   async function membershipFor(userId: string): Promise<MembershipRow[]> {
     const result = await run.pg.query<MembershipRow>(
       "select role, status from public.memberships where organization_id = $1 and user_id = $2",
@@ -227,107 +272,123 @@ test.describe("P-06 invitation acceptance", () => {
     const inviteeContext = await browser.newContext({ baseURL });
     const adminPage = await adminContext.newPage();
     const inviteePage = await inviteeContext.newPage();
+    const facts = inviteePage.locator("#auth-card dl");
+    let link = "";
 
     try {
-      const link = await createViaP14(adminPage, request, invitee.email);
-
-      await run.signIn(request, inviteeContext, invitee);
-      await openInvitation(inviteePage, link);
-      await inviteePage.setViewportSize({ width: 1440, height: 900 });
-
-      await expect(
-        inviteePage.getByRole("heading", {
-          level: 1,
-          name: `Join ${orgName}`,
-        }),
-      ).toBeVisible();
-      await expect(
-        inviteePage.getByText(
-          "You have been invited as a customer. Accept to join the organisation.",
-        ),
-      ).toBeVisible();
-
-      const facts = inviteePage.locator("#auth-card dl");
-      await expect(
-        facts.getByText("Organisation", { exact: true }),
-      ).toBeVisible();
-      await expect(facts.getByText(orgName, { exact: true })).toBeVisible();
-      await expect(facts.getByText("Role", { exact: true })).toBeVisible();
-      await expect(facts.getByText("Customer", { exact: true })).toBeVisible();
-      await expect(
-        facts.getByText("Invited address", { exact: true }),
-      ).toBeVisible();
-      await expect(
-        facts.getByText(invitee.email, { exact: true }),
-      ).toBeVisible();
-
-      await expect(
-        inviteePage.getByText("Invite Invitee", { exact: true }),
-      ).toBeVisible();
-      await expect(
-        inviteePage.getByRole("button", { name: "Use a different account" }),
-      ).toBeVisible();
-
-      await expectNoBlockingAxe(inviteePage);
-
-      await recordJoinedConfirmation(inviteePage, `You've joined ${orgName}`);
-
-      // Hold the Server Action so the accepting state is observable.
-      await inviteePage.route(/\/invite\/[^/]+$/, async (route) => {
-        if (route.request().method() === "POST") {
-          await new Promise((resolve) => setTimeout(resolve, 800));
-        }
-        await route.continue();
+      await test.step("the owner creates a customer invitation", async () => {
+        link = await createViaP14(adminPage, request, invitee.email);
       });
 
-      await inviteePage
-        .getByRole("button", { name: "Accept invitation" })
-        .click();
+      await test.step("the invitee opens it and sees the join card", async () => {
+        await run.signIn(request, inviteeContext, invitee);
+        await openInvitation(inviteePage, link);
+        await inviteePage.setViewportSize({ width: 1440, height: 900 });
 
-      const accepting = inviteePage.getByRole("button", {
-        name: "Accepting invitation",
+        await expect(
+          inviteePage.getByRole("heading", {
+            level: 1,
+            name: `Join ${orgName}`,
+          }),
+        ).toBeVisible();
+        await expect(
+          inviteePage.getByText(
+            "You have been invited as a customer. Accept to join the organisation.",
+          ),
+        ).toBeVisible();
+
+        await expect(
+          facts.getByText("Organisation", { exact: true }),
+        ).toBeVisible();
+        await expect(facts.getByText(orgName, { exact: true })).toBeVisible();
+        await expect(facts.getByText("Role", { exact: true })).toBeVisible();
+        await expect(
+          facts.getByText("Customer", { exact: true }),
+        ).toBeVisible();
+        await expect(
+          facts.getByText("Invited address", { exact: true }),
+        ).toBeVisible();
+        await expect(
+          facts.getByText(invitee.email, { exact: true }),
+        ).toBeVisible();
+
+        await expect(
+          inviteePage.getByText("Invite Invitee", { exact: true }),
+        ).toBeVisible();
+        await expect(
+          inviteePage.getByRole("button", { name: "Use a different account" }),
+        ).toBeVisible();
+
+        await expectNoBlockingAxe(inviteePage);
       });
-      await expect(accepting).toBeDisabled();
-      await expect(
-        inviteePage.getByText("This takes a moment. Keep this page open."),
-      ).toBeVisible();
-      await expect(
-        inviteePage.getByRole("button", { name: "Use a different account" }),
-      ).toBeEnabled();
-      await expect(facts.getByText(orgName, { exact: true })).toBeVisible();
 
-      await expect(inviteePage).toHaveURL(new RegExp(`/o/${orgSlug}/tickets`));
-      await expect(
-        inviteePage.getByRole("heading", { level: 1, name: "Your requests" }),
-      ).toBeVisible();
-      await expectRecordedJoinedConfirmation(inviteePage, [
-        `You've joined ${orgName}`,
-        "Your requests are now available.",
-      ]);
-      await expect(inviteePage).toHaveURL(new RegExp(`/o/${orgSlug}/tickets$`));
+      await test.step("accepting shows progress and lands on P-09 with its confirmation", async () => {
+        await recordJoinedConfirmation(inviteePage, `You've joined ${orgName}`);
 
-      await expectNoBlockingAxe(inviteePage);
+        // Hold the Server Action so the accepting state is observable.
+        await inviteePage.route(/\/invite\/[^/]+$/, async (route) => {
+          if (route.request().method() === "POST") {
+            await new Promise((resolve) => setTimeout(resolve, 800));
+          }
+          await route.continue();
+        });
 
-      const memberships = await membershipFor(invitee.id);
-      expect(memberships).toEqual([{ role: "customer", status: "active" }]);
+        await inviteePage
+          .getByRole("button", { name: "Accept invitation" })
+          .click();
 
-      const accepted = await run.pg.query<{
-        organization_id: string;
-        accepted_at: Date | null;
-      }>(
-        "select organization_id, accepted_at from public.invitations where organization_id = $1 and email = $2",
-        [organizationId, invitee.email],
-      );
-      expect(accepted.rows).toHaveLength(1);
-      expect(accepted.rows[0].accepted_at).not.toBeNull();
-      expect(await auditCount("invitation.accepted")).toBe(1);
+        const accepting = inviteePage.getByRole("button", {
+          name: "Accepting invitation",
+        });
+        await expect(accepting).toBeDisabled();
+        await expect(
+          inviteePage.getByText("This takes a moment. Keep this page open."),
+        ).toBeVisible();
+        await expect(
+          inviteePage.getByRole("button", { name: "Use a different account" }),
+        ).toBeEnabled();
+        await expect(facts.getByText(orgName, { exact: true })).toBeVisible();
 
-      // P-14 shows the invitation's own state.
-      await adminPage.reload();
-      const row = adminPage.locator("[data-invitation-row]", {
-        hasText: invitee.email,
+        await expect(inviteePage).toHaveURL(
+          new RegExp(`/o/${orgSlug}/tickets`),
+        );
+        await expect(
+          inviteePage.getByRole("heading", { level: 1, name: "Your requests" }),
+        ).toBeVisible();
+        await expectRecordedJoinedConfirmation(inviteePage, [
+          `You've joined ${orgName}`,
+          "Your requests are now available.",
+        ]);
+        await expect(inviteePage).toHaveURL(
+          new RegExp(`/o/${orgSlug}/tickets$`),
+        );
+
+        await expectNoBlockingAxe(inviteePage);
       });
-      await expect(row).toContainText("Accepted");
+
+      await test.step("the database records the acceptance", async () => {
+        const memberships = await membershipFor(invitee.id);
+        expect(memberships).toEqual([{ role: "customer", status: "active" }]);
+
+        const accepted = await run.pg.query<{
+          organization_id: string;
+          accepted_at: Date | null;
+        }>(
+          "select organization_id, accepted_at from public.invitations where organization_id = $1 and email = $2",
+          [organizationId, invitee.email],
+        );
+        expect(accepted.rows).toHaveLength(1);
+        expect(accepted.rows[0].accepted_at).not.toBeNull();
+        expect(await auditCount("invitation.accepted")).toBe(1);
+      });
+
+      await test.step("P-14 shows the invitation's own state", async () => {
+        await adminPage.reload();
+        const row = adminPage.locator("[data-invitation-row]", {
+          hasText: invitee.email,
+        });
+        await expect(row).toContainText("Accepted");
+      });
     } finally {
       await adminContext.close();
       await inviteeContext.close();
@@ -338,12 +399,7 @@ test.describe("P-06 invitation acceptance", () => {
     page,
     request,
   }) => {
-    const invitation = await run.seedInvitation({
-      organizationId,
-      email: invitee.email,
-      role: "agent",
-      invitedBy: owner.id,
-    });
+    const invitation = await seedInvite({ role: "agent" });
 
     await run.signIn(request, page.context(), invitee);
     await openInvitation(page, `/invite/${invitation.token}`);
@@ -379,12 +435,7 @@ test.describe("P-06 invitation acceptance", () => {
     page,
     request,
   }) => {
-    const invitation = await run.seedInvitation({
-      organizationId,
-      email: invitee.email,
-      role: "customer",
-      invitedBy: owner.id,
-    });
+    const invitation = await seedInvite();
 
     await run.signIn(request, page.context(), other);
     await openInvitation(page, `/invite/${invitation.token}`);
@@ -407,10 +458,7 @@ test.describe("P-06 invitation acceptance", () => {
     await page.getByRole("button", { name: "Use a different account" }).click();
     await expect(page).toHaveURL(/\/login$/);
 
-    const cookies = await page.context().cookies();
-    const returnCookie = cookies.find(
-      (cookie) => cookie.name === "tcktr_invite_return",
-    );
+    const returnCookie = await inviteReturnCookie(page);
     expect(cookiePath(returnCookie?.value)).toBe(`/invite/${invitation.token}`);
     expect(returnCookie?.httpOnly).toBe(true);
     expect(returnCookie?.sameSite).toBe("Lax");
@@ -429,13 +477,7 @@ test.describe("P-06 invitation acceptance", () => {
     page,
     request,
   }) => {
-    const expired = await run.seedInvitation({
-      organizationId,
-      email: invitee.email,
-      role: "customer",
-      invitedBy: owner.id,
-      expiresAt: EXPIRED_AT,
-    });
+    const expired = await seedInvite({ expiresAt: EXPIRED_AT });
     await run.signIn(request, page.context(), invitee);
 
     await openInvitation(page, `/invite/${expired.token}`);
@@ -457,11 +499,7 @@ test.describe("P-06 invitation acceptance", () => {
       page.getByRole("button", { name: "Accept invitation" }),
     ).toHaveCount(0);
 
-    const revoked = await run.seedInvitation({
-      organizationId,
-      email: invitee.email,
-      role: "customer",
-      invitedBy: owner.id,
+    const revoked = await seedInvite({
       revokedAt: "2026-12-06T09:00:00Z",
     });
     await openInvitation(page, `/invite/${revoked.token}`);
@@ -477,11 +515,7 @@ test.describe("P-06 invitation acceptance", () => {
       ),
     ).toBeVisible();
 
-    const accepted = await run.seedInvitation({
-      organizationId,
-      email: invitee.email,
-      role: "customer",
-      invitedBy: owner.id,
+    const accepted = await seedInvite({
       acceptedAt: "2026-12-05T09:00:00Z",
     });
     await openInvitation(page, `/invite/${accepted.token}`);
@@ -552,16 +586,8 @@ test.describe("P-06 invitation acceptance", () => {
     page,
     request,
   }) => {
-    await run.pg.query(
-      "insert into public.memberships (organization_id, user_id, role, status) values ($1, $2, 'agent', 'active')",
-      [organizationId, invitee.id],
-    );
-    const invitation = await run.seedInvitation({
-      organizationId,
-      email: invitee.email,
-      role: "customer",
-      invitedBy: owner.id,
-    });
+    await addMembership(invitee.id, "agent");
+    const invitation = await seedInvite();
 
     await run.signIn(request, page.context(), invitee);
     await openInvitation(page, `/invite/${invitation.token}`);
@@ -592,16 +618,8 @@ test.describe("P-06 invitation acceptance", () => {
     page,
     request,
   }) => {
-    await run.pg.query(
-      "insert into public.memberships (organization_id, user_id, role, status) values ($1, $2, 'customer', 'removed')",
-      [organizationId, invitee.id],
-    );
-    const invitation = await run.seedInvitation({
-      organizationId,
-      email: invitee.email,
-      role: "customer",
-      invitedBy: owner.id,
-    });
+    await addMembership(invitee.id, "customer", "removed");
+    const invitation = await seedInvite();
 
     await run.signIn(request, page.context(), invitee);
     await openInvitation(page, `/invite/${invitation.token}`);
@@ -631,16 +649,8 @@ test.describe("P-06 invitation acceptance", () => {
     page,
     request,
   }) => {
-    await run.pg.query(
-      "insert into public.memberships (organization_id, user_id, role, status) values ($1, $2, 'customer', 'active')",
-      [organizationId, invitee.id],
-    );
-    const invitation = await run.seedInvitation({
-      organizationId,
-      email: invitee.email,
-      role: "customer",
-      invitedBy: owner.id,
-    });
+    await addMembership(invitee.id, "customer");
+    const invitation = await seedInvite();
 
     await run.signIn(request, page.context(), invitee);
     await openInvitation(page, `/invite/${invitation.token}`);
@@ -674,15 +684,9 @@ test.describe("P-06 invitation acceptance", () => {
       "invite-suspended",
       "Suspended Person",
     );
-    await run.pg.query(
-      "insert into public.memberships (organization_id, user_id, role, status) values ($1, $2, 'customer', 'suspended')",
-      [organizationId, suspendedUser.id],
-    );
-    const suspendedInvitation = await run.seedInvitation({
-      organizationId,
+    await addMembership(suspendedUser.id, "customer", "suspended");
+    const suspendedInvitation = await seedInvite({
       email: suspendedUser.email,
-      role: "customer",
-      invitedBy: owner.id,
     });
 
     await run.signIn(request, page.context(), suspendedUser);
@@ -706,15 +710,9 @@ test.describe("P-06 invitation acceptance", () => {
       "invite-deleted",
       "Deleted Person",
     );
-    await run.pg.query(
-      "insert into public.memberships (organization_id, user_id, role, status) values ($1, $2, 'customer', 'deleted_user')",
-      [organizationId, deletedUser.id],
-    );
-    const deletedInvitation = await run.seedInvitation({
-      organizationId,
+    await addMembership(deletedUser.id, "customer", "deleted_user");
+    const deletedInvitation = await seedInvite({
       email: deletedUser.email,
-      role: "customer",
-      invitedBy: owner.id,
     });
 
     await run.signIn(request, page.context(), deletedUser);
@@ -738,14 +736,8 @@ test.describe("P-06 invitation acceptance", () => {
       "invite-removed-ticket",
       "Removed Ticket Agent",
     );
-    await run.pg.query(
-      "insert into public.memberships (organization_id, user_id, role, status) values ($1, $2, 'agent', 'active')",
-      [organizationId, removedAgent.id],
-    );
-    await run.pg.query(
-      "insert into public.memberships (organization_id, user_id, role, status) values ($1, $2, 'customer', 'active')",
-      [organizationId, invitee.id],
-    );
+    await addMembership(removedAgent.id, "agent");
+    await addMembership(invitee.id, "customer");
     const ticketId = await run.seedTicket({
       organizationId,
       number: 1,
@@ -762,12 +754,7 @@ test.describe("P-06 invitation acceptance", () => {
       [organizationId, removedAgent.id],
     );
 
-    const invitation = await run.seedInvitation({
-      organizationId,
-      email: removedAgent.email,
-      role: "customer",
-      invitedBy: owner.id,
-    });
+    const invitation = await seedInvite({ email: removedAgent.email });
 
     await run.signIn(request, page.context(), removedAgent);
     await openInvitation(page, `/invite/${invitation.token}`);
@@ -800,12 +787,7 @@ test.describe("P-06 invitation acceptance", () => {
     page,
     request,
   }) => {
-    const invitation = await run.seedInvitation({
-      organizationId,
-      email: invitee.email,
-      role: "customer",
-      invitedBy: owner.id,
-    });
+    const invitation = await seedInvite();
 
     await run.signIn(request, page.context(), invitee);
     await openInvitation(page, `/invite/${invitation.token}`);
@@ -838,12 +820,7 @@ test.describe("P-06 invitation acceptance", () => {
     page,
     request,
   }) => {
-    const invitation = await run.seedInvitation({
-      organizationId,
-      email: invitee.email,
-      role: "customer",
-      invitedBy: owner.id,
-    });
+    const invitation = await seedInvite();
     const link = `/invite/${invitation.token}`;
 
     await page.goto(link);
@@ -853,10 +830,7 @@ test.describe("P-06 invitation acceptance", () => {
       page.getByRole("heading", { level: 1, name: "Sign in" }),
     ).toBeVisible();
 
-    const cookies = await page.context().cookies();
-    const returnCookie = cookies.find(
-      (cookie) => cookie.name === "tcktr_invite_return",
-    );
+    const returnCookie = await inviteReturnCookie(page);
     expect(cookiePath(returnCookie?.value)).toBe(link);
     expect(returnCookie?.httpOnly).toBe(true);
     expect(returnCookie?.sameSite).toBe("Lax");
@@ -896,12 +870,7 @@ test.describe("P-06 invitation acceptance", () => {
   test("the callback consumes the invite return after a real PKCE exchange", async ({
     page,
   }) => {
-    const invitation = await run.seedInvitation({
-      organizationId,
-      email: invitee.email,
-      role: "customer",
-      invitedBy: owner.id,
-    });
+    const invitation = await seedInvite();
     const link = `/invite/${invitation.token}`;
 
     await page.goto(link);
@@ -956,12 +925,7 @@ test.describe("P-06 invitation acceptance", () => {
     page,
     request,
   }) => {
-    const invitation = await run.seedInvitation({
-      organizationId,
-      email: invitee.email,
-      role: "customer",
-      invitedBy: owner.id,
-    });
+    const invitation = await seedInvite();
 
     await run.signIn(request, page.context(), invitee);
     await page.setViewportSize({ width: 1440, height: 900 });

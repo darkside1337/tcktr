@@ -38,6 +38,15 @@ test.describe("P-14 invitations", () => {
     return page.locator("[data-invitation-row]", { hasText: email });
   }
 
+  async function openRowMenu(
+    page: import("@playwright/test").Page,
+    email: string,
+  ) {
+    await row(page, email)
+      .getByRole("button", { name: `Actions for ${email}` })
+      .click();
+  }
+
   test("an owner creates a customer invitation and the link is shown once", async ({
     page,
     request,
@@ -111,9 +120,7 @@ test.describe("P-14 invitations", () => {
     const oldLink = await page.getByLabel("Invitation link").inputValue();
     await expect(page.getByText("1 invitation", { exact: true })).toBeVisible();
 
-    await row(page, email)
-      .getByRole("button", { name: `Actions for ${email}` })
-      .click();
+    await openRowMenu(page, email);
     const menu = page.getByRole("dialog", { name: `Actions for ${email}` });
     await expect(menu).toBeVisible();
     await menu.getByRole("button", { name: "Resend invitation" }).click();
@@ -242,9 +249,7 @@ test.describe("P-14 invitations", () => {
     await expect(row(page, email)).toHaveCount(1);
     await expect(page.getByLabel("Email address")).toHaveValue(email);
 
-    await row(page, email)
-      .getByRole("button", { name: `Actions for ${email}` })
-      .click();
+    await openRowMenu(page, email);
     await expect(
       page
         .getByRole("dialog", { name: `Actions for ${email}` })
@@ -296,10 +301,7 @@ test.describe("P-14 invitations", () => {
 
     // Pending offers Resend and a visibly disabled Revoke with its reason; the
     // disabled item opens no dialog.
-    const pendingMenuTrigger = row(page, pending.email).getByRole("button", {
-      name: `Actions for ${pending.email}`,
-    });
-    await pendingMenuTrigger.click();
+    await openRowMenu(page, pending.email);
     const pendingMenu = page.getByRole("dialog", {
       name: `Actions for ${pending.email}`,
     });
@@ -317,9 +319,7 @@ test.describe("P-14 invitations", () => {
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
     // Expired keeps only Resend.
-    await row(page, expired.email)
-      .getByRole("button", { name: `Actions for ${expired.email}` })
-      .click();
+    await openRowMenu(page, expired.email);
     const expiredMenu = page.getByRole("dialog", {
       name: `Actions for ${expired.email}`,
     });
@@ -433,7 +433,7 @@ test.describe("P-14 invitations", () => {
     const trigger = row(page, seeded.email).getByRole("button", {
       name: `Actions for ${seeded.email}`,
     });
-    await trigger.click();
+    await openRowMenu(page, seeded.email);
 
     const sheet = page.getByRole("dialog", {
       name: `Actions for ${seeded.email}`,

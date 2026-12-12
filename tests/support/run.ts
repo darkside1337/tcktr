@@ -59,7 +59,6 @@ export type InvitationSeed = {
   email: string;
   role: "admin" | "agent" | "customer";
   invitedBy: string;
-  token?: string;
   expiresAt?: string | Date;
   acceptedAt?: string | Date;
   revokedAt?: string | Date;
@@ -235,7 +234,7 @@ export class Run {
   // A real invitation with the production token hash, so the P-14 row states
   // and the P-06 acceptance routes see exactly what the app writes.
   async seedInvitation(seed: InvitationSeed): Promise<SeededInvitation> {
-    const token = seed.token ?? generateInvitationToken();
+    const token = generateInvitationToken();
     const email = seed.email.trim().toLowerCase();
 
     const inserted = await this.pg.query<{ id: string }>(

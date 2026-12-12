@@ -38,6 +38,17 @@ test.describe("coarse-pointer invitation and customer controls", () => {
     });
   });
 
+  async function addMembership(
+    userId: string,
+    role: string,
+    status = "active",
+  ) {
+    await run.pg.query(
+      "insert into public.memberships (organization_id, user_id, role, status) values ($1, $2, $3, $4)",
+      [organizationId, userId, role, status],
+    );
+  }
+
   test("P-06 accept, switch and terminal exits are touch sized", async ({
     page,
     request,
@@ -87,10 +98,7 @@ test.describe("coarse-pointer invitation and customer controls", () => {
   });
 
   test("P-09 customer controls are touch sized", async ({ page, request }) => {
-    await run.pg.query(
-      "insert into public.memberships (organization_id, user_id, role, status) values ($1, $2, 'customer', 'active')",
-      [organizationId, invitee.id],
-    );
+    await addMembership(invitee.id, "customer");
 
     await run.signIn(request, page.context(), invitee);
     await page.goto(`/o/${orgSlug}/tickets`);
