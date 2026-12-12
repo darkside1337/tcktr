@@ -63,6 +63,34 @@ function HeaderLockup() {
   );
 }
 
+// The organisation switch link, shared by the phone sheet and the desktop bar.
+// Only the layout classes differ between the two placements.
+function OrganisationSwitchLink({
+  organizationName,
+  roleLabel,
+  className,
+}: {
+  organizationName: string;
+  roleLabel: string;
+  className: string;
+}) {
+  return (
+    <Link href="/organisations" className={className}>
+      <span className="truncate text-base font-semibold">
+        {organizationName}
+      </span>
+      <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-border px-2 text-[13px] leading-5 font-medium text-muted-foreground">
+        {roleLabel}
+      </span>
+      <ChevronDown
+        aria-hidden="true"
+        className="size-3 shrink-0 text-muted-foreground"
+      />
+      <span className="sr-only">Switch organisation</span>
+    </Link>
+  );
+}
+
 // Staff chrome. It owns only menu and sheet state; the organisation, role and
 // identity are presentation inputs from the layout.
 export function AppHeader({
@@ -104,22 +132,11 @@ export function AppHeader({
               >
                 <HeaderLockup />
               </Link>
-              <Link
-                href="/organisations"
+              <OrganisationSwitchLink
+                organizationName={organizationName}
+                roleLabel={roleLabel}
                 className="flex min-h-11 min-w-0 items-center gap-2 rounded-md px-2 text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                <span className="truncate text-base font-semibold">
-                  {organizationName}
-                </span>
-                <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-border px-2 text-[13px] leading-5 font-medium text-muted-foreground">
-                  {roleLabel}
-                </span>
-                <ChevronDown
-                  aria-hidden="true"
-                  className="size-3 shrink-0 text-muted-foreground"
-                />
-                <span className="sr-only">Switch organisation</span>
-              </Link>
+              />
             </SheetHeader>
             <div className="min-h-0 flex-1 overflow-y-auto">{navigation}</div>
             <div className="border-t border-border p-4">
@@ -151,22 +168,11 @@ export function AppHeader({
           className="hidden h-5 w-px shrink-0 bg-border md:block"
         />
 
-        <Link
-          href="/organisations"
+        <OrganisationSwitchLink
+          organizationName={organizationName}
+          roleLabel={roleLabel}
           className="flex min-w-0 items-center gap-2 rounded-full px-2 py-1 text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          <span className="truncate text-base font-semibold">
-            {organizationName}
-          </span>
-          <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-border px-2 text-[13px] leading-5 font-medium text-muted-foreground">
-            {roleLabel}
-          </span>
-          <ChevronDown
-            aria-hidden="true"
-            className="size-3 shrink-0 text-muted-foreground"
-          />
-          <span className="sr-only">Switch organisation</span>
-        </Link>
+        />
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
