@@ -160,17 +160,14 @@ describe("createInvitationAction", () => {
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 
-  it("maps forbidden, not found, session and unknown failures without losing the values", async () => {
-    const cases = [
-      [new ForbiddenError(), "forbidden"],
-      [new NotFoundError(), "not-found"],
-      [new UnauthenticatedError(), "unauthenticated"],
-      [new Error("boom"), "unknown"],
-    ] as const;
-
-    for (const [error, code] of cases) {
-      vi.clearAllMocks();
-      mocks.requireUser.mockResolvedValue(user);
+  it.each([
+    [new ForbiddenError(), "forbidden"],
+    [new NotFoundError(), "not-found"],
+    [new UnauthenticatedError(), "unauthenticated"],
+    [new Error("boom"), "unknown"],
+  ] as const)(
+    "maps forbidden, not found, session and unknown failures without losing the values: %s maps to %s",
+    async (error, code) => {
       mocks.createInvitation.mockRejectedValue(error);
 
       const state = await createInvitationAction(idle, createForm());
@@ -185,8 +182,8 @@ describe("createInvitationAction", () => {
         },
       });
       expect(mocks.revalidatePath).not.toHaveBeenCalled();
-    }
-  });
+    },
+  );
 
   it("returns field errors and does not call the mutation for invalid input", async () => {
     const state = await createInvitationAction(
@@ -266,20 +263,17 @@ describe("regenerateInvitationAction", () => {
     expect(mocks.ensureProfile).not.toHaveBeenCalled();
   });
 
-  it("maps absent, accepted and forbidden invitations to typed states", async () => {
-    const cases = [
-      [new NotFoundError(), "not-found"],
-      [new ConflictError("invitation"), "conflict"],
-      [new ConflictError("email"), "conflict"],
-      [new ForbiddenError(), "forbidden"],
-      [new UnauthenticatedError(), "unauthenticated"],
-      [new ValidationError("Invalid invitation"), "validation"],
-      [new Error("boom"), "unknown"],
-    ] as const;
-
-    for (const [error, code] of cases) {
-      vi.clearAllMocks();
-      mocks.requireUser.mockResolvedValue(user);
+  it.each([
+    [new NotFoundError(), "not-found"],
+    [new ConflictError("invitation"), "conflict"],
+    [new ConflictError("email"), "conflict"],
+    [new ForbiddenError(), "forbidden"],
+    [new UnauthenticatedError(), "unauthenticated"],
+    [new ValidationError("Invalid invitation"), "validation"],
+    [new Error("boom"), "unknown"],
+  ] as const)(
+    "maps absent, accepted and forbidden invitations to typed states: %s maps to %s",
+    async (error, code) => {
       mocks.regenerateInvitation.mockRejectedValue(error);
 
       const state = await regenerateInvitationAction(idle, regenerateForm());
@@ -294,8 +288,8 @@ describe("regenerateInvitationAction", () => {
       });
       expect(state.status === "error" && state.notice).toBeTruthy();
       expect(mocks.revalidatePath).not.toHaveBeenCalled();
-    }
-  });
+    },
+  );
 
   it("validates the ids before requiring a session", async () => {
     const state = await regenerateInvitationAction(
