@@ -11,6 +11,15 @@ export const ORGANIZATION_ROLES = [
 
 export type OrganizationRole = (typeof ORGANIZATION_ROLES)[number];
 
+// The single display name for each role. Consumers render this; they never
+// keep their own copy of the mapping.
+export const ROLE_LABELS: Record<OrganizationRole, string> = {
+  owner: "Owner",
+  admin: "Admin",
+  agent: "Agent",
+  customer: "Customer",
+};
+
 export const STAFF_ROLES = ["owner", "admin", "agent"] as const;
 
 export type StaffRole = (typeof STAFF_ROLES)[number];

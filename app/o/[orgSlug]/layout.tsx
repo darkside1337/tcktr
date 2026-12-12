@@ -5,16 +5,9 @@ import { getVerifiedClaims, getVerifiedUser } from "../../../lib/auth/server";
 import {
   isAdministratorRole,
   isStaffRole,
-  type OrganizationRole,
+  ROLE_LABELS,
 } from "../../../lib/permissions/roles";
 import { resolveOrganization } from "../../../lib/tenant/resolve-organization";
-
-const ROLE_LABEL: Record<OrganizationRole, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  agent: "Agent",
-  customer: "Customer",
-};
 
 // Presentation only (ADR-0015): resolves the organisation and the viewer's
 // active membership, chooses the shell, and passes nothing that authorizes.
@@ -66,7 +59,7 @@ export default async function OrganizationLayout({
       </a>
       <AppHeader
         organizationName={resolved.organization.name}
-        roleLabel={ROLE_LABEL[resolved.membership.role]}
+        roleLabel={ROLE_LABELS[resolved.membership.role]}
         userEmail={user?.email ?? ""}
         userName={userName}
         navigation={

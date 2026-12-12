@@ -10,18 +10,11 @@ import { getVerifiedClaims } from "../../../../lib/auth/server";
 import {
   isAdministratorRole,
   isStaffRole,
-  type OrganizationRole,
+  ROLE_LABELS,
 } from "../../../../lib/permissions/roles";
 import { resolveOrganizationForClaims } from "../../../../lib/tenant/resolve-organization";
 
 export const dynamic = "force-dynamic";
-
-const ROLE_LABEL: Record<OrganizationRole, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  agent: "Agent",
-  customer: "Customer",
-};
 
 type SettingsPageProps = {
   params: Promise<{ orgSlug: string }>;
@@ -80,7 +73,7 @@ export default async function SettingsPage({
     );
   }
 
-  const roleLabel = ROLE_LABEL[resolved.membership.role];
+  const roleLabel = ROLE_LABELS[resolved.membership.role];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 p-4 md:gap-8 md:p-8">

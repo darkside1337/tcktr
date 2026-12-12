@@ -1,15 +1,8 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { cn } from "cn";
-import type { OrganizationRole } from "../../../lib/permissions/roles";
+import { ROLE_LABELS } from "../../../lib/permissions/roles";
 import type { OrganizationListEntry } from "../queries";
-
-const ROLE_LABEL: Record<OrganizationRole, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  agent: "Agent",
-  customer: "Customer",
-};
 
 type OrgPickerRowProps = {
   organization: OrganizationListEntry;
@@ -45,7 +38,7 @@ export function OrgPickerRow({
           {organization.name}
         </span>
         <span className="text-[13px] leading-5 text-muted-foreground">
-          {ROLE_LABEL[organization.role]}
+          {ROLE_LABELS[organization.role]}
         </span>
       </span>
       <ChevronRight
