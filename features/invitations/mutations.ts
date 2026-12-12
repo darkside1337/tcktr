@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "drizzle-orm";
+import type { ZodType } from "zod";
 import {
   withUserTransaction,
   type DbTransaction,
@@ -97,6 +98,92 @@ async function requireAdministrator(
   }
 }
 
+function parseOrThrow<T>(
+  schema: ZodType<T>,
+  value: unknown,
+  fallback: string,
+): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    throw new ValidationError(parsed.error.issues[0]?.message ?? fallback);
+  }
+  return parsed.data;
+}
+
+type InvitationInsertInput = {
+  organizationId: string;
+  email: string;
+  role: InvitationRole;
+  tokenHash: string;
+  invitedBy: string;
+};
+
+async function insertInvitation(
+  tx: DbTransaction,
+  input: InvitationInsertInput,
+): Promise<{ id: string; expiresAt: Date }> {
+  const inserted = await tx.execute<{
+    id: string;
+    expires_at: Date | string;
+  }>(
+    sql`insert into public.invitations
+          (organization_id, email, role, token_hash, invited_by)
+        values (
+          ${input.organizationId},
+          ${input.email},
+          ${input.role},
+          ${input.tokenHash},
+          ${input.invitedBy}
+        )
+        returning id, expires_at`,
+    "objects",
+  );
+  const row = inserted[0];
+  if (!row) {
+    throw new Error("invitation insert returned no row");
+  }
+  return { id: row.id, expiresAt: new Date(row.expires_at) };
+}
+
+type InvitationAuditEvent = {
+  organizationId: string;
+  actorUserId: string;
+  invitationId: string;
+  eventType: "invitation.created" | "invitation.regenerated";
+  payload: Record<string, string>;
+};
+
+async function recordInvitationAudit(
+  tx: DbTransaction,
+  event: InvitationAuditEvent,
+): Promise<void> {
+  const payload = Object.entries(event.payload).flatMap(([key, value]) => [
+    sql`${key}::text`,
+    sql`${value}::text`,
+  ]);
+
+  await tx.execute(sql`
+    insert into public.audit_events (
+      organization_id,
+      actor_user_id,
+      actor_type,
+      entity_type,
+      entity_id,
+      event_type,
+      payload
+    )
+    values (
+      ${event.organizationId},
+      ${event.actorUserId},
+      'user',
+      'invitation',
+      ${event.invitationId},
+      ${event.eventType},
+      jsonb_build_object(${sql.join(payload, sql`, `)})
+    )
+  `);
+}
+
 function mapWriteFailure(error: unknown): never {
   const failure = postgresFailure(error);
 
@@ -121,19 +208,16 @@ export async function createInvitation(
     throw new UnauthenticatedError();
   }
 
-  const target = organizationIdSchema.safeParse(organizationId);
-  if (!target.success) {
-    throw new ValidationError(
-      target.error.issues[0]?.message ?? "Invalid organisation",
-    );
-  }
-
-  const parsed = createInvitationInputSchema.safeParse(input);
-  if (!parsed.success) {
-    throw new ValidationError(
-      parsed.error.issues[0]?.message ?? "Invalid invitation",
-    );
-  }
+  const target = parseOrThrow(
+    organizationIdSchema,
+    organizationId,
+    "Invalid organisation",
+  );
+  const parsed = parseOrThrow(
+    createInvitationInputSchema,
+    input,
+    "Invalid invitation",
+  );
 
   const token = generateInvitationToken();
   const tokenHash = hashInvitationToken(token);
@@ -141,10 +225,10 @@ export async function createInvitation(
   try {
     return await withUserTransaction(verifiedClaims, async (tx) => {
       const userId = await currentUserId(tx);
-      await requireAdministrator(tx, target.data);
+      await requireAdministrator(tx, target);
 
       const organizations = await tx.execute<{ id: string }>(
-        sql`select id from public.organizations where id = ${target.data}`,
+        sql`select id from public.organizations where id = ${target}`,
         "objects",
       );
       if (!organizations[0]) {
@@ -153,8 +237,8 @@ export async function createInvitation(
 
       const pending = await tx.execute<{ id: string }>(
         sql`select id from public.invitations
-             where organization_id = ${target.data}
-               and email = ${parsed.data.email}
+             where organization_id = ${target}
+               and email = ${parsed.email}
                and accepted_at is null
                and revoked_at is null
              limit 1`,
@@ -164,56 +248,27 @@ export async function createInvitation(
         throw new ConflictError("email");
       }
 
-      const inserted = await tx.execute<{
-        id: string;
-        expires_at: Date | string;
-      }>(
-        sql`insert into public.invitations
-              (organization_id, email, role, token_hash, invited_by)
-            values (
-              ${target.data},
-              ${parsed.data.email},
-              ${parsed.data.role},
-              ${tokenHash},
-              ${userId}
-            )
-            returning id, expires_at`,
-        "objects",
-      );
-      const row = inserted[0];
-      if (!row) {
-        throw new Error("invitation insert returned no row");
-      }
+      const row = await insertInvitation(tx, {
+        organizationId: target,
+        email: parsed.email,
+        role: parsed.role,
+        tokenHash,
+        invitedBy: userId,
+      });
 
-      await tx.execute(sql`
-        insert into public.audit_events (
-          organization_id,
-          actor_user_id,
-          actor_type,
-          entity_type,
-          entity_id,
-          event_type,
-          payload
-        )
-        values (
-          ${target.data},
-          ${userId},
-          'user',
-          'invitation',
-          ${row.id},
-          'invitation.created',
-          jsonb_build_object(
-            'email', ${parsed.data.email}::text,
-            'role', ${parsed.data.role}::text
-          )
-        )
-      `);
+      await recordInvitationAudit(tx, {
+        organizationId: target,
+        actorUserId: userId,
+        invitationId: row.id,
+        eventType: "invitation.created",
+        payload: { email: parsed.email, role: parsed.role },
+      });
 
       return {
         invitationId: row.id,
-        email: parsed.data.email,
-        role: parsed.data.role,
-        expiresAt: new Date(row.expires_at),
+        email: parsed.email,
+        role: parsed.role,
+        expiresAt: row.expiresAt,
         token,
       };
     });
@@ -231,15 +286,11 @@ export async function regenerateInvitation(
     throw new UnauthenticatedError();
   }
 
-  const target = regenerateInvitationInputSchema.safeParse({
-    organizationId,
-    invitationId,
-  });
-  if (!target.success) {
-    throw new ValidationError(
-      target.error.issues[0]?.message ?? "Invalid invitation",
-    );
-  }
+  const target = parseOrThrow(
+    regenerateInvitationInputSchema,
+    { organizationId, invitationId },
+    "Invalid invitation",
+  );
 
   const token = generateInvitationToken();
   const tokenHash = hashInvitationToken(token);
@@ -247,7 +298,7 @@ export async function regenerateInvitation(
   try {
     return await withUserTransaction(verifiedClaims, async (tx) => {
       const userId = await currentUserId(tx);
-      await requireAdministrator(tx, target.data.organizationId);
+      await requireAdministrator(tx, target.organizationId);
 
       const existing = await tx.execute<{
         id: string;
@@ -258,8 +309,8 @@ export async function regenerateInvitation(
       }>(
         sql`select id, email, role, accepted_at, revoked_at
               from public.invitations
-             where id = ${target.data.invitationId}
-               and organization_id = ${target.data.organizationId}
+             where id = ${target.invitationId}
+               and organization_id = ${target.organizationId}
              for update`,
         "objects",
       );
@@ -277,58 +328,32 @@ export async function regenerateInvitation(
              where id = ${previous.id}`,
       );
 
-      const inserted = await tx.execute<{
-        id: string;
-        expires_at: Date | string;
-      }>(
-        sql`insert into public.invitations
-              (organization_id, email, role, token_hash, invited_by)
-            values (
-              ${target.data.organizationId},
-              ${previous.email},
-              ${previous.role},
-              ${tokenHash},
-              ${userId}
-            )
-            returning id, expires_at`,
-        "objects",
-      );
-      const row = inserted[0];
-      if (!row) {
-        throw new Error("invitation insert returned no row");
-      }
+      const row = await insertInvitation(tx, {
+        organizationId: target.organizationId,
+        email: previous.email,
+        role: previous.role as InvitationRole,
+        tokenHash,
+        invitedBy: userId,
+      });
 
-      await tx.execute(sql`
-        insert into public.audit_events (
-          organization_id,
-          actor_user_id,
-          actor_type,
-          entity_type,
-          entity_id,
-          event_type,
-          payload
-        )
-        values (
-          ${target.data.organizationId},
-          ${userId},
-          'user',
-          'invitation',
-          ${row.id},
-          'invitation.regenerated',
-          jsonb_build_object(
-            'email', ${previous.email}::text,
-            'role', ${previous.role}::text,
-            'previousInvitationId', ${previous.id}::text
-          )
-        )
-      `);
+      await recordInvitationAudit(tx, {
+        organizationId: target.organizationId,
+        actorUserId: userId,
+        invitationId: row.id,
+        eventType: "invitation.regenerated",
+        payload: {
+          email: previous.email,
+          role: previous.role,
+          previousInvitationId: previous.id,
+        },
+      });
 
       return {
         invitationId: row.id,
         previousInvitationId: previous.id,
         email: previous.email,
         role: previous.role as InvitationRole,
-        expiresAt: new Date(row.expires_at),
+        expiresAt: row.expiresAt,
         token,
       };
     });
@@ -372,14 +397,13 @@ export async function acceptInvitation(
     throw new UnauthenticatedError();
   }
 
-  const parsed = acceptInvitationInputSchema.safeParse({ token });
-  if (!parsed.success) {
-    throw new ValidationError(
-      parsed.error.issues[0]?.message ?? "Invalid invitation link",
-    );
-  }
+  const parsed = parseOrThrow(
+    acceptInvitationInputSchema,
+    { token },
+    "Invalid invitation link",
+  );
 
-  const tokenHash = hashInvitationToken(parsed.data.token);
+  const tokenHash = hashInvitationToken(parsed.token);
 
   try {
     const rows = await withUserTransaction(verifiedClaims, (tx) =>

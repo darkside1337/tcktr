@@ -24,6 +24,8 @@ import {
   type InvitationFieldErrors,
   type InvitationRole,
 } from "../schemas";
+import { INVITATION_ROLES } from "../domain/invitation";
+import { ROLE_LABELS } from "../../../lib/permissions/roles";
 import { useInvitationsPanel } from "./invitations-panel";
 
 const INITIAL_STATE: CreateInvitationActionState = { status: "idle" };
@@ -33,11 +35,8 @@ const EMAIL_ERROR_ID = "invitation-email-error";
 const ROLE_ID = "invitation-role";
 const ROLE_ERROR_ID = "invitation-role-error";
 
-const ROLE_ITEMS: { value: InvitationRole; label: string }[] = [
-  { value: "admin", label: "Admin" },
-  { value: "agent", label: "Agent" },
-  { value: "customer", label: "Customer" },
-];
+const ROLE_ITEMS: { value: InvitationRole; label: string }[] =
+  INVITATION_ROLES.map((value) => ({ value, label: ROLE_LABELS[value] }));
 
 // The create form is a client leaf. It validates through the shared schema
 // before the action, keeps the values on failure and hands a created link to
