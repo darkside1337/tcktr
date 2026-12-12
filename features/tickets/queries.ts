@@ -2,6 +2,7 @@ import "server-only";
 import { sql, type SQL } from "drizzle-orm";
 import {
   withUserTransaction,
+  type DbTransaction,
   type VerifiedClaims,
 } from "../../lib/db/with-user-transaction";
 import {
@@ -74,6 +75,19 @@ function ticketWhere(organizationId: string, filters: QueueFilters): SQL {
   return sql.join(conditions, sql` and `);
 }
 
+async function countFor(
+  tx: DbTransaction,
+  where: SQL,
+): Promise<{ total: number; pageCount: number }> {
+  const counted = await tx.execute<{ total: string }>(
+    sql`select count(*)::text as total from public.tickets t where ${where}`,
+    "objects",
+  );
+  const total = Number(counted[0]?.total ?? 0);
+
+  return { total, pageCount: Math.ceil(total / QUEUE_PAGE_SIZE) };
+}
+
 // The header count and pager need the summary before the list streams, so the
 // page reads it separately from the rows. Same predicates, same RLS.
 export async function countTickets(
@@ -86,19 +100,9 @@ export async function countTickets(
   }
 
   return withUserTransaction(verifiedClaims, async (tx) => {
-    const counted = await tx.execute<{ total: string }>(
-      sql`select count(*)::text as total
-            from public.tickets t
-           where ${ticketWhere(organizationId, filters)}`,
-      "objects",
-    );
-    const total = Number(counted[0]?.total ?? 0);
+    const count = await countFor(tx, ticketWhere(organizationId, filters));
 
-    return {
-      total,
-      page: filters.page,
-      pageCount: Math.ceil(total / QUEUE_PAGE_SIZE),
-    };
+    return { ...count, page: filters.page };
   });
 }
 
@@ -116,12 +120,7 @@ export async function listTickets(
   return withUserTransaction(verifiedClaims, async (tx) => {
     const where = ticketWhere(organizationId, filters);
 
-    const counted = await tx.execute<{ total: string }>(
-      sql`select count(*)::text as total from public.tickets t where ${where}`,
-      "objects",
-    );
-    const total = Number(counted[0]?.total ?? 0);
-    const pageCount = Math.ceil(total / QUEUE_PAGE_SIZE);
+    const { total, pageCount } = await countFor(tx, where);
     const offset = (filters.page - 1) * QUEUE_PAGE_SIZE;
 
     const rows = await tx.execute<TicketRow>(
