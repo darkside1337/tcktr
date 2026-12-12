@@ -197,7 +197,7 @@ function conflictFieldError(slug: string): string {
     return `${notice} Try ${suggestedSlug}.`;
   }
 
-  return `${notice} Choose another.`;
+  return notice;
 }
 
 export async function updateOrganizationAction(
@@ -208,8 +208,6 @@ export async function updateOrganizationAction(
   let updated: UpdatedOrganization;
 
   try {
-    const user = await requireUser();
-
     const target = organizationIdSchema.safeParse(values.organizationId);
     const parsed = updateOrganizationInputSchema.safeParse({
       name: values.name,
@@ -241,6 +239,8 @@ export async function updateOrganizationAction(
         fieldErrors,
       );
     }
+
+    const user = await requireUser();
 
     updated = await updateOrganization(
       claimsForUser(user),

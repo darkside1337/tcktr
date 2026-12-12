@@ -309,7 +309,7 @@ describe("updateOrganizationAction", () => {
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
-  it("omits the suggestion when -hq would pass the slug limit", async () => {
+  it("omits the suggestion when -hq would exceed the slug limit", async () => {
     const slug = "a".repeat(64);
     mocks.updateOrganization.mockRejectedValue(new ConflictError("slug"));
 
@@ -321,7 +321,7 @@ describe("updateOrganizationAction", () => {
     expect(state).toMatchObject({ status: "error", code: "conflict" });
     const fieldError =
       state.status === "error" ? state.fieldErrors.slug : undefined;
-    expect(fieldError).toBe("That address is already in use. Choose another.");
+    expect(fieldError).toBe("That address is already in use.");
     expect(fieldError).not.toContain("Try");
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
