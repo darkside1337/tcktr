@@ -45,7 +45,8 @@ export default async function OrganizationLayout({
   // so it can carry the whole filter state. A suspended/removed membership
   // never resolves, so it stays P-21; staff and customers get their own shell.
   const isStaff = isStaffRole(resolved.membership.role);
-  if (!isStaff && resolved.membership.role !== "customer") {
+  const isCustomer = resolved.membership.role === "customer";
+  if (!isStaff && !isCustomer) {
     notFound();
   }
 
@@ -54,7 +55,7 @@ export default async function OrganizationLayout({
   const organizationSlug = resolved.organization.slug;
   const roleLabel = ROLE_LABELS[resolved.membership.role];
 
-  if (!isStaff) {
+  if (isCustomer) {
     return (
       <div className="flex min-h-svh flex-col bg-background">
         <a

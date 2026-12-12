@@ -47,13 +47,29 @@ function OrganisationsAction() {
   );
 }
 
-function StateCard({ title, lead }: { title: string; lead: string }) {
+function InviteCard({
+  title,
+  lead,
+  children,
+}: {
+  title: string;
+  lead: string;
+  children?: React.ReactNode;
+}) {
   return (
     <AuthShell>
       <AuthCard title={title} lead={lead}>
-        <OrganisationsAction />
+        {children}
       </AuthCard>
     </AuthShell>
+  );
+}
+
+function StateCard({ title, lead }: { title: string; lead: string }) {
+  return (
+    <InviteCard title={title} lead={lead}>
+      <OrganisationsAction />
+    </InviteCard>
   );
 }
 
@@ -100,6 +116,20 @@ export default async function InvitePage({ params }: InvitePageProps) {
     return <StateCard title={INVALID_TITLE} lead={INVALID_LEAD} />;
   }
 
+  const inviteDetails = (
+    <InviteDetails
+      organizationName={preview.organizationName}
+      role={preview.role}
+      email={preview.email}
+    />
+  );
+  const acceptInvitation = (
+    <AcceptInvitation
+      token={token}
+      organizationName={preview.organizationName}
+    />
+  );
+
   const status = deriveInvitationStatus(preview);
   if (status === "accepted") {
     const outcome = ACCEPTANCE_OUTCOMES["already-accepted"];
@@ -141,30 +171,27 @@ export default async function InvitePage({ params }: InvitePageProps) {
 
   const signedInEmail = user.email ?? "";
   const name = displayNameFor(user);
+  const accountDetails = <AccountDetails email={signedInEmail} name={name} />;
 
   if (normalizeEmail(signedInEmail) !== normalizeEmail(preview.email)) {
     return (
-      <AuthShell>
-        <AuthCard
-          title={`This invitation is for ${preview.email}`}
-          lead={`You are signed in as ${signedInEmail}. Use the invited account, or ask an administrator to send the invitation to your address.`}
-        >
-          <AccountDetails email={signedInEmail} name={name} />
-        </AuthCard>
-      </AuthShell>
+      <InviteCard
+        title={`This invitation is for ${preview.email}`}
+        lead={`You are signed in as ${signedInEmail}. Use the invited account, or ask an administrator to send the invitation to your address.`}
+      >
+        {accountDetails}
+      </InviteCard>
     );
   }
 
   if (!user.email_confirmed_at) {
     return (
-      <AuthShell>
-        <AuthCard
-          title="Verify your email address"
-          lead={`This invitation is for ${preview.email}. Verify that address before accepting.`}
-        >
-          <AccountDetails email={signedInEmail} name={name} />
-        </AuthCard>
-      </AuthShell>
+      <InviteCard
+        title="Verify your email address"
+        lead={`This invitation is for ${preview.email}. Verify that address before accepting.`}
+      >
+        {accountDetails}
+      </InviteCard>
     );
   }
 
@@ -176,41 +203,29 @@ export default async function InvitePage({ params }: InvitePageProps) {
   if (transition === "role-conflict") {
     const outcome = ACCEPTANCE_OUTCOMES["role-conflict"];
     return (
-      <AuthShell>
-        <AuthCard
-          title={acceptanceTitle(outcome, preview.organizationName)}
-          lead={outcome.body}
-        >
-          <InviteDetails
-            organizationName={preview.organizationName}
-            role={preview.role}
-            email={preview.email}
-          />
-          <OrganisationsAction />
-        </AuthCard>
-      </AuthShell>
+      <InviteCard
+        title={acceptanceTitle(outcome, preview.organizationName)}
+        lead={outcome.body}
+      >
+        {inviteDetails}
+        <OrganisationsAction />
+      </InviteCard>
     );
   }
 
   if (transition === "suspended" || transition === "deleted-user") {
     return (
-      <AuthShell>
-        <AuthCard
-          title={
-            transition === "suspended"
-              ? `Your access to ${preview.organizationName} is suspended`
-              : "This membership is no longer active"
-          }
-          lead="Ask an owner or admin to restore access before accepting this invitation."
-        >
-          <InviteDetails
-            organizationName={preview.organizationName}
-            role={preview.role}
-            email={preview.email}
-          />
-          <OrganisationsAction />
-        </AuthCard>
-      </AuthShell>
+      <InviteCard
+        title={
+          transition === "suspended"
+            ? `Your access to ${preview.organizationName} is suspended`
+            : "This membership is no longer active"
+        }
+        lead="Ask an owner or admin to restore access before accepting this invitation."
+      >
+        {inviteDetails}
+        <OrganisationsAction />
+      </InviteCard>
     );
   }
 
@@ -218,65 +233,38 @@ export default async function InvitePage({ params }: InvitePageProps) {
 
   if (transition === "same-role") {
     return (
-      <AuthShell>
-        <AuthCard
-          title={`You are already a member of ${preview.organizationName}`}
-          lead={`You already have the ${preview.role} role. Accepting this invitation marks it as used.`}
-        >
-          <InviteDetails
-            organizationName={preview.organizationName}
-            role={preview.role}
-            email={preview.email}
-          />
-          <AcceptInvitation
-            token={token}
-            organizationName={preview.organizationName}
-          />
-          <AccountDetails email={signedInEmail} name={name} />
-        </AuthCard>
-      </AuthShell>
+      <InviteCard
+        title={`You are already a member of ${preview.organizationName}`}
+        lead={`You already have the ${preview.role} role. Accepting this invitation marks it as used.`}
+      >
+        {inviteDetails}
+        {acceptInvitation}
+        {accountDetails}
+      </InviteCard>
     );
   }
 
   if (transition === "reactivate") {
     return (
-      <AuthShell>
-        <AuthCard
-          title={`Join ${preview.organizationName}`}
-          lead={`You were removed from ${preview.organizationName}. Accepting this invitation restores your membership as ${role}.`}
-        >
-          <InviteDetails
-            organizationName={preview.organizationName}
-            role={preview.role}
-            email={preview.email}
-          />
-          <AcceptInvitation
-            token={token}
-            organizationName={preview.organizationName}
-          />
-          <AccountDetails email={signedInEmail} name={name} />
-        </AuthCard>
-      </AuthShell>
+      <InviteCard
+        title={`Join ${preview.organizationName}`}
+        lead={`You were removed from ${preview.organizationName}. Accepting this invitation restores your membership as ${role}.`}
+      >
+        {inviteDetails}
+        {acceptInvitation}
+        {accountDetails}
+      </InviteCard>
     );
   }
 
   return (
-    <AuthShell>
-      <AuthCard
-        title={`Join ${preview.organizationName}`}
-        lead={`You have been invited as ${role}. Accept to join the organisation.`}
-      >
-        <InviteDetails
-          organizationName={preview.organizationName}
-          role={preview.role}
-          email={preview.email}
-        />
-        <AcceptInvitation
-          token={token}
-          organizationName={preview.organizationName}
-        />
-        <AccountDetails email={signedInEmail} name={name} />
-      </AuthCard>
-    </AuthShell>
+    <InviteCard
+      title={`Join ${preview.organizationName}`}
+      lead={`You have been invited as ${role}. Accept to join the organisation.`}
+    >
+      {inviteDetails}
+      {acceptInvitation}
+      {accountDetails}
+    </InviteCard>
   );
 }
