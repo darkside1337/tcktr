@@ -69,13 +69,11 @@ export function hasActiveFilters(filters: QueueFilters): boolean {
 
 // P-09 has no priority or assignee vocabulary. It shares the status enum and
 // page size with the staff queue so both lists read the same rows.
-export const requestSearchParamsSchema = z.object({
-  q: z.string().trim().max(SEARCH_MAX_LENGTH).optional().catch(undefined),
-  status: z.enum(TICKET_STATUSES).optional().catch(undefined),
-  page: z.coerce.number().int().min(1).max(PAGE_MAX).catch(1),
+export const requestSearchParamsSchema = queueSearchParamsSchema.pick({
+  q: true,
+  status: true,
+  page: true,
 });
-
-export type RequestSearchParams = z.infer<typeof requestSearchParamsSchema>;
 
 export type RequestFilters = {
   q: string;
@@ -93,24 +91,6 @@ export function parseRequestSearchParams(
     status: parsed.status,
     page: parsed.page,
   };
-}
-
-export function hasActiveRequestFilters(filters: RequestFilters): boolean {
-  return Boolean(filters.q || filters.status);
-}
-
-export function buildRequestHref(
-  organizationSlug: string,
-  filters: RequestFilters,
-): string {
-  const params = new URLSearchParams();
-
-  if (filters.q) params.set("q", filters.q);
-  if (filters.status) params.set("status", filters.status);
-  if (filters.page > 1) params.set("page", String(filters.page));
-
-  const query = params.toString();
-  return `/o/${organizationSlug}/tickets${query ? `?${query}` : ""}`;
 }
 
 // One canonical address for a filter set: page 1 is the bare URL, and the key

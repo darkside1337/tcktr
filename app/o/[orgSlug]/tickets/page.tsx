@@ -32,8 +32,6 @@ import {
 } from "../../../../features/tickets/queries";
 import {
   buildQueueHref,
-  buildRequestHref,
-  hasActiveRequestFilters,
   hasActiveFilters,
   parseQueueSearchParams,
   parseRequestSearchParams,
@@ -135,6 +133,18 @@ function requestCountLabel(total: number): string {
   return total === 1 ? "1 request" : `${total} requests`;
 }
 
+async function readSummary(
+  claims: VerifiedClaims,
+  organizationId: string,
+  filters: QueueFilters,
+): Promise<TicketSummary | null> {
+  try {
+    return await countTickets(claims, organizationId, filters);
+  } catch {
+    return null;
+  }
+}
+
 async function QueueResults({
   claims,
   organizationId,
@@ -200,7 +210,7 @@ async function RequestResults({
   organizationSlug: string;
   filters: RequestFilters;
 }) {
-  const retryHref = buildRequestHref(organizationSlug, filters);
+  const retryHref = buildQueueHref(organizationSlug, filters);
 
   let result;
   try {
@@ -212,8 +222,8 @@ async function RequestResults({
   if (result.rows.length === 0) {
     return (
       <RequestEmpty
-        variant={hasActiveRequestFilters(filters) ? "no-matches" : "none"}
-        clearFiltersHref={buildRequestHref(
+        variant={hasActiveFilters(filters) ? "no-matches" : "none"}
+        clearFiltersHref={buildQueueHref(
           organizationSlug,
           parseRequestSearchParams({}),
         )}
@@ -256,12 +266,7 @@ async function StaffTickets({
     redirect(buildQueueHref(organization.slug, filters));
   }
 
-  let summary: TicketSummary | null = null;
-  try {
-    summary = await countTickets(claims, organization.id, filters);
-  } catch {
-    summary = null;
-  }
+  const summary = await readSummary(claims, organization.id, filters);
 
   const lastPage = Math.max(summary?.pageCount ?? 1, 1);
   if (summary && filters.page > lastPage) {
@@ -346,23 +351,16 @@ async function CustomerTickets({
   const organization = resolved.organization;
 
   if (resolved.requestedSlug !== organization.slug) {
-    redirect(buildRequestHref(organization.slug, filters));
+    redirect(buildQueueHref(organization.slug, filters));
   }
 
   // The header count and the page-past-end redirect need the summary before the
   // rows stream; the list itself is read once, inside the Suspense child.
-  let summary: TicketSummary | null = null;
-  try {
-    summary = await countTickets(claims, organization.id, filters);
-  } catch {
-    summary = null;
-  }
+  const summary = await readSummary(claims, organization.id, filters);
 
   const lastPage = Math.max(summary?.pageCount ?? 1, 1);
   if (summary && filters.page > lastPage) {
-    redirect(
-      buildRequestHref(organization.slug, { ...filters, page: lastPage }),
-    );
+    redirect(buildQueueHref(organization.slug, { ...filters, page: lastPage }));
   }
 
   return (
@@ -405,14 +403,14 @@ async function CustomerTickets({
               pageCount={summary.pageCount}
               pageSize={QUEUE_PAGE_SIZE}
               hrefForPage={(page) =>
-                buildRequestHref(organization.slug, { ...filters, page })
+                buildQueueHref(organization.slug, { ...filters, page })
               }
               disabledReason="Pagination for your requests arrives with request search."
             />
           </>
         ) : (
           <RequestFailure
-            retryHref={buildRequestHref(organization.slug, filters)}
+            retryHref={buildQueueHref(organization.slug, filters)}
           />
         )}
       </section>
