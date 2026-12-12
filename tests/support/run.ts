@@ -14,6 +14,10 @@ import type {
   TicketStatus,
 } from "../../features/tickets/schemas";
 import {
+  generateInvitationToken,
+  hashInvitationToken,
+} from "../../features/invitations/domain/token";
+import {
   deleteRunOwnedRows,
   findRunOrganizationIds,
   type TrackedIds,
@@ -48,6 +52,24 @@ export type TicketSeed = {
   subject: string;
   status?: TicketStatus;
   priority?: TicketPriority;
+};
+
+export type InvitationSeed = {
+  organizationId: string;
+  email: string;
+  role: "admin" | "agent" | "customer";
+  invitedBy: string;
+  token?: string;
+  expiresAt?: string | Date;
+  acceptedAt?: string | Date;
+  revokedAt?: string | Date;
+};
+
+export type SeededInvitation = {
+  id: string;
+  token: string;
+  email: string;
+  role: InvitationSeed["role"];
 };
 
 type LocalEnv = {
@@ -208,6 +230,35 @@ export class Run {
     this.track("tickets", ticketId);
 
     return ticketId;
+  }
+
+  // A real invitation with the production token hash, so the P-14 row states
+  // and the P-06 acceptance routes see exactly what the app writes.
+  async seedInvitation(seed: InvitationSeed): Promise<SeededInvitation> {
+    const token = seed.token ?? generateInvitationToken();
+    const email = seed.email.trim().toLowerCase();
+
+    const inserted = await this.pg.query<{ id: string }>(
+      `insert into public.invitations
+         (organization_id, email, role, token_hash, expires_at, accepted_at, revoked_at, invited_by)
+       values ($1, $2, $3, $4, coalesce($5::timestamptz, now() + interval '7 days'), $6::timestamptz, $7::timestamptz, $8)
+       returning id`,
+      [
+        seed.organizationId,
+        email,
+        seed.role,
+        hashInvitationToken(token),
+        seed.expiresAt ?? null,
+        seed.acceptedAt ?? null,
+        seed.revokedAt ?? null,
+        seed.invitedBy,
+      ],
+    );
+
+    const id = inserted.rows[0].id;
+    this.track("invitations", id);
+
+    return { id, token, email, role: seed.role };
   }
 
   async signIn(

@@ -1,0 +1,484 @@
+import { expectNoBlockingAxe } from "../support/axe";
+import { box } from "../support/geometry";
+import { expect, test, type E2eUser, type Run } from "../support/run";
+
+const EXPIRED_AT = "2026-12-02T09:00:00Z";
+
+test.describe("P-14 invitations", () => {
+  let run: Run;
+  let owner: E2eUser;
+  let admin: E2eUser;
+  let agent: E2eUser;
+  let orgSlug: string;
+  let organizationId: string;
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    owner = await run.createUser("invitations-owner", "Invitations Owner");
+    admin = await run.createUser("invitations-admin", "Invitations Admin");
+    agent = await run.createUser("invitations-agent", "Invitations Agent");
+
+    orgSlug = `e2e-${run.id}-invitations`;
+    organizationId = await run.seedOrganization({
+      name: `E2E ${run.id} Invitations`,
+      slug: orgSlug,
+      members: [
+        { userId: owner.id, role: "owner" },
+        { userId: admin.id, role: "admin" },
+        { userId: agent.id, role: "agent" },
+      ],
+    });
+  });
+
+  async function open(page: import("@playwright/test").Page) {
+    await page.goto(`/o/${orgSlug}/invitations`);
+  }
+
+  function row(page: import("@playwright/test").Page, email: string) {
+    return page.locator("[data-invitation-row]", { hasText: email });
+  }
+
+  test("an owner creates a customer invitation and the link is shown once", async ({
+    page,
+    request,
+  }) => {
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    await run.signIn(request, page.context(), owner);
+    await open(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Invitations" }),
+    ).toBeVisible();
+    await expect(page.getByText("0 invitations")).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Create invitation" }).first(),
+    ).toBeVisible();
+
+    await page.getByLabel("Email address").fill("grace.tan@northwind.co");
+    await page.getByRole("button", { name: "Create invitation" }).click();
+
+    await expect(page.getByText("Invitation created")).toBeVisible();
+    await expect(
+      page.getByText(
+        "Copy this link now. It is shown once and cannot be retrieved.",
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Invitation for grace.tan@northwind.co as Customer."),
+    ).toBeVisible();
+
+    const link = await page.getByLabel("Invitation link").inputValue();
+    expect(link).toMatch(/\/invite\/[A-Za-z0-9_-]{43}$/);
+
+    await page.getByRole("button", { name: "Copy link" }).click();
+    await expect(page.getByText("Link copied.")).toBeVisible();
+    const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+    expect(clipboard).toBe(link);
+
+    await page.reload();
+    await expect(page.getByText("Invitation created")).toHaveCount(0);
+    await expect(page.getByLabel("Invitation link")).toHaveCount(0);
+    await expect(page.getByText("grace.tan@northwind.co")).toBeVisible();
+    await expect(row(page, "grace.tan@northwind.co")).toContainText("Pending");
+    await expect(row(page, "grace.tan@northwind.co")).toContainText("Customer");
+
+    await expectNoBlockingAxe(page);
+
+    // The route is linked from a direct URL only in P3; the rail entry stays
+    // disabled until P4 activates it.
+    await expect(
+      page.getByRole("button", { name: "Invitations" }),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("an admin creates and resends, invalidating the previous link", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), admin);
+    await open(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const email = "noah.klein@northwind.co";
+    await page.getByLabel("Email address").fill(email);
+    await page.getByRole("button", { name: "Create invitation" }).click();
+
+    await expect(page.getByText("Invitation created")).toBeVisible();
+    const oldLink = await page.getByLabel("Invitation link").inputValue();
+    await expect(page.getByText("1 invitation")).toBeVisible();
+
+    await row(page, email)
+      .getByRole("button", { name: `Actions for ${email}` })
+      .click();
+    const menu = page.getByRole("dialog", { name: `Actions for ${email}` });
+    await expect(menu).toBeVisible();
+    await menu.getByRole("button", { name: "Resend invitation" }).click();
+
+    const confirmation = page.getByRole("alertdialog", {
+      name: "Resend invitation?",
+    });
+    await expect(confirmation).toBeVisible();
+    await expect(confirmation).toContainText(
+      "The current link stops working immediately. Only the new link will work.",
+    );
+    await confirmation
+      .getByRole("button", { name: "Resend invitation" })
+      .click();
+
+    await expect(page.getByText("Invitation resent")).toBeVisible();
+    await expect(
+      page.getByText(
+        "Copy the new link now. The previous link no longer works.",
+      ),
+    ).toBeVisible();
+    const newLink = await page.getByLabel("Invitation link").inputValue();
+    expect(newLink).toMatch(/\/invite\/[A-Za-z0-9_-]{43}$/);
+    expect(newLink).not.toBe(oldLink);
+
+    await expect(row(page, email)).toHaveCount(2);
+    await expect(row(page, email).filter({ hasText: "Pending" })).toHaveCount(
+      1,
+    );
+    await expect(row(page, email).filter({ hasText: "Revoked" })).toHaveCount(
+      1,
+    );
+
+    await page.reload();
+    await expect(page.getByText("Invitation resent")).toHaveCount(0);
+    await expect(page.getByLabel("Invitation link")).toHaveCount(0);
+    await expect(row(page, email)).toHaveCount(2);
+
+    await expectNoBlockingAxe(page);
+  });
+
+  test("an agent gets P-23 in the staff shell with no form or live rail link", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), agent);
+    await open(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: "Only owners and admins can manage invitations",
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        `You are an agent in E2E ${run.id} Invitations. Invitations belong to owners and admins. You can still work the queue.`,
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Back to queue" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Ask an owner or admin to invite someone."),
+    ).toBeVisible();
+
+    await expect(
+      page.getByRole("button", { name: "Invitations", exact: true }),
+    ).toHaveAttribute("aria-disabled", "true");
+    await expect(
+      page.getByRole("link", { name: "Invitations", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Create invitation" }),
+    ).toHaveCount(0);
+    await expect(page.getByLabel("Email address")).toHaveCount(0);
+    await expect(page.locator("[data-invitation-create]")).toHaveCount(0);
+
+    await expectNoBlockingAxe(page);
+  });
+
+  test("an invalid address is a field error beside the input", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), owner);
+    await open(page);
+
+    const email = page.getByLabel("Email address");
+    await email.fill("not-an-email");
+    await page.getByRole("button", { name: "Create invitation" }).click();
+
+    const error = page.getByText(
+      "Enter an email address in the form name@example.com.",
+    );
+    await expect(error).toBeVisible();
+    await expect(email).toHaveAttribute("aria-invalid", "true");
+    await expect(email).toHaveAttribute(
+      "aria-describedby",
+      "invitation-email-error",
+    );
+    await expect(page.getByText("No invitations yet")).toBeVisible();
+  });
+
+  test("a duplicate address points at the pending row's resend path", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), owner);
+    await open(page);
+
+    const email = "ines.duarte@northwind.co";
+    await page.getByLabel("Email address").fill(email);
+    await page.getByRole("button", { name: "Create invitation" }).click();
+    await expect(page.getByText("Invitation created")).toBeVisible();
+
+    await page.getByLabel("Email address").fill(email);
+    await page.getByRole("button", { name: "Create invitation" }).click();
+
+    await expect(
+      page.getByText(
+        "That address already has a pending invitation. Resend it instead.",
+      ),
+    ).toBeVisible();
+    await expect(row(page, email)).toHaveCount(1);
+    await expect(page.getByLabel("Email address")).toHaveValue(email);
+
+    await row(page, email)
+      .getByRole("button", { name: `Actions for ${email}` })
+      .click();
+    await expect(
+      page
+        .getByRole("dialog", { name: `Actions for ${email}` })
+        .getByRole("button", { name: "Resend invitation" }),
+    ).toBeVisible();
+  });
+
+  test("expired, accepted and revoked rows show their status and actions", async ({
+    page,
+    request,
+  }) => {
+    const pending = await run.seedInvitation({
+      organizationId,
+      email: "pending.person@northwind.co",
+      role: "customer",
+      invitedBy: owner.id,
+      expiresAt: "2026-12-20T09:00:00Z",
+    });
+    const expired = await run.seedInvitation({
+      organizationId,
+      email: "expired.person@northwind.co",
+      role: "agent",
+      invitedBy: owner.id,
+      expiresAt: EXPIRED_AT,
+    });
+    const accepted = await run.seedInvitation({
+      organizationId,
+      email: "accepted.person@northwind.co",
+      role: "admin",
+      invitedBy: owner.id,
+      acceptedAt: "2026-12-05T09:00:00Z",
+    });
+    const revoked = await run.seedInvitation({
+      organizationId,
+      email: "revoked.person@northwind.co",
+      role: "customer",
+      invitedBy: owner.id,
+      revokedAt: "2026-12-06T09:00:00Z",
+    });
+
+    await run.signIn(request, page.context(), owner);
+    await open(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await expect(row(page, pending.email)).toContainText("Pending");
+    await expect(row(page, expired.email)).toContainText("Expired");
+    await expect(row(page, accepted.email)).toContainText("Accepted");
+    await expect(row(page, revoked.email)).toContainText("Revoked");
+
+    // Pending offers Resend and a visibly disabled Revoke with its reason; the
+    // disabled item opens no dialog.
+    const pendingMenuTrigger = row(page, pending.email).getByRole("button", {
+      name: `Actions for ${pending.email}`,
+    });
+    await pendingMenuTrigger.click();
+    const pendingMenu = page.getByRole("dialog", {
+      name: `Actions for ${pending.email}`,
+    });
+    await expect(
+      pendingMenu.getByRole("button", { name: "Resend invitation" }),
+    ).toBeVisible();
+    const revoke = pendingMenu.getByRole("button", { name: "Revoke" });
+    await expect(revoke).toHaveAttribute("aria-disabled", "true");
+    await expect(
+      pendingMenu.getByText(
+        "Revoking an invitation arrives in a later release.",
+      ),
+    ).toBeVisible();
+    await revoke.click({ force: true });
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
+    // Expired keeps only Resend.
+    await row(page, expired.email)
+      .getByRole("button", { name: `Actions for ${expired.email}` })
+      .click();
+    const expiredMenu = page.getByRole("dialog", {
+      name: `Actions for ${expired.email}`,
+    });
+    await expect(
+      expiredMenu.getByRole("button", { name: "Resend invitation" }),
+    ).toBeVisible();
+    await expect(
+      expiredMenu.getByRole("button", { name: "Revoke" }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // Accepted and revoked rows offer nothing, and no row offers Copy link.
+    await expect(
+      row(page, accepted.email).getByRole("button", {
+        name: `Actions for ${accepted.email}`,
+      }),
+    ).toHaveCount(0);
+    await expect(
+      row(page, revoked.email).getByRole("button", {
+        name: `Actions for ${revoked.email}`,
+      }),
+    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Copy link" })).toHaveCount(
+      0,
+    );
+
+    await expectNoBlockingAxe(page);
+  });
+
+  test("first load keeps the header and form and announces the loader once", async ({
+    page,
+    request,
+  }) => {
+    await run.seedInvitation({
+      organizationId,
+      email: "loading.person@northwind.co",
+      role: "customer",
+      invitedBy: owner.id,
+    });
+
+    await run.signIn(request, page.context(), owner);
+    const response = await page.goto(`/o/${orgSlug}/invitations`);
+    if (!response) throw new Error("invitations page did not respond");
+    expect(response.status()).toBe(200);
+
+    // The fallback is server-streamed; the transport is the only place a fast
+    // local query leaves it observable. It must be present exactly once with
+    // the header and create form already in place.
+    const html = (await response.text()) ?? "";
+    // The RSC payload repeats the text; only the rendered fallback element is
+    // an announcement, and there must be exactly one of it.
+    expect(
+      html.match(
+        /<p role="status" aria-live="polite" class="sr-only">Loading invitations<\/p>/g,
+      ) ?? [],
+    ).toHaveLength(1);
+    expect(html.match(/data-slot="invitations-loading"/g) ?? []).toHaveLength(
+      1,
+    );
+    expect(html).toContain("Create invitation");
+    expect(html).toContain("Invitations");
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Invitations" }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Email address")).toBeVisible();
+    await expect(page.getByText("loading.person@northwind.co")).toBeVisible();
+    await expect(page.getByText("Loading invitations")).toHaveCount(0);
+  });
+
+  test("an empty list shows the no-data copy and the create path", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), owner);
+    await open(page);
+
+    await expect(page.getByText("0 invitations")).toBeVisible();
+    await expect(page.getByText("No invitations yet")).toBeVisible();
+    await expect(
+      page.getByText(
+        "Invitations you send stay here with their status until they are accepted or revoked.",
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Create invitation" }),
+    ).toHaveCount(2);
+  });
+
+  test("390 stacks the row and opens the shared menu as a sheet", async ({
+    page,
+    request,
+  }) => {
+    const seeded = await run.seedInvitation({
+      organizationId,
+      email: "phone.person@northwind.co",
+      role: "customer",
+      invitedBy: owner.id,
+      expiresAt: "2027-12-01T09:00:00Z",
+    });
+
+    await run.signIn(request, page.context(), owner);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+
+    await expect(page.getByText("Recipient", { exact: true })).toBeHidden();
+    await expect(row(page, seeded.email)).toBeVisible();
+
+    const trigger = row(page, seeded.email).getByRole("button", {
+      name: `Actions for ${seeded.email}`,
+    });
+    await trigger.click();
+
+    const sheet = page.getByRole("dialog", {
+      name: `Actions for ${seeded.email}`,
+    });
+    await expect(sheet).toBeVisible();
+    const sheetBox = await box(sheet);
+    expect(Math.round(sheetBox.width)).toBe(390);
+    expect(Math.round(sheetBox.y + sheetBox.height)).toBe(844);
+    await expect(
+      sheet.getByRole("button", { name: "Resend invitation" }),
+    ).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth,
+    );
+    expect(overflow).toBe(390);
+
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(trigger).toBeFocused();
+
+    await expectNoBlockingAxe(page);
+  });
+
+  test("1440 keeps the create block 720, the list 1176 and rows 64", async ({
+    page,
+    request,
+  }) => {
+    await run.seedInvitation({
+      organizationId,
+      email: "geometry.person@northwind.co",
+      role: "customer",
+      invitedBy: owner.id,
+    });
+
+    await run.signIn(request, page.context(), owner);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page);
+
+    const createBox = await box(page.locator("[data-invitation-create]"));
+    expect(Math.round(createBox.width)).toBe(720);
+
+    const listBox = await box(page.locator("[data-invitations-list]"));
+    expect(Math.round(listBox.width)).toBe(1176);
+
+    const rowBox = await box(page.locator("[data-invitation-row]").first());
+    expect(Math.round(rowBox.height)).toBe(64);
+
+    await expectNoBlockingAxe(page);
+  });
+});
