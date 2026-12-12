@@ -51,6 +51,10 @@ export function GoogleButton({
   );
   const redirecting = status === "redirecting";
 
+  let actionLabel = label;
+  if (failure) actionLabel = "Try again with Google";
+  if (redirecting) actionLabel = "Redirecting to Google…";
+
   async function signIn() {
     setFailure(null);
     setStatus("redirecting");
@@ -117,13 +121,7 @@ export function GoogleButton({
         ) : (
           <GoogleMark />
         )}
-        <span>
-          {redirecting
-            ? "Redirecting to Google…"
-            : failure
-              ? "Try again with Google"
-              : label}
-        </span>
+        <span>{actionLabel}</span>
       </button>
 
       {redirecting ? (
