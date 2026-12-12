@@ -158,10 +158,51 @@ export type TicketDetail = {
   updatedAt: string;
 };
 
+type TicketDetailRow = {
+  id: string;
+  number: number;
+  subject: string;
+  status: string;
+  created_at: Date | string;
+  updated_at: Date | string;
+};
+
+// P-11 is customer-only in S-03. The predicate repeats what RLS enforces:
+// the ticket belongs to the current active customer in the explicit
+// organisation. Another customer, organisation or unknown number is null,
+// never a staff read and never another tenant's row.
 export async function getTicketDetail(
-  _claims: VerifiedClaims | null,
-  _organizationId: string,
-  _ticketNumber: number,
+  verifiedClaims: VerifiedClaims | null,
+  organizationId: string,
+  ticketNumber: number,
 ): Promise<TicketDetail | null> {
-  throw new Error("S-03 stub");
+  if (!verifiedClaims) {
+    return null;
+  }
+
+  return withUserTransaction(verifiedClaims, async (tx) => {
+    const rows = await tx.execute<TicketDetailRow>(
+      sql`select t.id, t.number, t.subject, t.status, t.created_at, t.updated_at
+            from public.tickets t
+           where t.organization_id = ${organizationId}
+             and t.number = ${ticketNumber}
+             and t.customer_user_id = (select private.current_user_id())
+             and (select private.is_active_customer(t.organization_id))
+           limit 1`,
+      "objects",
+    );
+    const row = rows[0];
+    if (!row) {
+      return null;
+    }
+
+    return {
+      id: row.id,
+      number: row.number,
+      subject: row.subject,
+      status: row.status as TicketStatus,
+      createdAt: new Date(row.created_at).toISOString(),
+      updatedAt: new Date(row.updated_at).toISOString(),
+    };
+  });
 }

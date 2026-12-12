@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   buildQueueHref,
+  createTicketInputSchema,
   hasActiveFilters,
   parseQueueSearchParams,
+  TICKET_DESCRIPTION_MAX,
+  TICKET_SUBJECT_MAX,
 } from "../schemas";
 
 describe("queue search params", () => {
@@ -100,5 +103,96 @@ describe("queue search params", () => {
         page: 2,
       }),
     ).toBe("/o/acme/tickets?q=two+words&status=open&page=2");
+  });
+});
+
+const IDEMPOTENCY_KEY = "11111111-1111-4111-8111-111111111111";
+
+function parseCreateTicket(overrides: Record<string, unknown> = {}) {
+  return createTicketInputSchema.safeParse({
+    subject: "The invoice is wrong",
+    description: "Please correct the amount on the last invoice.",
+    idempotencyKey: IDEMPOTENCY_KEY,
+    ...overrides,
+  });
+}
+
+describe("create ticket input", () => {
+  it("trims the subject and description", () => {
+    const parsed = parseCreateTicket({
+      subject: "  Invoice  ",
+      description: "  The amount is wrong.  ",
+    });
+
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) {
+      throw new Error("expected valid input");
+    }
+    expect(parsed.data).toEqual({
+      subject: "Invoice",
+      description: "The amount is wrong.",
+      idempotencyKey: IDEMPOTENCY_KEY,
+    });
+  });
+
+  it("rejects blank and whitespace-only fields with the locked messages", () => {
+    for (const subject of ["", "   "]) {
+      const parsed = parseCreateTicket({ subject });
+      expect(parsed.success).toBe(false);
+      if (parsed.success) {
+        throw new Error("expected an invalid subject");
+      }
+      expect(parsed.error.issues[0]?.message).toBe("Enter a subject.");
+    }
+
+    for (const description of ["", "   "]) {
+      const parsed = parseCreateTicket({ description });
+      expect(parsed.success).toBe(false);
+      if (parsed.success) {
+        throw new Error("expected an invalid description");
+      }
+      expect(parsed.error.issues[0]?.message).toBe("Enter a description.");
+    }
+  });
+
+  it("accepts the maximum lengths and rejects one character more", () => {
+    expect(
+      parseCreateTicket({ subject: "a".repeat(TICKET_SUBJECT_MAX) }).success,
+    ).toBe(true);
+    expect(
+      parseCreateTicket({ description: "a".repeat(TICKET_DESCRIPTION_MAX) })
+        .success,
+    ).toBe(true);
+
+    const longSubject = parseCreateTicket({
+      subject: "a".repeat(TICKET_SUBJECT_MAX + 1),
+    });
+    expect(longSubject.success).toBe(false);
+    if (longSubject.success) {
+      throw new Error("expected an oversized subject");
+    }
+    expect(longSubject.error.issues[0]?.message).toBe(
+      "Keep the subject to 200 characters or fewer.",
+    );
+
+    const longDescription = parseCreateTicket({
+      description: "a".repeat(TICKET_DESCRIPTION_MAX + 1),
+    });
+    expect(longDescription.success).toBe(false);
+    if (longDescription.success) {
+      throw new Error("expected an oversized description");
+    }
+    expect(longDescription.error.issues[0]?.message).toBe(
+      "Keep the description to 10,000 characters or fewer.",
+    );
+  });
+
+  it("requires a UUID idempotencyKey without coercing the fields", () => {
+    for (const idempotencyKey of ["", "not-a-uuid", 42]) {
+      expect(parseCreateTicket({ idempotencyKey }).success).toBe(false);
+    }
+
+    expect(parseCreateTicket({ subject: 42 }).success).toBe(false);
+    expect(parseCreateTicket({ description: null }).success).toBe(false);
   });
 });

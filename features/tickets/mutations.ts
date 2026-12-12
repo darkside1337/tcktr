@@ -1,8 +1,23 @@
-import type {
-  DbTransaction,
-  VerifiedClaims,
+import "server-only";
+import { sql } from "drizzle-orm";
+import type { ZodType } from "zod";
+import {
+  withUserTransaction,
+  type DbTransaction,
+  type VerifiedClaims,
 } from "../../lib/db/with-user-transaction";
-import type { CreateTicketInput } from "./schemas";
+import {
+  ForbiddenError,
+  NotFoundError,
+  UnauthenticatedError,
+  ValidationError,
+} from "../../lib/observability/errors";
+import {
+  consumeRateLimit,
+  TICKET_CREATE_RATE_LIMIT,
+} from "../../lib/rate-limit";
+import { organizationIdSchema } from "../organizations/schemas";
+import { createTicketInputSchema, type CreateTicketInput } from "./schemas";
 
 export type CreatedTicket = {
   id: string;
@@ -20,17 +35,253 @@ export type TicketInsertInput = {
   idempotencyKey: string;
 };
 
-export async function createTicket(
-  _claims: VerifiedClaims | null,
-  _organizationId: string,
-  _input: CreateTicketInput,
-): Promise<CreatedTicket> {
-  throw new Error("S-03 stub");
+type PostgresFailure = { code?: string; constraint?: string };
+
+// Drizzle wraps driver failures, so the SQLSTATE and constraint live on the
+// cause chain. Local to this feature: the invitations mutation's private
+// helper is not a cross-feature API.
+function postgresFailure(error: unknown): PostgresFailure {
+  let current: unknown = error;
+
+  for (let depth = 0; depth < 6 && current; depth += 1) {
+    if (typeof current !== "object" || current === null) {
+      break;
+    }
+    const record = current as {
+      code?: unknown;
+      constraint?: unknown;
+      cause?: unknown;
+    };
+    if (typeof record.code === "string") {
+      return {
+        code: record.code,
+        constraint:
+          typeof record.constraint === "string" ? record.constraint : undefined,
+      };
+    }
+    current = record.cause;
+  }
+
+  return {};
 }
 
+function parseOrThrow<T>(
+  schema: ZodType<T>,
+  value: unknown,
+  fallback: string,
+): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    throw new ValidationError(parsed.error.issues[0]?.message ?? fallback);
+  }
+  return parsed.data;
+}
+
+async function currentUserId(tx: DbTransaction): Promise<string> {
+  const rows = await tx.execute<{ id: string | null }>(
+    sql`select private.current_user_id()::text as id`,
+    "objects",
+  );
+  const id = rows[0]?.id;
+  if (!id) {
+    throw new UnauthenticatedError();
+  }
+  return id;
+}
+
+async function isActiveCustomer(
+  tx: DbTransaction,
+  organizationId: string,
+): Promise<boolean> {
+  const rows = await tx.execute<{ allowed: boolean }>(
+    sql`select private.is_active_customer(${organizationId}) as allowed`,
+    "objects",
+  );
+  return rows[0]?.allowed === true;
+}
+
+type ReplayRow = {
+  id: string;
+  number: number;
+  subject: string;
+  status: string;
+  created_at: Date | string;
+};
+
+function toCreatedTicket(row: ReplayRow): CreatedTicket {
+  return {
+    id: row.id,
+    number: row.number,
+    subject: row.subject,
+    status: row.status as "open",
+    createdAt: new Date(row.created_at),
+  };
+}
+
+// The replay authority is the ticket's unique key, read through RLS before the
+// limiter and before allocation. A different subject or description on the
+// same key is still the same submission.
+async function findReplay(
+  tx: DbTransaction,
+  organizationId: string,
+  customerUserId: string,
+  idempotencyKey: string,
+): Promise<ReplayRow | null> {
+  const rows = await tx.execute<ReplayRow>(
+    sql`select id, number, subject, status, created_at
+          from public.tickets
+         where organization_id = ${organizationId}
+           and customer_user_id = ${customerUserId}
+           and idempotency_key = ${idempotencyKey}
+         limit 1`,
+    "objects",
+  );
+  return rows[0] ?? null;
+}
+
+// One logical insertion: the ticket, its initial public message and exactly one
+// `ticket.created` event. It is exported so the atomicity test can wrap the
+// transaction and fail the message insert after the ticket insert. The trigger
+// allocates `number`; this insert must not supply it.
 export async function insertTicketWithInitialMessage(
-  _tx: DbTransaction,
-  _input: TicketInsertInput,
+  tx: DbTransaction,
+  input: TicketInsertInput,
 ): Promise<CreatedTicket> {
-  throw new Error("S-03 stub");
+  const inserted = await tx.execute<{
+    id: string;
+    number: number;
+    subject: string;
+    created_at: Date | string;
+  }>(
+    sql`insert into public.tickets
+          (organization_id, customer_user_id, subject, status, priority,
+           idempotency_key)
+        values (
+          ${input.organizationId},
+          ${input.customerUserId},
+          ${input.subject},
+          'open',
+          'normal',
+          ${input.idempotencyKey}
+        )
+        returning id, number, subject, created_at`,
+    "objects",
+  );
+  const ticket = inserted[0];
+  if (!ticket) {
+    throw new Error("ticket insert returned no row");
+  }
+
+  await tx.execute(sql`
+    insert into public.messages
+      (organization_id, ticket_id, author_user_id, visibility, body,
+       idempotency_key)
+    values (
+      ${input.organizationId},
+      ${ticket.id},
+      ${input.customerUserId},
+      'public',
+      ${input.description},
+      ${input.idempotencyKey}
+    )
+  `);
+
+  await tx.execute(sql`
+    insert into public.audit_events
+      (organization_id, ticket_id, actor_user_id, actor_type, entity_type,
+       entity_id, event_type, payload)
+    values (
+      ${input.organizationId},
+      ${ticket.id},
+      ${input.customerUserId},
+      'user',
+      'ticket',
+      ${ticket.id},
+      'ticket.created',
+      jsonb_build_object('number', ${ticket.number}::integer, 'status', 'open')
+    )
+  `);
+
+  return {
+    id: ticket.id,
+    number: ticket.number,
+    subject: ticket.subject,
+    status: "open",
+    createdAt: new Date(ticket.created_at),
+  };
+}
+
+export async function createTicket(
+  verifiedClaims: VerifiedClaims | null,
+  organizationId: string,
+  input: CreateTicketInput,
+): Promise<CreatedTicket> {
+  if (!verifiedClaims) {
+    throw new UnauthenticatedError();
+  }
+
+  const target = organizationIdSchema.safeParse(organizationId);
+  if (!target.success) {
+    throw new NotFoundError();
+  }
+
+  const parsed = parseOrThrow(
+    createTicketInputSchema,
+    input,
+    "Invalid request",
+  );
+
+  try {
+    return await withUserTransaction(verifiedClaims, async (tx) => {
+      const customerUserId = await currentUserId(tx);
+      if (!(await isActiveCustomer(tx, target.data))) {
+        throw new ForbiddenError();
+      }
+
+      const replay = await findReplay(
+        tx,
+        target.data,
+        customerUserId,
+        parsed.idempotencyKey,
+      );
+      if (replay) {
+        return toCreatedTicket(replay);
+      }
+
+      // A replay consumes no slot; a rate-limited first submission writes
+      // nothing and allocates no number.
+      await consumeRateLimit(tx, TICKET_CREATE_RATE_LIMIT);
+
+      return insertTicketWithInitialMessage(tx, {
+        organizationId: target.data,
+        customerUserId,
+        subject: parsed.subject,
+        description: parsed.description,
+        idempotencyKey: parsed.idempotencyKey,
+      });
+    });
+  } catch (error) {
+    // Only the ticket's idempotency index proves a concurrent winner. A
+    // (organisation, number) collision is a bug and is never mapped to replay.
+    const failure = postgresFailure(error);
+    if (
+      failure.code === "23505" &&
+      failure.constraint === "tickets_idempotency_idx"
+    ) {
+      const replay = await withUserTransaction(verifiedClaims, async (tx) => {
+        const customerUserId = await currentUserId(tx);
+        return findReplay(
+          tx,
+          target.data,
+          customerUserId,
+          parsed.idempotencyKey,
+        );
+      });
+      if (replay) {
+        return toCreatedTicket(replay);
+      }
+    }
+
+    throw error;
+  }
 }

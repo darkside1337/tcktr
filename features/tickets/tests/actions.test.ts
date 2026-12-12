@@ -1,0 +1,309 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ForbiddenError,
+  RateLimitError,
+  UnauthenticatedError,
+} from "../../../lib/observability/errors";
+
+const mocks = vi.hoisted(() => ({
+  requireUser: vi.fn(),
+  resolveOrganizationForClaims: vi.fn(),
+  createTicket: vi.fn(),
+  revalidatePath: vi.fn(),
+  redirect: vi.fn(),
+}));
+
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
+vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
+vi.mock("../../../lib/auth/server", () => ({
+  requireUser: mocks.requireUser,
+}));
+vi.mock("../../../lib/tenant/resolve-organization", () => ({
+  resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
+}));
+vi.mock("../mutations", () => ({ createTicket: mocks.createTicket }));
+
+import { createTicketAction } from "../actions";
+
+const user = {
+  id: "f1000000-0000-4000-8000-000000000001",
+  email: "customer@example.test",
+  user_metadata: { full_name: "Customer" },
+};
+
+const ORGANIZATION_ID = "f1100000-0000-4000-8000-000000000001";
+const OTHER_ORGANIZATION_ID = "f1100000-0000-4000-8000-000000000099";
+const TICKET_ID = "f1200000-0000-4000-8000-000000000001";
+const IDEMPOTENCY_KEY = "f1300000-0000-4000-8000-000000000001";
+const SUBJECT = "The invoice is wrong";
+const DESCRIPTION = "The amount on the last invoice is incorrect.";
+
+const resolvedOrganization = {
+  organization: { id: ORGANIZATION_ID, name: "Northwind", slug: "northwind" },
+  membership: { role: "customer" as const, status: "active" as const },
+  requestedSlug: "northwind",
+};
+
+const idle = { status: "idle" } as const;
+
+function form(overrides: Record<string, string> = {}): FormData {
+  const formData = new FormData();
+  const values = {
+    orgSlug: "northwind",
+    organizationId: OTHER_ORGANIZATION_ID,
+    subject: SUBJECT,
+    description: DESCRIPTION,
+    idempotencyKey: IDEMPOTENCY_KEY,
+    ...overrides,
+  };
+  for (const [key, value] of Object.entries(values)) {
+    formData.set(key, value);
+  }
+  return formData;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.requireUser.mockResolvedValue(user);
+  mocks.resolveOrganizationForClaims.mockResolvedValue(resolvedOrganization);
+  mocks.createTicket.mockResolvedValue({
+    id: TICKET_ID,
+    number: 7,
+    subject: SUBJECT,
+    status: "open",
+    createdAt: new Date("2026-12-12T12:00:00.000Z"),
+  });
+  mocks.redirect.mockImplementation(() => {
+    throw new Error("NEXT_REDIRECT");
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("createTicketAction", () => {
+  it("creates with the resolved organisation, revalidates and redirects on success", async () => {
+    await expect(createTicketAction(idle, form())).rejects.toThrow(
+      "NEXT_REDIRECT",
+    );
+
+    expect(mocks.requireUser).toHaveBeenCalledTimes(1);
+    expect(mocks.resolveOrganizationForClaims).toHaveBeenCalledWith(
+      { sub: user.id, claims: { sub: user.id } },
+      "northwind",
+    );
+    expect(mocks.createTicket).toHaveBeenCalledWith(
+      { sub: user.id, claims: { sub: user.id } },
+      ORGANIZATION_ID,
+      {
+        subject: SUBJECT,
+        description: DESCRIPTION,
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    );
+    // The client-sent organisation id is ignored; only the resolved id is used.
+    expect(mocks.createTicket).not.toHaveBeenCalledWith(
+      expect.anything(),
+      OTHER_ORGANIZATION_ID,
+      expect.anything(),
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith(
+      "/o/[orgSlug]/tickets",
+      "page",
+    );
+    expect(mocks.redirect).toHaveBeenCalledWith("/o/northwind/tickets/7");
+
+    expect(mocks.createTicket.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.revalidatePath.mock.invocationCallOrder[0],
+    );
+    expect(mocks.revalidatePath.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.redirect.mock.invocationCallOrder[0],
+    );
+
+    const redirectTarget = mocks.redirect.mock.calls[0][0] as string;
+    expect(redirectTarget.startsWith("/o/northwind/tickets/7")).toBe(true);
+    expect(redirectTarget).not.toContain(IDEMPOTENCY_KEY);
+  });
+
+  it("returns the locked field errors and preserves every value", async () => {
+    const state = await createTicketAction(
+      idle,
+      form({ subject: "   ", description: "" }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      fieldErrors: {
+        subject: "Enter a subject.",
+        description: "Enter a description.",
+      },
+      values: {
+        subject: "   ",
+        description: "",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.createTicket).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("returns the oversized field errors and the summary notice", async () => {
+    const state = await createTicketAction(
+      idle,
+      form({
+        subject: "a".repeat(201),
+        description: "a".repeat(10_001),
+      }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      fieldErrors: {
+        subject: "Keep the subject to 200 characters or fewer.",
+        description: "Keep the description to 10,000 characters or fewer.",
+      },
+      notice: "Check your request and try again.",
+    });
+    expect(mocks.createTicket).not.toHaveBeenCalled();
+  });
+
+  it("rejects a malformed idempotency key before requiring a session", async () => {
+    const state = await createTicketAction(
+      idle,
+      form({ idempotencyKey: "not-a-uuid" }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      values: { idempotencyKey: "not-a-uuid" },
+    });
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.createTicket).not.toHaveBeenCalled();
+  });
+
+  it("maps an expired session and preserves the values", async () => {
+    mocks.requireUser.mockRejectedValue(new UnauthenticatedError());
+
+    const state = await createTicketAction(idle, form());
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "unauthenticated",
+      notice: "Your session has expired. Sign in again and try again.",
+      values: {
+        subject: SUBJECT,
+        description: DESCRIPTION,
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+    expect(mocks.createTicket).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("maps a staff viewer or an unresolved organisation to forbidden", async () => {
+    mocks.resolveOrganizationForClaims.mockResolvedValueOnce({
+      ...resolvedOrganization,
+      membership: { role: "agent", status: "active" },
+    });
+
+    const staffState = await createTicketAction(idle, form());
+    expect(staffState).toMatchObject({
+      status: "error",
+      code: "forbidden",
+      notice:
+        "Your request could not be created. Nothing was created. Try again.",
+    });
+    expect(mocks.createTicket).not.toHaveBeenCalled();
+
+    mocks.resolveOrganizationForClaims.mockResolvedValueOnce(null);
+    const missingState = await createTicketAction(idle, form());
+    expect(missingState.status).toBe("error");
+    if (missingState.status !== "error") {
+      throw new Error("expected an error state");
+    }
+    expect(missingState.code).toBe("forbidden");
+    expect(missingState.values.idempotencyKey).toBe(IDEMPOTENCY_KEY);
+  });
+
+  it("maps a forbidden mutation without losing the values or revalidating", async () => {
+    mocks.createTicket.mockRejectedValue(new ForbiddenError());
+
+    const state = await createTicketAction(idle, form());
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "forbidden",
+      notice:
+        "Your request could not be created. Nothing was created. Try again.",
+      values: {
+        subject: SUBJECT,
+        description: DESCRIPTION,
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("maps the rate limit to whole minutes and preserves the values", async () => {
+    mocks.createTicket.mockRejectedValue(
+      new RateLimitError("Too many requests", 61),
+    );
+
+    const state = await createTicketAction(idle, form());
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "rate-limit",
+      notice: "You've reached the request limit. Try again in 2 minutes.",
+      values: {
+        subject: SUBJECT,
+        description: DESCRIPTION,
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("rounds a one-minute retry to the singular form", async () => {
+    mocks.createTicket.mockRejectedValue(
+      new RateLimitError("Too many requests", 60),
+    );
+
+    const state = await createTicketAction(idle, form());
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "rate-limit",
+      notice: "You've reached the request limit. Try again in 1 minute.",
+    });
+  });
+
+  it("maps an unknown failure to the generic notice and writes nothing", async () => {
+    mocks.createTicket.mockRejectedValue(new Error("boom"));
+
+    const state = await createTicketAction(idle, form());
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "unknown",
+      notice:
+        "Your request could not be created. Nothing was created. Try again.",
+      values: {
+        subject: SUBJECT,
+        description: DESCRIPTION,
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+});
