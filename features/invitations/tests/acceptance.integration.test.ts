@@ -478,7 +478,7 @@ describe("private.accept_invitation rejections", () => {
   it("rejects an unknown token with P0002 before reading identity", async () => {
     const error = await callAccept(
       sha256Hex("unknown-token"),
-      INVITER_ID,
+      randomUUID(),
     ).catch((caught: unknown) => caught);
 
     expect(postgresError(error).code).toBe("P0002");

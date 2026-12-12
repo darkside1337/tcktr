@@ -619,14 +619,25 @@ try {
         failure.includes("tcktr_login"),
     );
 
-    if (mutated.failures.length === 0 || !coverageFailure || !grantFailure) {
+    await client.query("alter function private.preview_invitation(text) security invoker");
+    const definerMutated = await run(client, { skipSnapshot: true });
+    const definerFailure = definerMutated.failures.some(
+      (failure) =>
+        failure.includes("private.preview_invitation") &&
+        failure.includes("SECURITY DEFINER"),
+    );
+    await client.query("alter function private.preview_invitation(text) security definer");
+
+    if (mutated.failures.length === 0 || !coverageFailure || !grantFailure || !definerFailure) {
       console.error("db gate: selftest FAILED — the gate did not reject the mutated schema");
       report(mutated.failures);
+      report(definerMutated.failures);
       await client.query("drop table public.__gate_selftest_unprotected");
       process.exit(1);
     }
 
     report(mutated.failures);
+    report(definerMutated.failures);
     await client.query("drop table public.__gate_selftest_unprotected");
 
     const recovered = await run(client);
