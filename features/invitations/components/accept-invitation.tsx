@@ -7,6 +7,12 @@ import { Button } from "../../../components/ui/button";
 import { Spinner } from "../../../components/ui/spinner";
 import { InlineNotice } from "../../../components/shared/inline-notice";
 import {
+  ACCEPTANCE_OUTCOMES,
+  acceptanceTitle,
+  type AcceptanceOutcome,
+  type AcceptanceOutcomeCode,
+} from "../domain/invitation";
+import {
   acceptInvitationAction,
   type AcceptInvitationActionErrorCode,
   type AcceptInvitationActionState,
@@ -23,50 +29,31 @@ type FailureCopy = {
   terminal: boolean;
 };
 
-// Each typed conflict uses its P0 copy row; an unknown failure is the generic
-// retry. The returned state's token is never rendered.
+// Each typed conflict uses its shared acceptance copy; an unknown failure is
+// the generic retry. The returned state's token is never rendered.
 function failureCopy(
   code: AcceptInvitationActionErrorCode,
   organizationName: string,
 ): FailureCopy {
-  switch (code) {
-    case "expired":
-      return {
-        title: "This invitation has expired",
-        body: "Invitations last seven days. Ask an administrator to resend it.",
-        terminal: true,
-      };
-    case "revoked":
-      return {
-        title: "This invitation was revoked",
-        body: "The link no longer works. Ask an administrator for a new invitation.",
-        terminal: true,
-      };
-    case "already-accepted":
-      return {
-        title: "This invitation was already accepted",
-        body: "Each invitation can be used once. Sign in to open your organisation.",
-        terminal: true,
-      };
-    case "role-conflict":
-      return {
-        title: `You are already a member of ${organizationName}`,
-        body: "Your role cannot be changed by accepting an invitation. Ask an owner or admin to update your membership.",
-        terminal: true,
-      };
-    case "assigned-tickets":
-      return {
-        title: "This membership still has assigned tickets",
-        body: "Ask an admin to unassign them before accepting this invitation.",
-        terminal: true,
-      };
-    default:
-      return {
-        title: "The invitation could not be accepted",
-        body: "Nothing was changed. Try again.",
-        terminal: false,
-      };
+  const outcome: AcceptanceOutcome | undefined =
+    ACCEPTANCE_OUTCOMES[code as AcceptanceOutcomeCode];
+
+  if (!outcome) {
+    return {
+      title: "The invitation could not be accepted",
+      body: "Nothing was changed. Try again.",
+      terminal: false,
+    };
   }
+
+  const title = acceptanceTitle(outcome, organizationName);
+  // The server notice repeats the title for assigned tickets; the heading
+  // already renders it, so the body keeps only the sentence after it.
+  const body = outcome.body.startsWith(title)
+    ? outcome.body.slice(title.length).replace(/^[.\s]+/, "")
+    : outcome.body;
+
+  return { title, body, terminal: true };
 }
 
 type AcceptInvitationProps = {
@@ -86,22 +73,28 @@ export function AcceptInvitation({
   );
   const router = useRouter();
 
-  const sessionExpired =
-    state.status === "error" &&
-    state.code === "unauthenticated" &&
-    Boolean(state.signInHref);
+  const signInHref =
+    state.status === "error" && state.code === "unauthenticated"
+      ? state.signInHref
+      : undefined;
 
   useEffect(() => {
-    if (sessionExpired && state.status === "error" && state.signInHref) {
+    if (signInHref) {
       // The invite-return cookie already restores this page after sign-in.
-      router.replace(state.signInHref);
+      router.replace(signInHref);
     }
-  }, [sessionExpired, router, state]);
+  }, [router, signInHref]);
 
   const failure =
-    state.status === "error" && !sessionExpired
+    state.status === "error" && !signInHref
       ? failureCopy(state.code, organizationName)
       : null;
+
+  const submitLabel = isPending
+    ? "Accepting invitation"
+    : failure
+      ? "Try again"
+      : "Accept invitation";
 
   return (
     <div className="flex flex-col gap-4">
@@ -135,11 +128,7 @@ export function AcceptInvitation({
                 className="size-4 border-border border-t-primary-foreground"
               />
             ) : null}
-            {isPending
-              ? "Accepting invitation"
-              : failure
-                ? "Try again"
-                : "Accept invitation"}
+            {submitLabel}
           </Button>
           {isPending ? (
             <>

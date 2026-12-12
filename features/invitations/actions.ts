@@ -13,6 +13,10 @@ import {
   ValidationError,
 } from "../../lib/observability/errors";
 import {
+  ACCEPTANCE_OUTCOMES,
+  type AcceptanceOutcomeCode,
+} from "./domain/invitation";
+import {
   acceptInvitation,
   createInvitation,
   regenerateInvitation,
@@ -35,6 +39,14 @@ const REGENERATE_UNKNOWN_NOTICE =
   "The invitation could not be resent. Nothing was changed. Try again.";
 const SESSION_EXPIRED_NOTICE =
   "Your session has expired. Sign in again and try again.";
+const EMAIL_PENDING_NOTICE =
+  "That address already has a pending invitation. Resend it instead.";
+const INVITATION_RESEND_CONFLICT_NOTICE =
+  "That invitation can no longer be resent. Reload the page and try again.";
+const INVITATION_ADMIN_NOTICE =
+  "Only owners and admins can manage invitations.";
+const ACCEPT_UNKNOWN_NOTICE =
+  "The invitation could not be accepted. Nothing was changed. Try again.";
 const SIGN_IN_HREF = "/login?reason=session-expired";
 const INVITATIONS_PATH = "/o/[orgSlug]/invitations";
 
@@ -44,13 +56,15 @@ export type InvitationFormValues = {
   role: string;
 };
 
-export type CreateInvitationActionErrorCode =
+export type InvitationActionErrorCode =
   | "validation"
   | "conflict"
   | "forbidden"
   | "not-found"
   | "unauthenticated"
   | "unknown";
+
+export type CreateInvitationActionErrorCode = InvitationActionErrorCode;
 
 export type CreatedInvitationState = {
   id: string;
@@ -79,13 +93,7 @@ export type RegenerateInvitationFormValues = {
   invitationId: string;
 };
 
-export type RegenerateInvitationActionErrorCode =
-  | "validation"
-  | "conflict"
-  | "forbidden"
-  | "not-found"
-  | "unauthenticated"
-  | "unknown";
+export type RegenerateInvitationActionErrorCode = InvitationActionErrorCode;
 
 export type RegenerateInvitationActionState =
   | { status: "idle" }
@@ -156,6 +164,65 @@ function invitationLink(origin: string, token: string): string {
   return `${origin}/invite/${token}`;
 }
 
+type InvitationErrorMapping<Code extends string> = {
+  code: Code;
+  notice: string;
+  fieldErrors?: InvitationFieldErrors;
+  signInHref?: string;
+};
+
+type InvitationErrorCopy<ConflictCode extends string> = {
+  unauthenticated: string;
+  conflict: (error: ConflictError) => InvitationErrorMapping<ConflictCode>;
+  forbidden: string;
+  notFound: string;
+  unknown: string;
+  signInHref?: string;
+};
+
+// One bridge from a thrown application error to a returned state. The
+// instanceof precedence is the same for every invitation action; only the
+// copy, and accept's sign-in link, differ.
+function mapInvitationError<ConflictCode extends string>(
+  error: unknown,
+  copy: InvitationErrorCopy<ConflictCode>,
+): InvitationErrorMapping<
+  | ConflictCode
+  | "validation"
+  | "forbidden"
+  | "not-found"
+  | "unauthenticated"
+  | "unknown"
+> {
+  if (error instanceof UnauthenticatedError) {
+    return copy.signInHref
+      ? {
+          code: "unauthenticated",
+          notice: copy.unauthenticated,
+          signInHref: copy.signInHref,
+        }
+      : { code: "unauthenticated", notice: copy.unauthenticated };
+  }
+
+  if (error instanceof ConflictError) {
+    return copy.conflict(error);
+  }
+
+  if (error instanceof ForbiddenError) {
+    return { code: "forbidden", notice: copy.forbidden };
+  }
+
+  if (error instanceof NotFoundError) {
+    return { code: "not-found", notice: copy.notFound };
+  }
+
+  if (error instanceof ValidationError) {
+    return { code: "validation", notice: error.message };
+  }
+
+  return { code: "unknown", notice: copy.unknown };
+}
+
 function readCreateValues(formData: FormData): InvitationFormValues {
   const organizationId = formData.get("organizationId");
   const email = formData.get("email");
@@ -217,55 +284,31 @@ export async function createInvitationAction(
       role: parsed.data.role,
     });
   } catch (error) {
-    if (error instanceof UnauthenticatedError) {
-      return createErrorState(
-        "unauthenticated",
-        values,
-        SESSION_EXPIRED_NOTICE,
-      );
-    }
-
-    if (error instanceof ConflictError) {
-      if (error.message === "email") {
-        return createErrorState(
-          "conflict",
-          values,
-          "That address already has a pending invitation. Resend it instead.",
-          {
-            email:
-              "That address already has a pending invitation. Resend it instead.",
-          },
-        );
-      }
-
-      return createErrorState(
-        "conflict",
-        values,
-        "That invitation can no longer be resent. Reload the page and try again.",
-      );
-    }
-
-    if (error instanceof ForbiddenError) {
-      return createErrorState(
-        "forbidden",
-        values,
-        "Only owners and admins can manage invitations.",
-      );
-    }
-
-    if (error instanceof NotFoundError) {
-      return createErrorState(
-        "not-found",
-        values,
+    const mapped = mapInvitationError(error, {
+      unauthenticated: SESSION_EXPIRED_NOTICE,
+      conflict: (conflict) =>
+        conflict.message === "email"
+          ? {
+              code: "conflict",
+              notice: EMAIL_PENDING_NOTICE,
+              fieldErrors: { email: EMAIL_PENDING_NOTICE },
+            }
+          : {
+              code: "conflict",
+              notice: INVITATION_RESEND_CONFLICT_NOTICE,
+            },
+      forbidden: INVITATION_ADMIN_NOTICE,
+      notFound:
         "That organisation could not be identified. Reload the page and try again.",
-      );
-    }
+      unknown: CREATE_UNKNOWN_NOTICE,
+    });
 
-    if (error instanceof ValidationError) {
-      return createErrorState("validation", values, error.message);
-    }
-
-    return createErrorState("unknown", values, CREATE_UNKNOWN_NOTICE);
+    return createErrorState(
+      mapped.code,
+      values,
+      mapped.notice,
+      mapped.fieldErrors,
+    );
   }
 
   revalidatePath(INVITATIONS_PATH, "page");
@@ -333,45 +376,22 @@ export async function regenerateInvitationAction(
       parsed.data.invitationId,
     );
   } catch (error) {
-    if (error instanceof UnauthenticatedError) {
-      return regenerateErrorState(
-        "unauthenticated",
-        values,
-        SESSION_EXPIRED_NOTICE,
-      );
-    }
-
-    if (error instanceof ConflictError) {
-      return regenerateErrorState(
-        "conflict",
-        values,
-        error.message === "email"
-          ? "That address already has a pending invitation. Resend it instead."
-          : "That invitation can no longer be resent. Reload the page and try again.",
-      );
-    }
-
-    if (error instanceof ForbiddenError) {
-      return regenerateErrorState(
-        "forbidden",
-        values,
-        "Only owners and admins can manage invitations.",
-      );
-    }
-
-    if (error instanceof NotFoundError) {
-      return regenerateErrorState(
-        "not-found",
-        values,
+    const mapped = mapInvitationError(error, {
+      unauthenticated: SESSION_EXPIRED_NOTICE,
+      conflict: (conflict) => ({
+        code: "conflict",
+        notice:
+          conflict.message === "email"
+            ? EMAIL_PENDING_NOTICE
+            : INVITATION_RESEND_CONFLICT_NOTICE,
+      }),
+      forbidden: INVITATION_ADMIN_NOTICE,
+      notFound:
         "That invitation no longer exists. Reload the page and try again.",
-      );
-    }
+      unknown: REGENERATE_UNKNOWN_NOTICE,
+    });
 
-    if (error instanceof ValidationError) {
-      return regenerateErrorState("validation", values, error.message);
-    }
-
-    return regenerateErrorState("unknown", values, REGENERATE_UNKNOWN_NOTICE);
+    return regenerateErrorState(mapped.code, values, mapped.notice);
   }
 
   revalidatePath(INVITATIONS_PATH, "page");
@@ -392,32 +412,15 @@ export async function regenerateInvitationAction(
 const ACCEPTANCE_CONFLICT_STATES: Record<
   string,
   { code: AcceptInvitationActionErrorCode; notice: string }
-> = {
-  invitation_expired: {
-    code: "expired",
-    notice: "Invitations last seven days. Ask an administrator to resend it.",
-  },
-  invitation_revoked: {
-    code: "revoked",
-    notice:
-      "The link no longer works. Ask an administrator for a new invitation.",
-  },
-  invitation_already_accepted: {
-    code: "already-accepted",
-    notice:
-      "Each invitation can be used once. Sign in to open your organisation.",
-  },
-  membership_role_conflict: {
-    code: "role-conflict",
-    notice:
-      "Your role cannot be changed by accepting an invitation. Ask an owner or admin to update your membership.",
-  },
-  membership_has_assigned_tickets: {
-    code: "assigned-tickets",
-    notice:
-      "This membership still has assigned tickets. Ask an admin to unassign them before accepting this invitation.",
-  },
-};
+> = Object.fromEntries(
+  Object.entries(ACCEPTANCE_OUTCOMES).map(([code, outcome]) => [
+    outcome.conflict,
+    {
+      code: code as AcceptanceOutcomeCode,
+      notice: outcome.body,
+    },
+  ]),
+);
 
 function acceptErrorState(
   code: AcceptInvitationActionErrorCode,
@@ -453,53 +456,28 @@ export async function acceptInvitationAction(
 
     accepted = await acceptInvitation(claimsForUser(user), parsed.data.token);
   } catch (error) {
-    if (error instanceof UnauthenticatedError) {
-      // The token stays in the returned state and never enters the sign-in URL.
-      return acceptErrorState(
-        "unauthenticated",
-        token,
-        SESSION_EXPIRED_NOTICE,
-        SIGN_IN_HREF,
-      );
-    }
-
-    if (error instanceof ConflictError) {
-      const mapped = ACCEPTANCE_CONFLICT_STATES[error.message];
-      if (mapped) {
-        return acceptErrorState(mapped.code, token, mapped.notice);
-      }
-
-      return acceptErrorState(
-        "unknown",
-        token,
-        "The invitation could not be accepted. Nothing was changed. Try again.",
-      );
-    }
-
-    if (error instanceof ForbiddenError) {
-      return acceptErrorState(
-        "forbidden",
-        token,
+    // The token stays in the returned state and never enters the sign-in URL.
+    const mapped = mapInvitationError(error, {
+      unauthenticated: SESSION_EXPIRED_NOTICE,
+      signInHref: SIGN_IN_HREF,
+      conflict: (conflict) => {
+        const outcome = ACCEPTANCE_CONFLICT_STATES[conflict.message];
+        return outcome
+          ? { code: outcome.code, notice: outcome.notice }
+          : { code: "unknown", notice: ACCEPT_UNKNOWN_NOTICE };
+      },
+      forbidden:
         "This invitation cannot be accepted with this account. Use the invited account.",
-      );
-    }
-
-    if (error instanceof NotFoundError) {
-      return acceptErrorState(
-        "not-found",
-        token,
+      notFound:
         "This invitation link is not valid. Check the link, or ask the person who invited you for a new one.",
-      );
-    }
-
-    if (error instanceof ValidationError) {
-      return acceptErrorState("validation", token, error.message);
-    }
+      unknown: ACCEPT_UNKNOWN_NOTICE,
+    });
 
     return acceptErrorState(
-      "unknown",
+      mapped.code,
       token,
-      "The invitation could not be accepted. Nothing was changed. Try again.",
+      mapped.notice,
+      mapped.signInHref,
     );
   }
 

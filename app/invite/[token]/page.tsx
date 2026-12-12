@@ -7,6 +7,8 @@ import { InviteDetails } from "../../../components/shared/invite-details";
 import { SwitchAccountAction } from "../../../features/auth/components/switch-account-action";
 import { AcceptInvitation } from "../../../features/invitations/components/accept-invitation";
 import {
+  ACCEPTANCE_OUTCOMES,
+  acceptanceTitle,
   decideMembershipTransition,
   deriveInvitationStatus,
   normalizeEmail,
@@ -100,26 +102,29 @@ export default async function InvitePage({ params }: InvitePageProps) {
 
   const status = deriveInvitationStatus(preview);
   if (status === "accepted") {
+    const outcome = ACCEPTANCE_OUTCOMES["already-accepted"];
     return (
       <StateCard
-        title="This invitation was already accepted"
-        lead="Each invitation can be used once. Sign in to open your organisation."
+        title={acceptanceTitle(outcome, preview.organizationName)}
+        lead={outcome.body}
       />
     );
   }
   if (status === "revoked") {
+    const outcome = ACCEPTANCE_OUTCOMES.revoked;
     return (
       <StateCard
-        title="This invitation was revoked"
-        lead="The link no longer works. Ask an administrator for a new invitation."
+        title={acceptanceTitle(outcome, preview.organizationName)}
+        lead={outcome.body}
       />
     );
   }
   if (status === "expired") {
+    const outcome = ACCEPTANCE_OUTCOMES.expired;
     return (
       <StateCard
-        title="This invitation has expired"
-        lead="Invitations last seven days. Ask an administrator to resend it."
+        title={acceptanceTitle(outcome, preview.organizationName)}
+        lead={outcome.body}
       />
     );
   }
@@ -169,11 +174,12 @@ export default async function InvitePage({ params }: InvitePageProps) {
   });
 
   if (transition === "role-conflict") {
+    const outcome = ACCEPTANCE_OUTCOMES["role-conflict"];
     return (
       <AuthShell>
         <AuthCard
-          title={`You are already a member of ${preview.organizationName}`}
-          lead="Your role cannot be changed by accepting an invitation. Ask an owner or admin to update your membership."
+          title={acceptanceTitle(outcome, preview.organizationName)}
+          lead={outcome.body}
         >
           <InviteDetails
             organizationName={preview.organizationName}

@@ -13,6 +13,7 @@ import {
   UnauthenticatedError,
   ValidationError,
 } from "../../lib/observability/errors";
+import { ACCEPTANCE_OUTCOMES } from "./domain/invitation";
 import { generateInvitationToken, hashInvitationToken } from "./domain/token";
 import {
   acceptInvitationInputSchema,
@@ -371,16 +372,10 @@ type AcceptRow = {
   reactivated: boolean;
 };
 
-const ACCEPTANCE_CONFLICTS = [
-  "invitation_expired",
-  "invitation_revoked",
-  "invitation_already_accepted",
-  "membership_role_conflict",
-  "membership_has_assigned_tickets",
-] as const;
-
 function mapAcceptanceConflict(message: string): never {
-  const conflict = ACCEPTANCE_CONFLICTS.find((name) => message.includes(name));
+  const conflict = Object.values(ACCEPTANCE_OUTCOMES)
+    .map((outcome) => outcome.conflict)
+    .find((name) => message.includes(name));
 
   if (conflict) {
     throw new ConflictError(conflict);
