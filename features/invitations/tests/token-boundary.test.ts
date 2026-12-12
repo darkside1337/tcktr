@@ -47,12 +47,7 @@ function isClientComponent(source: string): boolean {
     .map((line) => line.trim())
     .find((line) => line !== "" && !line.startsWith("//"));
 
-  return (
-    firstStatement === '"use client";' ||
-    firstStatement === "'use client';" ||
-    firstStatement === '"use client"' ||
-    firstStatement === "'use client'"
-  );
+  return /^["']use client["'];?$/.test(firstStatement ?? "");
 }
 
 function importsTokenModule(source: string): boolean {

@@ -219,12 +219,7 @@ async function seedAcceptance(
       `insert into public.tickets
          (organization_id, number, customer_user_id, assignee_user_id, subject, status, priority)
        values ($1, 1, $2, $3, 'Assigned ticket', $4, 'normal')`,
-      [
-        organizationId,
-        ids.customer,
-        user.id,
-        options.assignedTicket === "closed" ? "closed" : "open",
-      ],
+      [organizationId, ids.customer, user.id, options.assignedTicket],
     );
     // The membership existed while the ticket was created; removal is what P-3
     // sees, matching the real unassignment flow.
