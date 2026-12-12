@@ -26,3 +26,4 @@ Number records sequentially in the order listed in SPEC §19. Keep an existing n
 | ADR-0016 | Reading preference is per browser                        | [The reading is a per-browser preference](0016-reading-preference.md)                                      |
 | ADR-0017 | Slug history is recorded by a structural trigger         | [Slug history is recorded by a structural trigger](0017-structural-slug-history-trigger.md)                |
 | ADR-0018 | Invitation preview and acceptance                        | [Invitation preview and acceptance](0018-invitation-preview-and-acceptance.md)                             |
+| ADR-0019 | Ticket creation, numbering and rate limits               | [Ticket creation, numbering and rate limits](0019-ticket-creation-numbering-and-rate-limits.md)            |
