@@ -28,6 +28,7 @@ Each test gets a fresh `Run`; the fixture starts it before the test and always c
 
 - `createUser(key, displayName)` creates a confirmed auth user through the Admin API, inserts its `profiles` row and returns `{ id, email, password }`. `key` must be unique within the test.
 - `seedOrganization({ name, slug, members })` inserts the organisation, its `organization_slugs` row and one membership per entry (`role`, optional `status`), and returns the organisation id. Name slugs `e2e-${run.id}-...` so cleanup can find anything the helpers did not insert.
+- `seedTicket({ organizationId, number, customerUserId, subject, status?, priority? })` inserts a ticket with the migration-role client (`status` defaults to `open`, `priority` to `normal`), tracks it and returns its id.
 - `signIn(request, context, user)` posts to `/api/test/session` and copies the resulting cookies into the browser context.
 - `run.pg` is a lazily connected direct database client for assertions and setup. Call `run.track(table, id)` for any row created outside the helpers so cleanup removes it.
 - `cleanup()` deletes tracked rows in dependency order and then the auth users. It is automatic; do not delete these rows in the test body.

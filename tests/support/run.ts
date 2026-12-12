@@ -9,6 +9,10 @@ import {
 } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import pg from "pg";
+import type {
+  TicketPriority,
+  TicketStatus,
+} from "../../features/tickets/schemas";
 import {
   deleteRunOwnedRows,
   findRunOrganizationIds,
@@ -35,6 +39,15 @@ export type OrganizationSeed = {
   name: string;
   slug: string;
   members: MembershipSeed[];
+};
+
+export type TicketSeed = {
+  organizationId: string;
+  number: number;
+  customerUserId: string;
+  subject: string;
+  status?: TicketStatus;
+  priority?: TicketPriority;
 };
 
 type LocalEnv = {
@@ -174,6 +187,27 @@ export class Run {
     }
 
     return organizationId;
+  }
+
+  async seedTicket(seed: TicketSeed): Promise<string> {
+    const inserted = await this.pg.query<{ id: string }>(
+      `insert into public.tickets
+         (organization_id, number, customer_user_id, subject, status, priority)
+       values ($1, $2, $3, $4, $5, $6)
+       returning id`,
+      [
+        seed.organizationId,
+        seed.number,
+        seed.customerUserId,
+        seed.subject,
+        seed.status ?? "open",
+        seed.priority ?? "normal",
+      ],
+    );
+    const ticketId = inserted.rows[0].id;
+    this.track("tickets", ticketId);
+
+    return ticketId;
   }
 
   async signIn(
