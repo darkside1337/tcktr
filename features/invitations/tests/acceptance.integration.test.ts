@@ -13,6 +13,7 @@ import {
   deleteAuthUser,
   type TestAuthUser,
 } from "../../../tests/support/auth-users";
+import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -191,6 +192,28 @@ function callAccept(tokenHash: string, sub: string | null) {
   );
 }
 
+// Seeds one invitation, calls accept as its owner (or the given subject),
+// asserts the SQLSTATE and optional message, and hands the fixture back for
+// the test's own post-conditions.
+async function expectAcceptRejected(
+  seed: InvitationSeed,
+  expected: { code: string; message?: string },
+  sub?: string | null,
+): Promise<SeededInvitation> {
+  const seeded = await seedInvitation(seed);
+  const error = await callAccept(
+    seeded.tokenHash,
+    sub === undefined ? seeded.user.id : sub,
+  ).catch((caught: unknown) => caught);
+
+  expect(postgresError(error).code).toBe(expected.code);
+  if (expected.message !== undefined) {
+    expect(postgresError(error).message).toContain(expected.message);
+  }
+
+  return seeded;
+}
+
 function callPreview(tokenHash: string) {
   return withUserTransaction(null, async (tx) =>
     tx.execute<PreviewRow>(
@@ -289,49 +312,10 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  const organizations = [...organizationIds];
-  const profiles = [...profileIds];
-
-  if (organizations.length > 0) {
-    await postgres.query(
-      "alter table public.audit_events disable trigger audit_events_append_only",
-    );
-    try {
-      await postgres.query(
-        "delete from public.audit_events where organization_id = any($1::uuid[])",
-        [organizations],
-      );
-    } finally {
-      await postgres.query(
-        "alter table public.audit_events enable trigger audit_events_append_only",
-      );
-    }
-    await postgres.query(
-      "delete from public.tickets where organization_id = any($1::uuid[])",
-      [organizations],
-    );
-    await postgres.query(
-      "delete from public.invitations where organization_id = any($1::uuid[])",
-      [organizations],
-    );
-    await postgres.query(
-      "delete from public.memberships where organization_id = any($1::uuid[])",
-      [organizations],
-    );
-    await postgres.query(
-      "delete from public.organization_slugs where organization_id = any($1::uuid[])",
-      [organizations],
-    );
-    await postgres.query(
-      "delete from public.organizations where id = any($1::uuid[])",
-      [organizations],
-    );
-  }
-
-  await postgres.query(
-    "delete from public.profiles where id = any($1::uuid[])",
-    [profiles],
-  );
+  await deleteRunOwnedRows(postgres, {
+    organizationIds: [...organizationIds],
+    userIds: [...profileIds],
+  });
 
   for (const id of authUserIds) {
     await deleteAuthUser(id);
@@ -485,17 +469,11 @@ describe("private.accept_invitation rejections", () => {
   });
 
   it("rejects an expired invitation and changes nothing", async () => {
-    const seeded = await seedInvitation({
-      key: "expired",
-      expiresAt: new Date(Date.now() - 1_000),
-    });
-
-    const error = await callAccept(seeded.tokenHash, seeded.user.id).catch(
-      (caught: unknown) => caught,
+    const seeded = await expectAcceptRejected(
+      { key: "expired", expiresAt: new Date(Date.now() - 1_000) },
+      { code: "23514", message: "invitation_expired" },
     );
 
-    expect(postgresError(error).code).toBe("23514");
-    expect(postgresError(error).message).toContain("invitation_expired");
     expect((await invitationRow(seeded.invitationId)).accepted_at).toBeNull();
     expect(
       await membershipRows(seeded.organizationId, seeded.user.id),
@@ -504,17 +482,11 @@ describe("private.accept_invitation rejections", () => {
   });
 
   it("rejects a revoked invitation and changes nothing", async () => {
-    const seeded = await seedInvitation({
-      key: "revoked",
-      revokedAt: new Date(),
-    });
-
-    const error = await callAccept(seeded.tokenHash, seeded.user.id).catch(
-      (caught: unknown) => caught,
+    const seeded = await expectAcceptRejected(
+      { key: "revoked", revokedAt: new Date() },
+      { code: "23514", message: "invitation_revoked" },
     );
 
-    expect(postgresError(error).code).toBe("23514");
-    expect(postgresError(error).message).toContain("invitation_revoked");
     expect((await invitationRow(seeded.invitationId)).accepted_at).toBeNull();
     expect(
       await membershipRows(seeded.organizationId, seeded.user.id),
@@ -522,36 +494,25 @@ describe("private.accept_invitation rejections", () => {
   });
 
   it("rejects an already accepted invitation", async () => {
-    const seeded = await seedInvitation({
-      key: "already-accepted",
-      acceptedAt: new Date(),
-    });
-
-    const error = await callAccept(seeded.tokenHash, seeded.user.id).catch(
-      (caught: unknown) => caught,
+    const seeded = await expectAcceptRejected(
+      { key: "already-accepted", acceptedAt: new Date() },
+      { code: "23514", message: "invitation_already_accepted" },
     );
 
-    expect(postgresError(error).code).toBe("23514");
-    expect(postgresError(error).message).toContain(
-      "invitation_already_accepted",
-    );
     expect(
       await membershipRows(seeded.organizationId, seeded.user.id),
     ).toHaveLength(0);
   });
 
   it("rejects a verified address that does not match the invitation", async () => {
-    const seeded = await seedInvitation({
-      key: "wrong-address",
-      invitationEmail: "someone-else@example.test",
-    });
-
-    const error = await callAccept(seeded.tokenHash, seeded.user.id).catch(
-      (caught: unknown) => caught,
+    const seeded = await expectAcceptRejected(
+      {
+        key: "wrong-address",
+        invitationEmail: "someone-else@example.test",
+      },
+      { code: "42501", message: "email_mismatch" },
     );
 
-    expect(postgresError(error).code).toBe("42501");
-    expect(postgresError(error).message).toContain("email_mismatch");
     expect((await invitationRow(seeded.invitationId)).accepted_at).toBeNull();
     expect(
       await membershipRows(seeded.organizationId, seeded.user.id),
@@ -559,17 +520,11 @@ describe("private.accept_invitation rejections", () => {
   });
 
   it("rejects an unconfirmed address", async () => {
-    const seeded = await seedInvitation({
-      key: "unconfirmed",
-      confirmed: false,
-    });
-
-    const error = await callAccept(seeded.tokenHash, seeded.user.id).catch(
-      (caught: unknown) => caught,
+    const seeded = await expectAcceptRejected(
+      { key: "unconfirmed", confirmed: false },
+      { code: "42501", message: "email_not_verified" },
     );
 
-    expect(postgresError(error).code).toBe("42501");
-    expect(postgresError(error).message).toContain("email_not_verified");
     expect((await invitationRow(seeded.invitationId)).accepted_at).toBeNull();
     expect(
       await membershipRows(seeded.organizationId, seeded.user.id),
@@ -597,43 +552,33 @@ describe("private.accept_invitation rejections", () => {
   });
 
   it("rejects a suspended membership", async () => {
-    const seeded = await seedInvitation({
-      key: "suspended",
-      membership: { role: "agent", status: "suspended" },
-    });
-
-    const error = await callAccept(seeded.tokenHash, seeded.user.id).catch(
-      (caught: unknown) => caught,
+    const seeded = await expectAcceptRejected(
+      { key: "suspended", membership: { role: "agent", status: "suspended" } },
+      { code: "42501", message: "membership_not_active" },
     );
 
-    expect(postgresError(error).code).toBe("42501");
-    expect(postgresError(error).message).toContain("membership_not_active");
     expect((await invitationRow(seeded.invitationId)).accepted_at).toBeNull();
   });
 
   it("rejects a deleted_user membership", async () => {
-    const seeded = await seedInvitation({
-      key: "deleted-user",
-      membership: { role: "customer", status: "deleted_user" },
-    });
-
-    const error = await callAccept(seeded.tokenHash, seeded.user.id).catch(
-      (caught: unknown) => caught,
+    const seeded = await expectAcceptRejected(
+      {
+        key: "deleted-user",
+        membership: { role: "customer", status: "deleted_user" },
+      },
+      { code: "42501", message: "membership_not_active" },
     );
 
-    expect(postgresError(error).code).toBe("42501");
-    expect(postgresError(error).message).toContain("membership_not_active");
     expect((await invitationRow(seeded.invitationId)).accepted_at).toBeNull();
   });
 
   it("rejects an unauthenticated caller with 28000", async () => {
-    const seeded = await seedInvitation({ key: "unauthenticated" });
-
-    const error = await callAccept(seeded.tokenHash, null).catch(
-      (caught: unknown) => caught,
+    const seeded = await expectAcceptRejected(
+      { key: "unauthenticated" },
+      { code: "28000" },
+      null,
     );
 
-    expect(postgresError(error).code).toBe("28000");
     expect((await invitationRow(seeded.invitationId)).accepted_at).toBeNull();
     expect(
       await membershipRows(seeded.organizationId, seeded.user.id),

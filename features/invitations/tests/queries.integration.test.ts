@@ -3,12 +3,18 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
 import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
+import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
 import {
   countInvitationsForClaims,
   getInvitationPreview,
   getViewerMembershipForClaims,
   listInvitationsForClaims,
 } from "../queries";
+import {
+  fixtureProfileIds,
+  invitationWorkspaceIds,
+  seedInvitationWorkspace,
+} from "./support/workspace";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -18,27 +24,12 @@ if (!directDatabaseUrl) {
   );
 }
 
-const ids = {
-  owner: "97100000-0000-4000-8000-000000000001",
-  admin: "97100000-0000-4000-8000-000000000002",
-  agent: "97100000-0000-4000-8000-000000000003",
-  customer: "97100000-0000-4000-8000-000000000004",
-  suspended: "97100000-0000-4000-8000-000000000005",
-  nonmember: "97100000-0000-4000-8000-000000000006",
-  otherOwner: "97100000-0000-4000-8000-000000000007",
-  orgA: "9a710000-0000-4000-8000-000000000001",
-  orgB: "9a710000-0000-4000-8000-000000000002",
-} as const;
+const ids = invitationWorkspaceIds({
+  users: "97100000",
+  organizations: "9a710000",
+});
 
-const fixtureProfiles = [
-  ids.owner,
-  ids.admin,
-  ids.agent,
-  ids.customer,
-  ids.suspended,
-  ids.nonmember,
-  ids.otherOwner,
-] as const;
+const fixtureProfiles = fixtureProfileIds(ids);
 
 let postgres: pg.Client;
 
@@ -115,82 +106,19 @@ beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
 
-  await postgres.query(
-    `insert into public.profiles (id, display_name)
-     select unnest($1::uuid[]), 'Invitation Query Fixture'`,
-    [[...fixtureProfiles]],
-  );
-  await postgres.query(
-    "update public.profiles set display_name = 'Inviting Owner' where id = $1",
-    [ids.owner],
-  );
-  await postgres.query(
-    `insert into public.organizations (id, name, slug) values
-       ($1, 'Query Org A', 'p2-query-org-a'),
-       ($2, 'Query Org B', 'p2-query-org-b')`,
-    [ids.orgA, ids.orgB],
-  );
-  await postgres.query(
-    `insert into public.organization_slugs (slug, organization_id) values
-       ('p2-query-org-a', $1),
-       ('p2-query-org-b', $2)`,
-    [ids.orgA, ids.orgB],
-  );
-  await postgres.query(
-    `insert into public.memberships (organization_id, user_id, role, status) values
-       ($1, $3, 'owner', 'active'),
-       ($1, $4, 'admin', 'active'),
-       ($1, $5, 'agent', 'active'),
-       ($1, $6, 'customer', 'active'),
-       ($1, $7, 'admin', 'suspended'),
-       ($2, $8, 'owner', 'active')`,
-    [
-      ids.orgA,
-      ids.orgB,
-      ids.owner,
-      ids.admin,
-      ids.agent,
-      ids.customer,
-      ids.suspended,
-      ids.otherOwner,
-    ],
-  );
+  await seedInvitationWorkspace(postgres, ids, {
+    profileDisplayName: "Invitation Query Fixture",
+    ownerDisplayName: "Inviting Owner",
+    organizationNames: ["Query Org A", "Query Org B"],
+    organizationSlugs: ["p2-query-org-a", "p2-query-org-b"],
+  });
 });
 
 afterAll(async () => {
-  await postgres.query(
-    "alter table public.audit_events disable trigger audit_events_append_only",
-  );
-  try {
-    await postgres.query(
-      "delete from public.audit_events where organization_id = any($1::uuid[])",
-      [[ids.orgA, ids.orgB]],
-    );
-  } finally {
-    await postgres.query(
-      "alter table public.audit_events enable trigger audit_events_append_only",
-    );
-  }
-  await postgres.query(
-    "delete from public.invitations where organization_id = any($1::uuid[])",
-    [[ids.orgA, ids.orgB]],
-  );
-  await postgres.query(
-    "delete from public.memberships where organization_id = any($1::uuid[])",
-    [[ids.orgA, ids.orgB]],
-  );
-  await postgres.query(
-    "delete from public.organization_slugs where organization_id = any($1::uuid[])",
-    [[ids.orgA, ids.orgB]],
-  );
-  await postgres.query(
-    "delete from public.organizations where id = any($1::uuid[])",
-    [[ids.orgA, ids.orgB]],
-  );
-  await postgres.query(
-    "delete from public.profiles where id = any($1::uuid[])",
-    [[...fixtureProfiles]],
-  );
+  await deleteRunOwnedRows(postgres, {
+    organizationIds: [ids.orgA, ids.orgB],
+    userIds: fixtureProfiles,
+  });
 
   await postgres?.end();
   await getPool().end();

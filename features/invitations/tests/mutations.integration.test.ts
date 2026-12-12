@@ -9,6 +9,7 @@ import {
   deleteAuthUser,
   type TestAuthUser,
 } from "../../../tests/support/auth-users";
+import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
 import {
   ConflictError,
   ForbiddenError,
@@ -22,6 +23,11 @@ import {
   createInvitation,
   regenerateInvitation,
 } from "../mutations";
+import {
+  fixtureProfileIds,
+  invitationWorkspaceIds,
+  seedInvitationWorkspace,
+} from "./support/workspace";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -33,27 +39,12 @@ if (!directDatabaseUrl) {
 
 const RUN_ID = randomUUID().replace(/-/g, "").slice(0, 10);
 
-const ids = {
-  owner: "97000000-0000-4000-8000-000000000001",
-  admin: "97000000-0000-4000-8000-000000000002",
-  agent: "97000000-0000-4000-8000-000000000003",
-  customer: "97000000-0000-4000-8000-000000000004",
-  suspended: "97000000-0000-4000-8000-000000000005",
-  nonmember: "97000000-0000-4000-8000-000000000006",
-  otherOwner: "97000000-0000-4000-8000-000000000007",
-  orgA: "9a700000-0000-4000-8000-000000000001",
-  orgB: "9a700000-0000-4000-8000-000000000002",
-} as const;
+const ids = invitationWorkspaceIds({
+  users: "97000000",
+  organizations: "9a700000",
+});
 
-const fixtureProfiles = [
-  ids.owner,
-  ids.admin,
-  ids.agent,
-  ids.customer,
-  ids.suspended,
-  ids.nonmember,
-  ids.otherOwner,
-] as const;
+const fixtureProfiles = fixtureProfileIds(ids);
 
 let postgres: pg.Client;
 let slugCounter = 0;
@@ -139,9 +130,9 @@ type SeededAcceptance = {
   user: TestAuthUser;
 };
 
-async function seedAcceptance(
+async function seedAcceptanceUser(
   options: AcceptanceSeedOptions,
-): Promise<SeededAcceptance> {
+): Promise<TestAuthUser> {
   const user =
     options.confirmed === false
       ? await createUnconfirmedAuthUser(RUN_ID, options.key)
@@ -154,33 +145,34 @@ async function seedAcceptance(
     [user.id, options.key],
   );
 
+  return user;
+}
+
+async function seedOrganization(): Promise<{
+  id: string;
+  name: string;
+  slug: string;
+}> {
   slugCounter += 1;
   const slug = `p2-accept-${RUN_ID}-${slugCounter}`;
   const organization = await postgres.query<{ id: string; name: string }>(
     "insert into public.organizations (name, slug) values ($1, $2) returning id, name",
     [`Acceptance ${slug}`, slug],
   );
-  const organizationId = organization.rows[0].id;
-  const organizationName = organization.rows[0].name;
-  createdOrganizationIds.add(organizationId);
+  const id = organization.rows[0].id;
+  createdOrganizationIds.add(id);
   await postgres.query(
     "insert into public.organization_slugs (slug, organization_id) values ($1, $2)",
-    [slug, organizationId],
+    [slug, id],
   );
-  // The inviter needs an active administrator membership for regenerate.
-  await postgres.query(
-    `insert into public.memberships (organization_id, user_id, role, status)
-     values ($1, $2, 'owner', 'active')`,
-    [organizationId, ids.owner],
-  );
-  // The ticket trigger needs a real customer; this row never belongs to the
-  // accepting user.
-  await postgres.query(
-    `insert into public.memberships (organization_id, user_id, role, status)
-     values ($1, $2, 'customer', 'active')`,
-    [organizationId, ids.customer],
-  );
+  return { id, name: organization.rows[0].name, slug };
+}
 
+async function seedAcceptanceInvitation(
+  organizationId: string,
+  user: TestAuthUser,
+  options: AcceptanceSeedOptions,
+): Promise<{ invitationId: string; token: string; tokenHash: string }> {
   const token = generateInvitationToken();
   const tokenHash = hashInvitationToken(token);
   const email = (options.invitationEmail ?? user.email).toLowerCase();
@@ -200,45 +192,94 @@ async function seedAcceptance(
       ids.owner,
     ],
   );
+  return { invitationId: invitation.rows[0].id, token, tokenHash };
+}
 
-  if (options.membership) {
+async function seedAssignedTicket(
+  organizationId: string,
+  assigneeUserId: string,
+  status: "open" | "closed",
+  membership: MembershipSeed | undefined,
+): Promise<void> {
+  if (membership) {
+    // The ticket trigger needs an active assignee, so the membership starts
+    // active and the requested status is applied after the insert.
+    await postgres.query(
+      `insert into public.memberships (organization_id, user_id, role, status)
+       values ($1, $2, $3, 'active')`,
+      [organizationId, assigneeUserId, membership.role],
+    );
+  }
+  await postgres.query(
+    `insert into public.tickets
+       (organization_id, number, customer_user_id, assignee_user_id, subject, status, priority)
+     values ($1, 1, $2, $3, 'Assigned ticket', $4, 'normal')`,
+    [organizationId, ids.customer, assigneeUserId, status],
+  );
+  if (membership) {
+    // The membership existed while the ticket was created; removal is what P-3
+    // sees, matching the real unassignment flow.
+    await postgres.query(
+      `update public.memberships set status = $3
+        where organization_id = $1 and user_id = $2`,
+      [organizationId, assigneeUserId, membership.status],
+    );
+  }
+}
+
+async function seedAcceptance(
+  options: AcceptanceSeedOptions,
+): Promise<SeededAcceptance> {
+  const user = await seedAcceptanceUser(options);
+  const organization = await seedOrganization();
+
+  // The inviter needs an active administrator membership for regenerate.
+  await postgres.query(
+    `insert into public.memberships (organization_id, user_id, role, status)
+     values ($1, $2, 'owner', 'active')`,
+    [organization.id, ids.owner],
+  );
+  // The ticket trigger needs a real customer; this row never belongs to the
+  // accepting user.
+  await postgres.query(
+    `insert into public.memberships (organization_id, user_id, role, status)
+     values ($1, $2, 'customer', 'active')`,
+    [organization.id, ids.customer],
+  );
+
+  const invitation = await seedAcceptanceInvitation(
+    organization.id,
+    user,
+    options,
+  );
+
+  if (options.assignedTicket) {
+    await seedAssignedTicket(
+      organization.id,
+      user.id,
+      options.assignedTicket,
+      options.membership,
+    );
+  } else if (options.membership) {
     await postgres.query(
       `insert into public.memberships (organization_id, user_id, role, status)
        values ($1, $2, $3, $4)`,
       [
-        organizationId,
+        organization.id,
         user.id,
         options.membership.role,
-        options.assignedTicket ? "active" : options.membership.status,
+        options.membership.status,
       ],
     );
   }
 
-  if (options.assignedTicket) {
-    await postgres.query(
-      `insert into public.tickets
-         (organization_id, number, customer_user_id, assignee_user_id, subject, status, priority)
-       values ($1, 1, $2, $3, 'Assigned ticket', $4, 'normal')`,
-      [organizationId, ids.customer, user.id, options.assignedTicket],
-    );
-    // The membership existed while the ticket was created; removal is what P-3
-    // sees, matching the real unassignment flow.
-    if (options.membership) {
-      await postgres.query(
-        `update public.memberships set status = $3
-          where organization_id = $1 and user_id = $2`,
-        [organizationId, user.id, options.membership.status],
-      );
-    }
-  }
-
   return {
-    token,
-    tokenHash,
-    invitationId: invitation.rows[0].id,
-    organizationId,
-    organizationSlug: slug,
-    organizationName,
+    token: invitation.token,
+    tokenHash: invitation.tokenHash,
+    invitationId: invitation.invitationId,
+    organizationId: organization.id,
+    organizationSlug: organization.slug,
+    organizationName: organization.name,
     user,
   };
 }
@@ -247,85 +288,18 @@ beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
 
-  await postgres.query(
-    `insert into public.profiles (id, display_name)
-     select unnest($1::uuid[]), 'Invitation Fixture'`,
-    [[...fixtureProfiles]],
-  );
-  await postgres.query(
-    `insert into public.organizations (id, name, slug) values
-       ($1, 'Invitation Org A', 'p2-invitation-org-a'),
-       ($2, 'Invitation Org B', 'p2-invitation-org-b')`,
-    [ids.orgA, ids.orgB],
-  );
-  await postgres.query(
-    `insert into public.organization_slugs (slug, organization_id) values
-       ('p2-invitation-org-a', $1),
-       ('p2-invitation-org-b', $2)`,
-    [ids.orgA, ids.orgB],
-  );
-  await postgres.query(
-    `insert into public.memberships (organization_id, user_id, role, status) values
-       ($1, $3, 'owner', 'active'),
-       ($1, $4, 'admin', 'active'),
-       ($1, $5, 'agent', 'active'),
-       ($1, $6, 'customer', 'active'),
-       ($1, $7, 'admin', 'suspended'),
-       ($2, $8, 'owner', 'active')`,
-    [
-      ids.orgA,
-      ids.orgB,
-      ids.owner,
-      ids.admin,
-      ids.agent,
-      ids.customer,
-      ids.suspended,
-      ids.otherOwner,
-    ],
-  );
+  await seedInvitationWorkspace(postgres, ids, {
+    profileDisplayName: "Invitation Fixture",
+    organizationNames: ["Invitation Org A", "Invitation Org B"],
+    organizationSlugs: ["p2-invitation-org-a", "p2-invitation-org-b"],
+  });
 });
 
 afterAll(async () => {
-  const organizationIds = [ids.orgA, ids.orgB, ...createdOrganizationIds];
-  const profileIds = [...fixtureProfiles, ...seededProfileIds];
-
-  await postgres.query(
-    "alter table public.audit_events disable trigger audit_events_append_only",
-  );
-  try {
-    await postgres.query(
-      "delete from public.audit_events where organization_id = any($1::uuid[])",
-      [organizationIds],
-    );
-  } finally {
-    await postgres.query(
-      "alter table public.audit_events enable trigger audit_events_append_only",
-    );
-  }
-  await postgres.query(
-    "delete from public.tickets where organization_id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from public.invitations where organization_id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from public.memberships where organization_id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from public.organization_slugs where organization_id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from public.organizations where id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from public.profiles where id = any($1::uuid[])",
-    [profileIds],
-  );
+  await deleteRunOwnedRows(postgres, {
+    organizationIds: [ids.orgA, ids.orgB, ...createdOrganizationIds],
+    userIds: [...fixtureProfiles, ...seededProfileIds],
+  });
 
   for (const id of authUserIds) {
     await deleteAuthUser(id);
