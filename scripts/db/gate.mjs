@@ -80,6 +80,7 @@ const expectedFunctions = [
   "is_active_customer",
   "is_active_staff",
   "protect_single_owner",
+  "record_organization_slug",
   "reject_audit_mutation",
   "set_updated_at",
 ];
@@ -88,6 +89,7 @@ const expectedTriggers = [
   "audit_events_append_only",
   "memberships_protect_single_owner",
   "memberships_set_updated_at",
+  "organizations_record_slug",
   "organizations_set_updated_at",
   "profiles_set_updated_at",
   "tickets_enforce_membership_roles",
