@@ -1,8 +1,6 @@
-import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
-import { getVerifiedClaims } from "../../../../../lib/auth/server";
-import { resolveOrganizationForClaims } from "../../../../../lib/tenant/resolve-organization";
+import { notFound } from "next/navigation";
+import { requireCustomerPage } from "../require-customer";
+import { BackToRequests } from "../../../../../features/tickets/components/back-to-requests";
 import { MessageEntry } from "../../../../../features/conversations/components/message-entry";
 import { listPublicMessages } from "../../../../../features/conversations/queries";
 import { RequestClosedNotice } from "../../../../../features/tickets/components/request-closed-notice";
@@ -36,29 +34,10 @@ export default async function TicketDetailPage({
     notFound();
   }
 
-  const claims = await getVerifiedClaims();
-  if (!claims) {
-    // The layout intercepts a signed-out visit; this branch is defensive and
-    // keeps the same P-09 return the shared layout uses.
-    const next = encodeURIComponent(`/o/${orgSlug}/tickets`);
-    redirect(`/login?next=${next}`);
-  }
-
-  // Re-verify independently of the layout (ADR-0015): the customer-only rule
-  // and the canonical slug redirect both live on the page.
-  const resolved = await resolveOrganizationForClaims(claims, orgSlug);
-  if (!resolved) {
-    notFound();
-  }
-
-  const organization = resolved.organization;
-  if (resolved.requestedSlug !== organization.slug) {
-    redirect(`/o/${organization.slug}/tickets/${ticketNumber}`);
-  }
-
-  if (resolved.membership.role !== "customer") {
-    notFound();
-  }
+  const { claims, organization } = await requireCustomerPage(
+    orgSlug,
+    `/${ticketNumber}`,
+  );
 
   const retryHref = `/o/${organization.slug}/tickets/${ticketNumber}`;
 
@@ -84,13 +63,7 @@ export default async function TicketDetailPage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 p-4 pt-8 md:gap-8 md:px-0 md:py-8">
-      <Link
-        href={`/o/${organization.slug}/tickets`}
-        className="inline-flex h-9 w-fit items-center gap-2 rounded-full px-2 text-[13px] leading-5 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        Back to your requests
-      </Link>
+      <BackToRequests organizationSlug={organization.slug} />
 
       <TicketHead ticket={detail} />
 
