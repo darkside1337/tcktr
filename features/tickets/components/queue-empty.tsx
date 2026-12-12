@@ -12,13 +12,19 @@ import {
 type QueueEmptyProps = {
   variant: "none" | "no-matches";
   clearFiltersHref?: string;
+  // The owner/admin link or the agent's disabled, described control. The page
+  // owns the capability decision; this component only places the slot.
+  inviteAction?: React.ReactNode;
 };
 
 // The real query's zero result. The cause, not the number, decides the copy:
 // no tickets at all offers the invite path, an excluded set offers clearing.
-export function QueueEmpty({ variant, clearFiltersHref }: QueueEmptyProps) {
+export function QueueEmpty({
+  variant,
+  clearFiltersHref,
+  inviteAction,
+}: QueueEmptyProps) {
   const noMatches = variant === "no-matches";
-  const reasonId = `queue-empty-${variant}-reason`;
 
   return (
     <Empty className="border-0 bg-transparent px-4 py-16">
@@ -50,22 +56,7 @@ export function QueueEmpty({ variant, clearFiltersHref }: QueueEmptyProps) {
             </Link>
           ) : null
         ) : (
-          <div className="flex w-full flex-col items-center gap-2">
-            <button
-              type="button"
-              aria-disabled="true"
-              aria-describedby={reasonId}
-              className="inline-flex h-9 cursor-not-allowed items-center justify-center rounded-full border border-border bg-muted px-4 text-[13px] leading-5 font-medium text-disabled [@media(pointer:coarse)]:h-11 max-md:w-full"
-            >
-              Invite a customer
-            </button>
-            <p
-              id={reasonId}
-              className="text-center text-[13px] leading-5 text-muted-foreground"
-            >
-              Inviting customers arrives in a later release.
-            </p>
-          </div>
+          inviteAction
         )}
       </EmptyContent>
     </Empty>

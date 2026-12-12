@@ -8,6 +8,9 @@ type QueuePaginationProps = {
   hrefForPage: (page: number) => string;
   disabledReason: string;
   pageSize: number;
+  // P-09 reads "No requests" / "… of N requests"; the staff queue keeps its
+  // existing "No tickets" / "… of N" wording.
+  noun?: string;
 };
 
 function pageWindow(page: number, pageCount: number): number[] {
@@ -87,13 +90,16 @@ export function QueuePagination({
   hrefForPage,
   disabledReason,
   pageSize,
+  noun,
 }: QueuePaginationProps) {
   const reasonId = "queue-pager-reason";
   const current = Math.min(Math.max(page, 1), Math.max(pageCount, 1));
   const start = total === 0 ? 0 : (current - 1) * pageSize + 1;
   const end = total === 0 ? 0 : Math.min(current * pageSize, total);
   const summary =
-    total === 0 ? "No tickets" : `Showing ${start}–${end} of ${total}`;
+    total === 0
+      ? `No ${noun ?? "tickets"}`
+      : `Showing ${start}–${end} of ${total}${noun ? ` ${noun}` : ""}`;
   const pages = pageCount > 0 ? pageWindow(current, pageCount) : [];
   const disabled = Boolean(disabledReason);
 

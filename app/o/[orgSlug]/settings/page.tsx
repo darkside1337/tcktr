@@ -2,8 +2,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { InlineNotice } from "../../../../components/shared/inline-notice";
 import { PageHeader } from "../../../../components/shared/page-header";
+import { RoleDenied } from "../../../../components/shared/role-denied";
 import { SettingsSection } from "../../../../components/shared/settings-section";
-import { StateSurface } from "../../../../components/shared/state-surface";
 import { buttonVariants } from "../../../../components/ui/button";
 import { OrganizationSettingsForm } from "../../../../features/organizations/components/organization-settings-form";
 import { getVerifiedClaims } from "../../../../lib/auth/server";
@@ -38,7 +38,7 @@ export default async function SettingsPage({
   // Re-verify independently of the layout (ADR-0015): the page owns the role
   // check and the canonical redirect.
   const resolved = await resolveOrganizationForClaims(claims, orgSlug);
-  if (!resolved || !isStaffRole(resolved.membership.role)) {
+  if (!resolved) {
     notFound();
   }
 
@@ -53,6 +53,7 @@ export default async function SettingsPage({
       <SettingsForbidden
         organizationName={organization.name}
         organizationSlug={organization.slug}
+        role={resolved.membership.role}
       />
     );
   }
@@ -91,30 +92,42 @@ export default async function SettingsPage({
 function SettingsForbidden({
   organizationName,
   organizationSlug,
+  role,
 }: {
   organizationName: string;
   organizationSlug: string;
+  role: "owner" | "admin" | "agent" | "customer";
 }) {
+  const isAgent = isStaffRole(role);
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col p-4 md:p-8">
+    <>
       <h1 className="sr-only">Organisation settings</h1>
-      <div className="flex min-h-[336px] flex-1 items-center justify-center rounded-xl border border-border bg-card p-4 md:p-8">
-        <StateSurface
-          size="inline"
-          icon="lock"
-          title="Only owners and admins can change settings"
-          explanation={`You are an agent in ${organizationName}. Organisation settings belong to owners and admins. You can still work the queue.`}
-          actions={
-            <Link
-              href={`/o/${organizationSlug}/tickets`}
-              className={buttonVariants()}
-            >
-              Back to queue
-            </Link>
-          }
-          note="Ask an owner or admin if something needs changing."
-        />
-      </div>
-    </div>
+      <RoleDenied
+        title={
+          isAgent
+            ? "Only owners and admins can change settings"
+            : "Only staff can use this screen"
+        }
+        explanation={
+          isAgent
+            ? `You are an agent in ${organizationName}. Organisation settings belong to owners and admins. You can still work the queue.`
+            : `You are a customer in ${organizationName}. This screen belongs to owners, admins and agents. Your requests are still available.`
+        }
+        action={
+          <Link
+            href={`/o/${organizationSlug}/tickets`}
+            className={buttonVariants()}
+          >
+            {isAgent ? "Back to queue" : "Back to your requests"}
+          </Link>
+        }
+        note={
+          isAgent
+            ? "Ask an owner or admin if something needs changing."
+            : "Ask an owner or admin if you need something changed."
+        }
+      />
+    </>
   );
 }

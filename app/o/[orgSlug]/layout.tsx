@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { AppHeader } from "../../../components/shared/app-header";
+import { CustomerHeader } from "../../../components/shared/customer-header";
 import { SidebarNav } from "../../../components/shared/sidebar-nav";
 import { getVerifiedClaims, getVerifiedUser } from "../../../lib/auth/server";
 import {
@@ -29,25 +30,56 @@ export default async function OrganizationLayout({
     redirect(`/login?next=${next}`);
   }
 
-  const resolved = await resolveOrganization(orgSlug);
+  // The membership lookup and the Auth user read are independent.
+  const [resolved, user] = await Promise.all([
+    resolveOrganization(orgSlug),
+    getVerifiedUser(),
+  ]);
 
   if (!resolved) {
     notFound();
   }
 
   // An old slug renders the canonical chrome here; the page owns the redirect
-  // so it can carry the whole filter state.
-  // Customer chrome arrives with S-03; in S-00 a customer membership is
-  // not-found rather than a staff shell.
-  if (!isStaffRole(resolved.membership.role)) {
+  // so it can carry the whole filter state. A suspended/removed membership
+  // never resolves, so it stays P-21; staff and customers get their own shell.
+  const isStaff = isStaffRole(resolved.membership.role);
+  if (!isStaff && resolved.membership.role !== "customer") {
     notFound();
   }
 
-  const user = await getVerifiedUser();
   const fullName = user?.user_metadata?.full_name;
   const userName = typeof fullName === "string" ? fullName : undefined;
   const organizationSlug = resolved.organization.slug;
-  const canManageSettings = isAdministratorRole(resolved.membership.role);
+  const roleLabel = ROLE_LABELS[resolved.membership.role];
+
+  if (!isStaff) {
+    return (
+      <div className="flex min-h-svh flex-col bg-background">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
+        >
+          Skip to requests
+        </a>
+        <CustomerHeader
+          organizationName={resolved.organization.name}
+          organizationSlug={organizationSlug}
+          roleLabel={roleLabel}
+          userEmail={user?.email ?? ""}
+          userName={userName}
+        />
+        <main
+          id="main-content"
+          className="mx-auto flex min-h-0 w-full max-w-[880px] flex-1 flex-col"
+        >
+          {children}
+        </main>
+      </div>
+    );
+  }
+
+  const canManageOrganization = isAdministratorRole(resolved.membership.role);
 
   return (
     <div className="flex min-h-svh flex-col bg-background">
@@ -59,14 +91,14 @@ export default async function OrganizationLayout({
       </a>
       <AppHeader
         organizationName={resolved.organization.name}
-        roleLabel={ROLE_LABELS[resolved.membership.role]}
+        roleLabel={roleLabel}
         userEmail={user?.email ?? ""}
         userName={userName}
         navigation={
           <SidebarNav
             organizationSlug={organizationSlug}
             idPrefix="sheet"
-            canManageSettings={canManageSettings}
+            canManageOrganization={canManageOrganization}
           />
         }
       />
@@ -75,7 +107,7 @@ export default async function OrganizationLayout({
           <SidebarNav
             organizationSlug={organizationSlug}
             idPrefix="rail"
-            canManageSettings={canManageSettings}
+            canManageOrganization={canManageOrganization}
           />
         </aside>
         <main

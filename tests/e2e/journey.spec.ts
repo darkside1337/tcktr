@@ -77,11 +77,8 @@ test.describe("S-00 journey", () => {
         );
       }
 
-      const invite = page.getByRole("button", { name: "Invite a customer" });
-      await expect(invite).toHaveAttribute("aria-disabled", "true");
-      await expect(
-        page.getByText("Inviting customers arrives in a later release."),
-      ).toBeVisible();
+      const invite = page.getByRole("link", { name: "Invite a customer" });
+      await expect(invite).toHaveAttribute("href", `/o/${orgSlug}/invitations`);
 
       await expectNoBlockingAxe(page);
     });

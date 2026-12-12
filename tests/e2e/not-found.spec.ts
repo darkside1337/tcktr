@@ -28,7 +28,6 @@ test.describe("P-21 not found and no access", () => {
   let outsider: E2eUser;
   let suspended: E2eUser;
   let removed: E2eUser;
-  let customer: E2eUser;
   let orgSlug: string;
 
   test.beforeEach(async ({ run: fixture }) => {
@@ -37,7 +36,6 @@ test.describe("P-21 not found and no access", () => {
     outsider = await run.createUser("p21-outsider", "P21 Outsider");
     suspended = await run.createUser("p21-suspended", "P21 Suspended");
     removed = await run.createUser("p21-removed", "P21 Removed");
-    customer = await run.createUser("p21-customer", "P21 Customer");
 
     orgSlug = `e2e-${run.id}-p21`;
     await run.seedOrganization({
@@ -47,7 +45,6 @@ test.describe("P-21 not found and no access", () => {
         { userId: owner.id, role: "owner" },
         { userId: suspended.id, role: "agent", status: "suspended" },
         { userId: removed.id, role: "agent", status: "removed" },
-        { userId: customer.id, role: "customer" },
       ],
     });
   });
@@ -113,15 +110,6 @@ test.describe("P-21 not found and no access", () => {
     await expect(
       page.getByRole("heading", { name: /access denied/i }),
     ).toHaveCount(0);
-  });
-
-  test("a customer membership in S-00 is P-21, not a staff shell", async ({
-    page,
-    request,
-  }) => {
-    await run.signIn(request, page.context(), customer);
-    const response = await page.goto(`/o/${orgSlug}/tickets`);
-    await expectP21Surface(page, response?.status() ?? 0);
   });
 
   test("1440 and 390 keep the 480/358 surface with 16px phone gutters", async ({

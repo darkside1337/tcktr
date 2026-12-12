@@ -87,11 +87,10 @@ test.describe("P-14 invitations", () => {
 
     await expectNoBlockingAxe(page);
 
-    // The route is linked from a direct URL only in P3; the rail entry stays
-    // disabled until P4 activates it.
+    // The rail activation is P4: an owner gets a live Invitations link.
     await expect(
-      page.getByRole("button", { name: "Invitations" }),
-    ).toHaveAttribute("aria-disabled", "true");
+      page.getByRole("link", { name: "Invitations", exact: true }),
+    ).toHaveAttribute("href", `/o/${orgSlug}/invitations`);
   });
 
   test("an admin creates and resends, invalidating the previous link", async ({

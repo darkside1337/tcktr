@@ -65,8 +65,8 @@ test.describe("P-08 staff queue", () => {
     await expect(pager.locator("a[href]")).toHaveCount(0);
     await expect(page.getByText("No tickets yet")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Invite a customer" }),
-    ).toBeVisible();
+      page.getByRole("link", { name: "Invite a customer" }),
+    ).toHaveAttribute("href", `/o/${orgSlug}/invitations`);
     await expect(page.getByText("No tickets match")).toHaveCount(0);
 
     // Shell geometry from UI-REFERENCE §4: header 56, rail 200, 1176 content
@@ -123,13 +123,16 @@ test.describe("P-08 staff queue", () => {
     await expect(search).toHaveAttribute("aria-disabled", "true");
     await expect(search).toHaveAttribute("readonly", "");
 
-    const invite = page.getByRole("button", { name: "Invite a customer" });
-    await expect(invite).toHaveAttribute("aria-disabled", "true");
+    // The invite action and the rail entry are live for owners; every other
+    // unbuilt destination stays visible and described.
     await expect(
-      page.getByText("Inviting customers arrives in a later release."),
-    ).toBeVisible();
+      page.getByRole("link", { name: "Invite a customer" }),
+    ).toHaveAttribute("href", `/o/${orgSlug}/invitations`);
+    await expect(
+      page.getByRole("link", { name: "Invitations", exact: true }),
+    ).toHaveAttribute("href", `/o/${orgSlug}/invitations`);
 
-    for (const label of ["Dashboard", "Members", "Invitations", "Audit log"]) {
+    for (const label of ["Dashboard", "Members", "Audit log"]) {
       const item = page.getByRole("button", { name: label });
       await expect(item).toHaveAttribute("aria-disabled", "true");
     }
@@ -205,12 +208,6 @@ test.describe("P-08 staff queue", () => {
     request,
   }) => {
     await run.signIn(request, page.context(), outsider);
-    const response = await page.goto(`/o/${orgSlug}/tickets`);
-    expect(response?.status()).toBe(404);
-  });
-
-  test("a customer gets not-found in S-00", async ({ page, request }) => {
-    await run.signIn(request, page.context(), customer);
     const response = await page.goto(`/o/${orgSlug}/tickets`);
     expect(response?.status()).toBe(404);
   });
@@ -316,7 +313,7 @@ test.describe("P-08 staff queue", () => {
     );
     expect(Math.round(panelBox.width)).toBe(358);
 
-    const invite = page.getByRole("button", { name: "Invite a customer" });
+    const invite = page.getByRole("link", { name: "Invite a customer" });
     const inviteBox = await box(invite);
     const slot = await box(page.locator('[data-slot="empty-content"]'));
     expect(inviteBox).not.toBeNull();

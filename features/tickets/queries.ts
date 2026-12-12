@@ -107,7 +107,8 @@ export async function countTickets(
 }
 
 // RLS-bound read for the list region. The caller has already re-verified an
-// active staff membership; this query never authorizes from the layout.
+// active staff or customer membership; this query never authorizes from the
+// layout, and RLS limits a customer to their own rows.
 export async function listTickets(
   verifiedClaims: VerifiedClaims | null,
   organizationId: string,

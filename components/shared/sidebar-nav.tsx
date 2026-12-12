@@ -26,8 +26,9 @@ type SidebarNavProps = {
   // Two instances can render at once (desktop rail and phone sheet), so the
   // described-by ids must be unique per instance.
   idPrefix: string;
-  // Owners and admins see the live Settings entry; agents do not.
-  canManageSettings: boolean;
+  // Owners and admins see the live Settings and Invitations entries; agents do
+  // not.
+  canManageOrganization: boolean;
   className?: string;
 };
 
@@ -90,11 +91,12 @@ function SidebarNavItem({
 export function SidebarNav({
   organizationSlug,
   idPrefix,
-  canManageSettings,
+  canManageOrganization,
   className,
 }: SidebarNavProps) {
   const pathname = usePathname() ?? "";
   const queueHref = `/o/${organizationSlug}/tickets`;
+  const invitationsHref = `/o/${organizationSlug}/invitations`;
   const settingsHref = `/o/${organizationSlug}/settings`;
 
   const workspace: NavEntry[] = [
@@ -112,6 +114,20 @@ export function SidebarNav({
     },
   ];
 
+  const invitations: NavEntry = canManageOrganization
+    ? {
+        key: "invitations",
+        label: "Invitations",
+        icon: Mail,
+        href: invitationsHref,
+      }
+    : {
+        key: "invitations",
+        label: "Invitations",
+        icon: Mail,
+        disabledReason: "Only owners and admins can manage invitations.",
+      };
+
   const organisation: NavEntry[] = [
     {
       key: "members",
@@ -119,12 +135,7 @@ export function SidebarNav({
       icon: Users,
       disabledReason: "Member management arrives in a later release.",
     },
-    {
-      key: "invitations",
-      label: "Invitations",
-      icon: Mail,
-      disabledReason: "Invitations arrive in a later release.",
-    },
+    invitations,
     {
       key: "audit",
       label: "Audit log",
@@ -171,7 +182,7 @@ export function SidebarNav({
           />
         ))}
       </div>
-      {canManageSettings ? (
+      {canManageOrganization ? (
         <div className="mt-auto flex flex-col gap-1 border-t border-border pt-2">
           <SidebarNavItem
             entry={settings}

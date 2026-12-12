@@ -3,15 +3,28 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PageHeader } from "../../../../components/shared/page-header";
 import { StateSurface } from "../../../../components/shared/state-surface";
+import { buttonVariants } from "../../../../components/ui/button";
 import { getVerifiedClaims } from "../../../../lib/auth/server";
 import type { VerifiedClaims } from "../../../../lib/db/with-user-transaction";
-import { isStaffRole } from "../../../../lib/permissions/roles";
-import { resolveOrganizationForClaims } from "../../../../lib/tenant/resolve-organization";
+import {
+  isAdministratorRole,
+  isStaffRole,
+} from "../../../../lib/permissions/roles";
+import {
+  resolveOrganizationForClaims,
+  type ResolvedOrganization,
+} from "../../../../lib/tenant/resolve-organization";
+import { JoinedNotice } from "../../../../features/tickets/components/joined-notice";
 import { QueueEmpty } from "../../../../features/tickets/components/queue-empty";
 import { QueueLoading } from "../../../../features/tickets/components/queue-loading";
 import { QueuePagination } from "../../../../features/tickets/components/queue-pagination";
 import { QueueRow } from "../../../../features/tickets/components/queue-row";
 import { QueueToolbar } from "../../../../features/tickets/components/queue-toolbar";
+import { RequestEmpty } from "../../../../features/tickets/components/request-empty";
+import { RequestFailure } from "../../../../features/tickets/components/request-failure";
+import { RequestLoading } from "../../../../features/tickets/components/request-loading";
+import { RequestRow } from "../../../../features/tickets/components/request-row";
+import { RequestToolbar } from "../../../../features/tickets/components/request-toolbar";
 import {
   countTickets,
   listTickets,
@@ -19,18 +32,26 @@ import {
 } from "../../../../features/tickets/queries";
 import {
   buildQueueHref,
+  buildRequestHref,
+  hasActiveRequestFilters,
   hasActiveFilters,
   parseQueueSearchParams,
+  parseRequestSearchParams,
   QUEUE_PAGE_SIZE,
   type QueueFilters,
+  type RequestFilters,
 } from "../../../../features/tickets/schemas";
 
 export const dynamic = "force-dynamic";
 
-type QueuePageProps = {
+type TicketsPageProps = {
   params: Promise<{ orgSlug: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
+
+type SearchParams = Record<string, string | string[] | undefined>;
+
+const OPEN_ROW_REASON = "Opening a request arrives in a later release.";
 
 function retryAction(href: string) {
   return (
@@ -58,10 +79,60 @@ function QueueFailure({ retryHref }: { retryHref: string }) {
   );
 }
 
+function InviteDisabled() {
+  const reasonId = "queue-invite-reason";
+
+  return (
+    <div className="flex w-full flex-col items-center gap-2">
+      <button
+        type="button"
+        aria-disabled="true"
+        aria-describedby={reasonId}
+        className="inline-flex h-9 cursor-not-allowed items-center justify-center rounded-full border border-border bg-muted px-4 text-[13px] leading-5 font-medium text-disabled [@media(pointer:coarse)]:h-11 max-md:w-full"
+      >
+        Invite a customer
+      </button>
+      <p
+        id={reasonId}
+        className="text-center text-[13px] leading-5 text-muted-foreground"
+      >
+        Only owners and admins can invite customers.
+      </p>
+    </div>
+  );
+}
+
+function NewRequestDisabled() {
+  const reasonId = "new-request-reason";
+
+  return (
+    <div className="flex w-full flex-col items-stretch gap-1 md:w-auto md:items-end">
+      <button
+        type="button"
+        aria-disabled="true"
+        aria-describedby={reasonId}
+        className="inline-flex h-9 cursor-not-allowed items-center justify-center rounded-full border border-border bg-muted px-4 text-[13px] leading-5 font-medium text-disabled [@media(pointer:coarse)]:h-11 max-md:w-full"
+      >
+        New request
+      </button>
+      <p
+        id={reasonId}
+        className="text-center text-[13px] leading-5 text-muted-foreground md:text-right"
+      >
+        Creating a request arrives in a later release.
+      </p>
+    </div>
+  );
+}
+
 function ticketCountLabel(summary: TicketSummary | null): string {
   if (!summary) return "Tickets unavailable";
   if (summary.total === 1) return "1 ticket";
   return `${summary.total} tickets`;
+}
+
+function requestCountLabel(total: number): string {
+  return total === 1 ? "1 request" : `${total} requests`;
 }
 
 async function QueueResults({
@@ -69,11 +140,13 @@ async function QueueResults({
   organizationId,
   organizationSlug,
   filters,
+  inviteAction,
 }: {
   claims: VerifiedClaims;
   organizationId: string;
   organizationSlug: string;
   filters: QueueFilters;
+  inviteAction: React.ReactNode;
 }) {
   const retryHref = buildQueueHref(organizationSlug, filters);
 
@@ -92,6 +165,7 @@ async function QueueResults({
           organizationSlug,
           parseQueueSearchParams({}),
         )}
+        inviteAction={inviteAction}
       />
     );
   }
@@ -115,27 +189,68 @@ async function QueueResults({
   );
 }
 
-export default async function TicketsPage({
-  params,
+async function RequestResults({
+  claims,
+  organizationId,
+  organizationSlug,
+  filters,
+}: {
+  claims: VerifiedClaims;
+  organizationId: string;
+  organizationSlug: string;
+  filters: RequestFilters;
+}) {
+  const retryHref = buildRequestHref(organizationSlug, filters);
+
+  let result;
+  try {
+    result = await listTickets(claims, organizationId, filters);
+  } catch {
+    return <RequestFailure retryHref={retryHref} />;
+  }
+
+  if (result.rows.length === 0) {
+    return (
+      <RequestEmpty
+        variant={hasActiveRequestFilters(filters) ? "no-matches" : "none"}
+        clearFiltersHref={buildRequestHref(
+          organizationSlug,
+          parseRequestSearchParams({}),
+        )}
+      />
+    );
+  }
+
+  return (
+    <div className="min-h-0 flex-1" aria-busy="false">
+      <h3 id="requests-list-heading" className="sr-only">
+        Requests
+      </h3>
+      <ul aria-labelledby="requests-list-heading" className="m-0 list-none p-0">
+        {result.rows.map((ticket) => (
+          <RequestRow
+            key={ticket.id}
+            ticket={ticket}
+            disabledReason={OPEN_ROW_REASON}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+async function StaffTickets({
+  claims,
+  resolved,
   searchParams,
-}: QueuePageProps) {
-  const { orgSlug } = await params;
-  const filters = parseQueueSearchParams(await searchParams);
-
-  const claims = await getVerifiedClaims();
-  if (!claims) {
-    const next = encodeURIComponent(buildQueueHref(orgSlug, filters));
-    redirect(`/login?next=${next}`);
-  }
-
-  // Re-verify independently of the layout (ADR-0015): this is the real
-  // membership and capability check, not the presentation cache.
-  const resolved = await resolveOrganizationForClaims(claims, orgSlug);
-  if (!resolved || !isStaffRole(resolved.membership.role)) {
-    notFound();
-  }
-
+}: {
+  claims: VerifiedClaims;
+  resolved: ResolvedOrganization;
+  searchParams: SearchParams;
+}) {
+  const filters = parseQueueSearchParams(searchParams);
   const organization = resolved.organization;
+
   if (resolved.requestedSlug !== organization.slug) {
     // The canonical address keeps the whole filter state, not just the slug.
     redirect(buildQueueHref(organization.slug, filters));
@@ -154,9 +269,23 @@ export default async function TicketsPage({
   }
 
   const countLabel = ticketCountLabel(summary);
+  const inviteAction = isAdministratorRole(resolved.membership.role) ? (
+    <Link
+      href={`/o/${organization.slug}/invitations`}
+      className={buttonVariants({
+        className: "max-md:w-full [@media(pointer:coarse)]:h-11",
+      })}
+    >
+      Invite a customer
+    </Link>
+  ) : (
+    <InviteDisabled />
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-8 p-4 md:p-8">
+      <JoinedNotice audience="staff" organizationName={organization.name} />
+
       <PageHeader title="Queue" meta={countLabel} />
 
       <section
@@ -180,6 +309,7 @@ export default async function TicketsPage({
                 organizationId={organization.id}
                 organizationSlug={organization.slug}
                 filters={filters}
+                inviteAction={inviteAction}
               />
             </Suspense>
             <QueuePagination
@@ -200,5 +330,133 @@ export default async function TicketsPage({
         )}
       </section>
     </div>
+  );
+}
+
+async function CustomerTickets({
+  claims,
+  resolved,
+  searchParams,
+}: {
+  claims: VerifiedClaims;
+  resolved: ResolvedOrganization;
+  searchParams: SearchParams;
+}) {
+  const filters = parseRequestSearchParams(searchParams);
+  const organization = resolved.organization;
+
+  if (resolved.requestedSlug !== organization.slug) {
+    redirect(buildRequestHref(organization.slug, filters));
+  }
+
+  // The header count and the page-past-end redirect need the summary before the
+  // rows stream; the list itself is read once, inside the Suspense child.
+  let summary: TicketSummary | null = null;
+  try {
+    summary = await countTickets(claims, organization.id, filters);
+  } catch {
+    summary = null;
+  }
+
+  const lastPage = Math.max(summary?.pageCount ?? 1, 1);
+  if (summary && filters.page > lastPage) {
+    redirect(
+      buildRequestHref(organization.slug, { ...filters, page: lastPage }),
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-8 p-4 pt-8 md:gap-8 md:px-0 md:py-8">
+      <JoinedNotice audience="customer" organizationName={organization.name} />
+
+      <PageHeader
+        title="Your requests"
+        meta={summary ? requestCountLabel(summary.total) : undefined}
+        actions={<NewRequestDisabled />}
+      />
+
+      <section
+        aria-labelledby="requests-heading"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card"
+      >
+        <h2 id="requests-heading" className="sr-only">
+          Your requests
+        </h2>
+
+        <RequestToolbar q={filters.q} />
+
+        {summary ? (
+          <>
+            <Suspense
+              key={`${filters.q}|${filters.status ?? ""}|${filters.page}`}
+              fallback={<RequestLoading />}
+            >
+              <RequestResults
+                claims={claims}
+                organizationId={organization.id}
+                organizationSlug={organization.slug}
+                filters={filters}
+              />
+            </Suspense>
+            <QueuePagination
+              noun="requests"
+              total={summary.total}
+              page={filters.page}
+              pageCount={summary.pageCount}
+              pageSize={QUEUE_PAGE_SIZE}
+              hrefForPage={(page) =>
+                buildRequestHref(organization.slug, { ...filters, page })
+              }
+              disabledReason="Pagination for your requests arrives with request search."
+            />
+          </>
+        ) : (
+          <RequestFailure
+            retryHref={buildRequestHref(organization.slug, filters)}
+          />
+        )}
+      </section>
+    </div>
+  );
+}
+
+export default async function TicketsPage({
+  params,
+  searchParams,
+}: TicketsPageProps) {
+  const { orgSlug } = await params;
+  const query = await searchParams;
+
+  const claims = await getVerifiedClaims();
+  if (!claims) {
+    const next = encodeURIComponent(
+      buildQueueHref(orgSlug, parseQueueSearchParams(query)),
+    );
+    redirect(`/login?next=${next}`);
+  }
+
+  // Re-verify independently of the layout (ADR-0015): this is the real
+  // membership and capability check, not the presentation cache.
+  const resolved = await resolveOrganizationForClaims(claims, orgSlug);
+  if (!resolved) {
+    notFound();
+  }
+
+  if (resolved.membership.role === "customer") {
+    return (
+      <CustomerTickets
+        claims={claims}
+        resolved={resolved}
+        searchParams={query}
+      />
+    );
+  }
+
+  if (!isStaffRole(resolved.membership.role)) {
+    notFound();
+  }
+
+  return (
+    <StaffTickets claims={claims} resolved={resolved} searchParams={query} />
   );
 }

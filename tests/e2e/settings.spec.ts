@@ -3,14 +3,11 @@ import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
 import { expect, test, type E2eUser, type Run } from "../support/run";
 
-const P21_HEADING = "This page does not exist";
-
 test.describe("P-15 organisation settings", () => {
   let run: Run;
   let owner: E2eUser;
   let admin: E2eUser;
   let agent: E2eUser;
-  let customer: E2eUser;
   let orgSlug: string;
   let orgName: string;
   let organizationId: string;
@@ -20,7 +17,6 @@ test.describe("P-15 organisation settings", () => {
     owner = await run.createUser("settings-owner", "Settings Owner");
     admin = await run.createUser("settings-admin", "Settings Admin");
     agent = await run.createUser("settings-agent", "Settings Agent");
-    customer = await run.createUser("settings-customer", "Settings Customer");
 
     orgSlug = `e2e-${run.id}-settings`;
     orgName = `E2E ${run.id} Settings`;
@@ -31,7 +27,6 @@ test.describe("P-15 organisation settings", () => {
         { userId: owner.id, role: "owner" },
         { userId: admin.id, role: "admin" },
         { userId: agent.id, role: "agent" },
-        { userId: customer.id, role: "customer" },
       ],
     });
   });
@@ -272,21 +267,6 @@ test.describe("P-15 organisation settings", () => {
     await back.click();
     await page.waitForURL((url) => url.pathname === `/o/${orgSlug}/tickets`);
     await expectNoBlockingAxe(page);
-  });
-
-  test("a customer gets P-21 on the settings route", async ({
-    page,
-    request,
-  }) => {
-    await run.signIn(request, page.context(), customer);
-    const response = await page.goto(`/o/${orgSlug}/settings`);
-
-    expect(response?.status()).toBe(404);
-    await expect(
-      page.getByRole("heading", { level: 1, name: P21_HEADING }),
-    ).toBeVisible();
-    await expect(page.locator("header")).toHaveCount(0);
-    await expect(page.locator("form")).toHaveCount(0);
   });
 
   test("the rail and the phone sheet share the live link and current state", async ({
