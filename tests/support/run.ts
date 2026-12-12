@@ -235,13 +235,6 @@ export class Run {
     const ticketId = inserted.rows[0].id;
     this.track("tickets", ticketId);
 
-    // Belt-and-braces with the assignment trigger: an explicit fixture number
-    // must never wedge the next create.
-    await this.pg.query(
-      "update public.organizations set next_ticket_number = greatest(next_ticket_number, $2 + 1) where id = $1",
-      [seed.organizationId, seed.number],
-    );
-
     return ticketId;
   }
 
