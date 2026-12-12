@@ -52,13 +52,17 @@ export function OrganisationSwitchLink({
 }
 
 // The shared bell and account block. Both headers render it; only the
-// surrounding chrome differs.
+// surrounding chrome differs. "compact" is the header chip; "drawer" is the
+// phone drawer's full-width identity row (avatar, name, email) that opens the
+// same menu, so sign-out cannot drift between them.
 export function HeaderActions({
   userEmail,
   userName,
+  variant = "compact",
 }: {
   userEmail: string;
   userName?: string;
+  variant?: "compact" | "drawer";
 }) {
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
@@ -70,6 +74,61 @@ export function HeaderActions({
     await supabase.auth.signOut();
     router.replace("/login");
     router.refresh();
+  }
+
+  const menu = (
+    <DropdownMenuContent
+      align={variant === "drawer" ? "start" : "end"}
+      className="w-64"
+    >
+      <DropdownMenuGroup>
+        <DropdownMenuLabel className="flex flex-col gap-0.5">
+          {userName ? (
+            <span className="text-foreground">{userName}</span>
+          ) : null}
+          <span className="truncate font-normal text-muted-foreground">
+            {userEmail}
+          </span>
+        </DropdownMenuLabel>
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onClick={signOut} disabled={signingOut}>
+        {signingOut ? "Signing out…" : "Sign out"}
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  );
+
+  if (variant === "drawer") {
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={`Account menu for ${initials}`}
+          className="flex min-h-14 w-full items-center gap-2 rounded-md p-2 text-left text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          <span
+            aria-hidden="true"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-container text-[13px] leading-5 font-medium text-foreground"
+          >
+            {initials}
+          </span>
+          <span className="flex min-w-0 flex-col">
+            {userName ? (
+              <span className="truncate text-[13px] leading-5 font-medium text-foreground">
+                {userName}
+              </span>
+            ) : null}
+            <span className="truncate text-[13px] leading-5 text-muted-foreground">
+              {userEmail}
+            </span>
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className="ml-auto size-3 shrink-0 text-muted-foreground"
+          />
+        </DropdownMenuTrigger>
+        {menu}
+      </DropdownMenu>
+    );
   }
 
   return (
@@ -100,22 +159,7 @@ export function HeaderActions({
           </span>
           <ChevronDown aria-hidden="true" className="size-3" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel className="flex flex-col gap-0.5">
-              {userName ? (
-                <span className="text-foreground">{userName}</span>
-              ) : null}
-              <span className="truncate font-normal text-muted-foreground">
-                {userEmail}
-              </span>
-            </DropdownMenuLabel>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={signOut} disabled={signingOut}>
-            {signingOut ? "Signing out…" : "Sign out"}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
+        {menu}
       </DropdownMenu>
     </>
   );

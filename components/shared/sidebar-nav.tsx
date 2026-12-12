@@ -29,6 +29,11 @@ type SidebarNavProps = {
   // Owners and admins see the live Settings and Invitations entries; agents do
   // not.
   canManageOrganization: boolean;
+  // "drawer" is the phone navigation: the frame's 16px inset and the account
+  // row in the foot. "rail" is the desktop 200px rail.
+  variant?: "rail" | "drawer";
+  // The drawer's account row (identity + sign-out menu), supplied by the layout.
+  account?: React.ReactNode;
   className?: string;
 };
 
@@ -92,6 +97,8 @@ export function SidebarNav({
   organizationSlug,
   idPrefix,
   canManageOrganization,
+  variant = "rail",
+  account,
   className,
 }: SidebarNavProps) {
   const pathname = usePathname() ?? "";
@@ -154,7 +161,11 @@ export function SidebarNav({
   return (
     <nav
       aria-label="Staff navigation"
-      className={cn("flex h-full flex-col gap-4 p-2", className)}
+      className={cn(
+        "flex h-full flex-col gap-4",
+        variant === "drawer" ? "p-4" : "p-2",
+        className,
+      )}
     >
       <div className="flex flex-col gap-1">
         <p className="px-2 text-[13px] leading-5 font-medium text-muted-foreground">
@@ -182,13 +193,21 @@ export function SidebarNav({
           />
         ))}
       </div>
-      {canManageOrganization ? (
-        <div className="mt-auto flex flex-col gap-1 border-t border-border pt-2">
-          <SidebarNavItem
-            entry={settings}
-            idPrefix={idPrefix}
-            pathname={pathname}
-          />
+      {canManageOrganization || account ? (
+        <div
+          className={cn(
+            "mt-auto flex flex-col gap-1 border-t border-border",
+            variant === "drawer" ? "pt-3" : "pt-2",
+          )}
+        >
+          {canManageOrganization ? (
+            <SidebarNavItem
+              entry={settings}
+              idPrefix={idPrefix}
+              pathname={pathname}
+            />
+          ) : null}
+          {account}
         </div>
       ) : null}
     </nav>

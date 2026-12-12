@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { AppHeader } from "../../../components/shared/app-header";
 import { CustomerHeader } from "../../../components/shared/customer-header";
+import { HeaderActions } from "../../../components/shared/header-actions";
 import { SidebarNav } from "../../../components/shared/sidebar-nav";
 import { getVerifiedClaims, getVerifiedUser } from "../../../lib/auth/server";
 import {
@@ -99,6 +100,14 @@ export default async function OrganizationLayout({
             organizationSlug={organizationSlug}
             idPrefix="sheet"
             canManageOrganization={canManageOrganization}
+            variant="drawer"
+            account={
+              <HeaderActions
+                userEmail={user?.email ?? ""}
+                userName={userName}
+                variant="drawer"
+              />
+            }
           />
         }
       />

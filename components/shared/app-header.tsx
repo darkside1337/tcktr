@@ -1,10 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Menu } from "lucide-react";
-import { createBrowserSupabaseClient } from "@/lib/auth/browser";
 import {
   Sheet,
   SheetContent,
@@ -57,17 +54,6 @@ export function AppHeader({
   userName,
   navigation,
 }: AppHeaderProps) {
-  const router = useRouter();
-  const [signingOut, setSigningOut] = useState(false);
-
-  async function signOut() {
-    setSigningOut(true);
-    const supabase = createBrowserSupabaseClient();
-    await supabase.auth.signOut();
-    router.replace("/login");
-    router.refresh();
-  }
-
   return (
     <header className="flex h-14 w-full shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-4">
       <div className="flex min-w-0 items-center gap-4">
@@ -78,7 +64,10 @@ export function AppHeader({
           >
             <Menu aria-hidden="true" className="size-5" />
           </SheetTrigger>
-          <SheetContent side="left" className="w-[280px] gap-0 p-0">
+          <SheetContent
+            side="left"
+            className="w-[300px] gap-0 p-0 data-[side=left]:w-[300px]"
+          >
             <SheetHeader className="gap-4 border-b border-border p-4">
               <SheetTitle className="sr-only">Navigation</SheetTitle>
               <Link
@@ -95,20 +84,6 @@ export function AppHeader({
               />
             </SheetHeader>
             <div className="min-h-0 flex-1 overflow-y-auto">{navigation}</div>
-            <div className="border-t border-border p-4">
-              <p className="truncate text-[13px] leading-5 text-muted-foreground">
-                {userName ? `${userName} · ` : null}
-                {userEmail}
-              </p>
-              <button
-                type="button"
-                onClick={signOut}
-                disabled={signingOut}
-                className="mt-2 inline-flex min-h-11 items-center text-[13px] leading-5 font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:text-disabled"
-              >
-                {signingOut ? "Signing out…" : "Sign out"}
-              </button>
-            </div>
           </SheetContent>
         </Sheet>
 

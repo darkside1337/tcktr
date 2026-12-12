@@ -87,6 +87,28 @@ test.describe("mobile smoke", () => {
       navigationSheet.getByRole("link", { name: "Tcktr home" }),
     ).toBeVisible();
 
+    // The drawer's foot: the frame's 300px drawer, Settings, and the account
+    // row that owns sign-out (no second bare sign-out control).
+    const drawerBox = await box(navigationSheet);
+    expect(Math.round(drawerBox.width)).toBe(300);
+    await expect(
+      navigationSheet.getByRole("link", { name: "Settings", exact: true }),
+    ).toBeVisible();
+    const accountRow = navigationSheet.getByRole("button", {
+      name: /Account menu for/,
+    });
+    await expect(accountRow).toContainText(owner.email);
+    await accountRow.tap();
+    await expect(
+      page.getByRole("menuitem", { name: "Sign out" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    const closeBox = await box(
+      navigationSheet.getByRole("button", { name: "Close" }),
+    );
+    expect(closeBox.height).toBeGreaterThanOrEqual(44);
+
     await page.keyboard.press("Escape");
     await expect(navigationSheet).toBeHidden();
     await expect(navigationTrigger).toBeFocused();
