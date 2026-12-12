@@ -642,17 +642,7 @@ function assertChecks(data, failures, { skipSnapshot = false } = {}) {
     schemaPrivileges: sorted(data.schemaPrivileges),
     indexes: sorted(data.indexes),
     privateTables: sorted(privateTables),
-    privatePolicies: sorted(
-      privatePolicies.map((policy) => ({
-        table: policy.table,
-        name: policy.name,
-        permissive: policy.permissive,
-        roles: policy.roles,
-        cmd: policy.cmd,
-        using: normalize(policy.qual),
-        check: normalize(policy.with_check),
-      })),
-    ),
+    privatePolicies: sorted(privatePolicies),
     privatePrimaryKeys: sorted(privatePrimaryKeys),
     privateTableGrants: sorted(privateTableGrants),
   };
