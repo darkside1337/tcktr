@@ -22,7 +22,11 @@ import {
   updateOrganizationAction,
   type UpdateOrganizationActionState,
 } from "../actions";
-import { updateOrganizationInputSchema } from "../schemas";
+import {
+  fieldErrorsFromIssues,
+  updateOrganizationInputSchema,
+  type OrganizationFieldErrors,
+} from "../schemas";
 
 const INITIAL_STATE: UpdateOrganizationActionState = { status: "idle" };
 
@@ -34,8 +38,6 @@ const SLUG_ERROR_ID = "org-settings-slug-error";
 const SLUG_HINT_ID = "org-settings-slug-hint";
 const SLUG_HELP_ID = "org-settings-slug-help";
 
-type FieldErrors = { name?: string; slug?: string };
-
 type OrganizationSettingsFormProps = {
   organizationId: string;
   savedName: string;
@@ -44,22 +46,6 @@ type OrganizationSettingsFormProps = {
   // shell once so ADR-0015's long-lived header picks up the new name.
   showSaved: boolean;
 };
-
-function fieldErrorsFrom(issues: { path: PropertyKey[]; message: string }[]) {
-  const errors: FieldErrors = {};
-
-  for (const issue of issues) {
-    const field = issue.path[0];
-    if (field === "name" && !errors.name) {
-      errors.name = issue.message;
-    }
-    if (field === "slug" && !errors.slug) {
-      errors.slug = issue.message;
-    }
-  }
-
-  return errors;
-}
 
 export function OrganizationSettingsForm({
   organizationId,
@@ -74,7 +60,7 @@ export function OrganizationSettingsForm({
   );
   const [name, setName] = useState(savedName);
   const [slug, setSlug] = useState(savedSlug);
-  const [clientErrors, setClientErrors] = useState<FieldErrors>({});
+  const [clientErrors, setClientErrors] = useState<OrganizationFieldErrors>({});
   const [clientNotice, setClientNotice] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [clientSubmit, setClientSubmit] = useState(0);
@@ -111,7 +97,9 @@ export function OrganizationSettingsForm({
     state.status === "error" && state.code === "unauthenticated";
   const conflict = state.status === "error" && state.code === "conflict";
   const serverFieldErrors =
-    state.status === "error" ? state.fieldErrors : ({} as FieldErrors);
+    state.status === "error"
+      ? state.fieldErrors
+      : ({} as OrganizationFieldErrors);
   const hasClientErrors = Object.keys(clientErrors).length > 0;
   const fieldErrors = hasClientErrors ? clientErrors : serverFieldErrors;
   const hasFieldErrors = Object.keys(fieldErrors).length > 0;
@@ -165,7 +153,7 @@ export function OrganizationSettingsForm({
     const parsed = updateOrganizationInputSchema.safeParse({ name, slug });
     if (!parsed.success) {
       event.preventDefault();
-      const errors = fieldErrorsFrom(parsed.error.issues);
+      const errors = fieldErrorsFromIssues(parsed.error.issues);
       setClientErrors(errors);
       const count = Object.keys(errors).length;
       setClientNotice(

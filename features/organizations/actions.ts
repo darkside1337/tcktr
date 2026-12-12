@@ -19,10 +19,12 @@ import {
 } from "./mutations";
 import {
   createOrganizationInputSchema,
+  fieldErrorsFromIssues,
   organizationIdSchema,
   organizationSlugSchema,
   updateOrganizationInputSchema,
   SLUG_MAX_LENGTH,
+  type OrganizationFieldErrors,
 } from "./schemas";
 
 export type OrganizationFormValues = {
@@ -38,7 +40,7 @@ export type CreateOrganizationActionState =
   | {
       status: "error";
       code: CreateOrganizationActionErrorCode;
-      fieldErrors: { name?: string; slug?: string };
+      fieldErrors: OrganizationFieldErrors;
       notice: string;
       values: OrganizationFormValues;
     };
@@ -62,7 +64,7 @@ export type UpdateOrganizationActionState =
   | {
       status: "error";
       code: UpdateOrganizationActionErrorCode;
-      fieldErrors: { name?: string; slug?: string };
+      fieldErrors: OrganizationFieldErrors;
       notice: string;
       values: UpdateOrganizationFormValues;
     };
@@ -85,7 +87,7 @@ function errorState(
   code: CreateOrganizationActionErrorCode,
   values: OrganizationFormValues,
   notice: string,
-  fieldErrors: { name?: string; slug?: string } = {},
+  fieldErrors: OrganizationFieldErrors = {},
 ): CreateOrganizationActionState {
   return { status: "error", code, fieldErrors, notice, values };
 }
@@ -103,16 +105,7 @@ export async function createOrganizationAction(
 
     const parsed = createOrganizationInputSchema.safeParse(values);
     if (!parsed.success) {
-      const fieldErrors: { name?: string; slug?: string } = {};
-      for (const issue of parsed.error.issues) {
-        const field = issue.path[0];
-        if (field === "name" && !fieldErrors.name) {
-          fieldErrors.name = issue.message;
-        }
-        if (field === "slug" && !fieldErrors.slug) {
-          fieldErrors.slug = issue.message;
-        }
-      }
+      const fieldErrors = fieldErrorsFromIssues(parsed.error.issues);
 
       return errorState(
         "validation",
@@ -175,7 +168,7 @@ function updateErrorState(
   code: UpdateOrganizationActionErrorCode,
   values: UpdateOrganizationFormValues,
   notice: string,
-  fieldErrors: { name?: string; slug?: string } = {},
+  fieldErrors: OrganizationFieldErrors = {},
 ): UpdateOrganizationActionState {
   return { status: "error", code, fieldErrors, notice, values };
 }
@@ -215,19 +208,9 @@ export async function updateOrganizationAction(
     });
 
     if (!target.success || !parsed.success) {
-      const fieldErrors: { name?: string; slug?: string } = {};
-
-      if (!parsed.success) {
-        for (const issue of parsed.error.issues) {
-          const field = issue.path[0];
-          if (field === "name" && !fieldErrors.name) {
-            fieldErrors.name = issue.message;
-          }
-          if (field === "slug" && !fieldErrors.slug) {
-            fieldErrors.slug = issue.message;
-          }
-        }
-      }
+      const fieldErrors: OrganizationFieldErrors = parsed.success
+        ? {}
+        : fieldErrorsFromIssues(parsed.error.issues);
 
       const count = Object.keys(fieldErrors).length;
       return updateErrorState(

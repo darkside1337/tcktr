@@ -80,3 +80,24 @@ export const updateOrganizationTargetSchema = z.object({
 export type UpdateOrganizationTarget = z.infer<
   typeof updateOrganizationTargetSchema
 >;
+
+export type OrganizationFieldErrors = { name?: string; slug?: string };
+
+// First validation message per known field wins; other paths are ignored.
+export function fieldErrorsFromIssues(
+  issues: { path: PropertyKey[]; message: string }[],
+): OrganizationFieldErrors {
+  const errors: OrganizationFieldErrors = {};
+
+  for (const issue of issues) {
+    const field = issue.path[0];
+    if (field === "name" && !errors.name) {
+      errors.name = issue.message;
+    }
+    if (field === "slug" && !errors.slug) {
+      errors.slug = issue.message;
+    }
+  }
+
+  return errors;
+}
