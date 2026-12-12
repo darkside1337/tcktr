@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   Inbox,
   LayoutDashboard,
@@ -15,7 +18,6 @@ type NavEntry = {
   label: string;
   icon: LucideIcon;
   href?: string;
-  active?: boolean;
   disabledReason?: string;
 };
 
@@ -24,15 +26,19 @@ type SidebarNavProps = {
   // Two instances can render at once (desktop rail and phone sheet), so the
   // described-by ids must be unique per instance.
   idPrefix: string;
+  // Owners and admins see the live Settings entry; agents do not.
+  canManageSettings: boolean;
   className?: string;
 };
 
 function SidebarNavItem({
   entry,
   idPrefix,
+  pathname,
 }: {
   entry: NavEntry;
   idPrefix: string;
+  pathname: string;
 }) {
   const Icon = entry.icon;
   const reasonId = `${idPrefix}-${entry.key}-reason`;
@@ -58,14 +64,19 @@ function SidebarNavItem({
     );
   }
 
+  // The current screen comes from the pathname, never a hardcoded item.
+  const active =
+    entry.href !== undefined &&
+    (pathname === entry.href || pathname.startsWith(`${entry.href}/`));
+
   return (
     <Link
       href={entry.href ?? "#"}
-      aria-current={entry.active ? "page" : undefined}
+      aria-current={active ? "page" : undefined}
       className={cn(
         base,
         "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-        entry.active && "bg-secondary font-medium text-foreground",
+        active && "bg-secondary font-medium text-foreground",
       )}
     >
       <Icon aria-hidden="true" className="size-4 shrink-0" />
@@ -79,9 +90,12 @@ function SidebarNavItem({
 export function SidebarNav({
   organizationSlug,
   idPrefix,
+  canManageSettings,
   className,
 }: SidebarNavProps) {
+  const pathname = usePathname() ?? "";
   const queueHref = `/o/${organizationSlug}/tickets`;
+  const settingsHref = `/o/${organizationSlug}/settings`;
 
   const workspace: NavEntry[] = [
     {
@@ -95,7 +109,6 @@ export function SidebarNav({
       label: "Queue",
       icon: Inbox,
       href: queueHref,
-      active: true,
     },
   ];
 
@@ -120,14 +133,12 @@ export function SidebarNav({
     },
   ];
 
-  const foot: NavEntry[] = [
-    {
-      key: "settings",
-      label: "Settings",
-      icon: Settings,
-      disabledReason: "Organisation settings arrive in a later release.",
-    },
-  ];
+  const settings: NavEntry = {
+    key: "settings",
+    label: "Settings",
+    icon: Settings,
+    href: settingsHref,
+  };
 
   return (
     <nav
@@ -139,7 +150,12 @@ export function SidebarNav({
           Workspace
         </p>
         {workspace.map((entry) => (
-          <SidebarNavItem key={entry.key} entry={entry} idPrefix={idPrefix} />
+          <SidebarNavItem
+            key={entry.key}
+            entry={entry}
+            idPrefix={idPrefix}
+            pathname={pathname}
+          />
         ))}
       </div>
       <div className="flex flex-col gap-1">
@@ -147,14 +163,23 @@ export function SidebarNav({
           Organisation
         </p>
         {organisation.map((entry) => (
-          <SidebarNavItem key={entry.key} entry={entry} idPrefix={idPrefix} />
+          <SidebarNavItem
+            key={entry.key}
+            entry={entry}
+            idPrefix={idPrefix}
+            pathname={pathname}
+          />
         ))}
       </div>
-      <div className="mt-auto flex flex-col gap-1 border-t border-border pt-2">
-        {foot.map((entry) => (
-          <SidebarNavItem key={entry.key} entry={entry} idPrefix={idPrefix} />
-        ))}
-      </div>
+      {canManageSettings ? (
+        <div className="mt-auto flex flex-col gap-1 border-t border-border pt-2">
+          <SidebarNavItem
+            entry={settings}
+            idPrefix={idPrefix}
+            pathname={pathname}
+          />
+        </div>
+      ) : null}
     </nav>
   );
 }

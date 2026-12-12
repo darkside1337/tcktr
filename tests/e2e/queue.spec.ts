@@ -129,16 +129,15 @@ test.describe("P-08 staff queue", () => {
       page.getByText("Inviting customers arrives in a later release."),
     ).toBeVisible();
 
-    for (const label of [
-      "Dashboard",
-      "Members",
-      "Invitations",
-      "Audit log",
-      "Settings",
-    ]) {
+    for (const label of ["Dashboard", "Members", "Invitations", "Audit log"]) {
       const item = page.getByRole("button", { name: label });
       await expect(item).toHaveAttribute("aria-disabled", "true");
     }
+
+    // Settings is no longer a placeholder: an owner gets a live link.
+    await expect(
+      page.getByRole("link", { name: "Settings", exact: true }),
+    ).toHaveAttribute("href", `/o/${orgSlug}/settings`);
   });
 
   test("no matches keeps the filters visible and offers clear filters", async ({

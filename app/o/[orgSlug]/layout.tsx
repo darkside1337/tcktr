@@ -3,6 +3,7 @@ import { AppHeader } from "../../../components/shared/app-header";
 import { SidebarNav } from "../../../components/shared/sidebar-nav";
 import { getVerifiedClaims, getVerifiedUser } from "../../../lib/auth/server";
 import {
+  isAdministratorRole,
   isStaffRole,
   type OrganizationRole,
 } from "../../../lib/permissions/roles";
@@ -53,6 +54,7 @@ export default async function OrganizationLayout({
   const fullName = user?.user_metadata?.full_name;
   const userName = typeof fullName === "string" ? fullName : undefined;
   const organizationSlug = resolved.organization.slug;
+  const canManageSettings = isAdministratorRole(resolved.membership.role);
 
   return (
     <div className="flex min-h-svh flex-col bg-background">
@@ -68,12 +70,20 @@ export default async function OrganizationLayout({
         userEmail={user?.email ?? ""}
         userName={userName}
         navigation={
-          <SidebarNav organizationSlug={organizationSlug} idPrefix="sheet" />
+          <SidebarNav
+            organizationSlug={organizationSlug}
+            idPrefix="sheet"
+            canManageSettings={canManageSettings}
+          />
         }
       />
       <div className="flex min-h-0 flex-1">
         <aside className="hidden w-[200px] shrink-0 border-r border-border bg-card md:block">
-          <SidebarNav organizationSlug={organizationSlug} idPrefix="rail" />
+          <SidebarNav
+            organizationSlug={organizationSlug}
+            idPrefix="rail"
+            canManageSettings={canManageSettings}
+          />
         </aside>
         <main
           id="main-content"
