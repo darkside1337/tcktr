@@ -181,7 +181,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 
 **At 390.** Rows stack to 72 px carrying subject, status and time; the frame shows six of ten with the pager pinned at the foot; controls are 44 px at coarse pointers. The typed search term survives the no-matches state, and Clear filters returns to the populated list.
 
-**Code-time.** Only the row is navigable — never the row plus nested links. Search and filter live in the URL. Closed tickets stay listed. The list is the customer's own requests only; another person's ticket is P-21, not an error. Empty and no-matches differ by active filters, as P-08. Loading follows the same recipe. S-02 delivers the shell and the real list; New request, row open, search, filter and pager are disabled until S-03/S-04.
+**Code-time.** Only the row is navigable — never the row plus nested links. Search and filter live in the URL. Closed tickets stay listed. The list is the customer's own requests only; another person's ticket is P-21, not an error. Empty and no-matches differ by active filters, as P-08. Loading follows the same recipe. S-02 delivers the shell and the real list; S-03 makes New request and row open live; S-04 makes search, filter and pager live.
 
 **Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-09 and §8.4; [DESIGN §Components](DESIGN.md#components) for `RequestRow`, `CustomerHeader`. Prototype: a row opens P-11; New request opens P-12.
 
@@ -232,7 +232,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 
 **At 390.** Head 188 tall, composer 204 pinned; the resolved warning sits above the composer; no horizontal scroll. Resolved is 940/920 because the standard height clips the transcript — content-sized, not a new layout.
 
-**Code-time.** Internal notes and staff-only attachments must never reach the payload. Closed replaces the composer with a pinned notice. Resolved shows the reopen warning before the composer and keeps reply enabled. Send failure keeps the draft. Only the customer's own ticket resolves; anything else is P-21.
+**Code-time.** Internal notes and staff-only attachments must never reach the payload. Closed replaces the composer with a pinned notice. Resolved shows the reopen warning before the composer and keeps reply enabled. Send failure keeps the draft. Only the customer's own ticket resolves; anything else is P-21. S-03 delivers the head, the public initial message and the closed notice with no composer, and leaves the composer present but disabled with its reason; S-05 makes reply live and S-07 owns the reopen action.
 
 **Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-11 and §8.4; [DESIGN §Components](DESIGN.md#components) for `TicketHead`, `RequestComposer`. Prototype: back to P-09; closed returns to the list.
 
@@ -255,7 +255,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 
 **At 390.** One column, form 590 tall from y 254, with a pinned foot bar and 44 px actions. The validation state is not drawn at 390; its copy is the 1440 reading.
 
-**Code-time.** Limits are stated before upload and enforced again on submit. Uploading uses `AttachmentField` `state="uploading"` with per-file progress and the running total; the canvas shows the fields' placeholders because `Input` and `Textarea` have no value prop, and code renders the typed draft. Validation uses `aria-invalid` and `aria-describedby` with an error summary linking each field. Submit is guarded against a double submit. Rejected file, total exceeded, quota exhausted and duplicate are FLOWS copy states.
+**Code-time.** Limits are stated before upload and enforced again on submit. Uploading uses `AttachmentField` `state="uploading"` with per-file progress and the running total; the canvas shows the fields' placeholders because `Input` and `Textarea` have no value prop, and code renders the typed draft. Validation uses `aria-invalid` and `aria-describedby` with an error summary linking each field. Submit is guarded against a double submit. S-03 delivers subject, description, submit and the error summary with the attachment control disabled; S-08 makes attachments live. Rejected file, total exceeded, quota exhausted and duplicate are FLOWS copy states.
 
 **Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-12 and §8.5; [DESIGN §Components](DESIGN.md#components) for `AttachmentField`, `RequestHead`.
 

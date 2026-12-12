@@ -13,6 +13,10 @@ import {
   UnauthenticatedError,
   ValidationError,
 } from "../../lib/observability/errors";
+import {
+  consumeRateLimit,
+  INVITATION_CREATE_RATE_LIMIT,
+} from "../../lib/rate-limit";
 import { ACCEPTANCE_OUTCOMES } from "./domain/invitation";
 import { generateInvitationToken, hashInvitationToken } from "./domain/token";
 import { isActiveAdministrator } from "./queries";
@@ -246,6 +250,8 @@ export async function createInvitation(
         throw new ConflictError("email");
       }
 
+      await consumeRateLimit(tx, INVITATION_CREATE_RATE_LIMIT);
+
       const row = await insertInvitation(tx, {
         organizationId: target,
         email: parsed.email,
@@ -319,6 +325,8 @@ export async function regenerateInvitation(
       if (previous.accepted_at !== null || previous.revoked_at !== null) {
         throw new ConflictError("invitation");
       }
+
+      await consumeRateLimit(tx, INVITATION_CREATE_RATE_LIMIT);
 
       await tx.execute(
         sql`update public.invitations

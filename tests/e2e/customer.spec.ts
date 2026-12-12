@@ -3,7 +3,6 @@ import { box } from "../support/geometry";
 import { expect, test, type E2eUser, type Run } from "../support/run";
 
 const P21_HEADING = "This page does not exist";
-const ROW_REASON = "Opening a request arrives in a later release.";
 
 test.describe("P-09 customer landing and customer shell", () => {
   let run: Run;
@@ -68,12 +67,12 @@ test.describe("P-09 customer landing and customer shell", () => {
       page.getByRole("navigation", { name: "Staff navigation" }),
     ).toHaveCount(0);
 
-    // New request is in the page header, not the customer header, and is
-    // disabled with its reason.
-    const newRequest = page.getByRole("button", { name: "New request" });
-    await expect(newRequest).toHaveAttribute("aria-disabled", "true");
-    await expect(page.locator("#new-request-reason")).toHaveText(
-      "Creating a request arrives in a later release.",
+    // New request is in the page header, not the customer header, and is a
+    // live link to the create route.
+    const newRequest = page.getByRole("link", { name: "New request" });
+    await expect(newRequest).toHaveAttribute(
+      "href",
+      `/o/${orgSlug}/tickets/new`,
     );
 
     // The real toolbar: one disabled search field and one disabled status
@@ -104,11 +103,8 @@ test.describe("P-09 customer landing and customer shell", () => {
     await expect(
       page.getByText("When you write in, your request appears here."),
     ).toBeVisible();
-    const start = page.getByRole("button", { name: "Start a request" });
-    await expect(start).toHaveAttribute("aria-disabled", "true");
-    await expect(
-      page.getByText("Creating a request arrives in a later release."),
-    ).toHaveCount(2);
+    const start = page.getByRole("link", { name: "Start a request" });
+    await expect(start).toHaveAttribute("href", `/o/${orgSlug}/tickets/new`);
 
     // UI-REFERENCE P-09: 56px header, 880px centred column at 1440.
     expect(Math.round((await box(page.locator("header"))).height)).toBe(56);
@@ -285,12 +281,13 @@ test.describe("P-09 customer landing and customer shell", () => {
     await expect(own).toBeVisible();
     await expect(own).toContainText("TCK-1");
     await expect(own).toContainText("Open");
-    // Customer vocabulary: no priority or assignee, and the row is not yet a
-    // link until P-11 exists.
+    // Customer vocabulary: no priority or assignee, and the whole row is one
+    // live link to the request.
     await expect(own).not.toContainText("High");
-    await expect(page.locator(`a[href="/o/${orgSlug}/tickets/1"]`)).toHaveCount(
-      0,
-    );
+    await expect(
+      own.getByRole("link", { name: /My invoice is wrong/ }),
+    ).toHaveAttribute("href", `/o/${orgSlug}/tickets/1`);
+    await expect(own.locator("a[href]")).toHaveCount(1);
 
     const closed = page.locator("[data-request-row]", {
       hasText: "Closed request",
@@ -300,7 +297,6 @@ test.describe("P-09 customer landing and customer shell", () => {
 
     await expect(page.getByText("Another customer secret")).toHaveCount(0);
     await expect(page.getByText("Other org secret")).toHaveCount(0);
-    await expect(page.getByText(ROW_REASON)).toHaveCount(2);
   });
 
   test("no matches keeps the toolbar and clear filters returns the list", async ({

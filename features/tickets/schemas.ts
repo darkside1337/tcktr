@@ -110,3 +110,33 @@ export function buildQueueHref(
   const query = params.toString();
   return `/o/${organizationSlug}/tickets${query ? `?${query}` : ""}`;
 }
+
+export const TICKET_SUBJECT_MAX = 200;
+export const TICKET_DESCRIPTION_MAX = 10_000;
+
+export type CreateTicketInput = {
+  subject: string;
+  description: string;
+  idempotencyKey: string;
+};
+
+export type TicketFieldErrors = { subject?: string; description?: string };
+
+// P-12 input. The Copy lock owns the messages; trimming happens before the
+// length checks and nothing is coerced (a non-string never becomes a subject).
+export const createTicketInputSchema: z.ZodType<CreateTicketInput> = z.object({
+  subject: z
+    .string()
+    .trim()
+    .min(1, "Enter a subject.")
+    .max(TICKET_SUBJECT_MAX, "Keep the subject to 200 characters or fewer."),
+  description: z
+    .string()
+    .trim()
+    .min(1, "Enter a description.")
+    .max(
+      TICKET_DESCRIPTION_MAX,
+      "Keep the description to 10,000 characters or fewer.",
+    ),
+  idempotencyKey: z.uuid(),
+});

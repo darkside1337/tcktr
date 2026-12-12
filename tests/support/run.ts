@@ -54,6 +54,13 @@ export type TicketSeed = {
   priority?: TicketPriority;
 };
 
+export type MessageSeed = {
+  ticketId: string;
+  authorUserId: string;
+  visibility: "public" | "internal";
+  body: string;
+};
+
 export type InvitationSeed = {
   organizationId: string;
   email: string;
@@ -229,6 +236,25 @@ export class Run {
     this.track("tickets", ticketId);
 
     return ticketId;
+  }
+
+  async seedMessage(seed: MessageSeed): Promise<string> {
+    const inserted = await this.pg.query<{ id: string }>(
+      `insert into public.messages
+         (organization_id, ticket_id, author_user_id, visibility, body)
+       select t.organization_id, t.id, $2, $3, $4
+         from public.tickets t
+        where t.id = $1
+       returning id`,
+      [seed.ticketId, seed.authorUserId, seed.visibility, seed.body],
+    );
+    const messageId = inserted.rows[0]?.id;
+    if (!messageId) {
+      throw new Error(`Could not seed a message for ticket ${seed.ticketId}`);
+    }
+
+    this.track("messages", messageId);
+    return messageId;
   }
 
   // A real invitation with the production token hash, so the P-14 row states

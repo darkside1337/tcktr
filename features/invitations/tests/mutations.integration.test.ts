@@ -1,6 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  afterEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
 import { getPool } from "../../../lib/db/client";
 import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
 import {
@@ -14,6 +22,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  RateLimitError,
   UnauthenticatedError,
   ValidationError,
 } from "../../../lib/observability/errors";
@@ -45,6 +54,12 @@ const ids = invitationWorkspaceIds({
 });
 
 const fixtureProfiles = fixtureProfileIds(ids);
+
+// Dedicated owner and organisation for the per-user cap cases. They never
+// share a counter with the identity or acceptance fixtures above.
+const capUser = randomUUID();
+const capOrganization = randomUUID();
+const capOrganizationSlug = `p2-invitation-cap-${RUN_ID}`;
 
 let postgres: pg.Client;
 let slugCounter = 0;
@@ -104,6 +119,44 @@ async function invitationCount(organizationId: string): Promise<number> {
     [organizationId],
   );
   return Number(result.rows[0].total);
+}
+
+async function invitationAuditCount(organizationId: string): Promise<number> {
+  const result = await postgres.query<{ total: string }>(
+    `select count(*)::text as total from public.audit_events
+      where organization_id = $1 and event_type like 'invitation.%'`,
+    [organizationId],
+  );
+  return Number(result.rows[0].total);
+}
+
+async function clearRateLimitCounters(
+  userIds: readonly string[],
+): Promise<void> {
+  if (userIds.length === 0) {
+    return;
+  }
+  await postgres.query(
+    "delete from private.rate_limit_counters where user_id = any($1::uuid[])",
+    [[...userIds]],
+  );
+}
+
+async function seedCapInvitation(): Promise<{
+  invitationId: string;
+  token: string;
+  tokenHash: string;
+}> {
+  const token = generateInvitationToken();
+  const tokenHash = hashInvitationToken(token);
+  const invitation = await postgres.query<{ id: string }>(
+    `insert into public.invitations
+       (organization_id, email, role, token_hash, expires_at, invited_by)
+     values ($1, $2, 'customer', $3, now() + interval '7 days', $4)
+     returning id`,
+    [capOrganization, `cap-resend-${RUN_ID}@example.test`, tokenHash, capUser],
+  );
+  return { invitationId: invitation.rows[0].id, token, tokenHash };
 }
 
 type MembershipSeed = { role: string; status: string };
@@ -293,9 +346,32 @@ beforeAll(async () => {
     organizationNames: ["Invitation Org A", "Invitation Org B"],
     organizationSlugs: ["p2-invitation-org-a", "p2-invitation-org-b"],
   });
+
+  await postgres.query(
+    "insert into public.profiles (id, display_name) values ($1, $2)",
+    [capUser, "Invitation Cap Owner"],
+  );
+  await postgres.query(
+    "insert into public.organizations (id, name, slug) values ($1, $2, $3)",
+    [capOrganization, "Invitation Cap Org", capOrganizationSlug],
+  );
+  await postgres.query(
+    "insert into public.organization_slugs (slug, organization_id) values ($1, $2)",
+    [capOrganizationSlug, capOrganization],
+  );
+  await postgres.query(
+    "insert into public.memberships (organization_id, user_id, role, status) values ($1, $2, 'owner', 'active')",
+    [capOrganization, capUser],
+  );
+  createdOrganizationIds.add(capOrganization);
+  seededProfileIds.add(capUser);
+
+  await clearRateLimitCounters([...fixtureProfiles, capUser]);
 });
 
 afterAll(async () => {
+  await clearRateLimitCounters([...fixtureProfiles, ...seededProfileIds]);
+
   await deleteRunOwnedRows(postgres, {
     organizationIds: [ids.orgA, ids.orgB, ...createdOrganizationIds],
     userIds: [...fixtureProfiles, ...seededProfileIds],
@@ -605,6 +681,78 @@ describe("regenerateInvitation", () => {
     } finally {
       await lock.end();
     }
+  });
+});
+
+describe("invitation rate limit", () => {
+  beforeEach(async () => {
+    await clearRateLimitCounters([capUser]);
+  });
+
+  afterEach(async () => {
+    await clearRateLimitCounters([capUser]);
+  });
+
+  it("rejects the 21st invitation for one user without writing a row", async () => {
+    for (let index = 1; index <= 20; index += 1) {
+      await createInvitation(claimsFor(capUser), capOrganization, {
+        email: `cap-create-${RUN_ID}-${index}@example.test`,
+        role: "customer",
+      });
+    }
+
+    expect(await invitationCount(capOrganization)).toBe(20);
+    expect(await invitationAuditCount(capOrganization)).toBe(20);
+
+    const error = await createInvitation(claimsFor(capUser), capOrganization, {
+      email: `cap-create-${RUN_ID}-21@example.test`,
+      role: "customer",
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(RateLimitError);
+    expect((error as RateLimitError).retryAfterSeconds).toBeGreaterThan(0);
+    expect((error as RateLimitError).retryAfterSeconds).toBeLessThanOrEqual(
+      3600,
+    );
+    expect(await invitationCount(capOrganization)).toBe(20);
+    expect(await invitationAuditCount(capOrganization)).toBe(20);
+  });
+
+  it("counts resend against the same bucket and keeps the old link valid when rejected", async () => {
+    let current = await seedCapInvitation();
+    const beforeCount = await invitationCount(capOrganization);
+    const beforeAudit = await invitationAuditCount(capOrganization);
+
+    for (let index = 0; index < 20; index += 1) {
+      const regenerated = await regenerateInvitation(
+        claimsFor(capUser),
+        capOrganization,
+        current.invitationId,
+      );
+      current = {
+        invitationId: regenerated.invitationId,
+        token: regenerated.token,
+        tokenHash: hashInvitationToken(regenerated.token),
+      };
+    }
+
+    expect(await invitationCount(capOrganization)).toBe(beforeCount + 20);
+    expect(await invitationAuditCount(capOrganization)).toBe(beforeAudit + 20);
+
+    const error = await regenerateInvitation(
+      claimsFor(capUser),
+      capOrganization,
+      current.invitationId,
+    ).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(RateLimitError);
+    expect(await invitationCount(capOrganization)).toBe(beforeCount + 20);
+    expect(await invitationAuditCount(capOrganization)).toBe(beforeAudit + 20);
+
+    const unchanged = await invitationRow(current.invitationId);
+    expect(unchanged.accepted_at).toBeNull();
+    expect(unchanged.revoked_at).toBeNull();
+    expect(unchanged.token_hash).toBe(current.tokenHash);
   });
 });
 

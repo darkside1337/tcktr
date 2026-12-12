@@ -72,7 +72,9 @@ const expectedPolicies = [
 
 const expectedFunctions = [
   "accept_invitation",
+  "assign_ticket_number",
   "can_view_ticket",
+  "consume_rate_limit",
   "create_organization",
   "current_user_id",
   "enforce_ticket_membership_roles",
@@ -94,9 +96,13 @@ const expectedTriggers = [
   "organizations_record_slug",
   "organizations_set_updated_at",
   "profiles_set_updated_at",
+  "tickets_assign_number",
   "tickets_enforce_membership_roles",
   "tickets_set_updated_at",
 ];
+
+const expectedPrivateTables = ["rate_limit_counters"];
+const privateCounterRoles = ["PUBLIC", "anon", "authenticated", "service_role", "tcktr_login", "tcktr_app"];
 
 const expectedIndexes = [
   "audit_events_organization_id_created_at_idx",
@@ -289,6 +295,51 @@ async function collect(client) {
     `)
   ).rows.map((row) => row.name);
 
+  const privateTables = (
+    await client.query(`
+      select c.relname as name,
+             c.relrowsecurity as rls,
+             c.relforcerowsecurity as force_rls,
+             c.relowner::regrole::text as owner
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'private' and c.relkind in ('r', 'p')
+      order by 1
+    `)
+  ).rows;
+
+  const privatePolicies = (
+    await client.query(`
+      select schemaname as schema, tablename as table, policyname as name,
+             permissive, roles::text as roles, cmd, qual, with_check
+      from pg_policies
+      where schemaname = 'private'
+      order by 1, 2
+    `)
+  ).rows;
+
+  const privateTableGrants = (
+    await client.query(`
+      select grantee, table_name as table, privilege_type as privilege
+      from information_schema.role_table_grants
+      where table_schema = 'private'
+      order by 1, 2, 3
+    `)
+  ).rows;
+
+  const privatePrimaryKeys = (
+    await client.query(`
+      select c.relname as table,
+             con.conname as name,
+             pg_get_constraintdef(con.oid) as definition
+      from pg_constraint con
+      join pg_class c on c.oid = con.conrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'private' and con.contype = 'p'
+      order by 1
+    `)
+  ).rows;
+
   return {
     tables,
     roles,
@@ -301,11 +352,26 @@ async function collect(client) {
     routineGrants,
     schemaPrivileges,
     indexes,
+    privateTables,
+    privatePolicies,
+    privateTableGrants,
+    privatePrimaryKeys,
   };
 }
 
 function assertChecks(data, failures, { skipSnapshot = false } = {}) {
-  const { tables, roles, roleMemberships, policies, functions, triggers } = data;
+  const {
+    tables,
+    roles,
+    roleMemberships,
+    policies,
+    functions,
+    triggers,
+    privateTables,
+    privatePolicies,
+    privateTableGrants,
+    privatePrimaryKeys,
+  } = data;
 
   // 1. Generated coverage over every public table.
   const tableNames = tables.map((table) => table.name);
@@ -480,7 +546,51 @@ function assertChecks(data, failures, { skipSnapshot = false } = {}) {
     }
   }
 
-  // 4. Normalized snapshot.
+  // 4. Private counter tables: present, owned by postgres, FORCE RLS, the
+  //    composite primary key, no policies and no API/app privilege.
+  const privateTableNames = privateTables.map((table) => table.name);
+  if (JSON.stringify(privateTableNames) !== JSON.stringify(expectedPrivateTables)) {
+    failures.push(
+      `private tables: private tables are [${privateTableNames.join(", ")}], expected [${expectedPrivateTables.join(", ")}]`,
+    );
+  }
+  for (const table of privateTables) {
+    if (table.owner !== "postgres") {
+      failures.push(`private tables: private.${table.name} must be owned by postgres, not ${table.owner}`);
+    }
+    if (!table.rls) {
+      failures.push(`private tables: private.${table.name} does not have row level security enabled`);
+    }
+    if (!table.force_rls) {
+      failures.push(`private tables: private.${table.name} does not have FORCE row level security`);
+    }
+  }
+  if (privatePolicies.length > 0) {
+    failures.push(
+      `private tables: private schema must have no policies, found [${privatePolicies.map((policy) => policy.name).join(", ")}]`,
+    );
+  }
+  const counterPk = privatePrimaryKeys.find(
+    (row) => row.table === "rate_limit_counters",
+  );
+  if (counterPk?.definition !== "PRIMARY KEY (user_id, bucket, window_start)") {
+    failures.push(
+      `private tables: private.rate_limit_counters primary key is ${counterPk?.definition ?? "missing"}, expected PRIMARY KEY (user_id, bucket, window_start)`,
+    );
+  }
+  for (const row of privateTableGrants) {
+    if (privateCounterRoles.includes(row.grantee)) {
+      failures.push(
+        `grants: ${row.grantee} must not have ${row.privilege} on private.${row.table}`,
+      );
+    } else if (!knownTableGrantees.has(row.grantee)) {
+      failures.push(
+        `grants: unexpected grantee ${row.grantee} has ${row.privilege} on private.${row.table}`,
+      );
+    }
+  }
+
+  // 5. Normalized snapshot.
   const relevantTableGrants = data.tableGrants.filter((row) =>
     relevantGrantees.has(row.grantee),
   );
@@ -531,6 +641,10 @@ function assertChecks(data, failures, { skipSnapshot = false } = {}) {
     routineGrants: sorted(relevantRoutineGrants),
     schemaPrivileges: sorted(data.schemaPrivileges),
     indexes: sorted(data.indexes),
+    privateTables: sorted(privateTables),
+    privatePolicies: sorted(privatePolicies),
+    privatePrimaryKeys: sorted(privatePrimaryKeys),
+    privateTableGrants: sorted(privateTableGrants),
   };
   const hash = createHash("sha256")
     .update(JSON.stringify(canonical))
@@ -546,6 +660,7 @@ function assertChecks(data, failures, { skipSnapshot = false } = {}) {
       relevantRoutineGrants.length +
       data.schemaPrivileges.length,
     indexes: data.indexes.length,
+    privateTables: privateTables.length,
   };
 
   if (!skipSnapshot) {
@@ -630,11 +745,25 @@ try {
     );
     await client.query("alter function private.preview_invitation(text) security definer");
 
+    await client.query(
+      "grant select on private.rate_limit_counters to tcktr_login",
+    );
+    const privateGrantMutated = await run(client, { skipSnapshot: true });
+    const privateGrantFailure = privateGrantMutated.failures.some(
+      (failure) =>
+        failure.includes("rate_limit_counters") &&
+        failure.includes("tcktr_login"),
+    );
+    await client.query(
+      "revoke select on private.rate_limit_counters from tcktr_login",
+    );
+
     report(mutated.failures);
     report(definerMutated.failures);
+    report(privateGrantMutated.failures);
 
     const rejected =
-      mutated.failures.length > 0 && coverageFailure && grantFailure && definerFailure;
+      mutated.failures.length > 0 && coverageFailure && grantFailure && definerFailure && privateGrantFailure;
     if (!rejected) {
       console.error("db gate: selftest FAILED — the gate did not reject the mutated schema");
       process.exit(1);
