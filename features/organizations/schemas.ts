@@ -51,6 +51,10 @@ export const organizationSlugSchema = z
     "That address is reserved. Choose another.",
   );
 
+export const organizationIdSchema = z
+  .string()
+  .uuid("That organisation could not be identified.");
+
 export const createOrganizationInputSchema = z.object({
   name: organizationNameSchema,
   slug: organizationSlugSchema,
@@ -58,4 +62,21 @@ export const createOrganizationInputSchema = z.object({
 
 export type CreateOrganizationInput = z.infer<
   typeof createOrganizationInputSchema
+>;
+
+export const updateOrganizationInputSchema = z.object({
+  name: organizationNameSchema,
+  slug: organizationSlugSchema,
+});
+
+export type UpdateOrganizationInput = z.infer<
+  typeof updateOrganizationInputSchema
+>;
+
+export const updateOrganizationTargetSchema = z.object({
+  organizationId: organizationIdSchema,
+});
+
+export type UpdateOrganizationTarget = z.infer<
+  typeof updateOrganizationTargetSchema
 >;

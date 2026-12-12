@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ConflictError,
+  ForbiddenError,
+  NotFoundError,
   UnauthenticatedError,
   ValidationError,
 } from "../../../lib/observability/errors";
@@ -9,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
   ensureProfile: vi.fn(),
   createOrganization: vi.fn(),
+  updateOrganization: vi.fn(),
   revalidatePath: vi.fn(),
   redirect: vi.fn(),
 }));
@@ -23,9 +26,10 @@ vi.mock("../../../lib/auth/ensure-profile", () => ({
 }));
 vi.mock("../mutations", () => ({
   createOrganization: mocks.createOrganization,
+  updateOrganization: mocks.updateOrganization,
 }));
 
-import { createOrganizationAction } from "../actions";
+import { createOrganizationAction, updateOrganizationAction } from "../actions";
 
 const user = {
   id: "91000000-0000-4000-8000-000000000001",
@@ -161,6 +165,256 @@ describe("createOrganizationAction", () => {
 
     expect(state).toMatchObject({ status: "error", code: "unknown" });
     expect(state.status === "error" && state.notice).toBeTruthy();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+});
+
+const organizationId = "9a100000-0000-4000-8000-000000000002";
+
+function updateForm(values: {
+  organizationId?: string;
+  name?: string;
+  slug?: string;
+}): FormData {
+  const formData = new FormData();
+  formData.set("organizationId", values.organizationId ?? organizationId);
+  if (values.name !== undefined) formData.set("name", values.name);
+  if (values.slug !== undefined) formData.set("slug", values.slug);
+  return formData;
+}
+
+const revalidated = [
+  ["/organisations"],
+  ["/o/[orgSlug]", "layout"],
+  ["/o/[orgSlug]/settings", "page"],
+];
+
+describe("updateOrganizationAction", () => {
+  it("revalidates in order and redirects to ?saved=1 after a name-only save", async () => {
+    mocks.updateOrganization.mockResolvedValue({
+      organizationId,
+      name: "Northwind",
+      slug: "northwind",
+      previousSlug: "northwind",
+      slugChanged: false,
+    });
+
+    await expect(
+      updateOrganizationAction(
+        idle,
+        updateForm({ name: "  Northwind ", slug: "northwind" }),
+      ),
+    ).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(mocks.ensureProfile).not.toHaveBeenCalled();
+    expect(mocks.updateOrganization).toHaveBeenCalledWith(
+      { sub: user.id, claims: { sub: user.id } },
+      organizationId,
+      { name: "Northwind", slug: "northwind" },
+    );
+    expect(mocks.revalidatePath.mock.calls).toEqual(revalidated);
+    expect(mocks.redirect).toHaveBeenCalledTimes(1);
+    expect(mocks.redirect).toHaveBeenCalledWith(
+      "/o/northwind/settings?saved=1",
+    );
+  });
+
+  it("redirects to the new URL after a slug change", async () => {
+    mocks.updateOrganization.mockResolvedValue({
+      organizationId,
+      name: "Northwind",
+      slug: "northwind-hq",
+      previousSlug: "northwind",
+      slugChanged: true,
+    });
+
+    await expect(
+      updateOrganizationAction(
+        idle,
+        updateForm({ name: "Northwind", slug: "northwind-hq" }),
+      ),
+    ).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(mocks.revalidatePath.mock.calls).toEqual(revalidated);
+    expect(mocks.redirect).toHaveBeenCalledTimes(1);
+    expect(mocks.redirect).toHaveBeenCalledWith(
+      "/o/northwind-hq/settings?saved=1",
+    );
+  });
+
+  it("returns field errors and a summary for invalid input without mutating", async () => {
+    const state = await updateOrganizationAction(
+      idle,
+      updateForm({ name: "   ", slug: "login" }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      notice: "Check 2 fields and try again.",
+      values: { organizationId, name: "   ", slug: "login" },
+    });
+    expect(state.status === "error" && state.fieldErrors.name).toBeTruthy();
+    expect(state.status === "error" && state.fieldErrors.slug).toBeTruthy();
+    expect(mocks.updateOrganization).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid organisation id without mutating", async () => {
+    const state = await updateOrganizationAction(
+      idle,
+      updateForm({
+        organizationId: "not-a-uuid",
+        name: "Northwind",
+        slug: "northwind",
+      }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      notice:
+        "That organisation could not be identified. Reload the page and try again.",
+      values: {
+        organizationId: "not-a-uuid",
+        name: "Northwind",
+        slug: "northwind",
+      },
+    });
+    expect(state.status === "error" && state.fieldErrors).toEqual({});
+    expect(mocks.updateOrganization).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("maps a slug conflict to a field error with an -hq suggestion", async () => {
+    mocks.updateOrganization.mockRejectedValue(new ConflictError("slug"));
+
+    const state = await updateOrganizationAction(
+      idle,
+      updateForm({ name: "Northwind", slug: "northwind" }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "conflict",
+      values: { organizationId, name: "Northwind", slug: "northwind" },
+    });
+    expect(state.status === "error" && state.fieldErrors.slug).toBe(
+      "That address is already in use. Try northwind-hq.",
+    );
+    expect(state.status === "error" && state.fieldErrors.name).toBeUndefined();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("omits the suggestion when -hq would pass the slug limit", async () => {
+    const slug = "a".repeat(64);
+    mocks.updateOrganization.mockRejectedValue(new ConflictError("slug"));
+
+    const state = await updateOrganizationAction(
+      idle,
+      updateForm({ name: "Northwind", slug }),
+    );
+
+    expect(state).toMatchObject({ status: "error", code: "conflict" });
+    const fieldError =
+      state.status === "error" ? state.fieldErrors.slug : undefined;
+    expect(fieldError).toBe("That address is already in use. Choose another.");
+    expect(fieldError).not.toContain("Try");
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("returns a non-leaking notice when the caller is forbidden", async () => {
+    mocks.updateOrganization.mockRejectedValue(new ForbiddenError());
+
+    const state = await updateOrganizationAction(
+      idle,
+      updateForm({ name: "Northwind", slug: "northwind" }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "forbidden",
+      notice: "You cannot change these settings.",
+      values: { organizationId, name: "Northwind", slug: "northwind" },
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("returns the same non-leaking notice when the organisation is not found", async () => {
+    mocks.updateOrganization.mockRejectedValue(new NotFoundError());
+
+    const state = await updateOrganizationAction(
+      idle,
+      updateForm({ name: "Northwind", slug: "northwind" }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "not-found",
+      notice: "You cannot change these settings.",
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("preserves the submitted values when the session has expired", async () => {
+    mocks.requireUser.mockRejectedValue(new UnauthenticatedError());
+
+    const state = await updateOrganizationAction(
+      idle,
+      updateForm({ name: "Northwind", slug: "northwind" }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "unauthenticated",
+      values: { organizationId, name: "Northwind", slug: "northwind" },
+    });
+    expect(state.status === "error" && state.notice).toBeTruthy();
+    expect(mocks.ensureProfile).not.toHaveBeenCalled();
+    expect(mocks.updateOrganization).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("returns a mutation ValidationError with the values preserved", async () => {
+    mocks.updateOrganization.mockRejectedValue(
+      new ValidationError("That organisation address is reserved."),
+    );
+
+    const state = await updateOrganizationAction(
+      idle,
+      updateForm({ name: "Northwind", slug: "northwind" }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      notice: "That organisation address is reserved.",
+      values: { organizationId, name: "Northwind", slug: "northwind" },
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("returns a notice instead of throwing an unexpected failure", async () => {
+    mocks.updateOrganization.mockRejectedValue(new Error("boom"));
+
+    const state = await updateOrganizationAction(
+      idle,
+      updateForm({ name: "Northwind", slug: "northwind" }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "unknown",
+      values: { organizationId, name: "Northwind", slug: "northwind" },
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
 });

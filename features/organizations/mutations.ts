@@ -6,12 +6,17 @@ import {
 } from "../../lib/db/with-user-transaction";
 import {
   ConflictError,
+  ForbiddenError,
+  NotFoundError,
   UnauthenticatedError,
   ValidationError,
 } from "../../lib/observability/errors";
 import {
   createOrganizationInputSchema,
+  organizationIdSchema,
+  updateOrganizationInputSchema,
   type CreateOrganizationInput,
+  type UpdateOrganizationInput,
 } from "./schemas";
 
 export type CreatedOrganization = {
@@ -34,6 +39,97 @@ function postgresErrorCode(error: unknown): string | undefined {
   }
 
   return undefined;
+}
+
+export type UpdatedOrganization = {
+  organizationId: string;
+  name: string;
+  slug: string;
+  previousSlug: string;
+  slugChanged: boolean;
+};
+
+export async function updateOrganization(
+  verifiedClaims: VerifiedClaims | null,
+  organizationId: string,
+  input: UpdateOrganizationInput,
+): Promise<UpdatedOrganization> {
+  if (!verifiedClaims) {
+    throw new UnauthenticatedError();
+  }
+
+  const target = organizationIdSchema.safeParse(organizationId);
+  if (!target.success) {
+    throw new ValidationError(
+      target.error.issues[0]?.message ?? "Invalid organisation",
+    );
+  }
+
+  const parsed = updateOrganizationInputSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new ValidationError(
+      parsed.error.issues[0]?.message ?? "Invalid organisation",
+    );
+  }
+
+  try {
+    return await withUserTransaction(verifiedClaims, async (tx) => {
+      const identity = await tx.execute<{ id: string | null }>(
+        sql`select private.current_user_id()::text as id`,
+        "objects",
+      );
+      if (!identity[0]?.id) {
+        throw new UnauthenticatedError();
+      }
+
+      const capability = await tx.execute<{ allowed: boolean }>(
+        sql`select private.is_active_admin_or_owner(${target.data}) as allowed`,
+        "objects",
+      );
+      if (!capability[0]?.allowed) {
+        throw new ForbiddenError();
+      }
+
+      const current = await tx.execute<{ slug: string }>(
+        sql`select slug from public.organizations where id = ${target.data}`,
+        "objects",
+      );
+      const previousSlug = current[0]?.slug;
+      if (!previousSlug) {
+        throw new NotFoundError();
+      }
+
+      // The P1 trigger appends the new slug to organization_slugs; this
+      // mutation must not write history itself (SPEC §6.5 P-10).
+      const updated = await tx.execute<{ name: string; slug: string }>(
+        sql`update public.organizations
+               set name = ${parsed.data.name}, slug = ${parsed.data.slug}
+             where id = ${target.data}
+             returning name, slug`,
+        "objects",
+      );
+      const row = updated[0];
+      if (!row) {
+        throw new NotFoundError();
+      }
+
+      return {
+        organizationId: target.data,
+        name: row.name,
+        slug: row.slug,
+        previousSlug,
+        slugChanged: row.slug !== previousSlug,
+      };
+    });
+  } catch (error) {
+    // Another organisation's current slug (organizations_slug_key) or a
+    // historical slug rejected by the trigger are both the slug field.
+    if (postgresErrorCode(error) === "23505") {
+      throw new ConflictError("slug");
+    }
+
+    throw error;
+  }
 }
 
 export async function createOrganization(

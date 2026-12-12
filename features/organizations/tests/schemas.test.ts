@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   createOrganizationInputSchema,
   deriveSlug,
+  organizationIdSchema,
   organizationNameSchema,
   organizationSlugSchema,
   RESERVED_SLUGS,
   SLUG_MAX_LENGTH,
+  updateOrganizationInputSchema,
+  updateOrganizationTargetSchema,
 } from "../schemas";
 
 describe("deriveSlug", () => {
@@ -141,5 +144,57 @@ describe("createOrganizationInputSchema", () => {
 
     expect(parsed.success).toBe(false);
     expect(parsed.error?.issues[0]?.path).toEqual(["slug"]);
+  });
+});
+
+describe("updateOrganizationInputSchema", () => {
+  it("accepts and trims the same values as creation", () => {
+    const parsed = updateOrganizationInputSchema.safeParse({
+      name: "  Northwind Support ",
+      slug: " northwind-support ",
+    });
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.data).toEqual({
+      name: "Northwind Support",
+      slug: "northwind-support",
+    });
+  });
+
+  it("rejects a blank name, bad slug, reserved slug and over-length values", () => {
+    const invalid = [
+      { name: "   ", slug: "northwind" },
+      { name: "Northwind", slug: "Not A Slug" },
+      { name: "Northwind", slug: "login" },
+      { name: "a".repeat(81), slug: "northwind" },
+      { name: "Northwind", slug: "a".repeat(SLUG_MAX_LENGTH + 1) },
+    ];
+
+    for (const input of invalid) {
+      expect(updateOrganizationInputSchema.safeParse(input).success).toBe(
+        false,
+      );
+    }
+  });
+});
+
+describe("updateOrganizationTargetSchema", () => {
+  it("accepts a UUID organisation id", () => {
+    const parsed = updateOrganizationTargetSchema.safeParse({
+      organizationId: "9a100000-0000-4000-8000-000000000002",
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
+  it("rejects a non-UUID organisation id", () => {
+    for (const organizationId of ["", "not-a-uuid", "1234"]) {
+      expect(organizationIdSchema.safeParse(organizationId).success).toBe(
+        false,
+      );
+      expect(
+        updateOrganizationTargetSchema.safeParse({ organizationId }).success,
+      ).toBe(false);
+    }
   });
 });

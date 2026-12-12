@@ -7,11 +7,23 @@ import { requireUser } from "../../lib/auth/server";
 import type { VerifiedClaims } from "../../lib/db/with-user-transaction";
 import {
   ConflictError,
+  ForbiddenError,
+  NotFoundError,
   UnauthenticatedError,
   ValidationError,
 } from "../../lib/observability/errors";
-import { createOrganization } from "./mutations";
-import { createOrganizationInputSchema } from "./schemas";
+import {
+  createOrganization,
+  updateOrganization,
+  type UpdatedOrganization,
+} from "./mutations";
+import {
+  createOrganizationInputSchema,
+  organizationIdSchema,
+  organizationSlugSchema,
+  updateOrganizationInputSchema,
+  SLUG_MAX_LENGTH,
+} from "./schemas";
 
 export type OrganizationFormValues = {
   name: string;
@@ -29,6 +41,30 @@ export type CreateOrganizationActionState =
       fieldErrors: { name?: string; slug?: string };
       notice: string;
       values: OrganizationFormValues;
+    };
+
+export type UpdateOrganizationFormValues = {
+  organizationId: string;
+  name: string;
+  slug: string;
+};
+
+export type UpdateOrganizationActionErrorCode =
+  | "validation"
+  | "conflict"
+  | "forbidden"
+  | "not-found"
+  | "unauthenticated"
+  | "unknown";
+
+export type UpdateOrganizationActionState =
+  | { status: "idle" }
+  | {
+      status: "error";
+      code: UpdateOrganizationActionErrorCode;
+      fieldErrors: { name?: string; slug?: string };
+      notice: string;
+      values: UpdateOrganizationFormValues;
     };
 
 function readValues(formData: FormData): OrganizationFormValues {
@@ -121,4 +157,137 @@ export async function createOrganizationAction(
   revalidatePath("/organisations");
   revalidatePath("/o/[orgSlug]/tickets", "page");
   redirect(`/o/${created.slug}/tickets`);
+}
+
+function readUpdateValues(formData: FormData): UpdateOrganizationFormValues {
+  const organizationId = formData.get("organizationId");
+  const name = formData.get("name");
+  const slug = formData.get("slug");
+
+  return {
+    organizationId: typeof organizationId === "string" ? organizationId : "",
+    name: typeof name === "string" ? name : "",
+    slug: typeof slug === "string" ? slug : "",
+  };
+}
+
+function updateErrorState(
+  code: UpdateOrganizationActionErrorCode,
+  values: UpdateOrganizationFormValues,
+  notice: string,
+  fieldErrors: { name?: string; slug?: string } = {},
+): UpdateOrganizationActionState {
+  return { status: "error", code, fieldErrors, notice, values };
+}
+
+function fieldErrorSummary(count: number): string {
+  return count === 1
+    ? "Check 1 field and try again."
+    : `Check ${count} fields and try again.`;
+}
+
+function conflictFieldError(slug: string): string {
+  const notice = "That address is already in use.";
+  const suggestedSlug = `${slug}-hq`;
+
+  if (
+    suggestedSlug.length <= SLUG_MAX_LENGTH &&
+    organizationSlugSchema.safeParse(suggestedSlug).success
+  ) {
+    return `${notice} Try ${suggestedSlug}.`;
+  }
+
+  return `${notice} Choose another.`;
+}
+
+export async function updateOrganizationAction(
+  _prevState: UpdateOrganizationActionState,
+  formData: FormData,
+): Promise<UpdateOrganizationActionState> {
+  const values = readUpdateValues(formData);
+  let updated: UpdatedOrganization;
+
+  try {
+    const user = await requireUser();
+
+    const target = organizationIdSchema.safeParse(values.organizationId);
+    const parsed = updateOrganizationInputSchema.safeParse({
+      name: values.name,
+      slug: values.slug,
+    });
+
+    if (!target.success || !parsed.success) {
+      const fieldErrors: { name?: string; slug?: string } = {};
+
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) {
+          const field = issue.path[0];
+          if (field === "name" && !fieldErrors.name) {
+            fieldErrors.name = issue.message;
+          }
+          if (field === "slug" && !fieldErrors.slug) {
+            fieldErrors.slug = issue.message;
+          }
+        }
+      }
+
+      const count = Object.keys(fieldErrors).length;
+      return updateErrorState(
+        "validation",
+        values,
+        count > 0
+          ? fieldErrorSummary(count)
+          : "That organisation could not be identified. Reload the page and try again.",
+        fieldErrors,
+      );
+    }
+
+    updated = await updateOrganization(
+      claimsForUser(user),
+      target.data,
+      parsed.data,
+    );
+  } catch (error) {
+    if (error instanceof UnauthenticatedError) {
+      return updateErrorState(
+        "unauthenticated",
+        values,
+        "Your session has expired. Sign in again and try again.",
+      );
+    }
+
+    if (error instanceof ConflictError) {
+      return updateErrorState(
+        "conflict",
+        values,
+        "That address is already in use. Choose another and try again.",
+        { slug: conflictFieldError(values.slug.trim()) },
+      );
+    }
+
+    // Forbidden and Not Found share one notice so the response cannot be used
+    // to probe whether an organisation exists.
+    if (error instanceof ForbiddenError || error instanceof NotFoundError) {
+      return updateErrorState(
+        error instanceof ForbiddenError ? "forbidden" : "not-found",
+        values,
+        "You cannot change these settings.",
+      );
+    }
+
+    if (error instanceof ValidationError) {
+      return updateErrorState("validation", values, error.message);
+    }
+
+    return updateErrorState(
+      "unknown",
+      values,
+      "The organisation could not be updated. Nothing was changed. Try again.",
+    );
+  }
+
+  revalidatePath("/organisations");
+  revalidatePath("/o/[orgSlug]", "layout");
+  revalidatePath("/o/[orgSlug]/settings", "page");
+  redirect(`/o/${updated.slug}/settings?saved=1`);
 }
