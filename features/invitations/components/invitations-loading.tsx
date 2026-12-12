@@ -20,14 +20,14 @@ export function InvitationsLoading() {
           key={index}
           aria-hidden="true"
           style={{ gridTemplateColumns: "var(--admin-grid)" }}
-          className="flex h-[130px] flex-col justify-center gap-2 border-b border-border bg-card px-4 py-3 last:border-b-0 md:grid md:h-16 md:items-center md:gap-4 md:py-0"
+          className="flex h-[130px] flex-col justify-center gap-2 border-b border-border bg-card px-4 py-3 last:border-b-0 min-[900px]:grid min-[900px]:h-16 min-[900px]:items-center min-[900px]:gap-4 min-[900px]:py-0"
         >
           <Skeleton className="h-3 w-48 max-w-full" />
           <Skeleton className="h-3 w-16" />
           <Skeleton className="h-3 w-14" />
           <Skeleton className="h-3 w-24" />
           <Skeleton className="h-3 w-24" />
-          <Skeleton className="hidden h-3 w-8 md:block" />
+          <Skeleton className="hidden h-3 w-8 min-[900px]:block" />
         </div>
       ))}
     </div>

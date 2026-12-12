@@ -39,6 +39,11 @@ const ADMIN_GRID = {
   gridTemplateColumns: "var(--admin-grid)",
 } as React.CSSProperties;
 
+// DESIGN §Admin tables: the six-column grid is set per table, never assumed.
+const ADMIN_GRID_VARIABLE = {
+  "--admin-grid": "minmax(0, 1fr) 148px 132px 112px 128px 56px",
+} as React.CSSProperties;
+
 type InvitationsPageProps = {
   params: Promise<{ orgSlug: string }>;
 };
@@ -196,20 +201,7 @@ export default async function InvitationsPage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 p-4 md:gap-8 md:p-8">
-      <PageHeader
-        title="Invitations"
-        meta={invitationCountLabel(total)}
-        actions={
-          <Link
-            href="#create-invitation"
-            className={buttonVariants({
-              className: "w-full md:w-auto [@media(pointer:coarse)]:h-11",
-            })}
-          >
-            Create invitation
-          </Link>
-        }
-      />
+      <PageHeader title="Invitations" meta={invitationCountLabel(total)} />
 
       <InvitationsPanel organizationId={organization.id}>
         <div
@@ -225,7 +217,7 @@ export default async function InvitationsPage({
         <section
           aria-labelledby="invitations-heading"
           data-invitations-list
-          style={ADMIN_GRID}
+          style={ADMIN_GRID_VARIABLE}
           className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card"
         >
           <h2 id="invitations-heading" className="sr-only">
@@ -233,7 +225,7 @@ export default async function InvitationsPage({
           </h2>
           <div
             style={ADMIN_GRID}
-            className="hidden h-10 items-center gap-4 border-b border-border bg-surface-container px-4 text-[13px] leading-5 font-semibold text-muted-foreground md:grid"
+            className="hidden h-10 items-center gap-4 border-b border-border bg-surface-container px-4 text-[13px] leading-5 font-semibold text-muted-foreground min-[900px]:grid"
           >
             <span>Recipient</span>
             <span>Role</span>

@@ -54,8 +54,8 @@ test.describe("P-14 invitations", () => {
     ).toBeVisible();
     await expect(page.getByText("0 invitations")).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Create invitation" }).first(),
-    ).toBeVisible();
+      page.getByRole("link", { name: "Create invitation" }),
+    ).toHaveCount(1);
 
     await page.getByLabel("Email address").fill("grace.tan@northwind.co");
     await page.getByRole("button", { name: "Create invitation" }).click();
@@ -404,7 +404,7 @@ test.describe("P-14 invitations", () => {
     ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Create invitation" }),
-    ).toHaveCount(2);
+    ).toHaveCount(1);
   });
 
   test("390 stacks the row and opens the shared menu as a sheet", async ({
@@ -477,6 +477,14 @@ test.describe("P-14 invitations", () => {
 
     const rowBox = await box(page.locator("[data-invitation-row]").first());
     expect(Math.round(rowBox.height)).toBe(64);
+
+    // The six-column admin grid must actually resolve: a missing
+    // --admin-grid collapses the row to one column (the empty/stacked look).
+    const rowGrid = await page
+      .locator("[data-invitation-row]")
+      .first()
+      .evaluate((el) => getComputedStyle(el).gridTemplateColumns);
+    expect(rowGrid.trim().split(/\s+/)).toHaveLength(6);
 
     await expectNoBlockingAxe(page);
   });

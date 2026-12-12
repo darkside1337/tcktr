@@ -100,7 +100,7 @@ test.describe("coarse-pointer invitation and customer controls", () => {
     ).toBeVisible();
     await expectTouchTarget(page.getByRole("button", { name: "New request" }));
     await expectTouchTarget(
-      page.getByRole("searchbox", { name: "Search tickets" }),
+      page.getByRole("searchbox", { name: "Search requests" }),
     );
     await expectTouchTarget(page.getByRole("button", { name: "Filters" }));
     await expectTouchTarget(

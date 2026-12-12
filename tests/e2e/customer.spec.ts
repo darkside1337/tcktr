@@ -128,6 +128,21 @@ test.describe("P-09 customer landing and customer shell", () => {
     await expectNoBlockingAxe(page);
   });
 
+  test("the account menu opens with the signed-in identity and sign out", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await page.goto(`/o/${orgSlug}/tickets`);
+
+    await page.getByRole("button", { name: /Account menu for/ }).click();
+
+    await expect(
+      page.getByRole("menuitem", { name: "Sign out" }),
+    ).toBeVisible();
+    await expect(page.getByText(customer.email)).toBeVisible();
+  });
+
   test("390 reflows to the customer header and keeps search and filters on one row", async ({
     page,
     request,

@@ -8,6 +8,7 @@ import { createBrowserSupabaseClient } from "@/lib/auth/browser";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -100,14 +101,16 @@ export function HeaderActions({
           <ChevronDown aria-hidden="true" className="size-3" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
-          <DropdownMenuLabel className="flex flex-col gap-0.5">
-            {userName ? (
-              <span className="text-foreground">{userName}</span>
-            ) : null}
-            <span className="truncate font-normal text-muted-foreground">
-              {userEmail}
-            </span>
-          </DropdownMenuLabel>
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="flex flex-col gap-0.5">
+              {userName ? (
+                <span className="text-foreground">{userName}</span>
+              ) : null}
+              <span className="truncate font-normal text-muted-foreground">
+                {userEmail}
+              </span>
+            </DropdownMenuLabel>
+          </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={signOut} disabled={signingOut}>
             {signingOut ? "Signing out…" : "Sign out"}
