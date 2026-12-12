@@ -1,0 +1,439 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthenticatedError,
+  ValidationError,
+} from "../../../lib/observability/errors";
+
+const mocks = vi.hoisted(() => ({
+  requireUser: vi.fn(),
+  ensureProfile: vi.fn(),
+  createInvitation: vi.fn(),
+  regenerateInvitation: vi.fn(),
+  acceptInvitation: vi.fn(),
+  revalidatePath: vi.fn(),
+  redirect: vi.fn(),
+}));
+
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
+vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
+vi.mock("../../../lib/auth/server", () => ({
+  requireUser: mocks.requireUser,
+}));
+vi.mock("../../../lib/auth/ensure-profile", () => ({
+  ensureProfile: mocks.ensureProfile,
+}));
+vi.mock("../mutations", () => ({
+  createInvitation: mocks.createInvitation,
+  regenerateInvitation: mocks.regenerateInvitation,
+  acceptInvitation: mocks.acceptInvitation,
+}));
+
+import {
+  acceptInvitationAction,
+  createInvitationAction,
+  regenerateInvitationAction,
+} from "../actions";
+
+const user = {
+  id: "98000000-0000-4000-8000-000000000001",
+  email: "owner@example.test",
+  user_metadata: { full_name: "Owner" },
+};
+
+const ORGANIZATION_ID = "9a800000-0000-4000-8000-000000000001";
+const INVITATION_ID = "9a900000-0000-4000-8000-000000000001";
+const TOKEN = "a".repeat(43);
+const APP_URL = "http://localhost:3100";
+const EMAIL = "grace.tan@northwind.co";
+
+const idle = { status: "idle" } as const;
+
+function form(values: Record<string, string>): FormData {
+  const formData = new FormData();
+  for (const [key, value] of Object.entries(values)) {
+    formData.set(key, value);
+  }
+  return formData;
+}
+
+function createForm(values: Partial<Record<string, string>> = {}): FormData {
+  return form({
+    organizationId: ORGANIZATION_ID,
+    email: EMAIL,
+    role: "customer",
+    ...values,
+  });
+}
+
+function regenerateForm(
+  values: Partial<Record<string, string>> = {},
+): FormData {
+  return form({
+    organizationId: ORGANIZATION_ID,
+    invitationId: INVITATION_ID,
+    ...values,
+  });
+}
+
+function acceptForm(token = TOKEN): FormData {
+  return form({ token });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", APP_URL);
+  mocks.requireUser.mockResolvedValue(user);
+  mocks.ensureProfile.mockResolvedValue(undefined);
+  mocks.redirect.mockImplementation(() => {
+    throw new Error("NEXT_REDIRECT");
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("createInvitationAction", () => {
+  it("returns exactly one link and revalidates after the mutation", async () => {
+    mocks.createInvitation.mockResolvedValue({
+      invitationId: INVITATION_ID,
+      email: EMAIL,
+      role: "customer",
+      token: TOKEN,
+      expiresAt: new Date("2026-12-19T12:00:00.000Z"),
+    });
+
+    const state = await createInvitationAction(
+      idle,
+      createForm({ email: "  Grace.Tan@Northwind.CO " }),
+    );
+
+    expect(state.status).toBe("success");
+    if (state.status !== "success") {
+      throw new Error("expected a success state");
+    }
+
+    expect(state.invitation).toEqual({
+      id: INVITATION_ID,
+      email: EMAIL,
+      role: "customer",
+      expiresAt: "2026-12-19T12:00:00.000Z",
+    });
+    expect(state.link).toBe(`${APP_URL}/invite/${TOKEN}`);
+    expect(JSON.stringify(state).match(/\/invite\//g)).toHaveLength(1);
+    expect(JSON.stringify(state)).not.toContain(`invite/${TOKEN}/invite/`);
+
+    expect(mocks.createInvitation).toHaveBeenCalledWith(
+      { sub: user.id, claims: { sub: user.id } },
+      ORGANIZATION_ID,
+      { email: EMAIL, role: "customer" },
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith(
+      "/o/[orgSlug]/invitations",
+      "page",
+    );
+    expect(mocks.ensureProfile).not.toHaveBeenCalled();
+    expect(mocks.createInvitation.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.revalidatePath.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("maps a duplicate address to the email field and preserves the values", async () => {
+    mocks.createInvitation.mockRejectedValue(new ConflictError("email"));
+
+    const state = await createInvitationAction(idle, createForm());
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "conflict",
+      values: {
+        organizationId: ORGANIZATION_ID,
+        email: EMAIL,
+        role: "customer",
+      },
+    });
+    expect(state.status === "error" && state.fieldErrors.email).toBeTruthy();
+    expect(state.status === "error" && state.fieldErrors.role).toBeUndefined();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("maps forbidden, not found, session and unknown failures without losing the values", async () => {
+    const cases = [
+      [new ForbiddenError(), "forbidden"],
+      [new NotFoundError(), "not-found"],
+      [new UnauthenticatedError(), "unauthenticated"],
+      [new Error("boom"), "unknown"],
+    ] as const;
+
+    for (const [error, code] of cases) {
+      vi.clearAllMocks();
+      mocks.requireUser.mockResolvedValue(user);
+      mocks.createInvitation.mockRejectedValue(error);
+
+      const state = await createInvitationAction(idle, createForm());
+
+      expect(state).toMatchObject({
+        status: "error",
+        code,
+        values: {
+          organizationId: ORGANIZATION_ID,
+          email: EMAIL,
+          role: "customer",
+        },
+      });
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    }
+  });
+
+  it("returns field errors and does not call the mutation for invalid input", async () => {
+    const state = await createInvitationAction(
+      idle,
+      createForm({ email: "grace", role: "owner" }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      values: {
+        organizationId: ORGANIZATION_ID,
+        email: "grace",
+        role: "owner",
+      },
+    });
+    expect(state.status === "error" && state.fieldErrors.email).toBeTruthy();
+    expect(state.status === "error" && state.fieldErrors.role).toBeTruthy();
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.createInvitation).not.toHaveBeenCalled();
+  });
+
+  it("returns an unknown error when NEXT_PUBLIC_APP_URL is missing or invalid", async () => {
+    for (const value of ["", "not-a-url", "ftp://localhost:3100"]) {
+      vi.stubEnv("NEXT_PUBLIC_APP_URL", value);
+
+      const state = await createInvitationAction(idle, createForm());
+
+      expect(state).toMatchObject({
+        status: "error",
+        code: "unknown",
+        values: {
+          organizationId: ORGANIZATION_ID,
+          email: EMAIL,
+          role: "customer",
+        },
+      });
+      expect(mocks.createInvitation).not.toHaveBeenCalled();
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe("regenerateInvitationAction", () => {
+  const regenerated = {
+    invitationId: "9a900000-0000-4000-8000-000000000002",
+    previousInvitationId: INVITATION_ID,
+    email: EMAIL,
+    role: "customer" as const,
+    token: TOKEN,
+    expiresAt: new Date("2026-12-19T12:00:00.000Z"),
+  };
+
+  it("returns the new link once with the resent flag after revalidating", async () => {
+    mocks.regenerateInvitation.mockResolvedValue(regenerated);
+
+    const state = await regenerateInvitationAction(idle, regenerateForm());
+
+    expect(state.status).toBe("success");
+    if (state.status !== "success") {
+      throw new Error("expected a success state");
+    }
+
+    expect(state.resent).toBe(true);
+    expect(state.link).toBe(`${APP_URL}/invite/${TOKEN}`);
+    expect(JSON.stringify(state).match(/\/invite\//g)).toHaveLength(1);
+    expect(state.invitation.id).toBe(regenerated.invitationId);
+    expect(mocks.regenerateInvitation).toHaveBeenCalledWith(
+      { sub: user.id, claims: { sub: user.id } },
+      ORGANIZATION_ID,
+      INVITATION_ID,
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith(
+      "/o/[orgSlug]/invitations",
+      "page",
+    );
+    expect(mocks.ensureProfile).not.toHaveBeenCalled();
+  });
+
+  it("maps absent, accepted and forbidden invitations to typed states", async () => {
+    const cases = [
+      [new NotFoundError(), "not-found"],
+      [new ConflictError("invitation"), "conflict"],
+      [new ConflictError("email"), "conflict"],
+      [new ForbiddenError(), "forbidden"],
+      [new UnauthenticatedError(), "unauthenticated"],
+      [new ValidationError("Invalid invitation"), "validation"],
+      [new Error("boom"), "unknown"],
+    ] as const;
+
+    for (const [error, code] of cases) {
+      vi.clearAllMocks();
+      mocks.requireUser.mockResolvedValue(user);
+      mocks.regenerateInvitation.mockRejectedValue(error);
+
+      const state = await regenerateInvitationAction(idle, regenerateForm());
+
+      expect(state).toMatchObject({
+        status: "error",
+        code,
+        values: {
+          organizationId: ORGANIZATION_ID,
+          invitationId: INVITATION_ID,
+        },
+      });
+      expect(state.status === "error" && state.notice).toBeTruthy();
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    }
+  });
+
+  it("validates the ids before requiring a session", async () => {
+    const state = await regenerateInvitationAction(
+      idle,
+      regenerateForm({ invitationId: "not-a-uuid" }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      values: {
+        organizationId: ORGANIZATION_ID,
+        invitationId: "not-a-uuid",
+      },
+    });
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.regenerateInvitation).not.toHaveBeenCalled();
+  });
+
+  it("returns an unknown error without mutating when the app URL is missing", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+
+    const state = await regenerateInvitationAction(idle, regenerateForm());
+
+    expect(state).toMatchObject({ status: "error", code: "unknown" });
+    expect(mocks.regenerateInvitation).not.toHaveBeenCalled();
+  });
+});
+
+describe("acceptInvitationAction", () => {
+  const accepted = {
+    organizationId: ORGANIZATION_ID,
+    organizationSlug: "northwind",
+    organizationName: "Northwind",
+    role: "customer" as const,
+    membershipId: "9ab00000-0000-4000-8000-000000000001",
+    reactivated: false,
+  };
+
+  it("ensures the profile, accepts, revalidates the destination and redirects", async () => {
+    mocks.acceptInvitation.mockResolvedValue(accepted);
+
+    await expect(acceptInvitationAction(idle, acceptForm())).rejects.toThrow(
+      "NEXT_REDIRECT",
+    );
+
+    expect(mocks.ensureProfile).toHaveBeenCalledTimes(1);
+    expect(mocks.ensureProfile).toHaveBeenCalledWith(user);
+    expect(mocks.acceptInvitation).toHaveBeenCalledWith(
+      { sub: user.id, claims: { sub: user.id } },
+      TOKEN,
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith(
+      "/o/northwind/tickets",
+      "page",
+    );
+    expect(mocks.redirect).toHaveBeenCalledWith(
+      "/o/northwind/tickets?joined=1",
+    );
+    expect(mocks.acceptInvitation.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.revalidatePath.mock.invocationCallOrder[0],
+    );
+    expect(mocks.revalidatePath.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.redirect.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("returns the session-expired link without the token when the session is gone", async () => {
+    mocks.requireUser.mockRejectedValue(new UnauthenticatedError());
+
+    const state = await acceptInvitationAction(idle, acceptForm());
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "unauthenticated",
+      token: TOKEN,
+      signInHref: "/login?reason=session-expired",
+    });
+    expect(state.status === "error" && state.signInHref).not.toContain(TOKEN);
+    expect(mocks.acceptInvitation).not.toHaveBeenCalled();
+    expect(mocks.ensureProfile).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new ConflictError("invitation_expired"), "expired"],
+    [new ConflictError("invitation_revoked"), "revoked"],
+    [new ConflictError("invitation_already_accepted"), "already-accepted"],
+    [new ConflictError("membership_role_conflict"), "role-conflict"],
+    [new ConflictError("membership_has_assigned_tickets"), "assigned-tickets"],
+    [new ForbiddenError(), "forbidden"],
+    [new NotFoundError(), "not-found"],
+    [new UnauthenticatedError(), "unauthenticated"],
+    [new Error("boom"), "unknown"],
+  ] as const)(
+    "maps %s to the %s state and preserves the token",
+    async (error, code) => {
+      mocks.acceptInvitation.mockRejectedValue(error);
+
+      const state = await acceptInvitationAction(idle, acceptForm());
+
+      expect(state).toMatchObject({ status: "error", code, token: TOKEN });
+      expect(state.status === "error" && state.notice).toBeTruthy();
+      if (code === "unauthenticated") {
+        expect(state.status === "error" && state.signInHref).toBe(
+          "/login?reason=session-expired",
+        );
+      } else {
+        expect(state.status === "error" && state.signInHref).toBeUndefined();
+      }
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+      expect(mocks.redirect).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects a malformed token before authenticating or provisioning a profile", async () => {
+    const state = await acceptInvitationAction(idle, acceptForm("not-a-token"));
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      token: "not-a-token",
+    });
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.ensureProfile).not.toHaveBeenCalled();
+    expect(mocks.acceptInvitation).not.toHaveBeenCalled();
+  });
+
+  it("provisions the profile only after a session exists and before the acceptance call", async () => {
+    mocks.acceptInvitation.mockResolvedValue(accepted);
+
+    await expect(acceptInvitationAction(idle, acceptForm())).rejects.toThrow(
+      "NEXT_REDIRECT",
+    );
+
+    expect(mocks.ensureProfile.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.acceptInvitation.mock.invocationCallOrder[0],
+    );
+  });
+});
