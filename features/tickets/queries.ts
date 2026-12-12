@@ -148,3 +148,20 @@ export async function listTickets(
     };
   });
 }
+
+export type TicketDetail = {
+  id: string;
+  number: number;
+  subject: string;
+  status: TicketStatus;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export async function getTicketDetail(
+  _claims: VerifiedClaims | null,
+  _organizationId: string,
+  _ticketNumber: number,
+): Promise<TicketDetail | null> {
+  throw new Error("S-03 stub");
+}

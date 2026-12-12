@@ -110,3 +110,20 @@ export function buildQueueHref(
   const query = params.toString();
   return `/o/${organizationSlug}/tickets${query ? `?${query}` : ""}`;
 }
+
+export const TICKET_SUBJECT_MAX = 200;
+export const TICKET_DESCRIPTION_MAX = 10_000;
+
+export type CreateTicketInput = {
+  subject: string;
+  description: string;
+  idempotencyKey: string;
+};
+
+export type TicketFieldErrors = { subject?: string; description?: string };
+
+export const createTicketInputSchema: z.ZodType<CreateTicketInput> = z.object({
+  subject: z.string(),
+  description: z.string(),
+  idempotencyKey: z.uuid(),
+});
