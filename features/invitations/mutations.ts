@@ -15,6 +15,7 @@ import {
 } from "../../lib/observability/errors";
 import { ACCEPTANCE_OUTCOMES } from "./domain/invitation";
 import { generateInvitationToken, hashInvitationToken } from "./domain/token";
+import { isActiveAdministrator } from "./queries";
 import {
   acceptInvitationInputSchema,
   createInvitationInputSchema,
@@ -90,11 +91,7 @@ async function requireAdministrator(
   tx: DbTransaction,
   organizationId: string,
 ): Promise<void> {
-  const rows = await tx.execute<{ allowed: boolean }>(
-    sql`select private.is_active_admin_or_owner(${organizationId}) as allowed`,
-    "objects",
-  );
-  if (!rows[0]?.allowed) {
+  if (!(await isActiveAdministrator(tx, organizationId))) {
     throw new ForbiddenError();
   }
 }

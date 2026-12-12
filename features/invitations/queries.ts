@@ -68,7 +68,7 @@ function isoOrNull(value: Date | string | null): string | null {
 
 // The page re-verifies the role before rendering; this check keeps the query
 // itself from relying on the page (ADR-0015) and matches the RLS predicate.
-async function isAdministrator(
+export async function isActiveAdministrator(
   tx: DbTransaction,
   organizationId: string,
 ): Promise<boolean> {
@@ -90,7 +90,7 @@ export async function listInvitationsForClaims(
   }
 
   return withUserTransaction(verifiedClaims, async (tx) => {
-    if (!(await isAdministrator(tx, organizationId))) {
+    if (!(await isActiveAdministrator(tx, organizationId))) {
       return [];
     }
 
@@ -133,7 +133,7 @@ export async function countInvitationsForClaims(
   }
 
   return withUserTransaction(verifiedClaims, async (tx) => {
-    if (!(await isAdministrator(tx, organizationId))) {
+    if (!(await isActiveAdministrator(tx, organizationId))) {
       return 0;
     }
 

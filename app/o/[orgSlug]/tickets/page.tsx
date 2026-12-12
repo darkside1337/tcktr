@@ -77,47 +77,44 @@ function QueueFailure({ retryHref }: { retryHref: string }) {
   );
 }
 
-function InviteDisabled() {
-  const reasonId = "queue-invite-reason";
+function DisabledAction({
+  id,
+  label,
+  reason,
+  align,
+}: {
+  id: string;
+  label: string;
+  reason: string;
+  align: "center" | "end";
+}) {
+  const isEnd = align === "end";
 
   return (
-    <div className="flex w-full flex-col items-center gap-2">
+    <div
+      className={
+        isEnd
+          ? "flex w-full flex-col items-stretch gap-1 md:w-auto md:items-end"
+          : "flex w-full flex-col items-center gap-2"
+      }
+    >
       <button
         type="button"
         aria-disabled="true"
-        aria-describedby={reasonId}
+        aria-describedby={id}
         className="inline-flex h-9 cursor-not-allowed items-center justify-center rounded-full border border-border bg-muted px-4 text-[13px] leading-5 font-medium text-disabled [@media(pointer:coarse)]:h-11 max-md:w-full"
       >
-        Invite a customer
+        {label}
       </button>
       <p
-        id={reasonId}
-        className="text-center text-[13px] leading-5 text-muted-foreground"
+        id={id}
+        className={
+          isEnd
+            ? "text-center text-[13px] leading-5 text-muted-foreground md:text-right"
+            : "text-center text-[13px] leading-5 text-muted-foreground"
+        }
       >
-        Only owners and admins can invite customers.
-      </p>
-    </div>
-  );
-}
-
-function NewRequestDisabled() {
-  const reasonId = "new-request-reason";
-
-  return (
-    <div className="flex w-full flex-col items-stretch gap-1 md:w-auto md:items-end">
-      <button
-        type="button"
-        aria-disabled="true"
-        aria-describedby={reasonId}
-        className="inline-flex h-9 cursor-not-allowed items-center justify-center rounded-full border border-border bg-muted px-4 text-[13px] leading-5 font-medium text-disabled [@media(pointer:coarse)]:h-11 max-md:w-full"
-      >
-        New request
-      </button>
-      <p
-        id={reasonId}
-        className="text-center text-[13px] leading-5 text-muted-foreground md:text-right"
-      >
-        Creating a request arrives in a later release.
+        {reason}
       </p>
     </div>
   );
@@ -284,7 +281,12 @@ async function StaffTickets({
       Invite a customer
     </Link>
   ) : (
-    <InviteDisabled />
+    <DisabledAction
+      id="queue-invite-reason"
+      label="Invite a customer"
+      reason="Only owners and admins can invite customers."
+      align="center"
+    />
   );
 
   return (
@@ -370,7 +372,14 @@ async function CustomerTickets({
       <PageHeader
         title="Your requests"
         meta={summary ? requestCountLabel(summary.total) : undefined}
-        actions={<NewRequestDisabled />}
+        actions={
+          <DisabledAction
+            id="new-request-reason"
+            label="New request"
+            reason="Creating a request arrives in a later release."
+            align="end"
+          />
+        }
       />
 
       <section

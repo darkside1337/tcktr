@@ -9,8 +9,8 @@ import { OrganizationSettingsForm } from "../../../../features/organizations/com
 import { getVerifiedClaims } from "../../../../lib/auth/server";
 import {
   isAdministratorRole,
-  isStaffRole,
   ROLE_LABELS,
+  type OrganizationRole,
 } from "../../../../lib/permissions/roles";
 import { resolveOrganizationForClaims } from "../../../../lib/tenant/resolve-organization";
 
@@ -89,6 +89,34 @@ export default async function SettingsPage({
   );
 }
 
+type ForbiddenCopy = {
+  title: string;
+  explanation: (organizationName: string) => string;
+  actionLabel: string;
+  note: string;
+};
+
+const STAFF_FORBIDDEN_COPY: ForbiddenCopy = {
+  title: "Only owners and admins can change settings",
+  explanation: (organizationName) =>
+    `You are an agent in ${organizationName}. Organisation settings belong to owners and admins. You can still work the queue.`,
+  actionLabel: "Back to queue",
+  note: "Ask an owner or admin if something needs changing.",
+};
+
+const FORBIDDEN_COPY: Record<OrganizationRole, ForbiddenCopy> = {
+  owner: STAFF_FORBIDDEN_COPY,
+  admin: STAFF_FORBIDDEN_COPY,
+  agent: STAFF_FORBIDDEN_COPY,
+  customer: {
+    title: "Only staff can use this screen",
+    explanation: (organizationName) =>
+      `You are a customer in ${organizationName}. This screen belongs to owners, admins and agents. Your requests are still available.`,
+    actionLabel: "Back to your requests",
+    note: "Ask an owner or admin if you need something changed.",
+  },
+};
+
 function SettingsForbidden({
   organizationName,
   organizationSlug,
@@ -96,37 +124,25 @@ function SettingsForbidden({
 }: {
   organizationName: string;
   organizationSlug: string;
-  role: "owner" | "admin" | "agent" | "customer";
+  role: OrganizationRole;
 }) {
-  const isAgent = isStaffRole(role);
+  const copy = FORBIDDEN_COPY[role];
 
   return (
     <>
       <h1 className="sr-only">Organisation settings</h1>
       <RoleDenied
-        title={
-          isAgent
-            ? "Only owners and admins can change settings"
-            : "Only staff can use this screen"
-        }
-        explanation={
-          isAgent
-            ? `You are an agent in ${organizationName}. Organisation settings belong to owners and admins. You can still work the queue.`
-            : `You are a customer in ${organizationName}. This screen belongs to owners, admins and agents. Your requests are still available.`
-        }
+        title={copy.title}
+        explanation={copy.explanation(organizationName)}
         action={
           <Link
             href={`/o/${organizationSlug}/tickets`}
             className={buttonVariants()}
           >
-            {isAgent ? "Back to queue" : "Back to your requests"}
+            {copy.actionLabel}
           </Link>
         }
-        note={
-          isAgent
-            ? "Ask an owner or admin if something needs changing."
-            : "Ask an owner or admin if you need something changed."
-        }
+        note={copy.note}
       />
     </>
   );
