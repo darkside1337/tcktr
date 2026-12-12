@@ -43,12 +43,12 @@ Ticket creation with per-organisation sequential `#number`, minimal invite-only 
 **Exit criteria**
 
 - PRD §12 criteria 1, 3, 4, 5, 7 and 11 hold under test.
-- Spike B passes, including Google sign-in end to end and an invitation accepted by a verified address.
+- Spike B1 and B2 pass, including Google sign-in end to end and an invitation accepted by a verified address.
 - No SPEC §20 release blocker is open on a shipped flow.
 
 ### Complete v1
 
-Full invitation management UI (resend and cancel), internal notes, attachments with file-signature validation and atomic 500 MB organisation quota, in-app notifications with Realtime delivery, audit history views, account deletion with anonymisation, the dashboard, the accessibility gate, and end-to-end coverage.
+Invitation revocation and cancel (resend ships in S-02), internal notes, attachments with file-signature validation and atomic 500 MB organisation quota, in-app notifications with Realtime delivery, audit history views, account deletion with anonymisation, the dashboard, the accessibility gate, and end-to-end coverage.
 
 **Exit criteria**
 
@@ -71,22 +71,22 @@ Deployment from documented instructions, seeded demo data, the architecture diag
 
 `Depends on` means the slice's exit tests cannot pass earlier. Seam names are defined in [SEAMS.md](SEAMS.md); the catalogue names which apply. Screen coverage per slice is mapped in [FLOWS.md](FLOWS.md); this catalogue does not restate screens.
 
-| ID   | Slice                            | Outcome                                                                                                                                                | Depends on                         | Seams                                                                | Size |
-| ---- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- | -------------------------------------------------------------------- | ---- |
-| S-00 | Walking skeleton                 | A user signs in, creates an organisation, becomes its sole owner, and sees an empty ticket list from a real RLS-bound query.                           | —                                  | feature operation, RLS policy, journey                               | L    |
-| S-01 | Tenancy hardening                | Two organisations, switching, no cross-tenant cache bleed, a fail-closed assertion, and the drift gate running in CI.                                  | S-00                               | RLS policy, HTTP surface, journey                                    | M    |
-| S-02 | Invite and accept                | An admin invites by email; the invitee accepts with the verified Google address they signed in with and becomes a customer.                            | S-01, Spike B                      | domain, feature operation, HTTP surface, journey                     | M    |
-| S-03 | Create ticket                    | A customer creates a ticket; the per-organisation number is assigned atomically; the initial public message is written in the same transaction.        | S-02                               | domain, schema, feature operation, RLS policy                        | M    |
-| S-04 | Staff inbox                      | Staff see all organisation tickets with status, priority and assignee filters, search by number or subject, and deterministic pagination.              | S-03                               | feature operation, RLS policy, HTTP surface                          | M    |
-| S-05 | Conversation                     | Public replies work in both directions; internal notes are invisible to customers through every derived record.                                        | S-03                               | feature operation, RLS policy, journey                               | M    |
-| S-06 | Assignment                       | Admins assign any active staff member; agents self-assign only.                                                                                        | S-04                               | domain, feature operation, journey                                   | S    |
-| S-07 | Status transitions               | The approved transition matrix including reopen, with optimistic concurrency and an audit event per change.                                            | S-05                               | domain, schema, feature operation                                    | M    |
-| S-08 | Attachments                      | Up to five files and 25 MB per message; download authorised by ticket and message visibility; quota reserved at intent and reconciled.                 | S-05                               | domain, schema, feature operation, RLS policy, HTTP surface, journey | L    |
-| S-09 | Notifications and Realtime       | The approved event-to-recipient matrix, persisted transactionally, delivered as an identifier-only live signal with the documented revocation lag.     | S-07                               | domain, feature operation, RLS policy, journey                       | L    |
-| S-10 | Audit views                      | Staff see full ticket history; customers see only allowlisted status events; owners and admins see the organisation log.                               | S-07                               | feature operation, RLS policy, journey                               | M    |
-| S-11 | Account deletion                 | A non-owner deletes their account; profile anonymised, memberships marked, open tickets unassigned, history retained; an active owner is blocked.      | S-01                               | domain, schema, feature operation                                    | S    |
-| S-12 | Dashboard and accessibility gate | Tenant-scoped workload counts, plus five core flows passing automated accessibility checks with zero critical or serious violations and a manual pass. | S-04                               | feature operation, RLS policy, journey                               | M    |
-| S-13 | Portfolio release                | Deployed from documented instructions, seeded demo data, README, complete ADR set, demoable.                                                           | S-06, S-08, S-09, S-10, S-11, S-12 | journey                                                              | M    |
+| ID   | Slice                            | Outcome                                                                                                                                                                                                               | Depends on                                  | Seams                                                                | Size |
+| ---- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------------- | ---- |
+| S-00 | Walking skeleton                 | A user signs in, creates an organisation, becomes its sole owner, and sees an empty ticket list from a real RLS-bound query.                                                                                          | —                                           | feature operation, RLS policy, journey                               | L    |
+| S-01 | Tenancy hardening                | Two organisations, switching, no cross-tenant cache bleed, a fail-closed assertion, and the drift gate running in CI.                                                                                                 | S-00                                        | RLS policy, HTTP surface, journey                                    | M    |
+| S-02 | Invite and accept                | An admin invites by email; the invitee accepts with the verified address and becomes a customer, landing on the P-09 customer list; staff invitations land on P-08, and customer P-23 ships with the customer chrome. | S-01, Spike B1 before code; B2 before final | domain, feature operation, HTTP surface, journey                     | L    |
+| S-03 | Create ticket                    | A customer creates a ticket; the per-organisation number is assigned atomically; the initial public message is written in the same transaction.                                                                       | S-02                                        | domain, schema, feature operation, RLS policy                        | M    |
+| S-04 | Staff inbox                      | Staff see all organisation tickets with status, priority and assignee filters, search by number or subject, and deterministic pagination.                                                                             | S-03                                        | feature operation, RLS policy, HTTP surface                          | M    |
+| S-05 | Conversation                     | Public replies work in both directions; internal notes are invisible to customers through every derived record.                                                                                                       | S-03                                        | feature operation, RLS policy, journey                               | M    |
+| S-06 | Assignment                       | Admins assign any active staff member; agents self-assign only.                                                                                                                                                       | S-04                                        | domain, feature operation, journey                                   | S    |
+| S-07 | Status transitions               | The approved transition matrix including reopen, with optimistic concurrency and an audit event per change.                                                                                                           | S-05                                        | domain, schema, feature operation                                    | M    |
+| S-08 | Attachments                      | Up to five files and 25 MB per message; download authorised by ticket and message visibility; quota reserved at intent and reconciled.                                                                                | S-05                                        | domain, schema, feature operation, RLS policy, HTTP surface, journey | L    |
+| S-09 | Notifications and Realtime       | The approved event-to-recipient matrix, persisted transactionally, delivered as an identifier-only live signal with the documented revocation lag.                                                                    | S-07                                        | domain, feature operation, RLS policy, journey                       | L    |
+| S-10 | Audit views                      | Staff see full ticket history; customers see only allowlisted status events; owners and admins see the organisation log.                                                                                              | S-07                                        | feature operation, RLS policy, journey                               | M    |
+| S-11 | Account deletion                 | A non-owner deletes their account; profile anonymised, memberships marked, open tickets unassigned, history retained; an active owner is blocked.                                                                     | S-01                                        | domain, schema, feature operation                                    | S    |
+| S-12 | Dashboard and accessibility gate | Tenant-scoped workload counts, plus five core flows passing automated accessibility checks with zero critical or serious violations and a manual pass.                                                                | S-04                                        | feature operation, RLS policy, journey                               | M    |
+| S-13 | Portfolio release                | Deployed from documented instructions, seeded demo data, README, complete ADR set, demoable.                                                                                                                          | S-06, S-08, S-09, S-10, S-11, S-12          | journey                                                              | M    |
 
 ### S-00 — Walking skeleton
 
@@ -107,12 +107,12 @@ Enablers: a second-organisation fixture; CI wiring for the drift gate; the cache
 
 ### S-02 — Invite and accept
 
-- **Domain:** an invitation older than seven days is rejected at acceptance.
-- **Feature operation:** accepting twice with one token fails the second time; regenerating an invitation invalidates the previous link.
-- **Feature operation:** acceptance with a verified address other than the invited address is rejected.
-- **Journey:** an admin creates an invitation, copies the link, and the invitee signs in with Google, accepts and appears as a customer member.
+- **Domain:** an invitation older than seven days is rejected at acceptance; a token is single-use; expired, revoked and accepted states are distinct; the membership transition matrix (active same role, active different role, removed, suspended, deleted_user) is explicit.
+- **Feature operation:** accepting twice with one token fails the second time; regenerating an invitation invalidates the previous link; acceptance with a verified address other than the invited address is rejected, including an unconfirmed local identity; creation, regeneration and acceptance each write exactly one audit event in the same transaction as the change.
+- **HTTP surface:** create, resend and accept actions return their typed states, preserve values on failure, never expose a second copy of a one-time link, and redirect only on success.
+- **Journey:** an admin creates an invitation, copies the link, and the invitee signs in with the matching verified address, accepts, appears as an active customer member and lands on P-09 with the one-time confirmation; a staff invitation lands on P-08. Wrong account, expired and revoked links each have their designed surface and cannot accept.
 
-Enablers: Spike B (session lifecycle and Google sign-in); `AUTH-07` enforcement on `/invite/[token]`, including the local-stack unconfirmed case; audit events for invitation creation, regeneration and acceptance, written at the point of change rather than backfilled by S-10.
+Enablers: Spike B1 (SSR session lifecycle, hosted Google sign-in, claims shape, cache headers) before code and B2 (`AUTH-07` against `/invite/[token]`, including the local unconfirmed case) before final; audit events for invitation creation, regeneration and acceptance, written at the point of change rather than backfilled by S-10; the customer P-09 landing and customer P-23 chrome. S-03 still owns P-09's create and open actions and P-11/P-12; S-04 still owns P-09's live search, filters and pager.
 
 ### S-03 — Create ticket
 
@@ -121,7 +121,7 @@ Enablers: Spike B (session lifecycle and Google sign-in); `AUTH-07` enforcement 
 - **Feature operation:** the initial public message commits in the same transaction as the ticket; a forced failure after the ticket insert leaves neither row.
 - **Feature operation:** replaying one idempotency key returns the original ticket and creates no second row.
 
-Enablers: atomic number allocation and its locking behaviour; the idempotency-key column and lookup; a ticket creation rate limit from PRD §11.
+Enablers: atomic number allocation and its locking behaviour; the idempotency-key column and lookup; a shared `lib/rate-limit` covering ticket and invitation creation (PRD §11/OD-12), with invitation creation deferred from S-02.
 
 ### S-04 — Staff inbox
 
@@ -235,14 +235,14 @@ flowchart TD
 
 **Parallel work.** S-04 can run alongside S-05 once S-03 lands. S-06 and S-12 follow S-04 independently. S-08 follows S-05 and does not wait for status transitions. S-10 and S-11 can run once their stated dependencies clear, and S-11 is deliberately early because account deletion constrains the membership and assignment model that later slices consume.
 
-**External lead time.** S-02 is blocked by Spike B, not by code. Spike A0 and A2 need hosted project access, which is a prerequisite rather than a task. S-13 needs a deployment target and credentials, so those are requested during Complete v1 rather than discovered at the end.
+**External lead time.** S-02 needs Spike B's two halves: B1 (SSR session lifecycle, hosted Google sign-in, claims shape, cache headers) before code, and B2 (`AUTH-07` against `/invite/[token]`) before final review. Spike A0 and A2 need hosted project access, which is a prerequisite rather than a task. S-13 needs a deployment target and credentials, so those are requested during Complete v1 rather than discovered at the end.
 
 ## 6. Gate status
 
 | Milestone     | Gates it depends on                                                                                                  |
 | ------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Foundation    | SPEC §20 Spike A0 before schema, A1 during S-00, A2 before criterion 10 is claimed; SPEC §18 drift gate in CI.       |
-| Core helpdesk | SPEC §20 Spike B; no open release blocker for shipped flows.                                                         |
+| Core helpdesk | SPEC §20 Spike B1/B2; no open release blocker for shipped flows.                                                     |
 | Complete v1   | SPEC §20 Spike C, including the TQ-19 branch; no open release blocker; PRD §11 accessibility requirement.            |
 | Portfolio     | SPEC §22 definition of technical completion; PRD §12 criterion 12; all gates above recorded as passed, not asserted. |
 

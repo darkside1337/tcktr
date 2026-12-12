@@ -161,7 +161,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 
 ### P-09 — Ticket list for customers
 
-`/o/[orgSlug]/tickets` · customer · primary action: open a request or start a new one · slices S-03, S-04, S-12
+`/o/[orgSlug]/tickets` · customer · primary action: open a request or start a new one · slices S-02, S-03, S-04, S-12
 
 **Frames.** Reference: `VeOsyTwhjJ` (populated, 1440).
 
@@ -181,7 +181,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 
 **At 390.** Rows stack to 72 px carrying subject, status and time; the frame shows six of ten with the pager pinned at the foot; controls are 44 px at coarse pointers. The typed search term survives the no-matches state, and Clear filters returns to the populated list.
 
-**Code-time.** Only the row is navigable — never the row plus nested links. Search and filter live in the URL. Closed tickets stay listed. The list is the customer's own requests only; another person's ticket is P-21, not an error. Empty and no-matches differ by active filters, as P-08. Loading follows the same recipe.
+**Code-time.** Only the row is navigable — never the row plus nested links. Search and filter live in the URL. Closed tickets stay listed. The list is the customer's own requests only; another person's ticket is P-21, not an error. Empty and no-matches differ by active filters, as P-08. Loading follows the same recipe. S-02 delivers the shell and the real list; New request, row open, search, filter and pager are disabled until S-03/S-04.
 
 **Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-09 and §8.4; [DESIGN §Components](DESIGN.md#components) for `RequestRow`, `CustomerHeader`. Prototype: a row opens P-11; New request opens P-12.
 
@@ -314,7 +314,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 
 **At 390.** Both blocks go full width; stacked invitation rows are 130 px each because of the year-long date, which is why the two phone frames are 978 and 993 tall rather than 844 — nothing is clipped.
 
-**Code-time.** The link is shown once and never recovered; resending replaces it. `CopyField` has a `copied` prop but no drawn state, so the copied confirmation and its announcement are code-time. The menu follows status — pending Resend and Revoke, expired Resend, revoked nothing — and no status offers Copy link. Revoke is an `alertdialog`. Duplicate address offers resend instead of a second invitation. Resend, invalid address and failure are copy rows.
+**Code-time.** The link is shown once and never recovered; resending replaces it. `CopyField` has a `copied` prop but no drawn state, so the copied confirmation and its announcement are code-time. The menu follows status — pending Resend and Revoke, expired Resend, revoked nothing — and no status offers Copy link. Revoke is an `alertdialog`. Duplicate address offers resend instead of a second invitation. Resend, invalid address and failure are copy rows. S-02 renders Revoke disabled; Complete v1 makes the alertdialog live.
 
 **Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-14 and §8.2; [DESIGN §Components](DESIGN.md#components) for `InvitationRow`, `CopyField`, `SettingsSection`, `RowMenu`.
 
@@ -515,7 +515,7 @@ In place · everyone · primary action: sign in or retry · slices S-00, S-03, S
 
 ### P-23 — Access denied for role
 
-In place · any member inside an organisation · primary action: go to an allowed screen · slices S-01, S-11, S-12
+In place · any member inside an organisation · primary action: go to an allowed screen · slices S-01, S-02, S-11, S-12
 
 **Frames.** Reference: `PjDahsqRkC` (agent on an admin route, 1440).
 
