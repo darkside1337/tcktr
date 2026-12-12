@@ -32,6 +32,17 @@ function focusField(id: string) {
   }
 }
 
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) {
+    return null;
+  }
+  return (
+    <p id={id} role="alert" className="text-[13px] leading-5 text-destructive">
+      {message}
+    </p>
+  );
+}
+
 // The P-12 form is a client leaf. The server action owns validation and the
 // redirect; this leaf keeps the typed values, the server key and the focus
 // behaviour the code-time list requires.
@@ -48,9 +59,20 @@ export function CreateTicketForm({
   const summaryRef = useRef<HTMLDivElement>(null);
 
   const fieldErrors = state.status === "error" ? state.fieldErrors : {};
-  const hasFieldErrors = Boolean(
-    fieldErrors.subject || fieldErrors.description,
-  );
+  const fieldErrorEntries: { fieldId: string; message: string }[] = [];
+  if (fieldErrors.subject) {
+    fieldErrorEntries.push({
+      fieldId: SUBJECT_ID,
+      message: fieldErrors.subject,
+    });
+  }
+  if (fieldErrors.description) {
+    fieldErrorEntries.push({
+      fieldId: DESCRIPTION_ID,
+      message: fieldErrors.description,
+    });
+  }
+  const hasFieldErrors = fieldErrorEntries.length > 0;
   const key =
     state.status === "error" && state.values.idempotencyKey
       ? state.values.idempotencyKey
@@ -85,34 +107,20 @@ export function CreateTicketForm({
             Check your request and try again.
           </p>
           <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-[13px] leading-5 text-muted-foreground">
-            {fieldErrors.subject ? (
-              <li>
+            {fieldErrorEntries.map(({ fieldId, message }) => (
+              <li key={fieldId}>
                 <a
-                  href={`#${SUBJECT_ID}`}
+                  href={`#${fieldId}`}
                   className="underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   onClick={(event) => {
                     event.preventDefault();
-                    focusField(SUBJECT_ID);
+                    focusField(fieldId);
                   }}
                 >
-                  {fieldErrors.subject}
+                  {message}
                 </a>
               </li>
-            ) : null}
-            {fieldErrors.description ? (
-              <li>
-                <a
-                  href={`#${DESCRIPTION_ID}`}
-                  className="underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    focusField(DESCRIPTION_ID);
-                  }}
-                >
-                  {fieldErrors.description}
-                </a>
-              </li>
-            ) : null}
+            ))}
           </ul>
         </div>
       ) : null}
@@ -134,15 +142,7 @@ export function CreateTicketForm({
           aria-describedby={fieldErrors.subject ? SUBJECT_ERROR_ID : undefined}
           className="[@media(pointer:coarse)]:h-11"
         />
-        {fieldErrors.subject ? (
-          <p
-            id={SUBJECT_ERROR_ID}
-            role="alert"
-            className="text-[13px] leading-5 text-destructive"
-          >
-            {fieldErrors.subject}
-          </p>
-        ) : null}
+        <FieldError id={SUBJECT_ERROR_ID} message={fieldErrors.subject} />
       </div>
 
       <div className="flex flex-col gap-2">
@@ -160,15 +160,10 @@ export function CreateTicketForm({
           }
           className="min-h-40 text-base"
         />
-        {fieldErrors.description ? (
-          <p
-            id={DESCRIPTION_ERROR_ID}
-            role="alert"
-            className="text-[13px] leading-5 text-destructive"
-          >
-            {fieldErrors.description}
-          </p>
-        ) : null}
+        <FieldError
+          id={DESCRIPTION_ERROR_ID}
+          message={fieldErrors.description}
+        />
       </div>
 
       <div className="flex flex-col gap-2">

@@ -1,10 +1,7 @@
 import Link from "next/link";
 import { cn } from "cn";
 import type { QueueTicket } from "../queries";
-import {
-  REQUEST_STATUS_CLASSES,
-  REQUEST_STATUS_LABELS,
-} from "./request-status";
+import { RequestStatusBadge } from "./request-status-badge";
 
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat("en-GB", {
@@ -40,18 +37,10 @@ export function RequestRow({ ticket, href, className }: RequestRowProps) {
           <span className="font-variant-numeric tabular-nums whitespace-nowrap md:col-start-1 md:row-start-1">
             TCK-{ticket.number}
           </span>
-          <span
-            className={cn(
-              "inline-flex items-center gap-2 font-medium whitespace-nowrap md:col-start-3 md:row-start-1",
-              REQUEST_STATUS_CLASSES[ticket.status],
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className="size-1.5 shrink-0 rounded-full bg-current"
-            />
-            {REQUEST_STATUS_LABELS[ticket.status]}
-          </span>
+          <RequestStatusBadge
+            status={ticket.status}
+            className="md:col-start-3 md:row-start-1"
+          />
           <time
             dateTime={ticket.updatedAt}
             className="tabular-nums whitespace-nowrap md:col-start-4 md:row-start-1 md:text-right"
