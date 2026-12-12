@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "hash": "81d24ba6f7051a82ba460dfc57766c0df7291cc500dcac160a004ec58732a91b",
+  "hash": "2e9e8e65c5cd248f1cb3ea57ace4f937ad55229f62b66b7f1c755cdd49891c4d",
   "counts": {
     "tables": 10,
     "policies": 22,
-    "functions": 12,
+    "functions": 14,
     "triggers": 8,
-    "grants": 44,
+    "grants": 46,
     "indexes": 36
   },
   "tables": [

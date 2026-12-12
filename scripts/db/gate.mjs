@@ -71,6 +71,7 @@ const expectedPolicies = [
 ];
 
 const expectedFunctions = [
+  "accept_invitation",
   "can_view_ticket",
   "create_organization",
   "current_user_id",
@@ -79,6 +80,7 @@ const expectedFunctions = [
   "is_active_admin_or_owner",
   "is_active_customer",
   "is_active_staff",
+  "preview_invitation",
   "protect_single_owner",
   "record_organization_slug",
   "reject_audit_mutation",
