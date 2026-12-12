@@ -3,6 +3,7 @@ import { cn } from "cn";
 
 type SearchFieldProps = {
   id: string;
+  label?: string;
   defaultValue?: string;
   disabledReason?: string;
   className?: string;
@@ -12,6 +13,7 @@ type SearchFieldProps = {
 // visible, read-only, and described rather than silently inert.
 export function SearchField({
   id,
+  label = "Search tickets",
   defaultValue = "",
   disabledReason,
   className,
@@ -27,7 +29,7 @@ export function SearchField({
       <input
         id={id}
         type="search"
-        aria-label="Search tickets"
+        aria-label={label}
         placeholder="Search by number or subject"
         defaultValue={defaultValue}
         readOnly={Boolean(disabledReason)}

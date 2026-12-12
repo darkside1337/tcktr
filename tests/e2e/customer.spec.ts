@@ -78,7 +78,7 @@ test.describe("P-09 customer landing and customer shell", () => {
 
     // The real toolbar: one disabled search field and one disabled status
     // filter, each described by the later-release reason.
-    const search = page.getByRole("searchbox", { name: "Search tickets" });
+    const search = page.getByRole("searchbox", { name: "Search requests" });
     await expect(search).toHaveAttribute("aria-disabled", "true");
     await expect(search).toHaveAttribute("readonly", "");
     const status = page.getByRole("button", { name: "All statuses" });
@@ -150,7 +150,7 @@ test.describe("P-09 customer landing and customer shell", () => {
 
     const filters = page.getByRole("button", { name: "Filters" });
     await expect(filters).toBeVisible();
-    const search = page.getByRole("searchbox", { name: "Search tickets" });
+    const search = page.getByRole("searchbox", { name: "Search requests" });
     expect(Math.round((await box(search)).y)).toBe(
       Math.round((await box(filters)).y),
     );
@@ -305,7 +305,7 @@ test.describe("P-09 customer landing and customer shell", () => {
     await expect(
       page.getByText("No requests match these filters"),
     ).toBeVisible();
-    const search = page.getByRole("searchbox", { name: "Search tickets" });
+    const search = page.getByRole("searchbox", { name: "Search requests" });
     await expect(search).toHaveValue("zzz");
     await expect(
       page.getByRole("button", { name: "All statuses" }),

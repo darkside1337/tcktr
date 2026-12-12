@@ -30,6 +30,7 @@ export function RequestToolbar({ q }: { q: string }) {
     <div className="flex items-center gap-3 border-b border-border p-4">
       <SearchField
         id="request-search"
+        label="Search requests"
         defaultValue={q}
         disabledReason={FILTER_REASON}
         className="md:max-w-sm"
