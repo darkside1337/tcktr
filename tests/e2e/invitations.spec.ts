@@ -52,7 +52,9 @@ test.describe("P-14 invitations", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Invitations" }),
     ).toBeVisible();
-    await expect(page.getByText("0 invitations")).toBeVisible();
+    await expect(
+      page.getByText("0 invitations", { exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Create invitation" }),
     ).toHaveCount(1);
@@ -107,7 +109,7 @@ test.describe("P-14 invitations", () => {
 
     await expect(page.getByText("Invitation created")).toBeVisible();
     const oldLink = await page.getByLabel("Invitation link").inputValue();
-    await expect(page.getByText("1 invitation")).toBeVisible();
+    await expect(page.getByText("1 invitation", { exact: true })).toBeVisible();
 
     await row(page, email)
       .getByRole("button", { name: `Actions for ${email}` })
@@ -395,7 +397,9 @@ test.describe("P-14 invitations", () => {
     await run.signIn(request, page.context(), owner);
     await open(page);
 
-    await expect(page.getByText("0 invitations")).toBeVisible();
+    await expect(
+      page.getByText("0 invitations", { exact: true }),
+    ).toBeVisible();
     await expect(page.getByText("No invitations yet")).toBeVisible();
     await expect(
       page.getByText(
