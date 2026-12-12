@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { resolveNextPath } from "../../../features/auth/components/login-view";
 import { createServerSupabaseClient } from "../../../lib/auth/server";
+import { INVITE_RETURN_COOKIE, inviteReturnPath } from "../../../proxy";
 
 export const dynamic = "force-dynamic";
 
@@ -42,5 +43,13 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  redirect(next ?? "/organisations");
+  // The invite-return cookie is consumed only after the session exists. It is
+  // a same-origin /invite/[token] pathname with a valid token shape; anything
+  // else keeps the existing next or organisations behaviour.
+  const invitePath = inviteReturnPath(
+    cookieStore.get(INVITE_RETURN_COOKIE)?.value,
+  );
+  cookieStore.delete(INVITE_RETURN_COOKIE);
+
+  redirect(invitePath ?? next ?? "/organisations");
 }
