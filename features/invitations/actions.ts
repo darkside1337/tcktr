@@ -9,9 +9,11 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  RateLimitError,
   UnauthenticatedError,
   ValidationError,
 } from "../../lib/observability/errors";
+import { formatRetryAfterMinutes } from "../../lib/rate-limit";
 import {
   ACCEPTANCE_OUTCOMES,
   type AcceptanceOutcomeCode,
@@ -62,6 +64,7 @@ export type InvitationActionErrorCode =
   | "forbidden"
   | "not-found"
   | "unauthenticated"
+  | "rate-limit"
   | "unknown";
 
 export type CreateInvitationActionErrorCode = InvitationActionErrorCode;
@@ -223,6 +226,10 @@ function mapInvitationError<ConflictCode extends string>(
   return { code: "unknown", notice: copy.unknown };
 }
 
+function invitationRateLimitNotice(error: RateLimitError): string {
+  return `You've reached the invitation limit. Try again in ${formatRetryAfterMinutes(error.retryAfterSeconds)}.`;
+}
+
 function readCreateValues(formData: FormData): InvitationFormValues {
   const organizationId = formData.get("organizationId");
   const email = formData.get("email");
@@ -284,6 +291,14 @@ export async function createInvitationAction(
       role: parsed.data.role,
     });
   } catch (error) {
+    if (error instanceof RateLimitError) {
+      return createErrorState(
+        "rate-limit",
+        values,
+        invitationRateLimitNotice(error),
+      );
+    }
+
     const mapped = mapInvitationError(error, {
       unauthenticated: SESSION_EXPIRED_NOTICE,
       conflict: (conflict) =>
@@ -376,6 +391,14 @@ export async function regenerateInvitationAction(
       parsed.data.invitationId,
     );
   } catch (error) {
+    if (error instanceof RateLimitError) {
+      return regenerateErrorState(
+        "rate-limit",
+        values,
+        invitationRateLimitNotice(error),
+      );
+    }
+
     const mapped = mapInvitationError(error, {
       unauthenticated: SESSION_EXPIRED_NOTICE,
       conflict: (conflict) => ({

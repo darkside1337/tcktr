@@ -43,8 +43,11 @@ export class QuotaExceededError extends Error {
 }
 
 export class RateLimitError extends Error {
-  constructor(message = "Too many requests") {
+  readonly retryAfterSeconds: number;
+
+  constructor(message = "Too many requests", retryAfterSeconds = 0) {
     super(message);
     this.name = "RateLimitError";
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }

@@ -3,6 +3,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  RateLimitError,
   UnauthenticatedError,
   ValidationError,
 } from "../../../lib/observability/errors";
@@ -164,6 +165,7 @@ describe("createInvitationAction", () => {
     [new ForbiddenError(), "forbidden"],
     [new NotFoundError(), "not-found"],
     [new UnauthenticatedError(), "unauthenticated"],
+    [new RateLimitError("Too many requests", 61), "rate-limit"],
     [new Error("boom"), "unknown"],
   ] as const)(
     "maps forbidden, not found, session and unknown failures without losing the values: %s maps to %s",
@@ -225,6 +227,28 @@ describe("createInvitationAction", () => {
       expect(mocks.revalidatePath).not.toHaveBeenCalled();
     }
   });
+
+  it("maps the rate limit to whole minutes and preserves the values", async () => {
+    mocks.createInvitation.mockRejectedValue(
+      new RateLimitError("Too many requests", 61),
+    );
+
+    const state = await createInvitationAction(idle, createForm());
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "rate-limit",
+      values: {
+        organizationId: ORGANIZATION_ID,
+        email: EMAIL,
+        role: "customer",
+      },
+    });
+    expect(state.status === "error" && state.notice).toBe(
+      "You've reached the invitation limit. Try again in 2 minutes.",
+    );
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
 });
 
 describe("regenerateInvitationAction", () => {
@@ -270,6 +294,7 @@ describe("regenerateInvitationAction", () => {
     [new ForbiddenError(), "forbidden"],
     [new UnauthenticatedError(), "unauthenticated"],
     [new ValidationError("Invalid invitation"), "validation"],
+    [new RateLimitError("Too many requests", 120), "rate-limit"],
     [new Error("boom"), "unknown"],
   ] as const)(
     "maps absent, accepted and forbidden invitations to typed states: %s maps to %s",
@@ -316,6 +341,27 @@ describe("regenerateInvitationAction", () => {
 
     expect(state).toMatchObject({ status: "error", code: "unknown" });
     expect(mocks.regenerateInvitation).not.toHaveBeenCalled();
+  });
+
+  it("maps the rate limit to whole minutes and preserves the values", async () => {
+    mocks.regenerateInvitation.mockRejectedValue(
+      new RateLimitError("Too many requests", 120),
+    );
+
+    const state = await regenerateInvitationAction(idle, regenerateForm());
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "rate-limit",
+      values: {
+        organizationId: ORGANIZATION_ID,
+        invitationId: INVITATION_ID,
+      },
+    });
+    expect(state.status === "error" && state.notice).toBe(
+      "You've reached the invitation limit. Try again in 2 minutes.",
+    );
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 });
 
