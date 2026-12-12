@@ -1,19 +1,9 @@
 import { cn } from "cn";
 import type { QueueTicket } from "../queries";
-import type { TicketStatus } from "../schemas";
-
-// Customer vocabulary: waiting_for_customer reads "Waiting for you" because the
-// customer owes the reply (FLOWS §2.6).
-const STATUS: Record<TicketStatus, { label: string; className: string }> = {
-  open: { label: "Open", className: "text-status-open" },
-  in_progress: { label: "In progress", className: "text-status-in-progress" },
-  waiting_for_customer: {
-    label: "Waiting for you",
-    className: "text-status-waiting-for-customer",
-  },
-  resolved: { label: "Resolved", className: "text-status-resolved" },
-  closed: { label: "Closed", className: "text-status-closed" },
-};
+import {
+  REQUEST_STATUS_CLASSES,
+  REQUEST_STATUS_LABELS,
+} from "./request-status";
 
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat("en-GB", {
@@ -37,8 +27,6 @@ export function RequestRow({
   disabledReason,
   className,
 }: RequestRowProps) {
-  const status = STATUS[ticket.status];
-
   return (
     <li
       data-request-row
@@ -57,14 +45,14 @@ export function RequestRow({
         <span
           className={cn(
             "inline-flex items-center gap-2 font-medium whitespace-nowrap md:col-start-3 md:row-start-1",
-            status.className,
+            REQUEST_STATUS_CLASSES[ticket.status],
           )}
         >
           <span
             aria-hidden="true"
             className="size-1.5 shrink-0 rounded-full bg-current"
           />
-          {status.label}
+          {REQUEST_STATUS_LABELS[ticket.status]}
         </span>
         <time
           dateTime={ticket.updatedAt}

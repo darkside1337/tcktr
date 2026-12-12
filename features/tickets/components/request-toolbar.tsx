@@ -8,19 +8,17 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { TICKET_STATUSES } from "../schemas";
 import { FilterOption, FilterSelect } from "./filter-select";
+import { REQUEST_STATUS_LABELS } from "./request-status";
 import { SearchField } from "./search-field";
 
 const FILTER_REASON = "Request search and filters arrive in a later release.";
 const SHEET_REASON_ID = "request-filters-reason";
 
-const STATUS_OPTIONS = [
-  "Open",
-  "In progress",
-  "Waiting for you",
-  "Resolved",
-  "Closed",
-];
+const STATUS_OPTIONS = TICKET_STATUSES.map(
+  (status) => REQUEST_STATUS_LABELS[status],
+);
 
 // The P-09 toolbar is the real one: search plus one status filter. Both stay
 // visible and described until S-04 makes them live; at 390 they collapse into

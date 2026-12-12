@@ -1,10 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Bell, ChevronDown } from "lucide-react";
-import { createBrowserSupabaseClient } from "@/lib/auth/browser";
+import { useSignOut } from "@/lib/auth/use-sign-out";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -64,17 +62,8 @@ export function HeaderActions({
   userName?: string;
   variant?: "compact" | "drawer";
 }) {
-  const router = useRouter();
-  const [signingOut, setSigningOut] = useState(false);
+  const { pending: signingOut, signOut } = useSignOut();
   const initials = initialsFor(userName, userEmail);
-
-  async function signOut() {
-    setSigningOut(true);
-    const supabase = createBrowserSupabaseClient();
-    await supabase.auth.signOut();
-    router.replace("/login");
-    router.refresh();
-  }
 
   const menu = (
     <DropdownMenuContent
