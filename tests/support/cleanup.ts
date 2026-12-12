@@ -199,4 +199,14 @@ export async function deleteRunOwnedRows(db: pg.Client, owned: RunOwnedIds) {
       );
     }
   }
+
+  // The private limiter table is not a tracked public table. Its counters are
+  // deleted by the run's user ids after the public rows, so a rerun starts with
+  // an empty window for these users.
+  if (userIds.length > 0) {
+    await db.query(
+      "delete from private.rate_limit_counters where user_id = any($1::uuid[])",
+      [userIds],
+    );
+  }
 }

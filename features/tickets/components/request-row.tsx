@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cn } from "cn";
 import type { QueueTicket } from "../queries";
 import {
@@ -16,52 +17,49 @@ function formatDate(value: string): string {
 
 type RequestRowProps = {
   ticket: QueueTicket;
-  // Opening a request is P-11/S-03 work. Until then the row is a static item
-  // that carries the reason; it is never an aria-disabled pseudo-control.
-  disabledReason: string;
+  href: string;
   className?: string;
 };
 
-export function RequestRow({
-  ticket,
-  disabledReason,
-  className,
-}: RequestRowProps) {
+// The customer's whole row is one anchor. Never add a nested link or an
+// aria-disabled pseudo-control: opening a request is P-11 and lives here.
+export function RequestRow({ ticket, href, className }: RequestRowProps) {
   return (
-    <li
-      data-request-row
-      className={cn(
-        "flex min-h-[72px] flex-col justify-center gap-1 border-b border-border bg-card px-4 py-2 text-[13px] leading-5 text-muted-foreground md:grid md:min-h-14 md:grid-cols-[76px_minmax(0,1fr)_132px_104px] md:items-center md:gap-4 md:py-0",
-        className,
-      )}
-    >
-      <span className="min-w-0 truncate text-base font-medium text-foreground md:col-start-2 md:row-start-1">
-        {ticket.subject}
-      </span>
-      <span className="flex flex-wrap items-center gap-x-3 gap-y-1 md:contents">
-        <span className="font-variant-numeric tabular-nums whitespace-nowrap md:col-start-1 md:row-start-1">
-          TCK-{ticket.number}
+    <li data-request-row className="border-b border-border bg-card">
+      <Link
+        href={href}
+        className={cn(
+          "flex min-h-[72px] flex-col justify-center gap-1 px-4 py-2 text-[13px] leading-5 text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:grid md:min-h-14 md:grid-cols-[76px_minmax(0,1fr)_132px_104px] md:items-center md:gap-4 md:py-0",
+          className,
+        )}
+      >
+        <span className="min-w-0 truncate text-base font-medium text-foreground md:col-start-2 md:row-start-1">
+          {ticket.subject}
         </span>
-        <span
-          className={cn(
-            "inline-flex items-center gap-2 font-medium whitespace-nowrap md:col-start-3 md:row-start-1",
-            REQUEST_STATUS_CLASSES[ticket.status],
-          )}
-        >
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 md:contents">
+          <span className="font-variant-numeric tabular-nums whitespace-nowrap md:col-start-1 md:row-start-1">
+            TCK-{ticket.number}
+          </span>
           <span
-            aria-hidden="true"
-            className="size-1.5 shrink-0 rounded-full bg-current"
-          />
-          {REQUEST_STATUS_LABELS[ticket.status]}
+            className={cn(
+              "inline-flex items-center gap-2 font-medium whitespace-nowrap md:col-start-3 md:row-start-1",
+              REQUEST_STATUS_CLASSES[ticket.status],
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className="size-1.5 shrink-0 rounded-full bg-current"
+            />
+            {REQUEST_STATUS_LABELS[ticket.status]}
+          </span>
+          <time
+            dateTime={ticket.updatedAt}
+            className="tabular-nums whitespace-nowrap md:col-start-4 md:row-start-1 md:text-right"
+          >
+            {formatDate(ticket.updatedAt)}
+          </time>
         </span>
-        <time
-          dateTime={ticket.updatedAt}
-          className="tabular-nums whitespace-nowrap md:col-start-4 md:row-start-1 md:text-right"
-        >
-          {formatDate(ticket.updatedAt)}
-        </time>
-      </span>
-      <span className="sr-only">{disabledReason}</span>
+      </Link>
     </li>
   );
 }

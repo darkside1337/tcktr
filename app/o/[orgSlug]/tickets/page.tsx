@@ -49,8 +49,6 @@ type TicketsPageProps = {
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
-const OPEN_ROW_REASON = "Opening a request arrives in a later release.";
-
 function retryAction(href: string) {
   return (
     <Link
@@ -220,6 +218,7 @@ async function RequestResults({
     return (
       <RequestEmpty
         variant={hasActiveFilters(filters) ? "no-matches" : "none"}
+        startHref={`/o/${organizationSlug}/tickets/new`}
         clearFiltersHref={buildQueueHref(
           organizationSlug,
           parseRequestSearchParams({}),
@@ -238,7 +237,7 @@ async function RequestResults({
           <RequestRow
             key={ticket.id}
             ticket={ticket}
-            disabledReason={OPEN_ROW_REASON}
+            href={`/o/${organizationSlug}/tickets/${ticket.number}`}
           />
         ))}
       </ul>
@@ -373,12 +372,14 @@ async function CustomerTickets({
         title="Your requests"
         meta={summary ? requestCountLabel(summary.total) : undefined}
         actions={
-          <DisabledAction
-            id="new-request-reason"
-            label="New request"
-            reason="Creating a request arrives in a later release."
-            align="end"
-          />
+          <Link
+            href={`/o/${organization.slug}/tickets/new`}
+            className={buttonVariants({
+              className: "max-md:w-full [@media(pointer:coarse)]:h-11",
+            })}
+          >
+            New request
+          </Link>
         }
       />
 

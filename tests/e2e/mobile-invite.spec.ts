@@ -106,13 +106,13 @@ test.describe("coarse-pointer invitation and customer controls", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Your requests" }),
     ).toBeVisible();
-    await expectTouchTarget(page.getByRole("button", { name: "New request" }));
+    await expectTouchTarget(page.getByRole("link", { name: "New request" }));
     await expectTouchTarget(
       page.getByRole("searchbox", { name: "Search requests" }),
     );
     await expectTouchTarget(page.getByRole("button", { name: "Filters" }));
     await expectTouchTarget(
-      page.getByRole("button", { name: "Start a request" }),
+      page.getByRole("link", { name: "Start a request" }),
     );
     await expectNoBlockingAxe(page);
   });

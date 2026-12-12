@@ -54,6 +54,13 @@ export type TicketSeed = {
   priority?: TicketPriority;
 };
 
+export type MessageSeed = {
+  ticketId: string;
+  authorUserId: string;
+  visibility: "public" | "internal";
+  body: string;
+};
+
 export type InvitationSeed = {
   organizationId: string;
   email: string;
@@ -228,7 +235,33 @@ export class Run {
     const ticketId = inserted.rows[0].id;
     this.track("tickets", ticketId);
 
+    // Belt-and-braces with the assignment trigger: an explicit fixture number
+    // must never wedge the next create.
+    await this.pg.query(
+      "update public.organizations set next_ticket_number = greatest(next_ticket_number, $2 + 1) where id = $1",
+      [seed.organizationId, seed.number],
+    );
+
     return ticketId;
+  }
+
+  async seedMessage(seed: MessageSeed): Promise<string> {
+    const inserted = await this.pg.query<{ id: string }>(
+      `insert into public.messages
+         (organization_id, ticket_id, author_user_id, visibility, body)
+       select t.organization_id, t.id, $2, $3, $4
+         from public.tickets t
+        where t.id = $1
+       returning id`,
+      [seed.ticketId, seed.authorUserId, seed.visibility, seed.body],
+    );
+    const messageId = inserted.rows[0]?.id;
+    if (!messageId) {
+      throw new Error(`Could not seed a message for ticket ${seed.ticketId}`);
+    }
+
+    this.track("messages", messageId);
+    return messageId;
   }
 
   // A real invitation with the production token hash, so the P-14 row states
