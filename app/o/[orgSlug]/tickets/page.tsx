@@ -58,6 +58,12 @@ function QueueFailure({ retryHref }: { retryHref: string }) {
   );
 }
 
+function ticketCountLabel(summary: TicketSummary | null): string {
+  if (!summary) return "Tickets unavailable";
+  if (summary.total === 1) return "1 ticket";
+  return `${summary.total} tickets`;
+}
+
 async function QueueResults({
   claims,
   organizationId,
@@ -147,11 +153,7 @@ export default async function TicketsPage({
     redirect(buildQueueHref(organization.slug, { ...filters, page: lastPage }));
   }
 
-  const countLabel = summary
-    ? summary.total === 1
-      ? "1 ticket"
-      : `${summary.total} tickets`
-    : "Tickets unavailable";
+  const countLabel = ticketCountLabel(summary);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-8 p-4 md:p-8">
