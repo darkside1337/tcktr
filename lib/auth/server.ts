@@ -59,11 +59,3 @@ export async function requireUser(): Promise<User> {
   }
   return user;
 }
-
-export async function requireVerifiedUser(): Promise<VerifiedClaims> {
-  const claims = await getVerifiedClaims();
-  if (!claims) {
-    throw new UnauthenticatedError();
-  }
-  return claims;
-}
