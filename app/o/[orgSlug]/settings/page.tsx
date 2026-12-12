@@ -50,26 +50,10 @@ export default async function SettingsPage({
 
   if (!isAdministratorRole(resolved.membership.role)) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col p-4 md:p-8">
-        <h1 className="sr-only">Organisation settings</h1>
-        <div className="flex min-h-[336px] flex-1 items-center justify-center rounded-xl border border-border bg-card p-4 md:p-8">
-          <StateSurface
-            size="inline"
-            icon="lock"
-            title="Only owners and admins can change settings"
-            explanation={`You are an agent in ${organization.name}. Organisation settings belong to owners and admins. You can still work the queue.`}
-            actions={
-              <Link
-                href={`/o/${organization.slug}/tickets`}
-                className={buttonVariants()}
-              >
-                Back to queue
-              </Link>
-            }
-            note="Ask an owner or admin if something needs changing."
-          />
-        </div>
-      </div>
+      <SettingsForbidden
+        organizationName={organization.name}
+        organizationSlug={organization.slug}
+      />
     );
   }
 
@@ -99,6 +83,37 @@ export default async function SettingsPage({
             You can change every setting in {organization.name}.
           </p>
         </SettingsSection>
+      </div>
+    </div>
+  );
+}
+
+function SettingsForbidden({
+  organizationName,
+  organizationSlug,
+}: {
+  organizationName: string;
+  organizationSlug: string;
+}) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col p-4 md:p-8">
+      <h1 className="sr-only">Organisation settings</h1>
+      <div className="flex min-h-[336px] flex-1 items-center justify-center rounded-xl border border-border bg-card p-4 md:p-8">
+        <StateSurface
+          size="inline"
+          icon="lock"
+          title="Only owners and admins can change settings"
+          explanation={`You are an agent in ${organizationName}. Organisation settings belong to owners and admins. You can still work the queue.`}
+          actions={
+            <Link
+              href={`/o/${organizationSlug}/tickets`}
+              className={buttonVariants()}
+            >
+              Back to queue
+            </Link>
+          }
+          note="Ask an owner or admin if something needs changing."
+        />
       </div>
     </div>
   );
