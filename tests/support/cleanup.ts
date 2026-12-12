@@ -60,6 +60,108 @@ function idsFor(trackedIds: TrackedIds | undefined, table: TrackedTable) {
   return [...(trackedIds?.[table] ?? [])];
 }
 
+// Where a delete clause gets its id list from: the run's tracked ids for the
+// table, its organizations, or its users.
+type DeleteSource = "tracked" | "organizations" | "users";
+
+type DeleteClause = {
+  column: string;
+  cast: "uuid" | "text";
+  source: DeleteSource;
+};
+
+type DeleteSpec = {
+  table: TrackedTable;
+  clauses: readonly DeleteClause[];
+  // audit_events is append-only, so its trigger is suspended around the delete.
+  trigger?: string;
+};
+
+// FK order: children before the organizations and profiles they reference.
+const DELETES: readonly DeleteSpec[] = [
+  {
+    table: "notifications",
+    clauses: [
+      { column: "id", cast: "uuid", source: "tracked" },
+      { column: "organization_id", cast: "uuid", source: "organizations" },
+      { column: "recipient_user_id", cast: "uuid", source: "users" },
+    ],
+  },
+  {
+    table: "audit_events",
+    trigger: "audit_events_append_only",
+    clauses: [
+      { column: "id", cast: "uuid", source: "tracked" },
+      { column: "organization_id", cast: "uuid", source: "organizations" },
+      { column: "actor_user_id", cast: "uuid", source: "users" },
+    ],
+  },
+  {
+    table: "message_attachments",
+    clauses: [
+      { column: "id", cast: "uuid", source: "tracked" },
+      { column: "organization_id", cast: "uuid", source: "organizations" },
+      { column: "uploaded_by", cast: "uuid", source: "users" },
+    ],
+  },
+  {
+    table: "messages",
+    clauses: [
+      { column: "id", cast: "uuid", source: "tracked" },
+      { column: "organization_id", cast: "uuid", source: "organizations" },
+      { column: "author_user_id", cast: "uuid", source: "users" },
+    ],
+  },
+  {
+    table: "tickets",
+    clauses: [
+      { column: "id", cast: "uuid", source: "tracked" },
+      { column: "organization_id", cast: "uuid", source: "organizations" },
+      { column: "customer_user_id", cast: "uuid", source: "users" },
+      { column: "assignee_user_id", cast: "uuid", source: "users" },
+    ],
+  },
+  {
+    table: "invitations",
+    clauses: [
+      { column: "id", cast: "uuid", source: "tracked" },
+      { column: "organization_id", cast: "uuid", source: "organizations" },
+      { column: "invited_by", cast: "uuid", source: "users" },
+    ],
+  },
+  {
+    table: "memberships",
+    clauses: [
+      { column: "id", cast: "uuid", source: "tracked" },
+      { column: "organization_id", cast: "uuid", source: "organizations" },
+      { column: "user_id", cast: "uuid", source: "users" },
+    ],
+  },
+  {
+    table: "organization_slugs",
+    clauses: [
+      { column: "slug", cast: "text", source: "tracked" },
+      { column: "organization_id", cast: "uuid", source: "organizations" },
+    ],
+  },
+  {
+    table: "organizations",
+    clauses: [{ column: "id", cast: "uuid", source: "organizations" }],
+  },
+  {
+    table: "profiles",
+    clauses: [{ column: "id", cast: "uuid", source: "users" }],
+  },
+];
+
+function deleteStatement(spec: DeleteSpec): string {
+  const conditions = spec.clauses.map(
+    (clause, index) =>
+      `${clause.column} = any($${index + 1}::${clause.cast}[])`,
+  );
+  return `delete from public.${spec.table} where ${conditions.join(" or ")}`;
+}
+
 // Deletes every row a run owns, in FK order. audit_events is append-only, so
 // its trigger is suspended for the delete and always restored afterwards.
 export async function deleteRunOwnedRows(db: pg.Client, owned: RunOwnedIds) {
@@ -67,88 +169,34 @@ export async function deleteRunOwnedRows(db: pg.Client, owned: RunOwnedIds) {
   const userIds = [...owned.userIds];
   const trackedIds = owned.trackedIds;
 
-  await db.query(
-    `delete from public.notifications
-      where id = any($1::uuid[])
-         or organization_id = any($2::uuid[])
-         or recipient_user_id = any($3::uuid[])`,
-    [idsFor(trackedIds, "notifications"), organizationIds, userIds],
-  );
+  // Sequential on purpose: a failure stops later deletes.
+  for (const spec of DELETES) {
+    const values = spec.clauses.map((clause) =>
+      clause.source === "tracked"
+        ? idsFor(trackedIds, spec.table)
+        : clause.source === "organizations"
+          ? organizationIds
+          : userIds,
+    );
 
-  const auditIds = idsFor(trackedIds, "audit_events");
-  if (auditIds.length > 0 || organizationIds.length > 0 || userIds.length > 0) {
+    if (spec.trigger === undefined) {
+      await db.query(deleteStatement(spec), values);
+      continue;
+    }
+
+    if (!values.some((value) => value.length > 0)) {
+      continue;
+    }
+
     await db.query(
-      "alter table public.audit_events disable trigger audit_events_append_only",
+      `alter table public.${spec.table} disable trigger ${spec.trigger}`,
     );
     try {
-      await db.query(
-        `delete from public.audit_events
-          where id = any($1::uuid[])
-             or organization_id = any($2::uuid[])
-             or actor_user_id = any($3::uuid[])`,
-        [auditIds, organizationIds, userIds],
-      );
+      await db.query(deleteStatement(spec), values);
     } finally {
       await db.query(
-        "alter table public.audit_events enable trigger audit_events_append_only",
+        `alter table public.${spec.table} enable trigger ${spec.trigger}`,
       );
     }
   }
-
-  await db.query(
-    `delete from public.message_attachments
-      where id = any($1::uuid[])
-         or organization_id = any($2::uuid[])
-         or uploaded_by = any($3::uuid[])`,
-    [idsFor(trackedIds, "message_attachments"), organizationIds, userIds],
-  );
-
-  await db.query(
-    `delete from public.messages
-      where id = any($1::uuid[])
-         or organization_id = any($2::uuid[])
-         or author_user_id = any($3::uuid[])`,
-    [idsFor(trackedIds, "messages"), organizationIds, userIds],
-  );
-
-  await db.query(
-    `delete from public.tickets
-      where id = any($1::uuid[])
-         or organization_id = any($2::uuid[])
-         or customer_user_id = any($3::uuid[])
-         or assignee_user_id = any($3::uuid[])`,
-    [idsFor(trackedIds, "tickets"), organizationIds, userIds],
-  );
-
-  await db.query(
-    `delete from public.invitations
-      where id = any($1::uuid[])
-         or organization_id = any($2::uuid[])
-         or invited_by = any($3::uuid[])`,
-    [idsFor(trackedIds, "invitations"), organizationIds, userIds],
-  );
-
-  await db.query(
-    `delete from public.memberships
-      where id = any($1::uuid[])
-         or organization_id = any($2::uuid[])
-         or user_id = any($3::uuid[])`,
-    [idsFor(trackedIds, "memberships"), organizationIds, userIds],
-  );
-
-  await db.query(
-    `delete from public.organization_slugs
-      where slug = any($1::text[])
-         or organization_id = any($2::uuid[])`,
-    [idsFor(trackedIds, "organization_slugs"), organizationIds],
-  );
-
-  await db.query(
-    "delete from public.organizations where id = any($1::uuid[])",
-    [organizationIds],
-  );
-
-  await db.query("delete from public.profiles where id = any($1::uuid[])", [
-    userIds,
-  ]);
 }
