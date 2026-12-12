@@ -52,21 +52,18 @@ type TicketFormValues = {
   idempotencyKey: string;
 };
 
-function readValues(formData: FormData): TicketFormValues {
-  const subject = formData.get("subject");
-  const description = formData.get("description");
-  const idempotencyKey = formData.get("idempotencyKey");
-
-  return {
-    subject: typeof subject === "string" ? subject : "",
-    description: typeof description === "string" ? description : "",
-    idempotencyKey: typeof idempotencyKey === "string" ? idempotencyKey : "",
-  };
+// FormData carries `string | File | null`; only a string is ever a field value.
+function stringField(formData: FormData, name: string): string {
+  const value = formData.get(name);
+  return typeof value === "string" ? value : "";
 }
 
-function readOrgSlug(formData: FormData): string {
-  const orgSlug = formData.get("orgSlug");
-  return typeof orgSlug === "string" ? orgSlug : "";
+function readValues(formData: FormData): TicketFormValues {
+  return {
+    subject: stringField(formData, "subject"),
+    description: stringField(formData, "description"),
+    idempotencyKey: stringField(formData, "idempotencyKey"),
+  };
 }
 
 function fieldErrorsFromIssues(
@@ -125,7 +122,7 @@ export async function createTicketAction(
     // again under the caller's claims.
     const organization = await resolveOrganizationForClaims(
       claims,
-      readOrgSlug(formData),
+      stringField(formData, "orgSlug"),
     );
     if (
       !organization ||
