@@ -149,26 +149,20 @@ export default async function InvitationsPage({
   }
 
   if (!isAdministratorRole(resolved.membership.role)) {
-    if (isStaffRole(resolved.membership.role)) {
-      return (
-        <>
-          <h1 className="sr-only">Invitations</h1>
-          <RoleDenied
-            title="Only owners and admins can manage invitations"
-            explanation={`You are an agent in ${organization.name}. Invitations belong to owners and admins. You can still work the queue.`}
-            action={
-              <Link
-                href={`/o/${organization.slug}/tickets`}
-                className={buttonVariants()}
-              >
-                Back to queue
-              </Link>
-            }
-            note="Ask an owner or admin to invite someone."
-          />
-        </>
-      );
-    }
+    const isAgent = isStaffRole(resolved.membership.role);
+    const copy = isAgent
+      ? {
+          title: "Only owners and admins can manage invitations",
+          explanation: `You are an agent in ${organization.name}. Invitations belong to owners and admins. You can still work the queue.`,
+          action: "Back to queue",
+          note: "Ask an owner or admin to invite someone.",
+        }
+      : {
+          title: "Only staff can use this screen",
+          explanation: `You are a customer in ${organization.name}. This screen belongs to owners, admins and agents. Your requests are still available.`,
+          action: "Back to your requests",
+          note: "Ask an owner or admin if you need something changed.",
+        };
 
     // The customer branch is built here and becomes reachable when the P4
     // layout renders the customer shell; the layout is never the boundary.
@@ -176,17 +170,17 @@ export default async function InvitationsPage({
       <>
         <h1 className="sr-only">Invitations</h1>
         <RoleDenied
-          title="Only staff can use this screen"
-          explanation={`You are a customer in ${organization.name}. This screen belongs to owners, admins and agents. Your requests are still available.`}
+          title={copy.title}
+          explanation={copy.explanation}
           action={
             <Link
               href={`/o/${organization.slug}/tickets`}
               className={buttonVariants()}
             >
-              Back to your requests
+              {copy.action}
             </Link>
           }
-          note="Ask an owner or admin if you need something changed."
+          note={copy.note}
         />
       </>
     );

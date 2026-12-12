@@ -121,19 +121,14 @@ export function SidebarNav({
     },
   ];
 
-  const invitations: NavEntry = canManageOrganization
-    ? {
-        key: "invitations",
-        label: "Invitations",
-        icon: Mail,
-        href: invitationsHref,
-      }
-    : {
-        key: "invitations",
-        label: "Invitations",
-        icon: Mail,
-        disabledReason: "Only owners and admins can manage invitations.",
-      };
+  const invitations: NavEntry = {
+    key: "invitations",
+    label: "Invitations",
+    icon: Mail,
+    ...(canManageOrganization
+      ? { href: invitationsHref }
+      : { disabledReason: "Only owners and admins can manage invitations." }),
+  };
 
   const organisation: NavEntry[] = [
     {
