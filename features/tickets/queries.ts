@@ -18,6 +18,7 @@ export type QueueTicket = {
   subject: string;
   status: TicketStatus;
   priority: TicketPriority;
+  assigneeDisplayName: string | null;
   updatedAt: string;
 };
 
@@ -40,6 +41,7 @@ type TicketRow = {
   subject: string;
   status: string;
   priority: string;
+  assignee_display_name: string | null;
   updated_at: Date | string;
 };
 
@@ -125,8 +127,10 @@ export async function listTickets(
     const offset = (filters.page - 1) * QUEUE_PAGE_SIZE;
 
     const rows = await tx.execute<TicketRow>(
-      sql`select t.id, t.number, t.subject, t.status, t.priority, t.updated_at
+      sql`select t.id, t.number, t.subject, t.status, t.priority, t.updated_at,
+                 assignee.display_name as assignee_display_name
             from public.tickets t
+            left join public.profiles assignee on assignee.id = t.assignee_user_id
            where ${where}
            order by t.updated_at desc, t.number desc
            limit ${QUEUE_PAGE_SIZE} offset ${offset}`,
@@ -140,6 +144,7 @@ export async function listTickets(
         subject: row.subject,
         status: row.status as TicketStatus,
         priority: row.priority as TicketPriority,
+        assigneeDisplayName: row.assignee_display_name,
         updatedAt: new Date(row.updated_at).toISOString(),
       })),
       total,

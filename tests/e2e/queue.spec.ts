@@ -374,23 +374,32 @@ test.describe("P-08 staff queue", () => {
     expect(address.searchParams.get("next")).toBe(`/o/${orgSlug}/tickets`);
   });
 
-  test("a populated 390 row keeps subject, key, status, priority and time", async ({
+  test("a populated 390 row keeps subject, key, status, priority, assignee and time", async ({
     page,
     request,
   }) => {
     const ticketId = "b5b00000-0000-4000-8000-000000000001";
     await run.pg.query(
       `insert into public.tickets
-         (id, organization_id, number, customer_user_id, subject, status, priority, updated_at)
-       values ($1, $2, 1, $3, $4, 'in_progress', 'high', '2026-12-08T11:48:00Z')`,
+         (id, organization_id, number, customer_user_id, assignee_user_id, subject, status, priority, updated_at)
+       values ($1, $2, 1, $3, $4, $5, 'in_progress', 'high', '2026-12-08T11:48:00Z')`,
       [
         ticketId,
         organizationId,
         customer.id,
+        staff.id,
         "Card declined on renewal for the annual plan",
       ],
     );
     run.track("tickets", ticketId);
+    await run.seedTicket({
+      organizationId,
+      number: 2,
+      customerUserId: customer.id,
+      subject: "Unassigned request",
+      status: "open",
+      priority: "normal",
+    });
 
     try {
       await run.signIn(request, page.context(), staff);
@@ -413,10 +422,17 @@ test.describe("P-08 staff queue", () => {
       await expect(row).toContainText("TCK-1");
       await expect(row).toContainText("In progress");
       await expect(row).toContainText("High");
+      await expect(row).toContainText("Queue Staff");
       await expect(row.locator("time")).toHaveAttribute(
         "datetime",
         "2026-12-08T11:48:00.000Z",
       );
+
+      // The assignee lane names the staff member, and an unassigned ticket
+      // reads "Unassigned" rather than an empty lane.
+      const unassignedRow = page.locator(`a[href^="/o/${orgSlug}/tickets/2?"]`);
+      await expect(unassignedRow).toBeVisible();
+      await expect(unassignedRow).toContainText("Unassigned");
 
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth,
@@ -465,10 +481,11 @@ test.describe("P-08 staff queue", () => {
     );
     expect(Math.round(accountBox.height)).toBe(44);
 
+    // The phone list is full-bleed to the frame: no 16px card inset.
     const panelBox = await box(
       page.locator('section[aria-labelledby="queue-heading"]'),
     );
-    expect(Math.round(panelBox.width)).toBe(358);
+    expect(Math.round(panelBox.width)).toBe(390);
 
     const invite = page.getByRole("link", { name: "Invite a customer" });
     const inviteBox = await box(invite);

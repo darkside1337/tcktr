@@ -21,7 +21,7 @@ export function QueueRow({ ticket, href, className }: QueueRowProps) {
     <Link
       href={href}
       className={cn(
-        "grid min-h-14 grid-cols-[76px_minmax(0,1fr)_132px_92px_104px] items-center gap-4 border-b border-border bg-card px-4 text-[13px] leading-5 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:flex max-md:flex-col max-md:items-stretch max-md:gap-1 max-md:py-2",
+        "grid min-h-14 grid-cols-[76px_minmax(0,1fr)_132px_76px_104px_104px] items-center gap-4 border-b border-border bg-card px-4 text-[13px] leading-5 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:flex max-md:flex-col max-md:items-stretch max-md:gap-1 max-md:py-2",
         className,
       )}
     >
@@ -31,7 +31,7 @@ export function QueueRow({ ticket, href, className }: QueueRowProps) {
         </span>
         <time
           dateTime={ticket.updatedAt}
-          className="tabular-nums whitespace-nowrap md:col-start-5 md:row-start-1 md:text-right"
+          className="tabular-nums whitespace-nowrap md:col-start-6 md:row-start-1 md:text-right"
         >
           {formatRelativeTime(ticket.updatedAt)}
         </time>
@@ -60,6 +60,9 @@ export function QueueRow({ ticket, href, className }: QueueRowProps) {
         >
           <PriorityIcon aria-hidden="true" className="size-3" />
           {priority.label}
+        </span>
+        <span className="min-w-0 truncate md:col-start-5 md:row-start-1">
+          {ticket.assigneeDisplayName ?? "Unassigned"}
         </span>
       </span>
     </Link>
