@@ -16,7 +16,7 @@ export function SectionNav({ sections }: { sections: SectionLink[] }) {
 
   useEffect(() => {
     const update = () => {
-      const marker = window.innerHeight * 0.35;
+      const marker = window.innerHeight * 0.45;
       let current = sections[0]?.id ?? "";
 
       for (const section of sections) {
@@ -48,7 +48,18 @@ export function SectionNav({ sections }: { sections: SectionLink[] }) {
 
   const jump = (id: string) => {
     setActive(id);
-    document.getElementById(id)?.scrollIntoView();
+    const target = document.getElementById(id);
+
+    if (target) {
+      target.scrollIntoView({ block: "start" });
+      // The anchor used to move fragment focus; keep that for keyboard and
+      // screen-reader users now that the click is intercepted.
+      if (!target.hasAttribute("tabindex")) {
+        target.setAttribute("tabindex", "-1");
+      }
+      target.focus({ preventScroll: true });
+    }
+
     history.replaceState(null, "", `#${id}`);
   };
 
@@ -87,7 +98,22 @@ export function SectionNav({ sections }: { sections: SectionLink[] }) {
               key={section.id}
               href={`#${section.id}`}
               aria-current={current ? "location" : undefined}
-              onClick={() => setActive(section.id)}
+              onClick={(event) => {
+                // Modified clicks and middle clicks stay the browser's job;
+                // a plain left click shares the select's jump path.
+                if (
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey ||
+                  event.button !== 0
+                ) {
+                  return;
+                }
+
+                event.preventDefault();
+                jump(section.id);
+              }}
               className={clsx(
                 "shrink-0 rounded-full px-3 py-1.5 text-[13px] leading-5 font-medium whitespace-nowrap transition-colors duration-150",
                 current
