@@ -1,16 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { createBrowserSupabaseClient } from "@/lib/auth/browser";
 import { InlineNotice } from "./inline-notice";
 
 type GoogleButtonProps = {
   label?: string;
+  /**
+   * Post-sign-in destination, forwarded as the `next` query param on the
+   * `/auth/callback` URL. This value crosses a trust boundary: only a
+   * same-origin relative path (`/...`, never `//...`) is forwarded, so an
+   * attacker-supplied absolute or protocol-relative URL cannot become an
+   * open redirect.
+   */
   next?: string;
 };
 
-type Status = "idle" | "redirecting";
+type State =
+  | { kind: "idle" }
+  | { kind: "redirecting" }
+  | { kind: "error"; reason: "provider" | "rate-limited" };
+
+// If the browser blocks the redirect (e.g. a sandboxed iframe), release the
+// disabled button after this long so the user is not trapped.
+const NAVIGATION_FALLBACK_MS = 10_000;
 
 function GoogleMark() {
   return (
@@ -45,52 +59,122 @@ export function GoogleButton({
   label = "Continue with Google",
   next,
 }: GoogleButtonProps) {
-  const [status, setStatus] = useState<Status>("idle");
-  const [failure, setFailure] = useState<"provider" | "rate-limited" | null>(
-    null,
-  );
-  const redirecting = status === "redirecting";
+  const [state, setState] = useState<State>({ kind: "idle" });
+  const redirecting = state.kind === "redirecting";
+  // Re-entrancy guard set synchronously: `state` only changes on the next
+  // render, so a closure check lets two same-tick taps both through.
+  const busy = useRef(false);
+  const fallbackTimer = useRef<number | null>(null);
+  const navigationFrame = useRef<number | null>(null);
+  const navigationTimer = useRef<number | null>(null);
+
+  const cancelNavigation = useCallback(() => {
+    if (navigationFrame.current !== null) {
+      window.cancelAnimationFrame(navigationFrame.current);
+      navigationFrame.current = null;
+    }
+    if (navigationTimer.current !== null) {
+      window.clearTimeout(navigationTimer.current);
+      navigationTimer.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cancelNavigation();
+      if (fallbackTimer.current !== null) {
+        window.clearTimeout(fallbackTimer.current);
+        fallbackTimer.current = null;
+      }
+    };
+  }, [cancelNavigation]);
 
   let actionLabel = label;
-  if (failure) actionLabel = "Try again with Google";
+  if (state.kind === "error") actionLabel = "Try again with Google";
   if (redirecting) actionLabel = "Redirecting to Google…";
 
+  const liveMessage = redirecting ? "Redirecting to Google." : "";
+
   async function signIn() {
-    setFailure(null);
-    setStatus("redirecting");
+    // Re-entrancy guard: a rapid second tap can arrive before React re-renders
+    // with the disabled button.
+    if (busy.current) return;
+    busy.current = true;
 
-    const callback = new URL("/auth/callback", window.location.origin);
-    if (next) {
-      callback.searchParams.set("next", next);
-    }
+    setState({ kind: "redirecting" });
 
-    const supabase = createBrowserSupabaseClient();
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: callback.toString(),
-        skipBrowserRedirect: true,
-      },
-    });
+    try {
+      const callback = new URL("/auth/callback", window.location.origin);
+      // `next` is untrusted; only forward a same-origin relative path. Reject
+      // protocol-relative (`//host`) forms that would become an off-site URL.
+      if (next && next.startsWith("/") && !next.startsWith("//")) {
+        callback.searchParams.set("next", next);
+      }
 
-    if (error) {
-      setStatus("idle");
-      setFailure(error.status === 429 ? "rate-limited" : "provider");
-      return;
-    }
-
-    if (data.url) {
-      const authorizeUrl = data.url;
-      // Let the held action paint before the browser leaves the page.
-      requestAnimationFrame(() => {
-        window.setTimeout(() => window.location.assign(authorizeUrl), 0);
+      const supabase = createBrowserSupabaseClient();
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: callback.toString(),
+          skipBrowserRedirect: true,
+        },
       });
+
+      if (error) {
+        busy.current = false;
+        setState({
+          kind: "error",
+          reason: error.status === 429 ? "rate-limited" : "provider",
+        });
+        return;
+      }
+
+      if (!data.url) {
+        // No error and no authorize URL: never leave the button stuck.
+        busy.current = false;
+        setState({ kind: "error", reason: "provider" });
+        return;
+      }
+
+      const authorizeUrl = data.url;
+      // TODO(brand): the light-theme hover (#f8fafd) and pressed (#f1f3f4) fills
+      // are approximations; Google's guidelines specify Material state layers
+      // over #FFFFFF/#747775/#1F1F1F rather than named hover hexes. Confirm
+      // against the current Sign in with Google guidelines before changing.
+
+      if (fallbackTimer.current !== null) {
+        window.clearTimeout(fallbackTimer.current);
+      }
+      fallbackTimer.current = window.setTimeout(() => {
+        fallbackTimer.current = null;
+        // The deferred navigation can still be queued (rAF pauses in a hidden
+        // tab); cancel it so a retry cannot navigate with a stale verifier.
+        cancelNavigation();
+        // The redirect never happened, so let the user start over.
+        busy.current = false;
+        setState({ kind: "idle" });
+      }, NAVIGATION_FALLBACK_MS);
+
+      // NOTE: if additional OAuth providers are added, hoist this
+      // paint-then-navigate logic into a shared helper.
+      // Let the held action paint before the browser leaves the page.
+      cancelNavigation();
+      navigationFrame.current = window.requestAnimationFrame(() => {
+        navigationFrame.current = null;
+        navigationTimer.current = window.setTimeout(() => {
+          navigationTimer.current = null;
+          window.location.assign(authorizeUrl);
+        }, 0);
+      });
+    } catch {
+      busy.current = false;
+      setState({ kind: "error", reason: "provider" });
     }
   }
 
   return (
     <div className="flex flex-col gap-4">
-      {failure === "provider" ? (
+      {state.kind === "error" && state.reason === "provider" ? (
         <InlineNotice
           tone="error"
           title="Google could not complete the sign-in."
@@ -98,7 +182,7 @@ export function GoogleButton({
           Nothing was saved. Try again with Google, or use a different account.
         </InlineNotice>
       ) : null}
-      {failure === "rate-limited" ? (
+      {state.kind === "error" && state.reason === "rate-limited" ? (
         <InlineNotice tone="warning" title="Too many sign-in attempts.">
           Wait a moment, then continue with Google.
         </InlineNotice>
@@ -113,9 +197,7 @@ export function GoogleButton({
       >
         {redirecting ? (
           <Spinner
-            role="presentation"
             aria-hidden="true"
-            aria-label={undefined}
             className="size-4 border-border border-t-foreground"
           />
         ) : (
@@ -125,15 +207,15 @@ export function GoogleButton({
       </button>
 
       {redirecting ? (
-        <>
-          <p className="text-[13px] leading-5 text-muted-foreground">
-            You will return here if you cancel at Google.
-          </p>
-          <p role="status" className="sr-only">
-            Redirecting to Google.
-          </p>
-        </>
+        <p className="text-[13px] leading-5 text-muted-foreground">
+          You will return here if you cancel at Google.
+        </p>
       ) : null}
+
+      {/* Kept mounted so screen readers pick up text changes reliably. */}
+      <p role="status" className="sr-only">
+        {liveMessage}
+      </p>
     </div>
   );
 }
