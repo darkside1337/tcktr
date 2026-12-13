@@ -130,7 +130,7 @@ test.describe("P-09 customer landing and customer shell", () => {
     await expect(page.getByText(customer.email)).toBeVisible();
   });
 
-  test("390 reflows to the customer header and keeps search and filters on one row", async ({
+  test("390 reflows to a full-bleed list with the search stacked over the status filter", async ({
     page,
     request,
   }) => {
@@ -139,22 +139,23 @@ test.describe("P-09 customer landing and customer shell", () => {
     await page.goto(`/o/${orgSlug}/tickets`);
 
     expect(Math.round((await box(page.locator("header"))).height)).toBe(56);
-    expect(
-      Math.round(
-        (await box(page.locator('section[aria-labelledby="requests-heading"]')))
-          .width,
-      ),
-    ).toBe(358);
+    // The phone list is full-bleed: no side inset and no card corners.
+    const section = box(
+      page.locator('section[aria-labelledby="requests-heading"]'),
+    );
+    expect(Math.round((await section).width)).toBe(390);
+    expect(Math.round((await section).x)).toBe(0);
     await expect(page.locator("aside")).toHaveCount(0);
-    await expect(
-      page.getByRole("combobox", { name: "Filter by status" }),
-    ).toBeHidden();
 
-    const filters = page.getByRole("button", { name: "Filters" });
-    await expect(filters).toBeVisible();
+    // The status control is visible at the phone width, and the sheet trigger
+    // is gone; the search sits above it at the full column width.
     const search = page.getByRole("searchbox", { name: "Search requests" });
-    expect(Math.round((await box(search)).y)).toBe(
-      Math.round((await box(filters)).y),
+    const status = page.getByRole("combobox", { name: "Filter by status" });
+    await expect(status).toBeVisible();
+    await expect(page.getByRole("button", { name: "Filters" })).toHaveCount(0);
+    expect(Math.round((await box(search)).width)).toBe(358);
+    expect(Math.round((await box(search)).y)).toBeLessThan(
+      Math.round((await box(status)).y),
     );
 
     // Compact header controls keep the 44px coarse-pointer hit areas.
@@ -174,20 +175,12 @@ test.describe("P-09 customer landing and customer shell", () => {
     ).toBe(390);
     await expectNoBlockingAxe(page);
 
-    await filters.focus();
-    await page.keyboard.press("Enter");
-    const sheet = page.getByRole("dialog", { name: "Filters" });
-    await expect(sheet).toBeVisible();
-    const group = sheet.getByRole("group", { name: "Status" });
-    await expect(group).toBeVisible();
-    const open = group.getByRole("link", { name: "Open", exact: true });
-    await expect(open).toHaveAttribute(
-      "href",
-      `/o/${orgSlug}/tickets?status=open`,
+    await status.selectOption("open");
+    await page.waitForURL(
+      (url) =>
+        url.pathname === `/o/${orgSlug}/tickets` &&
+        url.search === "?status=open",
     );
-    await page.keyboard.press("Escape");
-    await expect(sheet).toBeHidden();
-    await expect(filters).toBeFocused();
   });
 
   test("a page past the end redirects before the empty decision", async ({

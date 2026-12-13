@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { cn } from "cn";
 import { formatRelativeTime } from "../../../lib/time/relative-time";
 import type { QueueTicket } from "../queries";
@@ -18,28 +19,31 @@ export function RequestRow({ ticket, href, className }: RequestRowProps) {
       <Link
         href={href}
         className={cn(
-          "flex min-h-[72px] flex-col justify-center gap-1 px-4 py-2 text-[13px] leading-5 text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:grid md:min-h-14 md:grid-cols-[76px_minmax(0,1fr)_132px_104px] md:items-center md:gap-4 md:py-0",
+          "grid min-h-[72px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-4 py-2 text-[13px] leading-5 text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:min-h-14 md:grid-cols-[92px_minmax(0,1fr)_140px_128px_16px] md:gap-4 md:py-0",
           className,
         )}
       >
-        <span className="min-w-0 truncate text-base font-medium text-foreground md:col-start-2 md:row-start-1">
+        <span className="col-span-3 min-w-0 truncate text-base font-medium text-foreground md:col-span-1 md:col-start-2 md:row-start-1">
           {ticket.subject}
         </span>
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 md:contents">
-          <span className="font-variant-numeric tabular-nums whitespace-nowrap md:col-start-1 md:row-start-1">
-            TCK-{ticket.number}
-          </span>
-          <RequestStatusBadge
-            status={ticket.status}
-            className="md:col-start-3 md:row-start-1"
-          />
-          <time
-            dateTime={ticket.updatedAt}
-            className="tabular-nums whitespace-nowrap md:col-start-4 md:row-start-1 md:text-right"
-          >
-            {formatRelativeTime(ticket.updatedAt)}
-          </time>
+        <span className="col-start-1 row-start-2 font-variant-numeric tabular-nums whitespace-nowrap md:col-start-1 md:row-start-1">
+          TCK-{ticket.number}
         </span>
+        <RequestStatusBadge
+          status={ticket.status}
+          className="col-start-2 row-start-2 justify-self-start md:col-start-3 md:row-start-1"
+        />
+        <time
+          dateTime={ticket.updatedAt}
+          className="col-start-3 row-start-2 justify-self-end tabular-nums whitespace-nowrap md:col-start-4 md:row-start-1 md:justify-self-auto md:text-right"
+        >
+          {formatRelativeTime(ticket.updatedAt)}
+        </time>
+        {/* Decoration: the whole row is already one link. */}
+        <ChevronRight
+          aria-hidden="true"
+          className="hidden size-4 text-muted-foreground md:col-start-5 md:row-start-1 md:block"
+        />
       </Link>
     </li>
   );
