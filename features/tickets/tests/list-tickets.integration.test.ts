@@ -242,8 +242,23 @@ describe("listTickets", () => {
       subject: "CSV import failed",
       status: "in_progress",
       priority: "urgent",
+      assigneeDisplayName: null,
       updatedAt: "2026-12-02T10:00:00.000Z",
     });
+  });
+
+  it("returns the assignee display name and null when unassigned", async () => {
+    const result = await listTickets(
+      claimsFor(ids.staffA),
+      ids.orgA,
+      filters(),
+    );
+
+    const assigned = result.rows.find((row) => row.number === 1);
+    const unassigned = result.rows.find((row) => row.number === 2);
+
+    expect(assigned?.assigneeDisplayName).toBe("Staff A");
+    expect(unassigned?.assigneeDisplayName).toBeNull();
   });
 
   it("applies status, priority and search filters", async () => {

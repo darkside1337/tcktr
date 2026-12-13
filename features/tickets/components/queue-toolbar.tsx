@@ -124,12 +124,12 @@ export function QueueToolbar({
       method="get"
       action={`/o/${organizationSlug}/tickets`}
       onSubmit={handleSubmit}
-      className="flex items-center gap-3 border-b border-border p-4"
+      className="flex items-center gap-2 border-b border-border p-4 md:pt-6"
     >
       <SearchField
         id="queue-search"
         defaultValue={filters.q}
-        className="md:max-w-sm"
+        className="md:w-80 md:flex-none"
       />
 
       <div className="hidden items-center gap-2 md:flex">
@@ -139,6 +139,7 @@ export function QueueToolbar({
           label="Filter by status"
           defaultValue={filters.status ?? ""}
           options={STATUS_CHOICES}
+          className="md:w-[120px]"
         />
         <FilterSelect
           id="queue-filter-priority"
@@ -146,6 +147,7 @@ export function QueueToolbar({
           label="Filter by priority"
           defaultValue={filters.priority ?? ""}
           options={PRIORITY_CHOICES}
+          className="md:w-[121px]"
         />
         <FilterSelect
           id="queue-filter-assignee"
@@ -153,11 +155,13 @@ export function QueueToolbar({
           label="Filter by assignee"
           defaultValue={filters.assignee ?? ""}
           options={assigneeChoices(assignees)}
+          className="md:w-[98px]"
         />
-        <p className="ml-auto text-[13px] leading-5 whitespace-nowrap text-muted-foreground">
-          Sorted by last activity
-        </p>
       </div>
+
+      <p className="ml-auto hidden text-[13px] leading-5 whitespace-nowrap text-muted-foreground md:block">
+        Sorted by last activity
+      </p>
 
       <div className="flex shrink-0 items-center gap-2 md:hidden">
         <Sheet>

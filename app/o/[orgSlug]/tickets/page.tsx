@@ -300,14 +300,14 @@ async function StaffTickets({
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-8 p-4 md:p-8">
+    <div className="flex min-h-0 flex-1 flex-col gap-8 p-4 max-md:pb-0 md:p-8">
       <JoinedNotice audience="staff" organizationName={organization.name} />
 
       <PageHeader title="Queue" meta={countLabel} />
 
       <section
         aria-labelledby="queue-heading"
-        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card max-md:-mx-4 max-md:rounded-none max-md:border-x-0 max-md:border-b-0"
       >
         <h2 id="queue-heading" className="sr-only">
           Ticket queue

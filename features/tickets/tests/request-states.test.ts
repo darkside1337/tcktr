@@ -78,6 +78,7 @@ describe("P-09 request states", () => {
           subject: "Invoice question",
           status: "waiting_for_customer",
           priority: "high",
+          assigneeDisplayName: null,
           updatedAt: "2026-12-08T11:48:00.000Z",
         },
         href: "/o/org/tickets/7",

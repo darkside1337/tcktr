@@ -96,7 +96,7 @@ export function FilterSelect({
         aria-label={label}
         defaultValue={defaultValue}
         onChange={(event) => event.currentTarget.form?.requestSubmit()}
-        className="h-9 min-w-0 appearance-none rounded-full border border-control bg-card py-1 pr-8 pl-4 text-[13px] leading-5 font-medium whitespace-nowrap text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
+        className="h-9 w-full min-w-0 appearance-none rounded-full border border-control bg-card py-1 pr-8 pl-4 text-[13px] leading-5 font-medium whitespace-nowrap text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
