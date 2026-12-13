@@ -1,7 +1,26 @@
+import type { FormEvent } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "cn";
+import { buildQueueHref, type QueueFilters } from "../schemas";
 
 export type FilterChoice = { value: string; label: string };
+
+// One submit path for every toolbar: stop the native GET, read the form, and
+// always land on page 1 of the canonical URL.
+export function submitFilters(
+  event: FormEvent<HTMLFormElement>,
+  organizationSlug: string,
+  read: (data: FormData) => Omit<QueueFilters, "page">,
+): void {
+  event.preventDefault();
+
+  window.location.assign(
+    buildQueueHref(organizationSlug, {
+      ...read(new FormData(event.currentTarget)),
+      page: 1,
+    }),
+  );
+}
 
 type FilterSelectProps = {
   id: string;

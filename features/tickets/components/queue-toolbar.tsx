@@ -18,14 +18,20 @@ import {
   type TicketPriority,
   type TicketStatus,
 } from "../schemas";
-import { ClearFiltersLink, FilterOption, FilterSelect } from "./filter-select";
+import type { AssigneeOption } from "../queries";
+import {
+  ClearFiltersLink,
+  FilterOption,
+  FilterSelect,
+  submitFilters,
+} from "./filter-select";
 import { QUEUE_PRIORITY, QUEUE_STATUS } from "./queue-labels";
 import { SearchField } from "./search-field";
 
 type QueueToolbarProps = {
   organizationSlug: string;
   filters: QueueFilters;
-  assignees: { userId: string; displayName: string }[];
+  assignees: AssigneeOption[];
 };
 
 type StaffAssignee = QueueToolbarProps["assignees"][number];
@@ -102,23 +108,19 @@ export function QueueToolbar({
     buildQueueHref(organizationSlug, { ...filters, ...overrides, page: 1 });
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+    submitFilters(event, organizationSlug, (data) => {
+      const value = (key: string) => String(data.get(key) ?? "").trim();
+      const status = value("status");
+      const priority = value("priority");
+      const assignee = value("assignee");
 
-    const data = new FormData(event.currentTarget);
-    const value = (key: string) => String(data.get(key) ?? "").trim();
-    const status = value("status");
-    const priority = value("priority");
-    const assignee = value("assignee");
-
-    window.location.assign(
-      buildQueueHref(organizationSlug, {
+      return {
         q: value("q"),
         status: status ? (status as TicketStatus) : undefined,
         priority: priority ? (priority as TicketPriority) : undefined,
         assignee: assignee || undefined,
-        page: 1,
-      }),
-    );
+      };
+    });
   }
 
   return (

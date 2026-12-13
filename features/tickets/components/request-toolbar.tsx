@@ -16,7 +16,12 @@ import {
   type RequestFilters,
   type TicketStatus,
 } from "../schemas";
-import { ClearFiltersLink, FilterOption, FilterSelect } from "./filter-select";
+import {
+  ClearFiltersLink,
+  FilterOption,
+  FilterSelect,
+  submitFilters,
+} from "./filter-select";
 import { REQUEST_STATUS_LABELS } from "./request-status";
 import { SearchField } from "./search-field";
 
@@ -41,18 +46,14 @@ export function RequestToolbar({
   filters,
 }: RequestToolbarProps) {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+    submitFilters(event, organizationSlug, (data) => {
+      const status = String(data.get("status") ?? "").trim();
 
-    const data = new FormData(event.currentTarget);
-    const status = String(data.get("status") ?? "").trim();
-
-    window.location.assign(
-      buildQueueHref(organizationSlug, {
+      return {
         q: String(data.get("q") ?? "").trim(),
         status: status ? (status as TicketStatus) : undefined,
-        page: 1,
-      }),
-    );
+      };
+    });
   }
 
   return (
