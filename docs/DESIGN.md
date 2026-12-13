@@ -470,15 +470,15 @@ The core components and one-job roles above are the vocabulary; these are the na
 - `InviteDetails` — the facts panel of organisation, role and invited address, each a caption label over its value on `surface-container`.
 - `AccountLine` — the signed-in identity line: monogram avatar, name and address, with a `QuietAction` to sign in, switch account or sign out.
 - `OrgPickerRow` — a 56px `surface` row with the organisation monogram, name and role, the whole row one link, lifting to `surface-container` on hover.
-- `QueueRow` — the staff queue row: 56px, one anchor carrying subject, ticket key, `StatusBadge`, priority and activity, a hairline divider between rows and no column header.
+- `QueueRow` — the staff queue row: 56px desktop and 72px at 390, one anchor carrying subject, ticket key, `StatusBadge`, priority, assignee (the display name, `Unassigned` when null) and activity, a hairline divider between rows and no column header.
 - `FilterSelect` — a 36px inline `select` with a `control` boundary for one preset filter; at 390 it collapses into a sheet.
 - `SearchField` — a 36px inline input with a leading search glyph and a clear action; the typed term lives in the URL.
 - `RequestRow` — the customer list row: 56px desktop and 72px at 390, carrying subject, status and time, the whole row one link.
 - `CustomerHeader` — the 56px customer header inset to the 880 column, compact at 390, with no rail.
 - `RailSection` — one 278px block in the ticket rail: a caption heading, its value and one action, on `surface`.
-- `MessageEntry` — one message in the thread: author, relative time as `<time>`, the body at the 660px measure and its attachments.
-- `DetailSheet` — the phone and tablet sheet that carries the ticket rail's summary and details, opened from that summary.
-- `TicketDetailsBody` — the contents of the Ticket details sheet: the rail facts, stacked.
+- `MessageEntry` — one message in the thread: a 32px avatar, author, relative time as `<time>`, the body at the 660px measure and its attachments.
+- `DetailSheet` — the phone and tablet panel that carries the ticket rail's summary and details: a right drawer at 834, a full-screen panel at 390, opened from that summary.
+- `TicketDetailsBody` — the contents of the Ticket details drawer and full-screen panel: the rail facts, stacked.
 - `TicketHead` — the ticket head band: subject as `h1`, `StatusBadge`, key and dates.
 - `RequestComposer` — the pinned foot composer for customers: `Textarea`, attachments and Send.
 - `AttachmentField` — the file input with per-file progress and a running total; `state="uploading"` shows the progress.
