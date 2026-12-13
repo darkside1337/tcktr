@@ -1,19 +1,20 @@
 // A closed request keeps its conversation readable and replaces the composer
-// with this pinned notice. The explicit reopen action is S-07.
+// with this pinned full-width panel. The explicit reopen action is S-07 and the
+// frame's "Start a new request" is a deliberate deviation.
 export function RequestClosedNotice() {
   return (
     <section
       data-request-closed-notice
       aria-labelledby="request-closed-title"
-      className="rounded-xl border border-border bg-muted px-4 py-3"
+      className="rounded-xl border border-border bg-muted p-4"
     >
       <p
         id="request-closed-title"
-        className="text-[13px] leading-5 font-medium text-foreground"
+        className="text-base leading-[1.65] font-semibold text-foreground"
       >
         This request is closed
       </p>
-      <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">
+      <p className="mt-1 text-base leading-[1.65] text-muted-foreground">
         Staff can reopen it.
       </p>
     </section>

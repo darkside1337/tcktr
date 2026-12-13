@@ -12,6 +12,7 @@ import { RequestHead } from "../components/request-head";
 import { RequestLoading } from "../components/request-loading";
 import { RequestRow } from "../components/request-row";
 import { RequestStatusBadge } from "../components/request-status-badge";
+import { ResolvedWarning } from "../components/resolved-warning";
 import { TicketHead } from "../components/ticket-head";
 
 describe("P-09 request states", () => {
@@ -102,9 +103,28 @@ describe("P-11 request detail states", () => {
   it("renders the pinned closed notice with the S-05 copy", () => {
     const html = renderToStaticMarkup(createElement(RequestClosedNotice));
 
+    expect(html).toContain("data-request-closed-notice");
     expect(html).toContain("This request is closed");
     expect(html).toContain("Staff can reopen it.");
+    expect(html).toContain("rounded-xl");
+    expect(html).toContain("border");
+    expect(html).toContain("bg-muted");
+    expect(html).toContain("p-4");
     expect(html).not.toContain("Replies arrive in a later release.");
+    expect(html).not.toContain("Start a new request");
+    expect(html).not.toContain("data-request-composer");
+  });
+
+  it("renders the resolved warning as the band above the composer", () => {
+    const html = renderToStaticMarkup(createElement(ResolvedWarning));
+
+    expect(html).toContain("data-resolved-warning");
+    expect(html).toContain("Replying reopens this request");
+    expect(html).toContain("Your reply moves it back to Open.");
+    expect(html).toContain("min-h-11");
+    expect(html).toContain("rounded-xl");
+    expect(html).toContain("bg-muted");
+    expect(html).toContain("<svg");
     expect(html).not.toContain("data-request-composer");
   });
 
@@ -155,6 +175,14 @@ describe("P-11 request detail states", () => {
     expect(html).toContain("Invoice question");
     expect(html).toContain("TCK-7");
     expect(html).toContain("Waiting for you");
+    expect(html).toContain("data-request-status-badge");
+    expect(html).toContain("md:border-b");
+    expect(html.indexOf("TCK-7")).toBeLessThan(
+      html.indexOf("data-request-status-badge"),
+    );
+    expect(html.indexOf("data-request-status-badge")).toBeLessThan(
+      html.indexOf("<h1"),
+    );
     expect(html).toContain('dateTime="2026-12-01T09:05:00.000Z"');
     expect(html).toContain('dateTime="2026-12-08T11:48:00.000Z"');
   });

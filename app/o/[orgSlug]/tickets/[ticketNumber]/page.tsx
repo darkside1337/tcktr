@@ -20,6 +20,7 @@ import { BackToRequests } from "../../../../../features/tickets/components/back-
 import { RequestClosedNotice } from "../../../../../features/tickets/components/request-closed-notice";
 import { RequestComposerLive } from "../../../../../features/tickets/components/request-composer-live";
 import { RequestDetailFailure } from "../../../../../features/tickets/components/request-detail-failure";
+import { ResolvedWarning } from "../../../../../features/tickets/components/resolved-warning";
 import { TicketHead } from "../../../../../features/tickets/components/ticket-head";
 import {
   getStaffTicketDetail,
@@ -65,40 +66,33 @@ function CustomerTicketDetail({
   initialIdempotencyKey: string;
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-6 p-4 pt-8 md:gap-8 md:px-0 md:py-8">
-      <BackToRequests organizationSlug={organizationSlug} />
+    <div className="flex min-h-0 flex-1 flex-col md:py-8">
+      <TicketHead
+        ticket={detail}
+        back={<BackToRequests organizationSlug={organizationSlug} />}
+      />
 
-      <TicketHead ticket={detail} />
+      <section
+        aria-label="Conversation"
+        className="flex min-h-0 flex-1 flex-col px-4 pt-2 md:px-0 md:pt-3"
+      >
+        <ul className="m-0 flex list-none flex-col gap-3 p-0 md:gap-6">
+          {messages.map((message) => (
+            <MessageEntry key={message.id} message={message} />
+          ))}
+        </ul>
+      </section>
 
-      {messages.length > 0 ? (
-        <section
-          aria-label="Conversation"
-          className="overflow-hidden rounded-xl border border-border bg-card"
-        >
-          <ul className="m-0 list-none p-0">
-            {messages.map((message) => (
-              <MessageEntry key={message.id} message={message} />
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <div className="mt-auto sticky bottom-0 bg-background pt-4">
+      <div className="sticky bottom-0 z-10 mt-auto bg-background pt-3">
         {detail.status === "closed" ? (
-          <RequestClosedNotice />
+          <div className="px-4 pb-4 md:px-0 md:pb-0">
+            <RequestClosedNotice />
+          </div>
         ) : (
           <>
             {detail.status === "resolved" ? (
-              <div
-                data-resolved-warning
-                className="mb-3 rounded-xl border border-border bg-muted px-4 py-3"
-              >
-                <p className="text-[13px] leading-5 font-medium text-foreground">
-                  Replying reopens this request
-                </p>
-                <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">
-                  Your reply moves it back to Open.
-                </p>
+              <div className="mx-4 mb-4 md:mx-6">
+                <ResolvedWarning />
               </div>
             ) : null}
             <RequestComposerLive
