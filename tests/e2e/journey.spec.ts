@@ -53,8 +53,8 @@ test.describe("S-00 journey", () => {
       await page.waitForURL(`**/o/${orgSlug}/tickets`);
       expect(new URL(page.url()).pathname).toBe(`/o/${orgSlug}/tickets`);
 
-      // The P-08 surface: the shell, the real empty state, and every control
-      // that is not built yet visibly disabled with an attached reason.
+      // The P-08 surface: the shell, the real empty state, and the S-04
+      // toolbar, whose search field and three filters are live.
       await expect(
         page.getByRole("heading", { level: 1, name: "Queue" }),
       ).toBeVisible();
@@ -67,14 +67,29 @@ test.describe("S-00 journey", () => {
         page.getByRole("link", { name: "Queue", exact: true }),
       ).toHaveAttribute("aria-current", "page");
 
-      for (const name of ["All statuses", "All priorities", "Anyone"]) {
-        const control = page.getByRole("button", { name });
-        await expect(control).toHaveAttribute("aria-disabled", "true");
-        const describedBy = await control.getAttribute("aria-describedby");
-        expect(describedBy).toBeTruthy();
-        await expect(page.locator(`#${describedBy}`)).toContainText(
-          "later release",
-        );
+      // One GET form carrying the full filter set, submitted as a canonical
+      // queue URL rather than by the browser's own serialisation.
+      const toolbar = page.locator("form").filter({
+        has: page.getByRole("searchbox", { name: "Search tickets" }),
+      });
+      await expect(toolbar).toHaveAttribute("method", "get");
+      await expect(toolbar).toHaveAttribute("action", `/o/${orgSlug}/tickets`);
+
+      const search = page.getByRole("searchbox", { name: "Search tickets" });
+      await expect(search).not.toHaveAttribute("readonly", "");
+      await expect(search).not.toHaveAttribute("aria-disabled", "true");
+
+      for (const [name, all] of [
+        ["Filter by status", "All statuses"],
+        ["Filter by priority", "All priorities"],
+        ["Filter by assignee", "Anyone"],
+      ] as const) {
+        const control = page.getByRole("combobox", { name });
+        await expect(control).toBeEnabled();
+        await expect(control).not.toHaveAttribute("aria-disabled", "true");
+        // The unfiltered choice parses to no filter at all.
+        await expect(control.locator("option:checked")).toHaveValue("");
+        await expect(control.locator("option:checked")).toHaveText(all);
       }
 
       const invite = page.getByRole("link", { name: "Invite a customer" });
