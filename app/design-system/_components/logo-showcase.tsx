@@ -1,8 +1,9 @@
+import { cn } from "cn";
 import { ArrowUpRight } from "lucide-react";
-import { clsx } from "cn";
-import type { ReactNode } from "react";
 
 import { TcktrLogo } from "@/components/shared/tcktr-logo";
+
+import { FOCUS_RING, Subhead } from "./vocabulary";
 
 const ARRANGEMENTS = [
   {
@@ -31,6 +32,10 @@ const ARRANGEMENTS = [
   },
 ] as const;
 
+/**
+ * Each plate is the surface the logo is shown on, not app chrome; the hex
+ * values are deliberate and must not be swapped for theme tokens.
+ */
 const SURFACES = [
   {
     name: "Atlas dark",
@@ -70,19 +75,6 @@ const DOWNLOADS = [
   ["Reverse", "tcktr-reverse.svg"],
 ] as const;
 
-function Subhead({ children, note }: { children: ReactNode; note?: string }) {
-  return (
-    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <h3 className="text-base leading-[1.5] font-semibold text-foreground">
-        {children}
-      </h3>
-      {note ? (
-        <p className="text-[13px] leading-5 text-muted-foreground">{note}</p>
-      ) : null}
-    </div>
-  );
-}
-
 export function LogoShowcase() {
   return (
     <div>
@@ -97,6 +89,7 @@ export function LogoShowcase() {
         </p>
       </div>
 
+      {/* Fixed dark canvas for the reverse lockup, not an app surface. */}
       <div className="mt-6 overflow-hidden rounded-xl border border-[#262626] bg-[#101010]">
         <div className="flex flex-col gap-8 px-6 py-10 sm:px-10 lg:flex-row lg:items-center lg:justify-between">
           <div>
@@ -123,7 +116,7 @@ export function LogoShowcase() {
             ].map((colour) => (
               <div key={colour.name}>
                 <div
-                  className={clsx("size-5 rounded-full", colour.dot)}
+                  className={cn("size-5 rounded-full", colour.dot)}
                   aria-hidden="true"
                 />
                 <p className="mt-2 text-[13px] leading-5 font-medium text-[#f5f5f5]">
@@ -149,6 +142,7 @@ export function LogoShowcase() {
               key={item.arrangement}
               className="overflow-hidden rounded-xl border border-border bg-card"
             >
+              {/* Light plate: the primary lockup as it reads on paper. */}
               <div className="flex h-44 items-center justify-center border-b border-[#dcdcdc] bg-[#f7f7f7] px-6">
                 <TcktrLogo
                   arrangement={item.arrangement}
@@ -181,7 +175,7 @@ export function LogoShowcase() {
               className="overflow-hidden rounded-xl border border-border bg-card"
             >
               <div
-                className={clsx(
+                className={cn(
                   "flex h-36 items-center justify-center border-b px-6",
                   surface.plate,
                 )}
@@ -209,6 +203,7 @@ export function LogoShowcase() {
 
       <div className="mt-10">
         <Subhead note="Rendered at actual pixel sizes">Scale</Subhead>
+        {/* Actual-size specimens sit on the light logo plate. */}
         <div
           role="group"
           aria-label="Symbol at actual pixel sizes"
@@ -236,6 +231,7 @@ export function LogoShowcase() {
         </Subhead>
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
           <div className="flex flex-col justify-between gap-6 rounded-xl border border-border bg-card p-5 sm:p-6">
+            {/* Light plate behind the symbol; the dashed guide is brand Lagoon. */}
             <div className="flex items-center justify-center rounded-lg border border-dashed border-[#08BFA5]/60 bg-[#f7f7f7] p-8">
               <div className="rounded-sm border border-dashed border-[#08BFA5] p-3">
                 <TcktrLogo arrangement="symbol" width={64} decorative />
@@ -303,7 +299,10 @@ export function LogoShowcase() {
               key={file}
               href={`/brand/tcktr/${file}`}
               download
-              className="group flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 transition-colors duration-150 hover:border-control hover:bg-muted focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className={cn(
+                "group flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 transition-colors duration-150 hover:border-input hover:bg-muted",
+                FOCUS_RING,
+              )}
             >
               <span>
                 <span className="block text-[13px] leading-5 font-medium text-foreground">

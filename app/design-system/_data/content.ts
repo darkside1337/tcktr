@@ -73,7 +73,7 @@ export interface Person {
   jobTitle: string;
 }
 
-export const people: Person[] = [
+export const people = [
   {
     id: "maya",
     name: "Maya Okonkwo",
@@ -130,20 +130,22 @@ export const people: Person[] = [
     email: "sofia@duartehome.example",
     jobTitle: "Duarte Home",
   },
-];
+] as const satisfies readonly Person[];
+
+export type PersonId = (typeof people)[number]["id"];
 
 /** Stable id lookup for rendering; ids are the only cross-reference. */
-export const personById: Record<string, Person> = Object.fromEntries(
+export const personById = Object.fromEntries(
   people.map((person) => [person.id, person]),
-);
+) as Record<PersonId, Person>;
 
 export interface Ticket {
   key: string;
   subject: string;
   status: TicketStatus;
   priority: Priority;
-  assigneeId: string | null;
-  requesterId: string;
+  assigneeId: PersonId | null;
+  requesterId: PersonId;
   updatedAt: string;
   updatedAtIso: string;
   messageCount: number;
@@ -332,7 +334,7 @@ export interface MessageAttachment {
 
 export interface Message {
   id: string;
-  authorId: string;
+  authorId: PersonId;
   kind: MessageKind;
   body: string;
   at: string;
@@ -396,7 +398,7 @@ export type MemberStatus = "active" | "suspended" | "removed";
 
 export interface Member {
   id: string;
-  personId: string | null;
+  personId: PersonId | null;
   name: string;
   initials: string;
   email: string;

@@ -1,23 +1,8 @@
-import { clsx } from "cn";
-import type { LucideIcon } from "lucide-react";
-import {
-  ArrowDown,
-  ArrowUp,
-  Bell,
-  CircleCheck,
-  CircleDashed,
-  CircleDot,
-  CircleSlash,
-  Clock3,
-  Lock,
-  Minus,
-  Send,
-  TriangleAlert,
-} from "lucide-react";
+import { cn } from "cn";
+import { Bell, Lock, Send } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -59,16 +44,16 @@ import {
   tickets,
   type Message as MessageData,
   type Person,
-  type Priority,
   type Ticket,
-  type TicketStatus,
 } from "../_data/content";
-
-const CAP = "text-[13px] leading-5 text-muted-foreground";
-const BODY = "text-base leading-[1.65] text-foreground";
-const H = "text-[22px] leading-[30px] font-semibold text-foreground";
-const PANEL = "rounded-xl border border-border bg-card";
-const GLYPH = "size-3.5 shrink-0 text-muted-foreground";
+import {
+  BODY,
+  CAP,
+  H,
+  PANEL,
+  PriorityIndicator,
+  StatusBadge,
+} from "./vocabulary";
 
 /** Ten rows: TCK-1032 replaces the third duplicate open row so all five statuses show. */
 const QUEUE = [
@@ -84,30 +69,6 @@ const CLOSED_TICKET =
 const CUSTOMER = personById["elena"];
 const CUSTOMER_TICKETS = tickets.filter((t) => t.requesterId === CUSTOMER.id);
 const CUSTOMER_UNREAD = CUSTOMER_TICKETS.filter((t) => t.unread).length;
-
-const STATUS_ICONS: Record<TicketStatus, LucideIcon> = {
-  open: CircleDot,
-  in_progress: CircleDashed,
-  waiting_for_customer: Clock3,
-  resolved: CircleCheck,
-  closed: CircleSlash,
-};
-
-const PRIORITY_ICONS: Record<Priority, LucideIcon> = {
-  low: ArrowDown,
-  normal: Minus,
-  high: ArrowUp,
-  urgent: TriangleAlert,
-};
-
-/** Customer-facing status: never expose the internal waiting vocabulary. */
-const CUSTOMER_STATUS: Record<TicketStatus, string> = {
-  open: "Open",
-  in_progress: "In progress",
-  waiting_for_customer: "Awaiting your reply",
-  resolved: "Resolved",
-  closed: "Closed",
-};
 
 const STATUS_FILTER = [
   { value: "any", label: "Status: Any" },
@@ -143,43 +104,6 @@ const FILTERS = [
   },
 ];
 
-function StatusBadge({
-  status,
-  customer = false,
-}: {
-  status: TicketStatus;
-  customer?: boolean;
-}) {
-  const Icon = STATUS_ICONS[status];
-
-  return (
-    <Badge variant={customer ? "outline" : "secondary"} className="gap-1.5">
-      <Icon aria-hidden="true" strokeWidth={1.5} className={GLYPH} />
-      <span>{customer ? CUSTOMER_STATUS[status] : STATUS_LABELS[status]}</span>
-    </Badge>
-  );
-}
-
-function PriorityIndicator({ priority }: { priority: Priority }) {
-  const Icon = PRIORITY_ICONS[priority];
-
-  return (
-    <span
-      className={clsx(
-        "inline-flex items-center gap-1.5 text-[13px] leading-5 whitespace-nowrap",
-        priority === "low"
-          ? "text-muted-foreground"
-          : priority === "urgent"
-            ? "text-destructive"
-            : "text-foreground",
-      )}
-    >
-      <Icon aria-hidden="true" strokeWidth={1.5} className="size-3.5" />
-      {PRIORITY_LABELS[priority]}
-    </span>
-  );
-}
-
 function AppBar({
   meta,
   person,
@@ -194,7 +118,7 @@ function AppBar({
   return (
     <div className="border-b border-border bg-card">
       <div
-        className={clsx(
+        className={cn(
           "mx-auto flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6",
           children ? "max-w-[860px]" : "max-w-[1100px]",
         )}
@@ -203,7 +127,7 @@ function AppBar({
           <p className="truncate text-base leading-6 font-semibold text-foreground">
             {organisation.name}
           </p>
-          <p className={clsx("truncate", CAP)}>{meta}</p>
+          <p className={cn("truncate", CAP)}>{meta}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1">
           {children}
@@ -234,7 +158,7 @@ function QueueRow({ ticket }: { ticket: Ticket }) {
 
   return (
     <TableRow className="h-14">
-      <TableCell className={clsx("tabular-nums", CAP)}>{ticket.key}</TableCell>
+      <TableCell className={cn("tabular-nums", CAP)}>{ticket.key}</TableCell>
       <TableCell>
         <Button
           variant="link"
@@ -255,7 +179,7 @@ function QueueRow({ ticket }: { ticket: Ticket }) {
       <TableCell className="text-[13px] leading-5 text-foreground">
         {assignee ? assignee.name : <span className={CAP}>Unassigned</span>}
       </TableCell>
-      <TableCell className={clsx("whitespace-nowrap", CAP)}>
+      <TableCell className={cn("whitespace-nowrap", CAP)}>
         {ticket.updatedAt}
       </TableCell>
     </TableRow>
@@ -271,7 +195,7 @@ function QueueScreen() {
         unread={UNREAD}
       />
       <div className="mx-auto w-full max-w-[1100px] p-4 sm:p-6">
-        <div className={clsx("p-3", PANEL)}>
+        <div className={cn("p-3", PANEL)}>
           <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
             <Input
               type="search"
@@ -300,7 +224,7 @@ function QueueScreen() {
           </div>
         </div>
 
-        <div className={clsx("mt-4 min-w-0 overflow-x-auto", PANEL)}>
+        <div className={cn("mt-4 min-w-0 overflow-x-auto", PANEL)}>
           <Table className="min-w-[760px]">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -349,7 +273,7 @@ function MessageItem({ message }: { message: MessageData }) {
 
   return (
     <li
-      className={clsx(
+      className={cn(
         "flex gap-3 px-4 py-4 sm:gap-4 sm:px-5 sm:py-5",
         note && "bg-muted",
       )}
@@ -363,7 +287,7 @@ function MessageItem({ message }: { message: MessageData }) {
         </span>
       ) : (
         <Avatar className="mt-0.5">
-          <AvatarFallback>{author.initials}</AvatarFallback>
+          <AvatarFallback aria-hidden="true">{author.initials}</AvatarFallback>
         </Avatar>
       )}
       <div className="min-w-0 flex-1">
@@ -371,13 +295,13 @@ function MessageItem({ message }: { message: MessageData }) {
           <span className="text-[13px] leading-5 font-medium text-foreground">
             {note ? "Internal note" : author.name}
           </span>
-          <span className={CAP}>{note ? "Only staff can see this" : null}</span>
-          <time dateTime={message.atIso} className={clsx("ml-auto", CAP)}>
+          {note ? <span className={CAP}>Only staff can see this</span> : null}
+          <time dateTime={message.atIso} className={cn("ml-auto", CAP)}>
             {note ? `${author.name} · ` : null}
             {message.at}
           </time>
         </div>
-        <p className={clsx("mt-1.5 max-w-[62ch]", BODY)}>{message.body}</p>
+        <p className={cn("mt-1.5 max-w-[62ch]", BODY)}>{message.body}</p>
       </div>
     </li>
   );
@@ -438,11 +362,21 @@ function Composer({ audience }: { audience: "staff" | "customer" }) {
   );
 }
 
+const messageById = (id: string) => {
+  const message = conversation.find((item) => item.id === id);
+
+  if (!message) {
+    throw new Error(`Missing conversation message: ${id}`);
+  }
+
+  return message;
+};
+
 const HISTORY = [
-  ["Elena Fischer opened the request", conversation[0]],
-  ["Daniel added an internal note", conversation[3]],
-  ["Emma sent the last reply", conversation[5]],
-] as const;
+  { label: "Elena Fischer opened the request", message: messageById("m1") },
+  { label: "Daniel added an internal note", message: messageById("m4") },
+  { label: "Emma sent the last reply", message: messageById("m6") },
+];
 
 function RailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -492,7 +426,7 @@ function ContextRail({ ticket }: { ticket: Ticket }) {
           <p className="text-[13px] leading-5 font-medium text-foreground">
             {requester.name}
           </p>
-          <p className={clsx("break-all", CAP)}>{requester.email}</p>
+          <p className={cn("break-all", CAP)}>{requester.email}</p>
         </RailRow>
         <RailRow label="Attachment">
           <p className="text-[13px] leading-5 text-foreground">
@@ -502,7 +436,7 @@ function ContextRail({ ticket }: { ticket: Ticket }) {
         </RailRow>
         <RailRow label="History">
           <ol className="space-y-1">
-            {HISTORY.map(([label, message]) => (
+            {HISTORY.map(({ label, message }) => (
               <li key={label} className={CAP}>
                 <span className="text-foreground">{label}</span> ·{" "}
                 <time dateTime={message.atIso}>{message.at}</time>
@@ -520,8 +454,8 @@ function TicketHeader({ ticket }: { ticket: Ticket }) {
 
   return (
     <header>
-      <p className={clsx("tabular-nums", CAP)}>{ticket.key}</p>
-      <h4 className={clsx("mt-1 max-w-[34ch]", H)}>{ticket.subject}</h4>
+      <p className={cn("tabular-nums", CAP)}>{ticket.key}</p>
+      <h4 className={cn("mt-1 max-w-[34ch]", H)}>{ticket.subject}</h4>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <StatusBadge status={ticket.status} />
         <PriorityIndicator priority={ticket.priority} />
@@ -537,7 +471,7 @@ function TicketDetailScreen() {
       <TicketHeader ticket={TICKET} />
       <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0 space-y-4">
-          <div className={clsx("overflow-hidden", PANEL)}>
+          <div className={cn("overflow-hidden", PANEL)}>
             <Conversation />
           </div>
           <Composer audience="staff" />
@@ -572,10 +506,10 @@ function CustomerRequests() {
   return (
     <div>
       <h4 className={H}>Your requests</h4>
-      <p className={clsx("mt-1", CAP)}>
+      <p className={cn("mt-1", CAP)}>
         {CUSTOMER.jobTitle} · {CUSTOMER_TICKETS.length} requests
       </p>
-      <div className={clsx("mt-4 overflow-hidden", PANEL)}>
+      <div className={cn("mt-4 overflow-hidden", PANEL)}>
         <ul className="divide-y divide-border">
           {CUSTOMER_TICKETS.map((ticket) => (
             <li key={ticket.key}>
@@ -594,7 +528,7 @@ function CustomerRequests() {
                 className="h-auto w-full justify-start rounded-none px-4 py-3 text-left focus-visible:-outline-offset-2"
               >
                 <span className="min-w-0">
-                  <span className={clsx("block tabular-nums", CAP)}>
+                  <span className={cn("block tabular-nums", CAP)}>
                     {ticket.key}
                   </span>
                   <span className="mt-0.5 block text-base leading-6 text-foreground">
@@ -619,12 +553,12 @@ function CustomerRequestDetail() {
       id="customer-detail"
       className="scroll-mt-36 border-t border-border pt-8 sm:scroll-mt-24"
     >
-      <p className={clsx("tabular-nums", CAP)}>Request {TICKET.key}</p>
-      <h4 className={clsx("mt-1 max-w-[34ch]", H)}>{TICKET.subject}</h4>
+      <p className={cn("tabular-nums", CAP)}>Request {TICKET.key}</p>
+      <h4 className={cn("mt-1 max-w-[34ch]", H)}>{TICKET.subject}</h4>
       <div className="mt-3">
         <StatusBadge status={TICKET.status} customer />
       </div>
-      <div className={clsx("mt-5 overflow-hidden", PANEL)}>
+      <div className={cn("mt-5 overflow-hidden", PANEL)}>
         <Conversation publicOnly />
       </div>
       <div className="mt-4">
@@ -649,8 +583,8 @@ function ClosedRequestSpecimen() {
       id="customer-closed"
       className="scroll-mt-36 border-t border-border pt-8 sm:scroll-mt-24"
     >
-      <p className={clsx("tabular-nums", CAP)}>Request {CLOSED_TICKET.key}</p>
-      <h4 className={clsx("mt-1 max-w-[34ch]", H)}>{CLOSED_TICKET.subject}</h4>
+      <p className={cn("tabular-nums", CAP)}>Request {CLOSED_TICKET.key}</p>
+      <h4 className={cn("mt-1 max-w-[34ch]", H)}>{CLOSED_TICKET.subject}</h4>
       <div className="mt-3">
         <StatusBadge status={CLOSED_TICKET.status} customer />
       </div>

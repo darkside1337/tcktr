@@ -1,15 +1,14 @@
 "use client";
 
-import { clsx } from "cn";
+import { cn } from "cn";
 import { useEffect, useState } from "react";
+
+import { FOCUS_RING } from "./vocabulary";
 
 export type SectionLink = {
   id: string;
   label: string;
 };
-
-const focusRing =
-  "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 export function SectionNav({ sections }: { sections: SectionLink[] }) {
   const [active, setActive] = useState(sections[0]?.id ?? "");
@@ -46,6 +45,25 @@ export function SectionNav({ sections }: { sections: SectionLink[] }) {
     return () => observer.disconnect();
   }, [sections]);
 
+  useEffect(() => {
+    const syncFromHash = () => {
+      const id = window.location.hash.slice(1);
+
+      if (sections.some((section) => section.id === id)) {
+        setActive(id);
+      }
+    };
+
+    syncFromHash();
+    window.addEventListener("hashchange", syncFromHash);
+    window.addEventListener("popstate", syncFromHash);
+
+    return () => {
+      window.removeEventListener("hashchange", syncFromHash);
+      window.removeEventListener("popstate", syncFromHash);
+    };
+  }, [sections]);
+
   const jump = (id: string) => {
     setActive(id);
     const target = document.getElementById(id);
@@ -53,10 +71,8 @@ export function SectionNav({ sections }: { sections: SectionLink[] }) {
     if (target) {
       target.scrollIntoView({ block: "start" });
       // The anchor used to move fragment focus; keep that for keyboard and
-      // screen-reader users now that the click is intercepted.
-      if (!target.hasAttribute("tabindex")) {
-        target.setAttribute("tabindex", "-1");
-      }
+      // screen-reader users now that the click is intercepted. Targets carry
+      // tabIndex={-1} in page.tsx; focus() no-ops if one does not.
       target.focus({ preventScroll: true });
     }
 
@@ -73,9 +89,9 @@ export function SectionNav({ sections }: { sections: SectionLink[] }) {
           id="section-jump"
           value={active}
           onChange={(event) => jump(event.target.value)}
-          className={clsx(
+          className={cn(
             "h-9 w-full rounded-md border border-border bg-card px-3 text-sm text-foreground",
-            focusRing,
+            FOCUS_RING,
           )}
         >
           {sections.map((section) => (
@@ -114,12 +130,12 @@ export function SectionNav({ sections }: { sections: SectionLink[] }) {
                 event.preventDefault();
                 jump(section.id);
               }}
-              className={clsx(
+              className={cn(
                 "shrink-0 rounded-full px-3 py-1.5 text-[13px] leading-5 font-medium whitespace-nowrap transition-colors duration-150",
                 current
                   ? "bg-muted text-foreground"
                   : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                focusRing,
+                FOCUS_RING,
               )}
             >
               {section.label}
