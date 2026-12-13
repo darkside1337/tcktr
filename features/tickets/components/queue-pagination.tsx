@@ -6,7 +6,6 @@ type QueuePaginationProps = {
   page: number;
   pageCount: number;
   hrefForPage: (page: number) => string;
-  disabledReason: string;
   pageSize: number;
   // P-09 reads "No requests" / "… of N requests"; the staff queue keeps its
   // existing "No tickets" / "… of N" wording.
@@ -28,20 +27,18 @@ type PagerItemProps = {
   href: string;
   label?: string;
   current?: boolean;
-  disabled: boolean;
-  reasonId: string;
+  disabled?: boolean;
   className?: string;
   children: React.ReactNode;
 };
 
-// A disabled pager entry is not an anchor at all: no href means no activation
-// can navigate, while the label, current page and reason stay exposed.
+// A bound is not an anchor at all: no href means no activation can navigate.
+// Every in-range page, including the current one, stays a real link.
 function PagerItem({
   href,
   label,
   current = false,
-  disabled,
-  reasonId,
+  disabled = false,
   className,
   children,
 }: PagerItemProps) {
@@ -59,7 +56,6 @@ function PagerItem({
       <span
         aria-current={current ? "page" : undefined}
         aria-disabled="true"
-        aria-describedby={reasonId}
         className={classes}
       >
         {children}
@@ -80,19 +76,16 @@ function PagerItem({
   );
 }
 
-// The foot band: range on the left, pager on the right. Until the queue search
-// ships every entry is an inert, described span with aria-current on the active
-// page; enabled links return when the operation exists.
+// The foot band: range on the left, pager on the right. The bounds are spans,
+// every page in the window is a link and the current page is marked.
 export function QueuePagination({
   total,
   page,
   pageCount,
   hrefForPage,
-  disabledReason,
   pageSize,
   noun,
 }: QueuePaginationProps) {
-  const reasonId = "queue-pager-reason";
   const current = Math.min(Math.max(page, 1), Math.max(pageCount, 1));
   const start = total === 0 ? 0 : (current - 1) * pageSize + 1;
   const end = total === 0 ? 0 : Math.min(current * pageSize, total);
@@ -101,7 +94,6 @@ export function QueuePagination({
       ? `No ${noun ?? "tickets"}`
       : `Showing ${start}–${end} of ${total}${noun ? ` ${noun}` : ""}`;
   const pages = pageCount > 0 ? pageWindow(current, pageCount) : [];
-  const disabled = Boolean(disabledReason);
 
   return (
     <div className="flex h-14 items-center justify-between gap-6 border-t border-border px-4">
@@ -112,8 +104,7 @@ export function QueuePagination({
         <PagerItem
           href={hrefForPage(Math.max(current - 1, 1))}
           label="Previous page"
-          disabled={disabled}
-          reasonId={reasonId}
+          disabled={current <= 1}
         >
           <ChevronLeft aria-hidden="true" className="size-3" />
         </PagerItem>
@@ -131,12 +122,7 @@ export function QueuePagination({
                     …
                   </span>
                 ) : null}
-                <PagerItem
-                  href={hrefForPage(p)}
-                  current={p === current}
-                  disabled={disabled}
-                  reasonId={reasonId}
-                >
+                <PagerItem href={hrefForPage(p)} current={p === current}>
                   {p}
                 </PagerItem>
               </span>
@@ -146,15 +132,11 @@ export function QueuePagination({
         <PagerItem
           href={hrefForPage(Math.min(current + 1, Math.max(pageCount, 1)))}
           label="Next page"
-          disabled={disabled}
-          reasonId={reasonId}
+          disabled={current >= pageCount}
         >
           <ChevronRight aria-hidden="true" className="size-3" />
         </PagerItem>
       </nav>
-      <span id={reasonId} className="sr-only">
-        {disabledReason}
-      </span>
     </div>
   );
 }

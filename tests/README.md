@@ -28,7 +28,7 @@ Each test gets a fresh `Run`; the fixture starts it before the test and always c
 
 - `createUser(key, displayName)` creates a confirmed auth user through the Admin API, inserts its `profiles` row and returns `{ id, email, password }`. `key` must be unique within the test.
 - `seedOrganization({ name, slug, members })` inserts the organisation, its `organization_slugs` row and one membership per entry (`role`, optional `status`), and returns the organisation id. Name slugs `e2e-${run.id}-...` so cleanup can find anything the helpers did not insert.
-- `seedTicket({ organizationId, number, customerUserId, subject, status?, priority? })` inserts a ticket with the migration-role client (`status` defaults to `open`, `priority` to `normal`), advances the organisation counter with `greatest(...)` and tracks it.
+- `seedTicket({ organizationId, number, customerUserId, subject, status?, priority?, assigneeUserId? })` inserts a ticket with the migration-role client (`status` defaults to `open`, `priority` to `normal`, `assigneeUserId` to unassigned), advances the organisation counter with `greatest(...)` and tracks it.
 - `seedMessage({ ticketId, authorUserId, visibility, body })` inserts a public or internal message on a seeded ticket, tracks it and returns its id.
 - `seedInvitation({ organizationId, email, role, invitedBy, token?, expiresAt?, acceptedAt?, revokedAt? })` inserts an invitation with the production token hash (optional timestamps cover the expired, accepted and revoked states), tracks it and returns `{ id, token, email, role }`.
 - `signIn(request, context, user)` posts to `/api/test/session` and copies the resulting cookies into the browser context.
