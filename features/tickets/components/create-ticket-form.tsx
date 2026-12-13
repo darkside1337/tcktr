@@ -90,7 +90,7 @@ export function CreateTicketForm({
       action={formAction}
       noValidate
       aria-busy={pending || undefined}
-      className="flex flex-col gap-6"
+      className="flex flex-1 flex-col gap-6"
     >
       <input type="hidden" name="orgSlug" value={organizationSlug} />
       <input type="hidden" name="idempotencyKey" value={key} />
@@ -185,23 +185,28 @@ export function CreateTicketForm({
         </p>
       </div>
 
-      <div className="sticky bottom-0 z-10 -mx-4 mt-2 flex flex-col gap-2 border-t border-border bg-background px-4 py-3 md:static md:mx-0 md:flex-row md:items-center md:justify-end md:border-0 md:bg-transparent md:px-0 md:py-0">
-        <Link
-          href={`/o/${organizationSlug}/tickets`}
-          className={buttonVariants({
-            variant: "outline",
-            className: "max-md:w-full [@media(pointer:coarse)]:h-11 md:w-auto",
-          })}
-        >
-          Cancel
-        </Link>
-        <Button
-          type="submit"
-          disabled={pending}
-          className="max-md:w-full [@media(pointer:coarse)]:h-11"
-        >
-          {pending ? "Submitting request" : "Submit request"}
-        </Button>
+      {/* The foot is pinned to the panel at every width: sticky for scrolling
+          bodies, mt-auto for short ones, the bleed and the negative bottom
+          margin cancel the page padding so it meets the edge. */}
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-auto flex flex-col gap-2 border-t border-border bg-background px-4 pt-6 md:mx-0 md:mb-0 md:flex-row md:items-center md:justify-end">
+        <div className="flex flex-row items-center gap-2">
+          <Link
+            href={`/o/${organizationSlug}/tickets`}
+            className={buttonVariants({
+              variant: "outline",
+              className: "flex-1 [@media(pointer:coarse)]:h-11 md:flex-none",
+            })}
+          >
+            Cancel
+          </Link>
+          <Button
+            type="submit"
+            disabled={pending}
+            className="flex-1 [@media(pointer:coarse)]:h-11 md:flex-none"
+          >
+            {pending ? "Submitting request" : "Submit request"}
+          </Button>
+        </div>
         {pending ? (
           <p className="text-[13px] leading-5 text-muted-foreground md:ml-2">
             This takes a moment. Keep this page open.
