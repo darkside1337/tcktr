@@ -8,6 +8,17 @@ export async function settle(page: Page) {
     await new Promise<void>((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     });
+    // Entrance transitions still running would let a scan read blended colours
+    // and report false contrast failures. Wait for them, but never for looping
+    // animations such as spinners.
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter(
+          (animation) => animation.effect?.getTiming().iterations !== Infinity,
+        )
+        .map((animation) => animation.finished.catch(() => undefined)),
+    );
   });
 }
 

@@ -126,6 +126,7 @@ test.describe("mobile smoke", () => {
     await expect(
       filtersSheet.getByRole("group", { name: "Priority" }),
     ).toBeVisible();
+    await settle(page);
     await expectNoBlockingAxe(page);
 
     await page.keyboard.press("Escape");
