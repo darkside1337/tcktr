@@ -25,7 +25,9 @@ const TABS: { value: ReplyVisibility; label: string }[] = [
 
 // P-10's composer. One labelled tablist, one controlled textarea per panel and
 // one draft per visibility, so an internal draft can never become a public
-// reply. The client wrapper owns the action state and the focus moves.
+// reply. It is the thread's footer, not a card: a top border and the frame's
+// padding, with the action row below the panels. The client wrapper owns the
+// action state and the focus moves.
 export function ReplyComposer({
   active = "public",
   drafts = { public: "", internal: "" },
@@ -68,12 +70,12 @@ export function ReplyComposer({
     <section
       data-reply-composer
       aria-label="Reply"
-      className="rounded-xl border border-border bg-card"
+      className="border-t border-border p-4 md:p-6"
     >
       <div
         role="tablist"
         aria-label="Reply"
-        className="flex items-center gap-1 border-b border-border px-2"
+        className="flex items-center gap-6"
       >
         {TABS.map((tab) => {
           const selected = active === tab.value;
@@ -89,7 +91,7 @@ export function ReplyComposer({
               onClick={() => onActiveChange?.(tab.value)}
               onKeyDown={(event) => moveTab(event, tab.value)}
               className={cn(
-                "inline-flex h-9 items-center gap-1.5 border-b-2 px-3 text-[13px] leading-5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11",
+                "inline-flex h-9 items-center gap-1.5 border-b-2 text-[13px] leading-5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11",
                 selected
                   ? "border-primary text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground",
@@ -117,7 +119,7 @@ export function ReplyComposer({
             id={`reply-panel-${tab.value}`}
             aria-labelledby={`reply-tab-${tab.value}`}
             hidden={!selected}
-            className="p-3"
+            className="mt-2"
           >
             <Textarea
               ref={textareaRefs?.[tab.value]}
@@ -152,9 +154,12 @@ export function ReplyComposer({
         );
       })}
 
-      {notice ? <div className="px-3 pb-3">{notice}</div> : null}
+      {notice ? <div className="mt-3">{notice}</div> : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2">
+      <div
+        data-composer-actions
+        className="mt-3 flex flex-wrap items-center justify-between gap-2"
+      >
         <Button
           type="button"
           variant="ghost"
@@ -166,7 +171,7 @@ export function ReplyComposer({
         <Button
           type="submit"
           disabled={pending}
-          className="[@media(pointer:coarse)]:h-11"
+          className="[@media(pointer:coarse)]:h-11 max-sm:w-full"
         >
           {pending ? "Sending reply" : "Send reply"}
         </Button>

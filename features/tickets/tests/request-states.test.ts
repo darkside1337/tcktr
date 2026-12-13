@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { formatRelativeTime } from "../../../lib/time/relative-time";
 import { MessageEntry } from "../../conversations/components/message-entry";
 import { RequestClosedNotice } from "../components/request-closed-notice";
 import { RequestComposer } from "../components/request-composer";
@@ -10,6 +11,7 @@ import { RequestFailure } from "../components/request-failure";
 import { RequestHead } from "../components/request-head";
 import { RequestLoading } from "../components/request-loading";
 import { RequestRow } from "../components/request-row";
+import { RequestStatusBadge } from "../components/request-status-badge";
 import { TicketHead } from "../components/ticket-head";
 
 describe("P-09 request states", () => {
@@ -105,14 +107,33 @@ describe("P-11 request detail states", () => {
     expect(html).not.toContain("data-request-composer");
   });
 
-  it("renders the live composer with the Write a reply label", () => {
+  it("renders the live composer as the footer section with one action row", () => {
     const html = renderToStaticMarkup(createElement(RequestComposer));
 
     expect(html).toContain("data-request-composer");
+    expect(html).toContain("border-t");
+    expect(html).not.toContain("rounded-xl");
+    expect(html).not.toContain("bg-card");
     expect(html).toContain("Write a reply");
     expect(html).toContain("Send reply");
+    expect(html).toContain("data-composer-actions");
+    expect(html).toContain("max-sm:w-full");
+    expect(html).toContain("pointer:coarse");
     expect(html).not.toContain("Replying arrives in a later release.");
     expect(html).not.toContain('disabled=""');
+  });
+
+  it("renders the status as a bordered pill with the current tone", () => {
+    const html = renderToStaticMarkup(
+      createElement(RequestStatusBadge, { status: "waiting_for_customer" }),
+    );
+
+    expect(html).toContain("Waiting for you");
+    expect(html).toContain("rounded-full");
+    expect(html).toContain("border-current");
+    expect(html).toContain("text-status-waiting-for-customer");
+    expect(html).not.toContain("bg-current");
+    expect(html).not.toContain("aria-hidden");
   });
 
   it("renders the subject h1, key, customer status and absolute times", () => {
@@ -137,7 +158,7 @@ describe("P-11 request detail states", () => {
     expect(html).toContain('dateTime="2026-12-08T11:48:00.000Z"');
   });
 
-  it("renders one public message at the 660 measure and names a deleted author", () => {
+  it("renders one public message at the 660 measure with an avatar and a deleted author name", () => {
     const live = renderToStaticMarkup(
       createElement(MessageEntry, {
         message: {
@@ -150,10 +171,17 @@ describe("P-11 request detail states", () => {
     );
 
     expect(live).toContain("Ada Lovelace");
+    expect(live).toContain("AL");
     expect(live).toContain("First line\nSecond line");
     expect(live).toContain("max-w-[660px]");
     expect(live).toContain("whitespace-pre-wrap");
+    expect(live).toContain("size-8");
+    expect(live).toContain("rounded-full");
     expect(live).toContain('dateTime="2026-12-01T09:05:00.000Z"');
+    expect(live).toContain(
+      `>${formatRelativeTime("2026-12-01T09:05:00.000Z")}</time>`,
+    );
+    expect(live).not.toContain("border-b");
     expect(live).not.toContain("attachment");
 
     const deleted = renderToStaticMarkup(
