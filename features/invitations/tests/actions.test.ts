@@ -88,8 +88,11 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_APP_URL", APP_URL);
   mocks.requireUser.mockResolvedValue(user);
   mocks.ensureProfile.mockResolvedValue(undefined);
-  mocks.redirect.mockImplementation(() => {
-    throw new Error("NEXT_REDIRECT");
+  mocks.redirect.mockImplementation((href: string) => {
+    // Server-action redirects use "push" in the digest.
+    throw Object.assign(new Error("NEXT_REDIRECT"), {
+      digest: `NEXT_REDIRECT;push;${href};307;`,
+    });
   });
 });
 
@@ -403,22 +406,24 @@ describe("acceptInvitationAction", () => {
     );
   });
 
-  it("returns the session-expired link without the token when the session is gone", async () => {
+  it("redirects to the session-expired sign-in without the token when the session is gone", async () => {
     mocks.requireUser.mockRejectedValue(new UnauthenticatedError());
 
-    const state = await acceptInvitationAction(idle, acceptForm());
+    const rejection = await acceptInvitationAction(idle, acceptForm()).catch(
+      (error: unknown) => error,
+    );
 
-    expect(state).toMatchObject({
-      status: "error",
-      code: "unauthenticated",
-      token: TOKEN,
-      signInHref: "/login?reason=session-expired",
-    });
-    expect(state.status === "error" && state.signInHref).not.toContain(TOKEN);
+    const digest =
+      rejection instanceof Error
+        ? String((rejection as Error & { digest?: string }).digest)
+        : "";
+    expect(digest).toContain("NEXT_REDIRECT");
+    expect(mocks.redirect).toHaveBeenCalledWith(
+      "/login?reason=session-expired",
+    );
     expect(mocks.acceptInvitation).not.toHaveBeenCalled();
     expect(mocks.ensureProfile).not.toHaveBeenCalled();
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
-    expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -429,7 +434,6 @@ describe("acceptInvitationAction", () => {
     [new ConflictError("membership_has_assigned_tickets"), "assigned-tickets"],
     [new ForbiddenError(), "forbidden"],
     [new NotFoundError(), "not-found"],
-    [new UnauthenticatedError(), "unauthenticated"],
     [new Error("boom"), "unknown"],
   ] as const)(
     "maps %s to the %s state and preserves the token",
@@ -440,13 +444,6 @@ describe("acceptInvitationAction", () => {
 
       expect(state).toMatchObject({ status: "error", code, token: TOKEN });
       expect(state.status === "error" && state.notice).toBeTruthy();
-      if (code === "unauthenticated") {
-        expect(state.status === "error" && state.signInHref).toBe(
-          "/login?reason=session-expired",
-        );
-      } else {
-        expect(state.status === "error" && state.signInHref).toBeUndefined();
-      }
       expect(mocks.revalidatePath).not.toHaveBeenCalled();
       expect(mocks.redirect).not.toHaveBeenCalled();
     },

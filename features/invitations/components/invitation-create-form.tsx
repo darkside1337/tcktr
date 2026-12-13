@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import { SettingsSection } from "../../../components/shared/settings-section";
 import { InlineNotice } from "../../../components/shared/inline-notice";
 import { Button } from "../../../components/ui/button";
@@ -48,24 +48,24 @@ export function InvitationCreateForm({
 }) {
   const { showIssuedLink } = useInvitationsPanel();
   const [state, formAction, pending] = useActionState(
-    createInvitationAction,
+    async (prev: CreateInvitationActionState, formData: FormData) => {
+      const result = await createInvitationAction(prev, formData);
+      if (result.status === "success") {
+        showIssuedLink({
+          kind: "created",
+          link: result.link,
+          email: result.invitation.email,
+          role: result.invitation.role,
+        });
+      }
+      return result;
+    },
     INITIAL_STATE,
   );
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InvitationRole>("customer");
   const [clientErrors, setClientErrors] = useState<InvitationFieldErrors>({});
   const [clientNotice, setClientNotice] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (state.status === "success") {
-      showIssuedLink({
-        kind: "created",
-        link: state.link,
-        email: state.invitation.email,
-        role: state.invitation.role,
-      });
-    }
-  }, [state, showIssuedLink]);
 
   const serverFieldErrors: InvitationFieldErrors =
     state.status === "error" ? state.fieldErrors : {};

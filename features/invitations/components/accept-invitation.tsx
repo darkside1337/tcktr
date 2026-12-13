@@ -1,8 +1,7 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Button } from "../../../components/ui/button";
 import { Spinner } from "../../../components/ui/spinner";
 import { InlineNotice } from "../../../components/shared/inline-notice";
@@ -71,24 +70,9 @@ export function AcceptInvitation({
     acceptInvitationAction,
     INITIAL_STATE,
   );
-  const router = useRouter();
-
-  const signInHref =
-    state.status === "error" && state.code === "unauthenticated"
-      ? state.signInHref
-      : undefined;
-
-  useEffect(() => {
-    if (signInHref) {
-      // The invite-return cookie already restores this page after sign-in.
-      router.replace(signInHref);
-    }
-  }, [router, signInHref]);
 
   const failure =
-    state.status === "error" && !signInHref
-      ? failureCopy(state.code, organizationName)
-      : null;
+    state.status === "error" ? failureCopy(state.code, organizationName) : null;
 
   const submitLabel = isPending
     ? "Accepting invitation"

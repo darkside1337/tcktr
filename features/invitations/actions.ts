@@ -132,7 +132,6 @@ export type AcceptInvitationActionState =
       code: AcceptInvitationActionErrorCode;
       notice: string;
       token: string;
-      signInHref?: string;
     };
 
 // One bridge from the fresh Auth user to the transaction claims, matching
@@ -171,7 +170,6 @@ type InvitationErrorMapping<Code extends string> = {
   code: Code;
   notice: string;
   fieldErrors?: InvitationFieldErrors;
-  signInHref?: string;
 };
 
 type InvitationErrorCopy<ConflictCode extends string> = {
@@ -180,12 +178,11 @@ type InvitationErrorCopy<ConflictCode extends string> = {
   forbidden: string;
   notFound: string;
   unknown: string;
-  signInHref?: string;
 };
 
 // One bridge from a thrown application error to a returned state. The
 // instanceof precedence is the same for every invitation action; only the
-// copy, and accept's sign-in link, differ.
+// copy differs.
 function mapInvitationError<ConflictCode extends string>(
   error: unknown,
   copy: InvitationErrorCopy<ConflictCode>,
@@ -198,13 +195,7 @@ function mapInvitationError<ConflictCode extends string>(
   | "unknown"
 > {
   if (error instanceof UnauthenticatedError) {
-    return copy.signInHref
-      ? {
-          code: "unauthenticated",
-          notice: copy.unauthenticated,
-          signInHref: copy.signInHref,
-        }
-      : { code: "unauthenticated", notice: copy.unauthenticated };
+    return { code: "unauthenticated", notice: copy.unauthenticated };
   }
 
   if (error instanceof ConflictError) {
@@ -449,11 +440,8 @@ function acceptErrorState(
   code: AcceptInvitationActionErrorCode,
   token: string,
   notice: string,
-  signInHref?: string,
 ): AcceptInvitationActionState {
-  return signInHref
-    ? { status: "error", code, notice, token, signInHref }
-    : { status: "error", code, notice, token };
+  return { status: "error", code, notice, token };
 }
 
 export async function acceptInvitationAction(
@@ -480,9 +468,14 @@ export async function acceptInvitationAction(
     accepted = await acceptInvitation(claimsForUser(user), parsed.data.token);
   } catch (error) {
     // The token stays in the returned state and never enters the sign-in URL.
+    // A missing session leaves this feature entirely, so the redirect happens
+    // here, outside the try, where nothing can swallow it.
+    if (error instanceof UnauthenticatedError) {
+      redirect(SIGN_IN_HREF);
+    }
+
     const mapped = mapInvitationError(error, {
       unauthenticated: SESSION_EXPIRED_NOTICE,
-      signInHref: SIGN_IN_HREF,
       conflict: (conflict) => {
         const outcome = ACCEPTANCE_CONFLICT_STATES[conflict.message];
         return outcome
@@ -496,12 +489,7 @@ export async function acceptInvitationAction(
       unknown: ACCEPT_UNKNOWN_NOTICE,
     });
 
-    return acceptErrorState(
-      mapped.code,
-      token,
-      mapped.notice,
-      mapped.signInHref,
-    );
+    return acceptErrorState(mapped.code, token, mapped.notice);
   }
 
   revalidatePath(`/o/${accepted.organizationSlug}/tickets`, "page");
