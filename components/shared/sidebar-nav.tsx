@@ -49,7 +49,7 @@ function SidebarNavItem({
   const Icon = entry.icon;
   const reasonId = `${idPrefix}-${entry.key}-reason`;
   const base =
-    "flex h-9 w-full items-center gap-2 rounded-md px-2 text-[13px] leading-5 transition-colors [@media(pointer:coarse)]:h-11";
+    "flex h-9 w-full items-center gap-2 rounded-md px-2 text-[13px] leading-5 transition-colors focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-focus [@media(pointer:coarse)]:h-11";
 
   if (entry.disabledReason) {
     return (
@@ -81,7 +81,7 @@ function SidebarNavItem({
       aria-current={active ? "page" : undefined}
       className={cn(
         base,
-        "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        "text-muted-foreground hover:bg-muted hover:text-foreground",
         active && "bg-secondary font-medium text-foreground",
       )}
     >
