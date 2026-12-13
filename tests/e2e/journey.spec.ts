@@ -88,7 +88,7 @@ test.describe("S-00 journey", () => {
         await expect(control).toBeEnabled();
         await expect(control).not.toHaveAttribute("aria-disabled", "true");
         // The unfiltered choice parses to no filter at all.
-        await expect(control.locator("option:checked")).toHaveValue("");
+        await expect(control).toHaveValue("");
         await expect(control.locator("option:checked")).toHaveText(all);
       }
 
