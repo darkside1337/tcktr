@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { formatRelativeTime } from "../../../lib/time/relative-time";
 import type { ThreadMessage } from "../queries";
 import type { StaffTicketDetail } from "../../tickets/queries";
 import { BackToQueue } from "../components/back-to-queue";
@@ -32,7 +33,7 @@ function select(html: string, labelId: string): string {
 }
 
 describe("P-10 internal note treatment", () => {
-  it("labels an internal note and keeps the author in the time caption", () => {
+  it("labels an internal note in an inset bubble with the author in the time line", () => {
     const internal: ThreadMessage = {
       id: "22222222-2222-4222-8222-222222222222",
       body: "Triage note",
@@ -48,12 +49,19 @@ describe("P-10 internal note treatment", () => {
     expect(html).toContain("Internal note");
     expect(html).toContain("Only staff can see this");
     expect(html).toContain("Triage note");
-    expect(html).toContain("Ada Agent · ");
-    expect(html).toContain("bg-muted");
+    expect(html).toContain("Ada Agent");
+    expect(html).toMatch(/Ada Agent[\s\S]*?<time/);
+    expect(html).toContain("rounded-xl");
+    expect(html).toContain("bg-surface-container");
+    expect(html).not.toContain("border-b");
     expect(html).toContain("<svg");
+    expect(html).toContain('dateTime="2026-12-05T10:00:00.000Z"');
+    expect(html).toContain(
+      `>${formatRelativeTime("2026-12-05T10:00:00.000Z")}</time>`,
+    );
   });
 
-  it("keeps a public entry in the existing rendering", () => {
+  it("renders a public entry as a detached row with an initials avatar", () => {
     const publicMessage: ThreadMessage = {
       id: "33333333-3333-4333-8333-333333333333",
       body: "Public reply",
@@ -66,10 +74,20 @@ describe("P-10 internal note treatment", () => {
       createElement(MessageEntry, { message: publicMessage }),
     );
 
+    expect(html).toContain("AA");
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).toContain("rounded-full");
+    expect(html).toContain("size-8");
+    expect(html).toContain("bg-surface-container");
     expect(html).toContain("Ada Agent");
     expect(html).toContain("Public reply");
     expect(html).toContain("max-w-[660px]");
+    expect(html).toContain('dateTime="2026-12-05T10:00:00.000Z"');
+    expect(html).toContain(
+      `>${formatRelativeTime("2026-12-05T10:00:00.000Z")}</time>`,
+    );
     expect(html).not.toContain("Only staff can see this");
+    expect(html).not.toContain("border-b");
   });
 });
 
@@ -150,6 +168,19 @@ describe("P-10 composer", () => {
     expect(html).toContain("Cancel");
     expect(html).toContain("Send reply");
     expect(html).not.toContain('disabled=""');
+  });
+
+  it("is the thread's footer section with one action row and a phone-wide send", () => {
+    const html = renderToStaticMarkup(createElement(ReplyComposer));
+
+    expect(html).toContain("data-reply-composer");
+    expect(html).toContain("border-t");
+    expect(html).not.toContain("rounded-xl");
+    expect(html).not.toContain("bg-card");
+    expect(html).toContain("data-composer-actions");
+    expect(html).toContain("max-sm:w-full");
+    expect(html).toContain("pointer:coarse");
+    expect(html.indexOf("Cancel")).toBeLessThan(html.indexOf("Send reply"));
   });
 });
 

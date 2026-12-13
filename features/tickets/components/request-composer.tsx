@@ -12,9 +12,11 @@ export type RequestComposerProps = {
   textareaRef?: Ref<HTMLTextAreaElement>;
 };
 
-// The customer's live composer at the foot of P-11. The client wrapper owns
-// the draft, the idempotency key and the action state; this view is static so
-// it can be rendered without a browser.
+// The customer's live composer at the foot of P-11. It is a footer section, not
+// a card: a top border and the frame's padding around the bare field and the
+// single action row. The client wrapper owns the draft, the idempotency key
+// and the action state; this view is static so it can be rendered without a
+// browser.
 export function RequestComposer({
   draft = "",
   pending = false,
@@ -28,38 +30,39 @@ export function RequestComposer({
     <section
       data-request-composer
       aria-label="Reply"
-      className="rounded-xl border border-border bg-card"
+      className="border-t border-border p-4 md:p-6"
     >
-      <div className="p-3">
-        <Textarea
-          ref={textareaRef}
-          id="reply-body"
-          rows={4}
-          value={draft}
-          onChange={(event) => onDraftChange?.(event.target.value)}
-          onKeyDown={onKeyDown}
-          aria-label="Write a reply"
-          aria-invalid={bodyError ? true : undefined}
-          aria-describedby={bodyError ? "request-reply-body-error" : undefined}
-          placeholder="Write a reply…"
-          className="min-h-24 text-base"
-        />
-        {bodyError ? (
-          <p
-            id="request-reply-body-error"
-            role="alert"
-            className="mt-2 text-[13px] leading-5 text-error"
-          >
-            {bodyError}
-          </p>
-        ) : null}
-      </div>
-      {notice ? <div className="px-3 pb-3">{notice}</div> : null}
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2">
+      <Textarea
+        ref={textareaRef}
+        id="reply-body"
+        rows={4}
+        value={draft}
+        onChange={(event) => onDraftChange?.(event.target.value)}
+        onKeyDown={onKeyDown}
+        aria-label="Write a reply"
+        aria-invalid={bodyError ? true : undefined}
+        aria-describedby={bodyError ? "request-reply-body-error" : undefined}
+        placeholder="Write a reply…"
+        className="min-h-24 text-base"
+      />
+      {bodyError ? (
+        <p
+          id="request-reply-body-error"
+          role="alert"
+          className="mt-2 text-[13px] leading-5 text-error"
+        >
+          {bodyError}
+        </p>
+      ) : null}
+      {notice ? <div className="mt-3">{notice}</div> : null}
+      <div
+        data-composer-actions
+        className="mt-3 flex flex-wrap items-center justify-end gap-2"
+      >
         <Button
           type="submit"
           disabled={pending}
-          className="[@media(pointer:coarse)]:h-11"
+          className="[@media(pointer:coarse)]:h-11 max-sm:w-full"
         >
           {pending ? "Sending reply" : "Send reply"}
         </Button>
