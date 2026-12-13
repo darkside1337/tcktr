@@ -12,8 +12,17 @@ import { replyAction, type ReplyActionState } from "../actions";
 import type { ReplyVisibility } from "../schemas";
 import { submitsOnEnter } from "./enter-to-send";
 import { ReplyComposer } from "./reply-composer";
+import { ReplyComposerExpired } from "./reply-composer-saved";
 
 const INITIAL_STATE: ReplyActionState = { status: "idle" };
+
+function signInHrefForCurrentUrl(): string {
+  const next = `${window.location.pathname}${window.location.search}`;
+  return `/login?${new URLSearchParams({
+    reason: "session-expired",
+    next,
+  }).toString()}`;
+}
 
 type ReplyComposerLiveProps = {
   orgSlug: string;
@@ -37,10 +46,10 @@ export function ReplyComposerLive({
     public: "",
     internal: "",
   });
+  const [idempotencyKey, setIdempotencyKey] = useState(initialIdempotencyKey);
   const publicRef = useRef<HTMLTextAreaElement>(null);
   const internalRef = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const keyInputRef = useRef<HTMLInputElement>(null);
   const handledState = useRef<ReplyActionState | null>(null);
 
   // The status renders straight from the action state, so it is announced as
@@ -58,9 +67,7 @@ export function ReplyComposerLive({
     }
     handledState.current = state;
     setDrafts((current) => ({ ...current, [state.visibility]: "" }));
-    if (keyInputRef.current) {
-      keyInputRef.current.value = crypto.randomUUID();
-    }
+    setIdempotencyKey(crypto.randomUUID());
     const entries = document.querySelectorAll<HTMLElement>(
       "[data-message-entry]",
     );
@@ -95,6 +102,26 @@ export function ReplyComposerLive({
     formRef.current?.requestSubmit();
   }
 
+  const expired = state.status === "error" && state.code === "unauthenticated";
+
+  if (expired) {
+    return (
+      <form action={formAction} ref={formRef}>
+        <input type="hidden" name="orgSlug" value={orgSlug} />
+        <input type="hidden" name="ticketId" value={ticketId} />
+        <input type="hidden" name="visibility" value={active} />
+        <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+        <input type="hidden" name="body" value={state.values.body} />
+        <ReplyComposerExpired
+          draft={state.values.body}
+          signInHref={signInHrefForCurrentUrl()}
+          destinationHref={`/o/${orgSlug}/tickets`}
+          destinationLabel="Go to the queue"
+        />
+      </form>
+    );
+  }
+
   return (
     <>
       <p role="status" aria-live="polite" className="sr-only">
@@ -104,12 +131,7 @@ export function ReplyComposerLive({
         <input type="hidden" name="orgSlug" value={orgSlug} />
         <input type="hidden" name="ticketId" value={ticketId} />
         <input type="hidden" name="visibility" value={active} />
-        <input
-          ref={keyInputRef}
-          type="hidden"
-          name="idempotencyKey"
-          defaultValue={initialIdempotencyKey}
-        />
+        <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
         <input type="hidden" name="body" value={drafts[active]} />
         <ReplyComposer
           active={active}

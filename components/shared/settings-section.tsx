@@ -37,7 +37,17 @@ export function SettingsSection({
           </p>
         ) : null}
       </div>
-      <div className="mt-4 flex flex-col gap-4 md:mt-6">{children}</div>
+      <div
+        className={cn(
+          "mt-4 flex flex-col gap-4",
+          // A section with no description sits 28px under its heading; with a
+          // description the heading-to-description gap is 4 and the body keeps
+          // its 24px rhythm.
+          description ? "md:mt-6" : "md:mt-7",
+        )}
+      >
+        {children}
+      </div>
       {footer ? (
         <div
           data-settings-footer

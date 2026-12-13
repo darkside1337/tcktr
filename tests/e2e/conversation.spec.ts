@@ -178,6 +178,61 @@ test.describe("S-05 conversation journey", () => {
     await expect(page.getByText("Only staff can see this")).toHaveCount(0);
   });
 
+  test("a reply after the session is lost becomes a saved reply with both exits", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+
+    const draft = "Saved after the session was lost.";
+    await page.locator("#reply-body").fill(draft);
+    await page.context().clearCookies();
+    await page.getByRole("button", { name: "Send reply" }).click();
+
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Your session has expired" }),
+    ).toBeVisible();
+    await expect(page.locator("#reply-body")).toHaveCount(0);
+    await expect(page.getByText(draft)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 3, name: "Saved reply" }),
+    ).toBeVisible();
+
+    const next = encodeURIComponent(`/o/${orgSlug}/tickets/1`);
+    await expect(
+      page.getByRole("link", { name: "Sign in again" }),
+    ).toHaveAttribute("href", `/login?reason=session-expired&next=${next}`);
+    await expect(
+      page.getByRole("link", { name: "Go to your requests" }),
+    ).toHaveAttribute("href", `/o/${orgSlug}/tickets`);
+    await expectNoBlockingAxe(page);
+  });
+
+  test("a staff reply after the session is lost offers the queue", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), agent);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+
+    await page.locator("#reply-body-public").fill("Staff draft after expiry.");
+    await page.context().clearCookies();
+    await page.getByRole("button", { name: "Send reply" }).click();
+
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Your session has expired" }),
+    ).toBeVisible();
+    await expect(page.locator("#reply-body-public")).toHaveCount(0);
+    await expect(page.getByText("Staff draft after expiry.")).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Go to the queue" }),
+    ).toHaveAttribute("href", `/o/${orgSlug}/tickets`);
+    await expectNoBlockingAxe(page);
+  });
+
   test("a resolved reply warns, reopens and announces; closed has no composer", async ({
     page,
     request,

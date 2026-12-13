@@ -4,22 +4,36 @@ import { box, settle } from "../support/geometry";
 import { expect, test, type E2eUser, type Run } from "../support/run";
 
 const P21_HEADING = "This page does not exist";
+const P21_EXPLANATION =
+  "The link may be out of date or mistyped. Nothing has changed in your account.";
 const P21_EXIT = "Go to organisations";
+const P21_SECONDARY = "Sign in with another account";
 
 // P-21 is one surface for every unavailable resource: same status, same
-// heading, same exit, and none of the organisation chrome.
-async function expectP21Surface(page: Page, responseStatus: number) {
-  expect(responseStatus).toBe(404);
+// heading, same generic copy, and none of the organisation chrome. The exit is
+// chosen by context; the copy never names the resource.
+async function expectP21Surface(
+  page: Page,
+  responseStatus: number,
+  {
+    exitLabel = P21_EXIT,
+    exitHref = "/organisations",
+    status = 404,
+  }: { exitLabel?: string; exitHref?: string; status?: number } = {},
+) {
+  expect(responseStatus).toBe(status);
   await expect(
     page.getByRole("heading", { level: 1, name: P21_HEADING }),
   ).toBeVisible();
+  await expect(page.getByText(P21_EXPLANATION)).toBeVisible();
   await expect(page.locator("header")).toHaveCount(0);
   await expect(page.locator("aside")).toHaveCount(0);
   await expect(page.locator("nav")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: P21_EXIT })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: exitLabel })).toHaveAttribute(
     "href",
-    "/organisations",
+    exitHref,
   );
+  await expect(page.getByRole("button", { name: P21_SECONDARY })).toBeVisible();
 }
 
 test.describe("P-21 not found and no access", () => {
@@ -28,7 +42,10 @@ test.describe("P-21 not found and no access", () => {
   let outsider: E2eUser;
   let suspended: E2eUser;
   let removed: E2eUser;
+  let customer: E2eUser;
+  let otherCustomer: E2eUser;
   let orgSlug: string;
+  let organizationId: string;
 
   test.beforeEach(async ({ run: fixture }) => {
     run = fixture;
@@ -36,16 +53,30 @@ test.describe("P-21 not found and no access", () => {
     outsider = await run.createUser("p21-outsider", "P21 Outsider");
     suspended = await run.createUser("p21-suspended", "P21 Suspended");
     removed = await run.createUser("p21-removed", "P21 Removed");
+    customer = await run.createUser("p21-customer", "P21 Customer");
+    otherCustomer = await run.createUser(
+      "p21-other-customer",
+      "P21 Other Customer",
+    );
 
     orgSlug = `e2e-${run.id}-p21`;
-    await run.seedOrganization({
+    organizationId = await run.seedOrganization({
       name: `E2E ${run.id} P21`,
       slug: orgSlug,
       members: [
         { userId: owner.id, role: "owner" },
         { userId: suspended.id, role: "agent", status: "suspended" },
         { userId: removed.id, role: "agent", status: "removed" },
+        { userId: customer.id, role: "customer" },
+        { userId: otherCustomer.id, role: "customer" },
       ],
+    });
+
+    await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: otherCustomer.id,
+      subject: "Another customer's request",
     });
   });
 
@@ -54,6 +85,7 @@ test.describe("P-21 not found and no access", () => {
   }) => {
     const response = await page.goto("/__nope__");
     await expectP21Surface(page, response?.status() ?? 0);
+    await expect(page).toHaveTitle("Page not found · Tcktr");
 
     // P-21 has no sign-in control, so the shared shell's skip link must not
     // claim to skip to one.
@@ -77,6 +109,7 @@ test.describe("P-21 not found and no access", () => {
     await run.signIn(request, page.context(), outsider);
     const response = await page.goto(`/o/e2e-unknown-${run.id}/tickets`);
     await expectP21Surface(page, response?.status() ?? 0);
+    await expect(page).toHaveTitle("No access · Tcktr");
   });
 
   test("a person with no membership is the same surface", async ({
@@ -86,6 +119,7 @@ test.describe("P-21 not found and no access", () => {
     await run.signIn(request, page.context(), outsider);
     const response = await page.goto(`/o/${orgSlug}/tickets`);
     await expectP21Surface(page, response?.status() ?? 0);
+    await expect(page).toHaveTitle("No access · Tcktr");
   });
 
   test("a suspended membership is the same surface, never role denied", async ({
@@ -95,6 +129,7 @@ test.describe("P-21 not found and no access", () => {
     await run.signIn(request, page.context(), suspended);
     const response = await page.goto(`/o/${orgSlug}/tickets`);
     await expectP21Surface(page, response?.status() ?? 0);
+    await expect(page).toHaveTitle("No access · Tcktr");
     await expect(
       page.getByRole("heading", { name: /access denied/i }),
     ).toHaveCount(0);
@@ -107,9 +142,48 @@ test.describe("P-21 not found and no access", () => {
     await run.signIn(request, page.context(), removed);
     const response = await page.goto(`/o/${orgSlug}/tickets`);
     await expectP21Surface(page, response?.status() ?? 0);
+    await expect(page).toHaveTitle("No access · Tcktr");
     await expect(
       page.getByRole("heading", { name: /access denied/i }),
     ).toHaveCount(0);
+  });
+
+  test("another customer's ticket exits to their own requests", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    const response = await page.goto(`/o/${orgSlug}/tickets/1`);
+    await expectP21Surface(page, response?.status() ?? 0, {
+      exitLabel: "Go to your requests",
+      exitHref: `/o/${orgSlug}/tickets`,
+      status: 200,
+    });
+    await expect(page).toHaveTitle("Ticket not available · Tcktr");
+  });
+
+  test("a staff member on an unknown ticket exits to the queue", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), owner);
+    const response = await page.goto(`/o/${orgSlug}/tickets/999`);
+    await expectP21Surface(page, response?.status() ?? 0, {
+      exitLabel: "Go to the queue",
+      exitHref: `/o/${orgSlug}/tickets`,
+      status: 200,
+    });
+    await expect(page).toHaveTitle("Ticket not available · Tcktr");
+  });
+
+  test("signing in with another account signs out and returns to P-01", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await page.getByRole("button", { name: P21_SECONDARY }).click();
+    await page.waitForURL("**/login");
   });
 
   test("1440 and 390 keep the 480/358 surface with 16px phone gutters", async ({

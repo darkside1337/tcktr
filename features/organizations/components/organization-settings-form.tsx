@@ -260,18 +260,20 @@ export function OrganizationSettingsForm({
           <input type="hidden" name="organizationId" value={organizationId} />
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor={NAME_ID}>Organisation name</Label>
-            <Input
-              id={NAME_ID}
-              name="name"
-              value={name}
-              onChange={handleNameChange}
-              autoComplete="organization"
-              readOnly={sessionExpired}
-              aria-invalid={fieldErrors.name ? true : undefined}
-              aria-describedby={fieldErrors.name ? NAME_ERROR_ID : undefined}
-              className="text-base [@media(pointer:coarse)]:h-11"
-            />
+            <div className="flex flex-col gap-2 max-md:gap-1">
+              <Label htmlFor={NAME_ID}>Organisation name</Label>
+              <Input
+                id={NAME_ID}
+                name="name"
+                value={name}
+                onChange={handleNameChange}
+                autoComplete="organization"
+                readOnly={sessionExpired}
+                aria-invalid={fieldErrors.name ? true : undefined}
+                aria-describedby={fieldErrors.name ? NAME_ERROR_ID : undefined}
+                className="text-base [@media(pointer:coarse)]:h-11"
+              />
+            </div>
             {fieldErrors.name ? (
               <p
                 id={NAME_ERROR_ID}
@@ -284,35 +286,39 @@ export function OrganizationSettingsForm({
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor={SLUG_ID}>Organisation address</Label>
-            <Input
-              id={SLUG_ID}
-              name="slug"
-              value={slug}
-              onChange={handleSlugChange}
-              readOnly={sessionExpired}
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              aria-invalid={fieldErrors.slug ? true : undefined}
-              aria-describedby={`${SLUG_HINT_ID} ${SLUG_HELP_ID}${
-                fieldErrors.slug ? ` ${SLUG_ERROR_ID}` : ""
-              }`}
-              className="text-base [@media(pointer:coarse)]:h-11"
-            />
-            <p
-              id={SLUG_HINT_ID}
-              className="text-[13px] leading-5 text-muted-foreground"
-            >
-              app.tcktr.com/{slug.trim() || savedSlug}
-            </p>
-            <p
-              id={SLUG_HELP_ID}
-              className="text-[13px] leading-5 text-muted-foreground"
-            >
-              Lowercase letters, numbers and hyphens. Changing it changes the
-              address people use.
-            </p>
+            <div className="flex flex-col gap-2 max-md:gap-1">
+              <Label htmlFor={SLUG_ID}>Organisation address</Label>
+              <Input
+                id={SLUG_ID}
+                name="slug"
+                value={slug}
+                onChange={handleSlugChange}
+                readOnly={sessionExpired}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                aria-invalid={fieldErrors.slug ? true : undefined}
+                aria-describedby={`${SLUG_HINT_ID} ${SLUG_HELP_ID}${
+                  fieldErrors.slug ? ` ${SLUG_ERROR_ID}` : ""
+                }`}
+                className="text-base [@media(pointer:coarse)]:h-11"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <p
+                id={SLUG_HINT_ID}
+                className="text-[13px] leading-5 text-muted-foreground"
+              >
+                app.tcktr.com/{slug.trim() || savedSlug}
+              </p>
+              <p
+                id={SLUG_HELP_ID}
+                className="text-[13px] leading-5 text-muted-foreground"
+              >
+                Lowercase letters, numbers and hyphens. Changing it changes the
+                address people use.
+              </p>
+            </div>
             {fieldErrors.slug ? (
               <p
                 id={SLUG_ERROR_ID}

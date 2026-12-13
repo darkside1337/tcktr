@@ -139,6 +139,39 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
     await expectNoBlockingAxe(page);
   });
 
+  test("a reply after the session is lost shows the saved reply at 390", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), staff);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+
+    await page
+      .locator("#reply-body-public")
+      .fill("Mobile draft kept after the session was lost.");
+    await page.context().clearCookies();
+    await page.getByRole("button", { name: "Send reply" }).click();
+
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Your session has expired" }),
+    ).toBeVisible();
+    await expect(page.locator("#reply-body-public")).toHaveCount(0);
+    await expect(page.getByText("Saved reply")).toBeVisible();
+    await expect(
+      page.getByText("Mobile draft kept after the session was lost."),
+    ).toBeVisible();
+
+    const signIn = page.getByRole("link", { name: "Sign in again" });
+    const queue = page.getByRole("link", { name: "Go to the queue" });
+    await expectTouchTarget(signIn);
+    await expectTouchTarget(queue);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(390);
+    await expectNoBlockingAxe(page);
+  });
+
   test("the closed ticket keeps the pinned notice and drops the composer", async ({
     page,
     request,

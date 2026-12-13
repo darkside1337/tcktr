@@ -13,9 +13,18 @@ import {
   type ReplyActionState,
 } from "../../conversations/actions";
 import { submitsOnEnter } from "../../conversations/components/enter-to-send";
+import { ReplyComposerExpired } from "../../conversations/components/reply-composer-saved";
 import { RequestComposer } from "./request-composer";
 
 const INITIAL_STATE: ReplyActionState = { status: "idle" };
+
+function signInHrefForCurrentUrl(): string {
+  const next = `${window.location.pathname}${window.location.search}`;
+  return `/login?${new URLSearchParams({
+    reason: "session-expired",
+    next,
+  }).toString()}`;
+}
 
 type RequestComposerLiveProps = {
   orgSlug: string;
@@ -36,9 +45,9 @@ export function RequestComposerLive({
     INITIAL_STATE,
   );
   const [draft, setDraft] = useState("");
+  const [idempotencyKey, setIdempotencyKey] = useState(initialIdempotencyKey);
   const formRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const keyInputRef = useRef<HTMLInputElement>(null);
   const handledState = useRef<ReplyActionState | null>(null);
 
   // The status renders straight from the action state, so it is announced as
@@ -56,9 +65,7 @@ export function RequestComposerLive({
     }
     handledState.current = state;
     setDraft("");
-    if (keyInputRef.current) {
-      keyInputRef.current.value = crypto.randomUUID();
-    }
+    setIdempotencyKey(crypto.randomUUID());
     const entries = document.querySelectorAll<HTMLElement>(
       "[data-message-entry]",
     );
@@ -73,6 +80,26 @@ export function RequestComposerLive({
     formRef.current?.requestSubmit();
   }
 
+  const expired = state.status === "error" && state.code === "unauthenticated";
+
+  if (expired) {
+    return (
+      <form action={formAction} ref={formRef}>
+        <input type="hidden" name="orgSlug" value={orgSlug} />
+        <input type="hidden" name="ticketId" value={ticketId} />
+        <input type="hidden" name="visibility" value="public" />
+        <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+        <input type="hidden" name="body" value={state.values.body} />
+        <ReplyComposerExpired
+          draft={state.values.body}
+          signInHref={signInHrefForCurrentUrl()}
+          destinationHref={`/o/${orgSlug}/tickets`}
+          destinationLabel="Go to your requests"
+        />
+      </form>
+    );
+  }
+
   return (
     <>
       <p role="status" aria-live="polite" className="sr-only">
@@ -82,12 +109,7 @@ export function RequestComposerLive({
         <input type="hidden" name="orgSlug" value={orgSlug} />
         <input type="hidden" name="ticketId" value={ticketId} />
         <input type="hidden" name="visibility" value="public" />
-        <input
-          ref={keyInputRef}
-          type="hidden"
-          name="idempotencyKey"
-          defaultValue={initialIdempotencyKey}
-        />
+        <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
         <input type="hidden" name="body" value={draft} />
         <RequestComposer
           draft={draft}

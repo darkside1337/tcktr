@@ -7,6 +7,7 @@ import type { StaffTicketDetail } from "../../tickets/queries";
 import { BackToQueue } from "../components/back-to-queue";
 import { MessageEntry } from "../components/message-entry";
 import { ReplyComposer } from "../components/reply-composer";
+import { ReplyComposerExpired } from "../components/reply-composer-saved";
 import { StaffClosedNotice } from "../components/staff-closed-notice";
 import { StaffTicketFailure } from "../components/staff-ticket-failure";
 import { StaffTicketHead } from "../components/staff-ticket-head";
@@ -180,6 +181,34 @@ describe("P-10 composer", () => {
     expect(html).toContain("max-sm:w-full");
     expect(html).toContain("pointer:coarse");
     expect(html.indexOf("Cancel")).toBeLessThan(html.indexOf("Send reply"));
+  });
+});
+
+describe("P-22 session expiry", () => {
+  it("shows the preserved draft as a saved reply with both exits", () => {
+    const html = renderToStaticMarkup(
+      createElement(ReplyComposerExpired, {
+        draft: "The reply that could not be sent.",
+        signInHref:
+          "/login?reason=session-expired&next=%2Fo%2Facme%2Ftickets%2F7",
+        destinationHref: "/o/acme/tickets",
+        destinationLabel: "Go to the queue",
+      }),
+    );
+
+    expect(html).toContain("data-reply-expired");
+    expect(html).toContain("Your session has expired");
+    expect(html).toContain("Sign in again and try again.");
+    expect(html).toContain("data-saved-reply");
+    expect(html).toContain("Saved reply");
+    expect(html).toContain("The reply that could not be sent.");
+    expect(html).toContain(
+      'href="/login?reason=session-expired&amp;next=%2Fo%2Facme%2Ftickets%2F7"',
+    );
+    expect(html).toContain('href="/o/acme/tickets"');
+    expect(html).toContain("Go to the queue");
+    expect(html).toContain("pointer-coarse:h-11");
+    expect(html).not.toContain("textarea");
   });
 });
 

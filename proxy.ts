@@ -49,6 +49,10 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // The not-found boundary cannot receive params, so the request path rides a
+  // request header for it to pick the P-21 context exit from.
+  request.headers.set("x-tcktr-pathname", pathname);
+
   const invitePath = inviteReturnPath(pathname);
   let response = NextResponse.next({ request });
 
