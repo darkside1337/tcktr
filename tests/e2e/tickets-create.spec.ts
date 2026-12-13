@@ -100,17 +100,18 @@ test.describe("P-12 create and P-11 detail journey", () => {
     await page.getByRole("button", { name: "Submit request" }).click();
     await page.waitForURL(`**/o/${orgSlug}/tickets/1`);
 
-    // P-11 shows the head, the initial public message and the disabled composer.
+    // P-11 shows the head, the initial public message and the live composer.
     await expect(
       page.getByRole("heading", { level: 1, name: firstSubject }),
     ).toBeVisible();
     await expect(page.getByText("TCK-1", { exact: true })).toBeVisible();
     await expect(page.getByText("Open", { exact: true })).toBeVisible();
     await expect(page.locator("[data-message-entry]")).toContainText(firstBody);
+    await expect(page.getByLabel("Write a reply")).toBeEnabled();
+    await expect(page.locator("[data-request-composer]")).toBeVisible();
     await expect(
       page.getByText("Replying arrives in a later release."),
-    ).toBeVisible();
-    await expect(page.locator("[data-request-composer]")).toBeVisible();
+    ).toHaveCount(0);
     await expectNoBlockingAxe(page);
 
     // Reloading the detail does not duplicate the initial message.
@@ -216,16 +217,25 @@ test.describe("P-12 create and P-11 detail journey", () => {
     });
     await page.goto(`/o/${orgSlug}/tickets/${closedNumber}`);
     await expect(page.getByText("This request is closed")).toBeVisible();
+    await expect(page.getByText("Staff can reopen it.")).toBeVisible();
     await expect(
-      page.getByText("Staff can reopen it. Replies arrive in a later release."),
-    ).toBeVisible();
+      page.getByText("Replies arrive in a later release."),
+    ).toHaveCount(0);
     await expect(page.locator("[data-request-composer]")).toHaveCount(0);
 
-    // Staff on a customer detail route get P-21, never P-10 data.
+    // Staff on the shared ticket route now get P-10, with the internal note in
+    // the staff thread rather than P-21.
     await run.signIn(request, page.context(), owner);
     await page.goto(`/o/${orgSlug}/tickets/1`);
     await expect(
-      page.getByRole("heading", { level: 1, name: P21_HEADING }),
+      page.getByRole("heading", { level: 1, name: firstSubject }),
     ).toBeVisible();
+    await expect(
+      page.getByText("Internal triage note that must not leak"),
+    ).toBeVisible();
+    await expect(page.getByText("Only staff can see this")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: P21_HEADING }),
+    ).toHaveCount(0);
   });
 });

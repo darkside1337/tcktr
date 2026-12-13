@@ -171,9 +171,14 @@ test.describe("S-00 journey", () => {
 
         await page.reload();
         await expect(page.getByText("1 ticket")).toBeVisible();
-        await expect(
-          page.getByRole("link", { name: /Journey ticket/ }),
-        ).toHaveAttribute("href", `/o/${orgSlug}/tickets/1`);
+        const row = page.getByRole("link", { name: /Journey ticket/ });
+        const rowHref = await row.getAttribute("href");
+        expect(rowHref).not.toBeNull();
+        const rowAddress = new URL(rowHref ?? "", "http://localhost");
+        expect(rowAddress.pathname).toBe(`/o/${orgSlug}/tickets/1`);
+        expect(rowAddress.searchParams.get("from")).toBe(
+          `/o/${orgSlug}/tickets`,
+        );
         await expect(page.getByText("No tickets yet")).toHaveCount(0);
       } finally {
         await run.pg.query("delete from public.tickets where id = $1", [

@@ -1,22 +1,39 @@
 import { notFound } from "next/navigation";
-import { requireCustomerPage } from "../require-customer";
-import { BackToRequests } from "../../../../../features/tickets/components/back-to-requests";
+import { requireTicketPage } from "../require-ticket-page";
+import { BackToQueue } from "../../../../../features/conversations/components/back-to-queue";
 import { MessageEntry } from "../../../../../features/conversations/components/message-entry";
-import { listPublicMessages } from "../../../../../features/conversations/queries";
+import { ReplyComposerLive } from "../../../../../features/conversations/components/reply-composer-live";
+import { StaffClosedNotice } from "../../../../../features/conversations/components/staff-closed-notice";
+import { StaffTicketFailure } from "../../../../../features/conversations/components/staff-ticket-failure";
+import { StaffTicketHead } from "../../../../../features/conversations/components/staff-ticket-head";
+import {
+  TicketRail,
+  TicketSummary,
+} from "../../../../../features/conversations/components/ticket-details";
+import {
+  listPublicMessages,
+  listThreadMessages,
+  type PublicMessage,
+  type ThreadMessage,
+} from "../../../../../features/conversations/queries";
+import { BackToRequests } from "../../../../../features/tickets/components/back-to-requests";
 import { RequestClosedNotice } from "../../../../../features/tickets/components/request-closed-notice";
-import { RequestComposer } from "../../../../../features/tickets/components/request-composer";
+import { RequestComposerLive } from "../../../../../features/tickets/components/request-composer-live";
 import { RequestDetailFailure } from "../../../../../features/tickets/components/request-detail-failure";
 import { TicketHead } from "../../../../../features/tickets/components/ticket-head";
 import {
+  getStaffTicketDetail,
   getTicketDetail,
+  type StaffTicketDetail,
   type TicketDetail,
 } from "../../../../../features/tickets/queries";
-import type { PublicMessage } from "../../../../../features/conversations/queries";
+import { QuietAction } from "../../../../../components/shared/quiet-action";
 
 export const dynamic = "force-dynamic";
 
 type TicketDetailPageProps = {
   params: Promise<{ orgSlug: string; ticketNumber: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 function parseTicketNumber(value: string): number | null {
@@ -25,45 +42,29 @@ function parseTicketNumber(value: string): number | null {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-export default async function TicketDetailPage({
-  params,
-}: TicketDetailPageProps) {
-  const { orgSlug, ticketNumber: rawTicketNumber } = await params;
-  const ticketNumber = parseTicketNumber(rawTicketNumber);
-  if (ticketNumber === null) {
-    notFound();
+function queueBackHref(
+  organizationSlug: string,
+  from: string | undefined,
+): string {
+  const queueHref = `/o/${organizationSlug}/tickets`;
+  if (from && (from === queueHref || from.startsWith(`${queueHref}?`))) {
+    return from;
   }
+  return queueHref;
+}
 
-  const { claims, organization } = await requireCustomerPage(
-    orgSlug,
-    `/${ticketNumber}`,
-  );
-
-  const retryHref = `/o/${organization.slug}/tickets/${ticketNumber}`;
-
-  let detail: TicketDetail | null;
-  try {
-    detail = await getTicketDetail(claims, organization.id, ticketNumber);
-  } catch {
-    return <RequestDetailFailure retryHref={retryHref} />;
-  }
-
-  // Another customer's, another organisation's or an unknown number resolves
-  // to the same P-21 as a non-member.
-  if (!detail) {
-    notFound();
-  }
-
-  let messages: PublicMessage[];
-  try {
-    messages = await listPublicMessages(claims, organization.id, detail.id);
-  } catch {
-    return <RequestDetailFailure retryHref={retryHref} />;
-  }
-
+function CustomerTicketDetail({
+  organizationSlug,
+  detail,
+  messages,
+}: {
+  organizationSlug: string;
+  detail: TicketDetail;
+  messages: PublicMessage[];
+}) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 p-4 pt-8 md:gap-8 md:px-0 md:py-8">
-      <BackToRequests organizationSlug={organization.slug} />
+      <BackToRequests organizationSlug={organizationSlug} />
 
       <TicketHead ticket={detail} />
 
@@ -84,9 +85,166 @@ export default async function TicketDetailPage({
         {detail.status === "closed" ? (
           <RequestClosedNotice />
         ) : (
-          <RequestComposer />
+          <>
+            {detail.status === "resolved" ? (
+              <div
+                data-resolved-warning
+                className="mb-3 rounded-xl border border-border bg-muted px-4 py-3"
+              >
+                <p className="text-[13px] leading-5 font-medium text-foreground">
+                  Replying reopens this request
+                </p>
+                <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">
+                  Your reply moves it back to Open.
+                </p>
+              </div>
+            ) : null}
+            <RequestComposerLive
+              orgSlug={organizationSlug}
+              ticketId={detail.id}
+            />
+          </>
         )}
       </div>
     </div>
+  );
+}
+
+function StaffTicketDetailView({
+  organizationSlug,
+  detail,
+  messages,
+  backHref,
+}: {
+  organizationSlug: string;
+  detail: StaffTicketDetail;
+  messages: ThreadMessage[];
+  backHref: string;
+}) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-6 p-4 pt-8 md:gap-8 md:p-8">
+      <BackToQueue href={backHref} />
+
+      <StaffTicketHead ticket={detail} />
+
+      <div className="grid min-h-0 flex-1 gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <TicketSummary ticket={detail} />
+
+          {messages.length > 0 ? (
+            <section
+              aria-label="Conversation"
+              className="overflow-hidden rounded-xl border border-border bg-card"
+            >
+              <ul className="m-0 list-none p-0">
+                {messages.map((message) => (
+                  <MessageEntry key={message.id} message={message} />
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <div className="mt-auto sticky bottom-0 bg-background pt-4">
+            {detail.status === "closed" ? (
+              <StaffClosedNotice />
+            ) : (
+              <>
+                <ReplyComposerLive
+                  orgSlug={organizationSlug}
+                  ticketId={detail.id}
+                />
+                <div className="mt-2 flex flex-col items-start gap-1 md:hidden">
+                  <QuietAction disabled>Close ticket</QuietAction>
+                  <p className="text-[13px] leading-5 text-muted-foreground">
+                    Changing the status arrives in a later release.
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        <TicketRail ticket={detail} />
+      </div>
+    </div>
+  );
+}
+
+export default async function TicketDetailPage({
+  params,
+  searchParams,
+}: TicketDetailPageProps) {
+  const { orgSlug, ticketNumber: rawTicketNumber } = await params;
+  const ticketNumber = parseTicketNumber(rawTicketNumber);
+  if (ticketNumber === null) {
+    notFound();
+  }
+
+  const query = await searchParams;
+  const { claims, organization, role } = await requireTicketPage(
+    orgSlug,
+    `/${ticketNumber}`,
+  );
+
+  const from = typeof query.from === "string" ? query.from : undefined;
+  const retryQuery = from ? `?from=${encodeURIComponent(from)}` : "";
+  const retryHref = `/o/${organization.slug}/tickets/${ticketNumber}${retryQuery}`;
+
+  if (role === "customer") {
+    const customerRetryHref = `/o/${organization.slug}/tickets/${ticketNumber}`;
+    let detail: TicketDetail | null;
+    try {
+      detail = await getTicketDetail(claims, organization.id, ticketNumber);
+    } catch {
+      return <RequestDetailFailure retryHref={customerRetryHref} />;
+    }
+
+    // Another customer's, another organisation's or an unknown number resolves
+    // to the same P-21 as a non-member.
+    if (!detail) {
+      notFound();
+    }
+
+    let messages: PublicMessage[];
+    try {
+      messages = await listPublicMessages(claims, organization.id, detail.id);
+    } catch {
+      return <RequestDetailFailure retryHref={customerRetryHref} />;
+    }
+
+    return (
+      <CustomerTicketDetail
+        organizationSlug={organization.slug}
+        detail={detail}
+        messages={messages}
+      />
+    );
+  }
+
+  let detail: StaffTicketDetail | null;
+  try {
+    detail = await getStaffTicketDetail(claims, organization.id, ticketNumber);
+  } catch {
+    return <StaffTicketFailure retryHref={retryHref} />;
+  }
+
+  if (!detail) {
+    notFound();
+  }
+
+  let messages: ThreadMessage[];
+  try {
+    messages = await listThreadMessages(claims, organization.id, detail.id);
+  } catch {
+    return <StaffTicketFailure retryHref={retryHref} />;
+  }
+
+  return (
+    <StaffTicketDetailView
+      organizationSlug={organization.slug}
+      detail={detail}
+      messages={messages}
+      backHref={queueBackHref(organization.slug, from)}
+    />
   );
 }

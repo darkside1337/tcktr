@@ -1,5 +1,5 @@
 // A closed request keeps its conversation readable and replaces the composer
-// with this pinned notice. Reopening is S-07 and replies are S-05.
+// with this pinned notice. The explicit reopen action is S-07.
 export function RequestClosedNotice() {
   return (
     <section
@@ -14,7 +14,7 @@ export function RequestClosedNotice() {
         This request is closed
       </p>
       <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">
-        Staff can reopen it. Replies arrive in a later release.
+        Staff can reopen it.
       </p>
     </section>
   );

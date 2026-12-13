@@ -1,0 +1,259 @@
+import { expectNoBlockingAxe } from "../support/axe";
+import { box } from "../support/geometry";
+import { expect, test, type E2eUser, type Run } from "../support/run";
+
+const OPEN_SUBJECT = "Cannot export my report";
+const RESOLVED_SUBJECT = "Invoice copy";
+const CLOSED_SUBJECT = "Old request";
+
+function politeStatus(page: import("@playwright/test").Page) {
+  return page.locator('[role="status"][aria-live="polite"]');
+}
+
+test.describe("S-05 conversation journey", () => {
+  let run: Run;
+  let owner: E2eUser;
+  let agent: E2eUser;
+  let customer: E2eUser;
+  let otherCustomer: E2eUser;
+  let orgSlug: string;
+  let organizationId: string;
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    owner = await run.createUser("conversation-owner", "Omar Owner");
+    agent = await run.createUser("conversation-agent", "Ada Agent");
+    customer = await run.createUser("conversation-customer", "Cara Customer");
+    otherCustomer = await run.createUser("conversation-other", "Nia Customer");
+
+    orgSlug = `e2e-${run.id}-conversation`;
+    organizationId = await run.seedOrganization({
+      name: `E2E ${run.id} Conversation`,
+      slug: orgSlug,
+      members: [
+        { userId: owner.id, role: "owner" },
+        { userId: agent.id, role: "agent" },
+        { userId: customer.id, role: "customer" },
+        { userId: otherCustomer.id, role: "customer" },
+      ],
+    });
+
+    const openTicket = await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject: OPEN_SUBJECT,
+      status: "open",
+    });
+    await run.seedMessage({
+      ticketId: openTicket,
+      authorUserId: customer.id,
+      visibility: "public",
+      body: "The export button does nothing.",
+    });
+
+    const resolvedTicket = await run.seedTicket({
+      organizationId,
+      number: 2,
+      customerUserId: customer.id,
+      subject: RESOLVED_SUBJECT,
+      status: "resolved",
+    });
+    await run.seedMessage({
+      ticketId: resolvedTicket,
+      authorUserId: customer.id,
+      visibility: "public",
+      body: "Please send a copy of the invoice.",
+    });
+
+    await run.seedTicket({
+      organizationId,
+      number: 3,
+      customerUserId: customer.id,
+      subject: CLOSED_SUBJECT,
+      status: "closed",
+    });
+  });
+
+  test("a customer and an agent exchange replies and the internal note stays staff-only", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+
+    const composer = page.getByLabel("Write a reply");
+    await expect(composer).toBeEnabled();
+    await composer.fill("Here is a screenshot of the error.");
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(politeStatus(page)).toHaveText("Reply sent");
+    await expect(
+      page.locator("[data-message-entry]", {
+        hasText: "Here is a screenshot of the error.",
+      }),
+    ).toHaveCount(1);
+
+    // Reloading the detail adds no duplicate: the reply is idempotent.
+    await page.reload();
+    await expect(
+      page.locator("[data-message-entry]", {
+        hasText: "Here is a screenshot of the error.",
+      }),
+    ).toHaveCount(1);
+
+    // The agent works the queue row into P-10 and sees the customer reply.
+    await run.signIn(request, page.context(), agent);
+    await page.goto(`/o/${orgSlug}/tickets?status=open`);
+    const row = page
+      .locator(`a[href^="/o/${orgSlug}/tickets/1?"]`)
+      .filter({ hasText: OPEN_SUBJECT });
+    await expect(row).toBeVisible();
+    const rowHref = await row.getAttribute("href");
+    expect(rowHref).not.toBeNull();
+    expect(
+      new URL(rowHref ?? "", "http://localhost").searchParams.get("from"),
+    ).toBe(`/o/${orgSlug}/tickets?status=open`);
+    await row.click();
+    await page.waitForURL((url) => url.pathname === `/o/${orgSlug}/tickets/1`);
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: OPEN_SUBJECT }),
+    ).toBeVisible();
+    await expect(
+      page.locator("[data-message-entry]", {
+        hasText: "Here is a screenshot of the error.",
+      }),
+    ).toHaveCount(1);
+
+    // A public staff reply joins the same stream.
+    await page.locator("#reply-body-public").fill("We are looking into it.");
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(politeStatus(page)).toHaveText("Reply sent");
+    await expect(
+      page.locator("[data-message-entry]", {
+        hasText: "We are looking into it.",
+      }),
+    ).toHaveCount(1);
+
+    // The internal note uses the same composer with its own draft and panel.
+    await page.getByRole("tab", { name: "Internal note" }).click();
+    await page
+      .locator("#reply-body-internal")
+      .fill("Triage: the export worker is stuck.");
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(politeStatus(page)).toHaveText("Internal note added");
+    const internalEntry = page.locator(
+      '[data-message-entry][data-visibility="internal"]',
+    );
+    await expect(internalEntry).toHaveCount(1);
+    await expect(internalEntry).toContainText(
+      "Triage: the export worker is stuck.",
+    );
+    await expect(internalEntry).toContainText("Only staff can see this");
+    await expectNoBlockingAxe(page);
+
+    // The customer sees the staff public reply and never the internal note.
+    await run.signIn(request, page.context(), customer);
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await expect(page.getByText("We are looking into it.")).toBeVisible();
+    await expect(
+      page.getByText("Triage: the export worker is stuck."),
+    ).toHaveCount(0);
+    await expect(page.getByText("Only staff can see this")).toHaveCount(0);
+  });
+
+  test("a resolved reply warns, reopens and announces; closed has no composer", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets/2`);
+
+    await expect(page.getByText("Replying reopens this request")).toBeVisible();
+    await expect(
+      page.getByText("Your reply moves it back to Open."),
+    ).toBeVisible();
+    await expectNoBlockingAxe(page);
+
+    await page.locator("#reply-body").fill("Here is the copy you asked for.");
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(politeStatus(page)).toHaveText(
+      "Reply sent. Your request is open again.",
+    );
+    await expect(
+      page.getByText("Here is the copy you asked for."),
+    ).toBeVisible();
+    const head = page.locator("header", {
+      has: page.getByRole("heading", { level: 1, name: RESOLVED_SUBJECT }),
+    });
+    await expect(head.getByText("Open", { exact: true })).toBeVisible();
+
+    // A staff closed ticket keeps the rail and thread but drops the composer.
+    await run.signIn(request, page.context(), agent);
+    await page.goto(`/o/${orgSlug}/tickets/3`);
+    await expect(page.getByText("This ticket is closed")).toBeVisible();
+    await expect(
+      page.getByText("Reopening arrives in a later release."),
+    ).toBeVisible();
+    await expect(page.locator("#reply-body-public")).toHaveCount(0);
+  });
+
+  test("the back link restores the queue URL and the rail crosses the widths", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), agent);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets?status=open`);
+
+    const row = page
+      .locator(`a[href^="/o/${orgSlug}/tickets/1?"]`)
+      .filter({ hasText: OPEN_SUBJECT });
+    await row.click();
+    await page.waitForURL((url) => url.pathname === `/o/${orgSlug}/tickets/1`);
+
+    const back = page.getByRole("link", { name: "Back to queue" });
+    await expect(back).toHaveAttribute(
+      "href",
+      `/o/${orgSlug}/tickets?status=open`,
+    );
+    await back.click();
+    await page.waitForURL(
+      (url) =>
+        url.pathname === `/o/${orgSlug}/tickets` &&
+        url.search === "?status=open",
+    );
+
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await expect(page.locator("[data-ticket-rail]")).toBeVisible();
+    await expect(page.locator("[data-ticket-summary]")).toBeHidden();
+    const railBox = await box(page.locator("[data-ticket-rail]"));
+    const threadBox = await box(
+      page.locator('section[aria-label="Conversation"]'),
+    );
+    expect(railBox.x).toBeGreaterThan(threadBox.x);
+
+    await page.setViewportSize({ width: 834, height: 900 });
+    await expect(page.locator("[data-ticket-rail]")).toBeHidden();
+    await expect(page.locator("[data-ticket-summary]")).toBeVisible();
+    const details = page.getByRole("button", { name: "Ticket details" });
+    await details.click();
+    const sheet = page.getByRole("dialog", { name: "Ticket details" });
+    await expect(sheet).toBeVisible();
+    for (const label of ["Assignee", "Priority", "Status", "Requester"]) {
+      await expect(sheet.getByText(label, { exact: true })).toBeVisible();
+    }
+    for (const reason of [
+      "Changing the assignee arrives in a later release.",
+      "Changing the priority arrives in a later release.",
+      "Changing the status arrives in a later release.",
+    ]) {
+      await expect(sheet.getByText(reason)).toBeVisible();
+    }
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(details).toBeFocused();
+  });
+});
