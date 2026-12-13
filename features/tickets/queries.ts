@@ -206,3 +206,12 @@ export async function getTicketDetail(
     };
   });
 }
+
+export type AssigneeOption = { userId: string; displayName: string };
+
+export async function listAssignableStaff(
+  verifiedClaims: VerifiedClaims | null,
+  organizationId: string,
+): Promise<AssigneeOption[]> {
+  return [];
+}
