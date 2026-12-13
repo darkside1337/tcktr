@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import { InlineNotice } from "../../../components/shared/inline-notice";
 import { Button } from "../../../components/ui/button";
@@ -48,19 +48,10 @@ export function CreateOrganizationDialog({
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
-  const summaryRef = useRef<HTMLDivElement>(null);
 
   const fieldErrors = state.status === "error" ? state.fieldErrors : {};
   const sessionExpired =
     state.status === "error" && state.code === "unauthenticated";
-
-  // Focus the summary after a failed submit; this is a DOM side effect, not
-  // derived state, so it belongs in an effect rather than during render.
-  useEffect(() => {
-    if (state.status === "error" && !sessionExpired) {
-      summaryRef.current?.focus();
-    }
-  }, [state, sessionExpired]);
 
   function handleNameChange(event: React.ChangeEvent<HTMLInputElement>) {
     const value = event.target.value;
@@ -109,39 +100,12 @@ export function CreateOrganizationDialog({
               to finish creating it.
             </InlineNotice>
           ) : null}
-          {state.status === "error" && !sessionExpired ? (
-            <div
-              ref={summaryRef}
-              tabIndex={-1}
-              data-error-summary
-              className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-[13px] leading-5 text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              <p className="font-medium">{state.notice}</p>
-              {Object.keys(state.fieldErrors).length > 0 ? (
-                <ul className="mt-1 flex flex-col gap-1">
-                  {state.fieldErrors.name ? (
-                    <li>
-                      <a
-                        href={`#${NAME_ID}`}
-                        className="underline underline-offset-2"
-                      >
-                        {state.fieldErrors.name}
-                      </a>
-                    </li>
-                  ) : null}
-                  {state.fieldErrors.slug ? (
-                    <li>
-                      <a
-                        href={`#${SLUG_ID}`}
-                        className="underline underline-offset-2"
-                      >
-                        {state.fieldErrors.slug}
-                      </a>
-                    </li>
-                  ) : null}
-                </ul>
-              ) : null}
-            </div>
+          {state.status === "error" &&
+          !sessionExpired &&
+          Object.keys(fieldErrors).length === 0 ? (
+            <p role="alert" className="text-[13px] leading-5 text-destructive">
+              {state.notice}
+            </p>
           ) : null}
 
           <div className="flex flex-col gap-2">

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { Mail } from "lucide-react";
 import { PageHeader } from "../../../../components/shared/page-header";
 import { RoleDenied } from "../../../../components/shared/role-denied";
 import { StateSurface } from "../../../../components/shared/state-surface";
@@ -11,15 +10,11 @@ import {
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
-  EmptyMedia,
   EmptyTitle,
 } from "../../../../components/ui/empty";
-import { InvitationCreateForm } from "../../../../features/invitations/components/invitation-create-form";
+import { InvitationCreateRegion } from "../../../../features/invitations/components/invitation-create-region";
 import { InvitationRow } from "../../../../features/invitations/components/invitation-row";
-import {
-  InvitationLinkNotice,
-  InvitationsPanel,
-} from "../../../../features/invitations/components/invitations-panel";
+import { InvitationsPanel } from "../../../../features/invitations/components/invitations-panel";
 import { InvitationsLoading } from "../../../../features/invitations/components/invitations-loading";
 import {
   countInvitationsForClaims,
@@ -90,9 +85,6 @@ async function InvitationList({
     return (
       <Empty className="border-0 bg-transparent px-4 py-16">
         <EmptyHeader className="max-w-md">
-          <EmptyMedia variant="icon" className="size-10 rounded-full">
-            <Mail aria-hidden="true" className="size-5" />
-          </EmptyMedia>
           <EmptyTitle className="text-[22px] leading-[30px]">
             No invitations yet
           </EmptyTitle>
@@ -194,25 +186,21 @@ export default async function InvitationsPage({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-6 p-4 md:gap-8 md:p-8">
-      <PageHeader title="Invitations" meta={invitationCountLabel(total)} />
+    <div className="flex min-h-0 flex-1 flex-col p-4 md:p-8">
+      <PageHeader
+        title="Invitations"
+        meta={invitationCountLabel(total)}
+        className="mb-6 md:mb-8"
+      />
 
       <InvitationsPanel organizationId={organization.id}>
-        <div
-          id="create-invitation"
-          data-invitation-create
-          className="w-full max-w-[720px] scroll-mt-24"
-        >
-          <InvitationCreateForm organizationId={organization.id} />
-        </div>
-
-        <InvitationLinkNotice />
+        <InvitationCreateRegion organizationId={organization.id} />
 
         <section
           aria-labelledby="invitations-heading"
           data-invitations-list
           style={ADMIN_GRID_VARIABLE}
-          className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card"
+          className="mt-6 flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card"
         >
           <h2 id="invitations-heading" className="sr-only">
             Invitations

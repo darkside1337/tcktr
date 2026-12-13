@@ -165,8 +165,8 @@ test.describe("P-07 organisation selection and creation", () => {
     await dialog.getByRole("button", { name: "Create organisation" }).click();
 
     const summary = dialog.locator("[data-error-summary]");
-    await expect(summary).toBeFocused();
-    await expect(summary.getByRole("link")).toHaveCount(1);
+    await expect(summary).toHaveCount(0);
+    await expect(dialog.getByRole("alert")).toHaveCount(1);
 
     await expect(slug).toHaveAttribute("aria-invalid", "true");
     const describedBy = await slug.getAttribute("aria-describedby");

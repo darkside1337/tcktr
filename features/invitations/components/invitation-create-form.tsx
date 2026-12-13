@@ -34,6 +34,7 @@ const EMAIL_ID = "invitation-email";
 const EMAIL_ERROR_ID = "invitation-email-error";
 const ROLE_ID = "invitation-role";
 const ROLE_ERROR_ID = "invitation-role-error";
+const ROLE_HINT_ID = "invitation-role-hint";
 
 const ROLE_ITEMS: { value: InvitationRole; label: string }[] =
   INVITATION_ROLES.map((value) => ({ value, label: ROLE_LABELS[value] }));
@@ -110,7 +111,7 @@ export function InvitationCreateForm({
 
   return (
     <SettingsSection
-      title="Create invitation"
+      title="Invite a member"
       description="Copy the link and send it to them. It expires after seven days."
       footer={
         <Button
@@ -132,7 +133,7 @@ export function InvitationCreateForm({
       >
         <input type="hidden" name="organizationId" value={organizationId} />
 
-        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_180px] md:items-start">
+        <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor={EMAIL_ID}>Email address</Label>
             <Input
@@ -159,32 +160,44 @@ export function InvitationCreateForm({
             ) : null}
           </div>
 
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={ROLE_ID}>Role</Label>
-            <Select
-              name="role"
-              items={ROLE_ITEMS}
-              value={role}
-              onValueChange={handleRoleChange}
-            >
-              <SelectTrigger
-                id={ROLE_ID}
-                aria-invalid={fieldErrors.role ? true : undefined}
-                aria-describedby={fieldErrors.role ? ROLE_ERROR_ID : undefined}
-                className="w-full [@media(pointer:coarse)]:h-11"
+          <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={ROLE_ID}>Role</Label>
+              <Select
+                name="role"
+                items={ROLE_ITEMS}
+                value={role}
+                onValueChange={handleRoleChange}
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {ROLE_ITEMS.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+                <SelectTrigger
+                  id={ROLE_ID}
+                  aria-invalid={fieldErrors.role ? true : undefined}
+                  aria-describedby={
+                    fieldErrors.role
+                      ? `${ROLE_HINT_ID} ${ROLE_ERROR_ID}`
+                      : ROLE_HINT_ID
+                  }
+                  className="w-full [@media(pointer:coarse)]:h-11"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {ROLE_ITEMS.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+            <p
+              id={ROLE_HINT_ID}
+              className="text-[13px] leading-5 text-muted-foreground"
+            >
+              Admin, Agent or Customer.
+            </p>
             {fieldErrors.role ? (
               <p
                 id={ROLE_ERROR_ID}

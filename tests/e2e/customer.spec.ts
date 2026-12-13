@@ -51,11 +51,15 @@ test.describe("P-09 customer landing and customer shell", () => {
     ).toBeVisible();
     await expect(page.getByText("0 requests", { exact: true })).toBeVisible();
 
-    // The customer shell: the organisation switch, "My requests", the bell, the
-    // account menu and the role chip; never the staff rail or its navigation.
-    await expect(
-      page.getByRole("link", { name: "My requests", exact: true }),
-    ).toBeVisible();
+    // The customer shell: the organisation switch, the current "My requests"
+    // link, the bell, the account menu and the role chip; never the staff rail
+    // or its navigation.
+    const myRequests = page.getByRole("link", {
+      name: "My requests",
+      exact: true,
+    });
+    await expect(myRequests).toBeVisible();
+    await expect(myRequests).toHaveAttribute("aria-current", "page");
     await expect(
       page.locator("header").getByText("Customer", { exact: true }),
     ).toBeVisible();

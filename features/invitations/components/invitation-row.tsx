@@ -51,7 +51,7 @@ export function InvitationRow({ invitation }: InvitationRowProps) {
           <span className="sr-only">Role: </span>
           {ROLE_LABELS[invitation.role]}
         </span>
-        <span className={statusStyle.className}>
+        <span className={`${statusStyle.className} font-medium`}>
           <span className="sr-only">Status: </span>
           {statusStyle.label}
         </span>

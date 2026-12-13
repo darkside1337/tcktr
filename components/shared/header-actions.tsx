@@ -57,10 +57,13 @@ export function HeaderActions({
   userEmail,
   userName,
   variant = "compact",
+  avatarOnly = false,
 }: {
   userEmail: string;
   userName?: string;
   variant?: "compact" | "drawer";
+  // The customer bar shows the avatar alone; the staff bar keeps the chevron.
+  avatarOnly?: boolean;
 }) {
   const { pending: signingOut, signOut } = useSignOut();
   const initials = initialsFor(userName, userEmail);
@@ -142,15 +145,25 @@ export function HeaderActions({
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={`Account menu for ${initials}`}
-          className="inline-flex h-9 items-center gap-1 rounded-full px-1 text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-md:h-11 max-md:w-11 max-md:justify-center max-md:gap-0 max-md:px-0"
+          className={
+            avatarOnly
+              ? "inline-flex h-9 w-8 items-center justify-center rounded-full p-0 text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-md:h-11 max-md:w-11"
+              : "inline-flex h-9 items-center gap-1 rounded-full px-1 text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-md:h-11 max-md:w-11 max-md:justify-center max-md:gap-0 max-md:px-0"
+          }
         >
           <span
             aria-hidden="true"
-            className="inline-flex size-7 items-center justify-center rounded-full bg-muted text-[13px] leading-5 font-medium text-foreground"
+            className={
+              avatarOnly
+                ? "inline-flex size-8 items-center justify-center rounded-full bg-muted text-[13px] leading-5 font-medium text-foreground"
+                : "inline-flex size-7 items-center justify-center rounded-full bg-muted text-[13px] leading-5 font-medium text-foreground"
+            }
           >
             {initials}
           </span>
-          <ChevronDown aria-hidden="true" className="size-3 max-md:hidden" />
+          {avatarOnly ? null : (
+            <ChevronDown aria-hidden="true" className="size-3 max-md:hidden" />
+          )}
         </DropdownMenuTrigger>
         {menu}
       </DropdownMenu>

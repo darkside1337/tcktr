@@ -17,10 +17,8 @@ type FactProps = {
 function Fact({ label, value }: FactProps) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <dt className="text-[11px] leading-4 font-medium text-muted-foreground">
-        {label}
-      </dt>
-      <dd className="min-w-0 text-[13px] leading-5 font-medium break-words text-foreground">
+      <dt className="text-[13px] leading-5 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-base leading-6 break-words text-foreground">
         {value}
       </dd>
     </div>
