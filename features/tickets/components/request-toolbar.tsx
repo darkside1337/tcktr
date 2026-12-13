@@ -16,7 +16,7 @@ import {
   type RequestFilters,
   type TicketStatus,
 } from "../schemas";
-import { FilterOption, FilterSelect } from "./filter-select";
+import { ClearFiltersLink, FilterOption, FilterSelect } from "./filter-select";
 import { REQUEST_STATUS_LABELS } from "./request-status";
 import { SearchField } from "./search-field";
 
@@ -113,12 +113,7 @@ export function RequestToolbar({
                 </div>
               </fieldset>
               {hasActiveFilters(filters) ? (
-                <a
-                  href={`/o/${organizationSlug}/tickets`}
-                  className="inline-flex h-11 items-center justify-center rounded-md border border-control px-2 text-[13px] leading-5 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
-                  Clear filters
-                </a>
+                <ClearFiltersLink href={`/o/${organizationSlug}/tickets`} />
               ) : null}
             </div>
           </SheetContent>

@@ -18,7 +18,7 @@ import {
   type TicketPriority,
   type TicketStatus,
 } from "../schemas";
-import { FilterOption, FilterSelect } from "./filter-select";
+import { ClearFiltersLink, FilterOption, FilterSelect } from "./filter-select";
 import { QUEUE_PRIORITY, QUEUE_STATUS } from "./queue-labels";
 import { SearchField } from "./search-field";
 
@@ -98,6 +98,9 @@ export function QueueToolbar({
   filters,
   assignees,
 }: QueueToolbarProps) {
+  const sheetHref = (overrides: Partial<QueueFilters>) =>
+    buildQueueHref(organizationSlug, { ...filters, ...overrides, page: 1 });
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -173,45 +176,22 @@ export function QueueToolbar({
                 legend="Status"
                 options={STATUS_CHOICES}
                 current={filters.status ?? ""}
-                hrefFor={(value) =>
-                  buildQueueHref(organizationSlug, {
-                    ...filters,
-                    status: value || undefined,
-                    page: 1,
-                  })
-                }
+                hrefFor={(value) => sheetHref({ status: value || undefined })}
               />
               <FilterGroup
                 legend="Priority"
                 options={PRIORITY_CHOICES}
                 current={filters.priority ?? ""}
-                hrefFor={(value) =>
-                  buildQueueHref(organizationSlug, {
-                    ...filters,
-                    priority: value || undefined,
-                    page: 1,
-                  })
-                }
+                hrefFor={(value) => sheetHref({ priority: value || undefined })}
               />
               <FilterGroup
                 legend="Assignee"
                 options={assigneeChoices(assignees)}
                 current={filters.assignee ?? ""}
-                hrefFor={(value) =>
-                  buildQueueHref(organizationSlug, {
-                    ...filters,
-                    assignee: value || undefined,
-                    page: 1,
-                  })
-                }
+                hrefFor={(value) => sheetHref({ assignee: value || undefined })}
               />
               {hasActiveFilters(filters) ? (
-                <a
-                  href={`/o/${organizationSlug}/tickets`}
-                  className="inline-flex h-11 items-center justify-center rounded-md border border-control px-2 text-[13px] leading-5 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
-                  Clear filters
-                </a>
+                <ClearFiltersLink href={`/o/${organizationSlug}/tickets`} />
               ) : null}
             </div>
           </SheetContent>
