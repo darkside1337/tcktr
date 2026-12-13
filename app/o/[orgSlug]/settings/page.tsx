@@ -75,7 +75,6 @@ export default async function SettingsPage({
           organizationId={organization.id}
           savedName={organization.name}
           savedSlug={organization.slug}
-          showSaved={showSaved}
         />
 
         <SettingsSection title="Your role">

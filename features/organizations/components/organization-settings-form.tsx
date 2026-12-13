@@ -2,7 +2,6 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { InlineNotice } from "../../../components/shared/inline-notice";
 import { SettingsSection } from "../../../components/shared/settings-section";
 import { Button } from "../../../components/ui/button";
@@ -42,18 +41,13 @@ type OrganizationSettingsFormProps = {
   organizationId: string;
   savedName: string;
   savedSlug: string;
-  // The server renders the saved notice from ?saved=1; the form refreshes the
-  // shell once so ADR-0015's long-lived header picks up the new name.
-  showSaved: boolean;
 };
 
 export function OrganizationSettingsForm({
   organizationId,
   savedName,
   savedSlug,
-  showSaved,
 }: OrganizationSettingsFormProps) {
-  const router = useRouter();
   const [state, formAction, pending] = useActionState(
     updateOrganizationAction,
     INITIAL_STATE,
@@ -69,16 +63,6 @@ export function OrganizationSettingsForm({
   const summaryRef = useRef<HTMLDivElement>(null);
   const saveRef = useRef<HTMLButtonElement>(null);
   const confirmedRef = useRef(false);
-  const refreshedRef = useRef(false);
-
-  // One-shot refresh after the redirect: revalidatePath covers the layout, but
-  // a long-lived shell is not guaranteed to re-render on its own (ADR-0015).
-  useEffect(() => {
-    if (showSaved && !refreshedRef.current) {
-      refreshedRef.current = true;
-      router.refresh();
-    }
-  }, [showSaved, router]);
 
   // Focus is a DOM side effect, so it belongs in an effect rather than render.
   useEffect(() => {
