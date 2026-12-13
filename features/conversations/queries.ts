@@ -57,3 +57,19 @@ export async function listPublicMessages(
     }));
   });
 }
+
+export type ThreadMessage = {
+  id: string;
+  body: string;
+  createdAt: string;
+  visibility: "public" | "internal";
+  author: { displayName: string; isDeleted: boolean };
+};
+
+export async function listThreadMessages(
+  verifiedClaims: VerifiedClaims | null,
+  organizationId: string,
+  ticketId: string,
+): Promise<ThreadMessage[]> {
+  return [];
+}

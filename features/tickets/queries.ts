@@ -244,3 +244,23 @@ export async function listAssignableStaff(
     }));
   });
 }
+
+export type StaffTicketDetail = {
+  id: string;
+  number: number;
+  subject: string;
+  status: TicketStatus;
+  priority: TicketPriority;
+  createdAt: string;
+  updatedAt: string;
+  requester: { displayName: string; isDeleted: boolean };
+  assignee: { displayName: string } | null;
+};
+
+export async function getStaffTicketDetail(
+  verifiedClaims: VerifiedClaims | null,
+  organizationId: string,
+  ticketNumber: number,
+): Promise<StaffTicketDetail | null> {
+  return null;
+}
