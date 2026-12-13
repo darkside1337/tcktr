@@ -157,7 +157,7 @@ spacing:
 
 There is no shadow, glow or blur anywhere in the system. Depth is a step on the surface stack: `background` → `surface` → `surface-container`, separated by a 1px hairline in `border`. If two surfaces share a value, the boundary has failed and one step must move.
 
-A dialog is a `surface` panel on a scrim: `rgb(0 0 0 / 0.6)` in dark and `rgb(17 17 17 / 0.45)` in light. The scrim is flat; it does not blur what is behind it. Popovers and menus sit on `surface` with the same 1px border and the same 12px radius as a card.
+A dialog is a `surface` panel on a scrim: `rgb(0 0 0 / 0.6)` in dark and `rgb(17 17 17 / 0.45)` in light. The scrim is flat; it does not blur what is behind it. Two widths: 520 for a form dialog and 440 for a confirmation. Popovers and menus sit on `surface` with the same 1px border and the same 12px radius as a card.
 
 ## Shapes
 
@@ -474,7 +474,7 @@ The core components and one-job roles above are the vocabulary; these are the na
 - `FilterSelect` — a 36px inline `select` with a `control` boundary for one preset filter; at 390 it collapses into a sheet.
 - `SearchField` — a 36px inline input with a leading search glyph and a clear action; the typed term lives in the URL.
 - `RequestRow` — the customer list row: 56px desktop and 72px at 390, carrying subject, status and time, the whole row one link.
-- `CustomerHeader` — the 56px customer header inset to the 880 column, compact at 390, with no rail.
+- `CustomerHeader` — the 56px full-bleed customer header with an 880 inner column, compact at 390, with no rail.
 - `RailSection` — one 278px block in the ticket rail: a caption heading, its value and one action, on `surface`.
 - `MessageEntry` — one message in the thread: a 32px avatar, author, relative time as `<time>`, the body at the 660px measure and its attachments.
 - `DetailSheet` — the phone and tablet panel that carries the ticket rail's summary and details: a right drawer at 834, a full-screen panel at 390, opened from that summary.

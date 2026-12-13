@@ -38,14 +38,14 @@ Canvas `1Zrgvw7P9K`. Pages: **Atlas** (design system sheet), **Components** (58 
 
 Measured from the frames with `inspect_frame`. The values repeat across screens, so they are stated once here and only deltas appear in a sheet.
 
-| Width class        | Chrome                                                    | Content                                   | Notes                                                                   |
-| ------------------ | --------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------- |
-| 1440 staff         | Header 56 full-bleed, fixed rail 200, main 1240           | 1176 inside main — 32 px gutters          | `h1` 22/30, 32 px below the header                                      |
-| 1440 customer      | Header 56, inset to the column (x 280, 880 wide), no rail | 880 — one centred column                  | Page header and list share the column; the header is not full-bleed     |
-| 1440 auth/account  | No chrome                                                 | 400 card (`AuthCard`) centred, top at 289 | P-19 and P-20 are the exceptions: `AuthShell` at 560 for account routes |
-| 1440 state surface | P-21 bare; P-22 and P-23 in the normal shell              | 480 surface centred (`StateSurface`)      | `h1` 34/44 on the page-sized variant                                    |
-| 834 tablet         | Header 56, fixed rail 200, main 634                       | 568 — 33 px gutters                       | P-10, P-13, P-17 only                                                   |
-| 390 phone          | Header 56                                                 | 358 — 16 px gutters                       | Navigation, filters and menus open as sheets; actions sit in a foot bar |
+| Width class        | Chrome                                                        | Content                                   | Notes                                                                                                     |
+| ------------------ | ------------------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 1440 staff         | Header 56 full-bleed, fixed rail 200, main 1240               | 1176 inside main — 32 px gutters          | `h1` 22/30, 32 px below the header                                                                        |
+| 1440 customer      | Header band 56 full-bleed; 880 inner column at x 280, no rail | 880 — one centred column                  | The band is full-bleed; only the inner column is inset                                                    |
+| 1440 auth/account  | No chrome                                                     | 400 card (`AuthCard`) centred, top at 289 | P-19 and P-20 are the exceptions: `AuthShell` at 560 for account routes                                   |
+| 1440 state surface | P-21 bare; P-22 and P-23 in the normal shell                  | 480 surface centred (`StateSurface`)      | `h1` 34/44 on the page-sized variant                                                                      |
+| 834 tablet         | Header 56, fixed rail 200, main 634                           | 568 — 33 px gutters                       | P-10, P-13, P-17 only                                                                                     |
+| 390 phone          | Header 56                                                     | 358 — 16 px gutters                       | Navigation and filters open as sheets; the account menu is an anchored popover; actions sit in a foot bar |
 
 Tokens are not restated: colours, type, radii, spacing and row height come from [DESIGN](DESIGN.md) §Colors, §Typography, §Shapes and §Layout. A frame that uses a raw value instead of a variable is a defect in the frame, not licence to hard-code it.
 
@@ -310,13 +310,13 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 | phone — link shown once  | 390×993 | `gdIiVt_mEZ` |
 | menu overlay (prototype) | 200     | `2C7bu2M_oU` |
 
-**Composition.** `PageHeader` with the title, the count and Create invitation → a `SettingsSection` create form (address `Input` plus role `Select`) → the list of `InvitationRow` → `CopyField` for the one-time link → a `RowMenu` per row.
+**Composition.** `PageHeader` with the title and the count → a `SettingsSection` create form (address `Input` plus role `Select`) whose footer holds Create invitation → the list of `InvitationRow` → `CopyField` for the one-time link → a `RowMenu` per row.
 
 **Geometry.** Two blocks in the 1176 content: the create section 720 wide by 379 tall at y 174, then the full-width list 1176 by 234 from y 577.
 
 **At 390.** Both blocks go full width; stacked invitation rows are 130 px each because of the year-long date, which is why the two phone frames are 978 and 993 tall rather than 844 — nothing is clipped.
 
-**Code-time.** The link is shown once and never recovered; resending replaces it. `CopyField` has a `copied` prop but no drawn state, so the copied confirmation and its announcement are code-time. The menu follows status — pending Resend and Revoke, expired Resend, revoked nothing — and no status offers Copy link. Revoke is an `alertdialog`. Duplicate address offers resend instead of a second invitation. Resend, invalid address and failure are copy rows. S-02 renders Revoke disabled; Complete v1 makes the alertdialog live.
+**Code-time.** The link is shown once and never recovered; resending replaces it. `CopyField` has a `copied` prop but no drawn state, so the copied confirmation and its announcement are code-time. The menu follows status — pending Resend and Revoke, expired Resend, revoked nothing — and no status offers Copy link. Revoke is an `alertdialog`. Duplicate address offers resend instead of a second invitation. Resend, invalid address and failure are copy rows. S-02 renders Revoke disabled; Complete v1 makes the alertdialog live. The row menu is 224 wide with 36px items at fine pointers and 44px at coarse; the 200px menu overlay on the canvas is a prototype surface, not a screen. The role field defaults to Customer, the least-privilege choice; no document fixes a default.
 
 **Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-14 and §8.2; [DESIGN §Components](DESIGN.md#components) for `InvitationRow`, `CopyField`, `SettingsSection`, `RowMenu`.
 
@@ -519,7 +519,7 @@ In place · everyone · primary action: sign in or retry · slices S-00, S-03, S
 
 In place · any member inside an organisation · primary action: go to an allowed screen · slices S-01, S-02, S-11, S-12
 
-**Frames.** Reference: `PjDahsqRkC` (agent on an admin route, 1440).
+**Frames.** Reference: `PjDahsqRkC` (agent on an admin route, 1440). That frame carries the audit-log variant; the settings copy for this screen comes from [FLOWS §6](FLOWS.md#6-screen-detail) P-23, not from the frame.
 
 | State                               | Width | Frame        |
 | ----------------------------------- | ----- | ------------ |
