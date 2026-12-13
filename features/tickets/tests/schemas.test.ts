@@ -49,6 +49,15 @@ describe("queue search params", () => {
     expect(parseQueueSearchParams({ assignee }).assignee).toBe(assignee);
   });
 
+  it("treats a repeated single-valued filter as invalid", () => {
+    expect(
+      parseQueueSearchParams({ status: ["open", "closed"] }).status,
+    ).toBeUndefined();
+    expect(
+      parseQueueSearchParams({ priority: ["low", "high"] }).priority,
+    ).toBeUndefined();
+  });
+
   it("falls back per field on invalid input instead of throwing", () => {
     expect(
       parseQueueSearchParams({
@@ -103,6 +112,20 @@ describe("queue search params", () => {
         page: 2,
       }),
     ).toBe("/o/acme/tickets?q=two+words&status=open&page=2");
+  });
+
+  it("keeps every filter in a stable order and encodes reserved characters", () => {
+    expect(
+      buildQueueHref("acme", {
+        q: "a&b=c #d",
+        status: "waiting_for_customer",
+        priority: "urgent",
+        assignee: "11111111-1111-4111-8111-111111111111",
+        page: 4,
+      }),
+    ).toBe(
+      "/o/acme/tickets?q=a%26b%3Dc+%23d&status=waiting_for_customer&priority=urgent&assignee=11111111-1111-4111-8111-111111111111&page=4",
+    );
   });
 });
 

@@ -2,6 +2,12 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+// The toolbar navigates through the App Router; this test renders the static
+// form, so the hook only needs to exist.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: () => {} }),
+}));
+
 // The sheet is the design system's dialog; this test is about the toolbar's
 // form and controls, so it renders a plain passthrough instead.
 vi.mock("../../../components/ui/sheet", async () => {
@@ -56,6 +62,16 @@ function select(html: string, name: string): string {
     new RegExp(`<select[^>]*name="${name}"[^>]*>[\\s\\S]*?</select>`).exec(
       html,
     )?.[0] ?? ""
+  );
+}
+
+function anchorFor(html: string, label: string): string {
+  return (
+    [...html.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)]
+      .map((match) => match[0])
+      .find((anchor) => anchor.includes(`>${label}</span>`))
+      // React escapes the ampersand in static markup.
+      ?.replaceAll("&amp;", "&") ?? ""
   );
 }
 
@@ -115,6 +131,36 @@ describe("P-08 queue toolbar", () => {
     expect(input).toContain('name="q"');
     expect(input).not.toContain("readonly");
     expect(input).not.toContain("aria-disabled");
+  });
+
+  it("marks active sheet options and keeps the other filters in their href", () => {
+    const html = staffToolbarHtml();
+
+    // Page 2 is dropped: applying a filter always lands on page 1.
+    const currentHref =
+      'href="/o/acme/tickets?status=open&priority=high&assignee=unassigned"';
+    for (const active of ["Open", "High", "Unassigned"]) {
+      const anchor = anchorFor(html, active);
+      expect(anchor).toContain(currentHref);
+      expect(anchor).toContain('aria-current="true"');
+    }
+
+    const allStatuses = anchorFor(html, "All statuses");
+    expect(allStatuses).toContain(
+      'href="/o/acme/tickets?priority=high&assignee=unassigned"',
+    );
+    expect(allStatuses).not.toContain("aria-current");
+  });
+
+  it("marks the All option current when no filter is set", () => {
+    const html = staffToolbarHtml({
+      q: "",
+      page: 1,
+    });
+
+    expect(anchorFor(html, "All statuses")).toContain('aria-current="true"');
+    expect(anchorFor(html, "All priorities")).toContain('aria-current="true"');
+    expect(anchorFor(html, "Anyone")).toContain('aria-current="true"');
   });
 });
 

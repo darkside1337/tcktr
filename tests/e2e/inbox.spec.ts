@@ -11,15 +11,19 @@ import type {
 // stable order, and the filters and search applied through the URL.
 
 async function queueNumbers(page: Page): Promise<number[]> {
-  const rows = await page
-    .locator('ul[aria-labelledby="queue-list-heading"] a')
-    .allTextContents();
-  return rows.map((text) => Number(/TCK-(\d+)/.exec(text)?.[1]));
+  const rows = page.locator('ul[aria-labelledby="queue-list-heading"] a');
+  // A client navigation swaps the list for its loading fallback, so wait for
+  // the streamed rows before reading them.
+  await expect(rows.first()).toBeVisible();
+  const text = await rows.allTextContents();
+  return text.map((value) => Number(/TCK-(\d+)/.exec(value)?.[1]));
 }
 
 async function requestNumbers(page: Page): Promise<number[]> {
-  const rows = await page.locator("[data-request-row]").allTextContents();
-  return rows.map((text) => Number(/TCK-(\d+)/.exec(text)?.[1]));
+  const rows = page.locator("[data-request-row]");
+  await expect(rows.first()).toBeVisible();
+  const text = await rows.allTextContents();
+  return text.map((value) => Number(/TCK-(\d+)/.exec(value)?.[1]));
 }
 
 test.describe("S-04 live inbox and request list", () => {

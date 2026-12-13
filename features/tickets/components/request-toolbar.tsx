@@ -1,6 +1,7 @@
 "use client";
 
 import type { FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { SlidersHorizontal } from "lucide-react";
 import {
   Sheet,
@@ -20,6 +21,7 @@ import {
   ClearFiltersLink,
   FilterOption,
   FilterSelect,
+  readRequestFilterForm,
   submitFilters,
 } from "./filter-select";
 import { REQUEST_STATUS_LABELS } from "./request-status";
@@ -45,19 +47,19 @@ export function RequestToolbar({
   organizationSlug,
   filters,
 }: RequestToolbarProps) {
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    submitFilters(event, organizationSlug, (data) => {
-      const status = String(data.get("status") ?? "").trim();
+  const router = useRouter();
 
-      return {
-        q: String(data.get("q") ?? "").trim(),
-        status: status ? (status as TicketStatus) : undefined,
-      };
-    });
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    submitFilters(event, organizationSlug, readRequestFilterForm, (href) =>
+      router.push(href),
+    );
   }
 
   return (
     <form
+      // The controls are uncontrolled, so a client navigation to another
+      // filter set must remount them; otherwise they keep stale DOM values.
+      key={buildQueueHref(organizationSlug, filters)}
       method="get"
       action={`/o/${organizationSlug}/tickets`}
       onSubmit={handleSubmit}

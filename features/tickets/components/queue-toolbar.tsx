@@ -1,6 +1,7 @@
 "use client";
 
 import type { FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { SlidersHorizontal } from "lucide-react";
 import {
   Sheet,
@@ -23,6 +24,7 @@ import {
   ClearFiltersLink,
   FilterOption,
   FilterSelect,
+  readQueueFilterForm,
   submitFilters,
 } from "./filter-select";
 import { QUEUE_PRIORITY, QUEUE_STATUS } from "./queue-labels";
@@ -104,27 +106,21 @@ export function QueueToolbar({
   filters,
   assignees,
 }: QueueToolbarProps) {
+  const router = useRouter();
   const sheetHref = (overrides: Partial<QueueFilters>) =>
     buildQueueHref(organizationSlug, { ...filters, ...overrides, page: 1 });
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    submitFilters(event, organizationSlug, (data) => {
-      const value = (key: string) => String(data.get(key) ?? "").trim();
-      const status = value("status");
-      const priority = value("priority");
-      const assignee = value("assignee");
-
-      return {
-        q: value("q"),
-        status: status ? (status as TicketStatus) : undefined,
-        priority: priority ? (priority as TicketPriority) : undefined,
-        assignee: assignee || undefined,
-      };
-    });
+    submitFilters(event, organizationSlug, readQueueFilterForm, (href) =>
+      router.push(href),
+    );
   }
 
   return (
     <form
+      // The controls are uncontrolled, so a client navigation to another
+      // filter set must remount them; otherwise they keep stale DOM values.
+      key={buildQueueHref(organizationSlug, filters)}
       method="get"
       action={`/o/${organizationSlug}/tickets`}
       onSubmit={handleSubmit}

@@ -158,9 +158,158 @@ test.describe("P-08 staff queue", () => {
     await expect(
       page.getByRole("combobox", { name: "Filter by status" }),
     ).toBeVisible();
+    const clear = page.getByRole("link", { name: "Clear filters" });
+    await expect(clear).toBeVisible();
+
+    // Clear filters is a client-side Link; the search must still follow the
+    // address rather than keep the submitted term in its DOM value.
+    await clear.click();
+    await page.waitForURL(
+      (url) => url.pathname === `/o/${orgSlug}/tickets` && url.search === "",
+    );
     await expect(
-      page.getByRole("link", { name: "Clear filters" }),
-    ).toBeVisible();
+      page.getByRole("searchbox", { name: "Search tickets" }),
+    ).toHaveValue("");
+  });
+
+  test("filters combine, reset the page and preserve the unrelated filter", async ({
+    page,
+    request,
+  }) => {
+    for (let number = 1; number <= 11; number += 1) {
+      await run.seedTicket({
+        organizationId,
+        number,
+        customerUserId: customer.id,
+        subject: `Open request ${number}`,
+        status: "open",
+        priority: number === 11 ? "high" : "normal",
+      });
+    }
+
+    await run.signIn(request, page.context(), staff);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets?status=open&page=2`);
+
+    const status = page.getByRole("combobox", { name: "Filter by status" });
+    const priority = page.getByRole("combobox", { name: "Filter by priority" });
+    await expect(status).toHaveValue("open");
+    // Start on page 2 so the reset below is observable.
+    await expect(
+      page
+        .getByRole("navigation", { name: "Pagination" })
+        .locator('[aria-current="page"]'),
+    ).toHaveText("2");
+
+    await priority.selectOption("high");
+    await page.waitForURL(
+      (url) =>
+        url.pathname === `/o/${orgSlug}/tickets` &&
+        url.search === "?status=open&priority=high",
+    );
+
+    // The status filter survived, the page reset, and the new filter applies.
+    await expect(status).toHaveValue("open");
+    await expect(priority).toHaveValue("high");
+    await expect(page.getByText("Open request 11")).toBeVisible();
+
+    await status.selectOption("");
+    await page.waitForURL(
+      (url) =>
+        url.pathname === `/o/${orgSlug}/tickets` &&
+        url.search === "?priority=high",
+    );
+
+    await expect(status).toHaveValue("");
+    await expect(priority).toHaveValue("high");
+  });
+
+  test("the back and forward history entries restore the filter controls", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), staff);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets`);
+
+    const status = page.getByRole("combobox", { name: "Filter by status" });
+    const priority = page.getByRole("combobox", { name: "Filter by priority" });
+
+    await status.selectOption("open");
+    await page.waitForURL(
+      (url) =>
+        url.pathname === `/o/${orgSlug}/tickets` &&
+        url.search === "?status=open",
+    );
+
+    await priority.selectOption("high");
+    await page.waitForURL(
+      (url) =>
+        url.pathname === `/o/${orgSlug}/tickets` &&
+        url.search === "?status=open&priority=high",
+    );
+
+    await page.goBack();
+    await page.waitForURL(
+      (url) =>
+        url.pathname === `/o/${orgSlug}/tickets` &&
+        url.search === "?status=open",
+    );
+    await expect(status).toHaveValue("open");
+    await expect(priority).toHaveValue("");
+
+    await page.goForward();
+    await page.waitForURL(
+      (url) =>
+        url.pathname === `/o/${orgSlug}/tickets` &&
+        url.search === "?status=open&priority=high",
+    );
+    await expect(status).toHaveValue("open");
+    await expect(priority).toHaveValue("high");
+  });
+
+  test("a search term with reserved characters survives the URL", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), staff);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets`);
+
+    const search = page.getByRole("searchbox", { name: "Search tickets" });
+    await search.fill("a&b c=d");
+    await search.press("Enter");
+
+    await page.waitForURL(
+      (url) =>
+        url.pathname === `/o/${orgSlug}/tickets` &&
+        url.search === "?q=a%26b+c%3Dd",
+    );
+    await expect(search).toHaveValue("a&b c=d");
+  });
+
+  test("toolbar controls re-sync after a client navigation clears the filters", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), staff);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets?status=open`);
+
+    const status = page.getByRole("combobox", { name: "Filter by status" });
+    await expect(status).toHaveValue("open");
+
+    // The rail link is a Next.js Link: it reaches the same page with an empty
+    // query without a document load, so the URL is the only source of truth.
+    await page
+      .getByRole("navigation", { name: "Staff navigation" })
+      .getByRole("link", { name: "Queue", exact: true })
+      .click();
+
+    await page.waitForURL(
+      (url) => url.pathname === `/o/${orgSlug}/tickets` && url.search === "",
+    );
+    await expect(status).toHaveValue("");
   });
 
   test("a page past the end returns to the last page", async ({
@@ -353,9 +502,14 @@ test.describe("P-08 staff queue", () => {
     ] as const) {
       const group = filterSheet.getByRole("group", { name: groupName });
       await expect(group).toBeVisible();
-      await expect(
-        group.getByRole("link", { name: option, exact: true }),
-      ).toHaveAttribute("href", `/o/${orgSlug}/tickets${suffix}`);
+      const choice = group.getByRole("link", { name: option, exact: true });
+      await expect(choice).toHaveAttribute(
+        "href",
+        `/o/${orgSlug}/tickets${suffix}`,
+      );
+      // The sheet options are 44px at the phone width.
+      const choiceBox = await box(choice);
+      expect(Math.round(choiceBox.height)).toBe(44);
     }
     await page.keyboard.press("Escape");
     await expect(filterSheet).toBeHidden();

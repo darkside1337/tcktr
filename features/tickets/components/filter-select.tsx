@@ -1,20 +1,64 @@
+"use client";
+
 import type { FormEvent } from "react";
+import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { cn } from "cn";
-import { buildQueueHref, type QueueFilters } from "../schemas";
+import {
+  buildQueueHref,
+  type QueueFilters,
+  type RequestFilters,
+  type TicketPriority,
+  type TicketStatus,
+} from "../schemas";
 
 export type FilterChoice = { value: string; label: string };
 
+function formValue(data: FormData, key: string): string {
+  return String(data.get(key) ?? "").trim();
+}
+
+// Every filter is single-valued; a repeated name is read as its first value,
+// which is what the native form would submit.
+export function readQueueFilterForm(
+  data: FormData,
+): Omit<QueueFilters, "page"> {
+  const status = formValue(data, "status");
+  const priority = formValue(data, "priority");
+  const assignee = formValue(data, "assignee");
+
+  return {
+    q: formValue(data, "q"),
+    status: status ? (status as TicketStatus) : undefined,
+    priority: priority ? (priority as TicketPriority) : undefined,
+    assignee: assignee || undefined,
+  };
+}
+
+export function readRequestFilterForm(
+  data: FormData,
+): Omit<RequestFilters, "page"> {
+  const status = formValue(data, "status");
+
+  return {
+    q: formValue(data, "q"),
+    status: status ? (status as TicketStatus) : undefined,
+  };
+}
+
 // One submit path for every toolbar: stop the native GET, read the form, and
-// always land on page 1 of the canonical URL.
+// push page 1 of the canonical URL through the App Router. A client navigation
+// keeps history entries router-managed, so back/forward re-render the controls
+// from the address instead of letting the browser restore a pending value.
 export function submitFilters(
   event: FormEvent<HTMLFormElement>,
   organizationSlug: string,
   read: (data: FormData) => Omit<QueueFilters, "page">,
+  navigate: (href: string) => void,
 ): void {
   event.preventDefault();
 
-  window.location.assign(
+  navigate(
     buildQueueHref(organizationSlug, {
       ...read(new FormData(event.currentTarget)),
       page: 1,
@@ -84,8 +128,9 @@ export function FilterOption({
   className,
 }: FilterOptionProps) {
   return (
-    <a
+    <Link
       href={href}
+      prefetch={false}
       aria-current={active ? "true" : undefined}
       className={cn(
         "flex h-11 min-w-0 items-center gap-2 rounded-md border border-control px-2 text-left text-[13px] leading-5 font-medium whitespace-nowrap text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
@@ -94,7 +139,7 @@ export function FilterOption({
       )}
     >
       <span className="min-w-0 truncate">{label}</span>
-    </a>
+    </Link>
   );
 }
 
@@ -102,11 +147,12 @@ export function FilterOption({
 // every toolbar that has a filter sheet.
 export function ClearFiltersLink({ href }: { href: string }) {
   return (
-    <a
+    <Link
       href={href}
+      prefetch={false}
       className="inline-flex h-11 items-center justify-center rounded-md border border-control px-2 text-[13px] leading-5 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
       Clear filters
-    </a>
+    </Link>
   );
 }

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "cn";
 
@@ -65,14 +66,14 @@ function PagerItem({
   }
 
   return (
-    <a
+    <Link
       href={href}
       aria-label={label}
       aria-current={current ? "page" : undefined}
       className={classes}
     >
       {children}
-    </a>
+    </Link>
   );
 }
 
