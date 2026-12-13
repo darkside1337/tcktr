@@ -52,6 +52,7 @@ export type TicketSeed = {
   subject: string;
   status?: TicketStatus;
   priority?: TicketPriority;
+  assigneeUserId?: string;
 };
 
 export type MessageSeed = {
@@ -220,8 +221,8 @@ export class Run {
   async seedTicket(seed: TicketSeed): Promise<string> {
     const inserted = await this.pg.query<{ id: string }>(
       `insert into public.tickets
-         (organization_id, number, customer_user_id, subject, status, priority)
-       values ($1, $2, $3, $4, $5, $6)
+         (organization_id, number, customer_user_id, subject, status, priority, assignee_user_id)
+       values ($1, $2, $3, $4, $5, $6, $7)
        returning id`,
       [
         seed.organizationId,
@@ -230,6 +231,7 @@ export class Run {
         seed.subject,
         seed.status ?? "open",
         seed.priority ?? "normal",
+        seed.assigneeUserId ?? null,
       ],
     );
     const ticketId = inserted.rows[0].id;

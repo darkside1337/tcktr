@@ -52,12 +52,14 @@ test.describe("P-08 staff queue", () => {
       page.getByRole("searchbox", { name: "Search tickets" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "All statuses" }),
+      page.getByRole("combobox", { name: "Filter by status" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "All priorities" }),
+      page.getByRole("combobox", { name: "Filter by priority" }),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Anyone" })).toBeVisible();
+    await expect(
+      page.getByRole("combobox", { name: "Filter by assignee" }),
+    ).toBeVisible();
     const pager = page.getByRole("navigation", { name: "Pagination" });
     await expect(pager).toBeVisible();
     // A disabled pager is not a set of anchors, so assistive-tech activation
@@ -102,26 +104,26 @@ test.describe("P-08 staff queue", () => {
     await expectNoBlockingAxe(page);
   });
 
-  test("every not-yet-built control is visibly disabled with a reason", async ({
+  test("the queue controls are live and the rail placeholders stay described", async ({
     page,
     request,
   }) => {
     await run.signIn(request, page.context(), staff);
     await page.goto(`/o/${orgSlug}/tickets`);
 
-    for (const name of ["All statuses", "All priorities", "Anyone"]) {
-      const control = page.getByRole("button", { name });
-      await expect(control).toHaveAttribute("aria-disabled", "true");
-      const describedBy = await control.getAttribute("aria-describedby");
-      expect(describedBy).toBeTruthy();
-      await expect(page.locator(`#${describedBy}`)).toContainText(
-        "later release",
-      );
-    }
-
     const search = page.getByRole("searchbox", { name: "Search tickets" });
-    await expect(search).toHaveAttribute("aria-disabled", "true");
-    await expect(search).toHaveAttribute("readonly", "");
+    await expect(search).not.toHaveAttribute("readonly", "");
+    await expect(search).not.toHaveAttribute("aria-disabled", "true");
+
+    for (const name of [
+      "Filter by status",
+      "Filter by priority",
+      "Filter by assignee",
+    ]) {
+      const control = page.getByRole("combobox", { name });
+      await expect(control).toBeEnabled();
+      await expect(control).not.toHaveAttribute("aria-disabled", "true");
+    }
 
     // The invite action and the rail entry are live for owners; every other
     // unbuilt destination stays visible and described.
@@ -154,7 +156,7 @@ test.describe("P-08 staff queue", () => {
       page.getByText("No tickets match these filters"),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "All statuses" }),
+      page.getByRole("combobox", { name: "Filter by status" }),
     ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Clear filters" }),
@@ -284,7 +286,7 @@ test.describe("P-08 staff queue", () => {
       page.getByRole("navigation", { name: "Staff navigation" }),
     ).toBeHidden();
     await expect(
-      page.getByRole("button", { name: "All statuses" }),
+      page.getByRole("combobox", { name: "Filter by status" }),
     ).toBeHidden();
     const filters = page.getByRole("button", { name: "Filters" });
     await expect(filters).toBeVisible();
@@ -343,18 +345,17 @@ test.describe("P-08 staff queue", () => {
     const filterSheet = page.getByRole("dialog", { name: "Filters" });
     await expect(filterSheet).toBeVisible();
     // The sheet is the frame's grouped presentation, not a repeat of the
-    // toolbar triggers, and every option stays disabled with its reason.
-    for (const [groupName, option] of [
-      ["Status", "Open"],
-      ["Priority", "High"],
-      ["Assignee", "Anyone"],
-    ]) {
+    // toolbar triggers, and every option is a link that applies its filter.
+    for (const [groupName, option, suffix] of [
+      ["Status", "Open", "?status=open"],
+      ["Priority", "High", "?priority=high"],
+      ["Assignee", "Anyone", ""],
+    ] as const) {
       const group = filterSheet.getByRole("group", { name: groupName });
       await expect(group).toBeVisible();
-      await expect(group.getByRole("button", { name: option })).toHaveAttribute(
-        "aria-disabled",
-        "true",
-      );
+      await expect(
+        group.getByRole("link", { name: option, exact: true }),
+      ).toHaveAttribute("href", `/o/${orgSlug}/tickets${suffix}`);
     }
     await page.keyboard.press("Escape");
     await expect(filterSheet).toBeHidden();

@@ -27,6 +27,7 @@ import { RequestRow } from "../../../../features/tickets/components/request-row"
 import { RequestToolbar } from "../../../../features/tickets/components/request-toolbar";
 import {
   countTickets,
+  listAssignableStaff,
   listTickets,
   type TicketSummary,
 } from "../../../../features/tickets/queries";
@@ -264,6 +265,13 @@ async function StaffTickets({
 
   const summary = await readSummary(claims, organization.id, filters);
 
+  let assignees: { userId: string; displayName: string }[] = [];
+  try {
+    assignees = await listAssignableStaff(claims, organization.id);
+  } catch {
+    assignees = [];
+  }
+
   const lastPage = Math.max(summary?.pageCount ?? 1, 1);
   if (summary && filters.page > lastPage) {
     redirect(buildQueueHref(organization.slug, { ...filters, page: lastPage }));
@@ -302,7 +310,11 @@ async function StaffTickets({
           Ticket queue
         </h2>
 
-        <QueueToolbar q={filters.q} />
+        <QueueToolbar
+          organizationSlug={organization.slug}
+          filters={filters}
+          assignees={assignees}
+        />
 
         {summary ? (
           <>
@@ -326,7 +338,6 @@ async function StaffTickets({
               hrefForPage={(page) =>
                 buildQueueHref(organization.slug, { ...filters, page })
               }
-              disabledReason="Pagination arrives with the queue search in a later release."
             />
           </>
         ) : (
@@ -391,7 +402,10 @@ async function CustomerTickets({
           Your requests
         </h2>
 
-        <RequestToolbar q={filters.q} />
+        <RequestToolbar
+          organizationSlug={organization.slug}
+          filters={filters}
+        />
 
         {summary ? (
           <>
@@ -415,7 +429,6 @@ async function CustomerTickets({
               hrefForPage={(page) =>
                 buildQueueHref(organization.slug, { ...filters, page })
               }
-              disabledReason="Pagination for your requests arrives with request search."
             />
           </>
         ) : (

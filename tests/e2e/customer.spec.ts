@@ -75,28 +75,19 @@ test.describe("P-09 customer landing and customer shell", () => {
       `/o/${orgSlug}/tickets/new`,
     );
 
-    // The real toolbar: one disabled search field and one disabled status
-    // filter, each described by the later-release reason.
+    // The live toolbar: one search field and one status filter, both backed
+    // by the URL.
     const search = page.getByRole("searchbox", { name: "Search requests" });
-    await expect(search).toHaveAttribute("aria-disabled", "true");
-    await expect(search).toHaveAttribute("readonly", "");
-    const status = page.getByRole("button", { name: "All statuses" });
-    await expect(status).toHaveAttribute("aria-disabled", "true");
-    const statusReason = await status.getAttribute("aria-describedby");
-    expect(statusReason).toBeTruthy();
-    await expect(page.locator(`#${statusReason}`)).toContainText(
-      "later release",
-    );
+    await expect(search).toBeVisible();
+    await expect(search).not.toHaveAttribute("readonly", "");
+    await expect(
+      page.getByRole("combobox", { name: "Filter by status" }),
+    ).toBeVisible();
 
-    // The pager is inert and described until request search ships.
+    // With no requests there is nothing to page to, so the bounds stay spans.
     const pager = page.getByRole("navigation", { name: "Pagination" });
     await expect(pager).toBeVisible();
     await expect(pager.locator("a[href]")).toHaveCount(0);
-    await expect(
-      page.getByText(
-        "Pagination for your requests arrives with request search.",
-      ),
-    ).toHaveCount(1);
 
     // The empty state is the real query's zero result.
     await expect(page.getByText("No requests yet")).toBeVisible();
@@ -156,7 +147,7 @@ test.describe("P-09 customer landing and customer shell", () => {
     ).toBe(358);
     await expect(page.locator("aside")).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "All statuses" }),
+      page.getByRole("combobox", { name: "Filter by status" }),
     ).toBeHidden();
 
     const filters = page.getByRole("button", { name: "Filters" });
@@ -189,12 +180,10 @@ test.describe("P-09 customer landing and customer shell", () => {
     await expect(sheet).toBeVisible();
     const group = sheet.getByRole("group", { name: "Status" });
     await expect(group).toBeVisible();
-    const open = group.getByRole("button", { name: "Open" });
-    await expect(open).toHaveAttribute("aria-disabled", "true");
-    const describedBy = await open.getAttribute("aria-describedby");
-    expect(describedBy).toBeTruthy();
-    await expect(page.locator(`#${describedBy}`)).toContainText(
-      "later release",
+    const open = group.getByRole("link", { name: "Open", exact: true });
+    await expect(open).toHaveAttribute(
+      "href",
+      `/o/${orgSlug}/tickets?status=open`,
     );
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
@@ -319,7 +308,7 @@ test.describe("P-09 customer landing and customer shell", () => {
     const search = page.getByRole("searchbox", { name: "Search requests" });
     await expect(search).toHaveValue("zzz");
     await expect(
-      page.getByRole("button", { name: "All statuses" }),
+      page.getByRole("combobox", { name: "Filter by status" }),
     ).toBeVisible();
     const clear = page.getByRole("link", { name: "Clear filters" });
     await expect(clear).toHaveAttribute("href", `/o/${orgSlug}/tickets`);
