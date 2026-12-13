@@ -19,7 +19,13 @@ async function expectP21Surface(
     exitLabel = P21_EXIT,
     exitHref = "/organisations",
     status = 404,
-  }: { exitLabel?: string; exitHref?: string; status?: number } = {},
+    secondary = "switch",
+  }: {
+    exitLabel?: string;
+    exitHref?: string;
+    status?: number;
+    secondary?: "switch" | "signin";
+  } = {},
 ) {
   expect(responseStatus).toBe(status);
   await expect(
@@ -33,7 +39,18 @@ async function expectP21Surface(
     "href",
     exitHref,
   );
-  await expect(page.getByRole("button", { name: P21_SECONDARY })).toBeVisible();
+  if (secondary === "signin") {
+    await expect(
+      page.getByRole("link", { name: "Sign in", exact: true }),
+    ).toHaveAttribute("href", "/login");
+    await expect(page.getByRole("button", { name: P21_SECONDARY })).toHaveCount(
+      0,
+    );
+  } else {
+    await expect(
+      page.getByRole("button", { name: P21_SECONDARY }),
+    ).toBeVisible();
+  }
 }
 
 test.describe("P-21 not found and no access", () => {
@@ -84,7 +101,9 @@ test.describe("P-21 not found and no access", () => {
     page,
   }) => {
     const response = await page.goto("/__nope__");
-    await expectP21Surface(page, response?.status() ?? 0);
+    await expectP21Surface(page, response?.status() ?? 0, {
+      secondary: "signin",
+    });
     await expect(page).toHaveTitle("Page not found · Tcktr");
 
     // P-21 has no sign-in control, so the shared shell's skip link must not
