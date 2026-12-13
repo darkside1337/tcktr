@@ -1,106 +1,80 @@
-import { ChevronDown, X } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { cn } from "cn";
+
+export type FilterChoice = { value: string; label: string };
 
 type FilterSelectProps = {
   id: string;
+  name: string;
   label: string;
-  active?: boolean;
-  expanded?: boolean;
-  disabledReason?: string;
+  defaultValue: string;
+  options: FilterChoice[];
   className?: string;
 };
 
-// One preset filter. It is a disclosure, not a native select, because the
-// options open in a menu or a phone sheet. With no operation behind it yet it
-// stays visible, muted and described.
+// One preset filter: a native select inside the toolbar's GET form. A change
+// submits that form, whose handler turns the values into the canonical URL, so
+// an "All" choice never enters the address.
 export function FilterSelect({
   id,
+  name,
   label,
-  active = false,
-  expanded = false,
-  disabledReason,
+  defaultValue,
+  options,
   className,
 }: FilterSelectProps) {
-  const reasonId = `${id}-reason`;
-
   return (
-    <>
-      <button
+    <div
+      className={cn("relative inline-flex shrink-0 items-center", className)}
+    >
+      <select
         id={id}
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={expanded}
-        aria-disabled={disabledReason ? "true" : undefined}
-        aria-describedby={disabledReason ? reasonId : undefined}
-        className={cn(
-          "inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-control bg-card px-4 text-[13px] leading-5 font-medium whitespace-nowrap text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11",
-          active && "border-foreground bg-secondary",
-          disabledReason &&
-            "cursor-not-allowed border-border bg-muted text-disabled",
-          className,
-        )}
+        name={name}
+        aria-label={label}
+        defaultValue={defaultValue}
+        onChange={(event) => event.currentTarget.form?.requestSubmit()}
+        className="h-9 min-w-0 appearance-none rounded-full border border-control bg-card py-1 pr-8 pl-4 text-[13px] leading-5 font-medium whitespace-nowrap text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
       >
-        <span>{label}</span>
-        {active ? (
-          <X aria-hidden="true" className="size-3 text-muted-foreground" />
-        ) : (
-          <ChevronDown
-            aria-hidden="true"
-            className="size-3 text-muted-foreground"
-          />
-        )}
-      </button>
-      {disabledReason ? (
-        <span id={reasonId} className="sr-only">
-          {disabledReason}
-        </span>
-      ) : null}
-    </>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <ChevronDown
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 size-3 text-muted-foreground"
+      />
+    </div>
   );
 }
 
 type FilterOptionProps = {
-  id: string;
+  href: string;
   label: string;
-  disabledReason?: string;
-  describedBy?: string;
+  active?: boolean;
   className?: string;
 };
 
-// One choice inside the phone filter sheet. It keeps the frame's grouped
-// presentation (a bordered option in a two-column group) and stays described
-// and inert until the queue search ships.
+// One choice inside the phone filter sheet: the frame's grouped option, now a
+// link that applies the filter in the URL and marks the active one.
 export function FilterOption({
-  id,
+  href,
   label,
-  disabledReason,
-  describedBy,
+  active = false,
   className,
 }: FilterOptionProps) {
-  const reasonId = `${id}-reason`;
-  const description = disabledReason ? (describedBy ?? reasonId) : undefined;
-
   return (
-    <>
-      <button
-        id={id}
-        type="button"
-        aria-pressed="false"
-        aria-disabled={disabledReason ? "true" : undefined}
-        aria-describedby={description}
-        className={cn(
-          "flex h-11 min-w-0 items-center gap-2 rounded-md border border-control px-2 text-left text-[13px] leading-5 font-medium whitespace-nowrap text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-          disabledReason && "cursor-not-allowed border-border text-disabled",
-          className,
-        )}
-      >
-        <span className="min-w-0 truncate">{label}</span>
-      </button>
-      {disabledReason && !describedBy ? (
-        <span id={reasonId} className="sr-only">
-          {disabledReason}
-        </span>
-      ) : null}
-    </>
+    <a
+      href={href}
+      aria-current={active ? "true" : undefined}
+      className={cn(
+        "flex h-11 min-w-0 items-center gap-2 rounded-md border border-control px-2 text-left text-[13px] leading-5 font-medium whitespace-nowrap text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        active && "border-foreground bg-secondary text-foreground",
+        className,
+      )}
+    >
+      <span className="min-w-0 truncate">{label}</span>
+    </a>
   );
 }

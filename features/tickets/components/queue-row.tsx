@@ -1,51 +1,7 @@
 import Link from "next/link";
-import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  Minus,
-  type LucideIcon,
-} from "lucide-react";
 import { cn } from "cn";
 import type { QueueTicket } from "../queries";
-import type { TicketPriority, TicketStatus } from "../schemas";
-
-const STATUS: Record<TicketStatus, { label: string; className: string }> = {
-  open: { label: "Open", className: "text-status-open" },
-  in_progress: { label: "In progress", className: "text-status-in-progress" },
-  waiting_for_customer: {
-    label: "Waiting for customer",
-    className: "text-status-waiting-for-customer",
-  },
-  resolved: { label: "Resolved", className: "text-status-resolved" },
-  closed: { label: "Closed", className: "text-status-closed" },
-};
-
-const PRIORITY: Record<
-  TicketPriority,
-  { label: string; icon: LucideIcon; className: string }
-> = {
-  low: {
-    label: "Low",
-    icon: ArrowDown,
-    className: "text-priority-low",
-  },
-  normal: {
-    label: "Normal",
-    icon: Minus,
-    className: "text-priority-normal",
-  },
-  high: {
-    label: "High",
-    icon: ArrowUp,
-    className: "text-priority-high",
-  },
-  urgent: {
-    label: "Urgent",
-    icon: AlertTriangle,
-    className: "text-priority-urgent",
-  },
-};
+import { QUEUE_PRIORITY, QUEUE_STATUS } from "./queue-labels";
 
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat("en-GB", {
@@ -65,8 +21,8 @@ type QueueRowProps = {
 // One ticket in the queue: the whole 56px row is the anchor. It knows a ticket,
 // not a filter or a query key.
 export function QueueRow({ ticket, href, className }: QueueRowProps) {
-  const status = STATUS[ticket.status];
-  const priority = PRIORITY[ticket.priority];
+  const status = QUEUE_STATUS[ticket.status];
+  const priority = QUEUE_PRIORITY[ticket.priority];
   const PriorityIcon = priority.icon;
 
   return (

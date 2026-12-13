@@ -1,5 +1,6 @@
 "use client";
 
+import type { FormEvent } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import {
   Sheet,
@@ -7,38 +8,74 @@ import {
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-} from "@/components/ui/sheet";
-import { TICKET_STATUSES } from "../schemas";
+} from "../../../components/ui/sheet";
+import {
+  buildQueueHref,
+  hasActiveFilters,
+  TICKET_STATUSES,
+  type RequestFilters,
+  type TicketStatus,
+} from "../schemas";
 import { FilterOption, FilterSelect } from "./filter-select";
 import { REQUEST_STATUS_LABELS } from "./request-status";
 import { SearchField } from "./search-field";
 
-const FILTER_REASON = "Request search and filters arrive in a later release.";
-const SHEET_REASON_ID = "request-filters-reason";
+type RequestToolbarProps = {
+  organizationSlug: string;
+  filters: RequestFilters;
+};
 
-const STATUS_OPTIONS = TICKET_STATUSES.map(
-  (status) => REQUEST_STATUS_LABELS[status],
-);
+const STATUS_CHOICES: { value: TicketStatus | ""; label: string }[] = [
+  { value: "", label: "All statuses" },
+  ...TICKET_STATUSES.map((status) => ({
+    value: status,
+    label: REQUEST_STATUS_LABELS[status],
+  })),
+];
 
-// The P-09 toolbar is the real one: search plus one status filter. Both stay
-// visible and described until S-04 makes them live; at 390 they collapse into
-// the same search + Filters row the staff queue uses.
-export function RequestToolbar({ q }: { q: string }) {
+// The P-09 toolbar is one GET form: search plus one status filter. At 390 they
+// collapse into the same search + Filters row the staff queue uses, and the
+// sheet lists the status choices as links.
+export function RequestToolbar({
+  organizationSlug,
+  filters,
+}: RequestToolbarProps) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const data = new FormData(event.currentTarget);
+    const status = String(data.get("status") ?? "").trim();
+
+    window.location.assign(
+      buildQueueHref(organizationSlug, {
+        q: String(data.get("q") ?? "").trim(),
+        status: status ? (status as TicketStatus) : undefined,
+        page: 1,
+      }),
+    );
+  }
+
   return (
-    <div className="flex items-center gap-3 border-b border-border p-4">
+    <form
+      method="get"
+      action={`/o/${organizationSlug}/tickets`}
+      onSubmit={handleSubmit}
+      className="flex items-center gap-3 border-b border-border p-4"
+    >
       <SearchField
         id="request-search"
         label="Search requests"
-        defaultValue={q}
-        disabledReason={FILTER_REASON}
+        defaultValue={filters.q}
         className="md:max-w-sm"
       />
 
       <div className="hidden items-center gap-2 md:flex">
         <FilterSelect
           id="request-filter-status"
-          label="All statuses"
-          disabledReason={FILTER_REASON}
+          name="status"
+          label="Filter by status"
+          defaultValue={filters.status ?? ""}
+          options={STATUS_CHOICES}
         />
         <p className="ml-auto text-[13px] leading-5 whitespace-nowrap text-muted-foreground">
           Sorted by last activity
@@ -47,10 +84,7 @@ export function RequestToolbar({ q }: { q: string }) {
 
       <div className="flex shrink-0 items-center gap-2 md:hidden">
         <Sheet>
-          <SheetTrigger
-            aria-describedby={SHEET_REASON_ID}
-            className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-control bg-card px-4 text-[13px] leading-5 font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
-          >
+          <SheetTrigger className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-control bg-card px-4 text-[13px] leading-5 font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11">
             <SlidersHorizontal aria-hidden="true" className="size-3.5" />
             Filters
           </SheetTrigger>
@@ -64,24 +98,32 @@ export function RequestToolbar({ q }: { q: string }) {
                   Status
                 </legend>
                 <div className="grid grid-cols-2 gap-x-2 gap-y-1">
-                  {STATUS_OPTIONS.map((option, index) => (
+                  {STATUS_CHOICES.map((option) => (
                     <FilterOption
-                      key={option}
-                      id={`request-sheet-status-${index}`}
-                      label={option}
-                      disabledReason={FILTER_REASON}
-                      describedBy={SHEET_REASON_ID}
+                      key={option.value || "all"}
+                      href={buildQueueHref(organizationSlug, {
+                        ...filters,
+                        status: option.value || undefined,
+                        page: 1,
+                      })}
+                      label={option.label}
+                      active={option.value === (filters.status ?? "")}
                     />
                   ))}
                 </div>
               </fieldset>
+              {hasActiveFilters(filters) ? (
+                <a
+                  href={`/o/${organizationSlug}/tickets`}
+                  className="inline-flex h-11 items-center justify-center rounded-md border border-control px-2 text-[13px] leading-5 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  Clear filters
+                </a>
+              ) : null}
             </div>
           </SheetContent>
         </Sheet>
-        <span id={SHEET_REASON_ID} className="sr-only">
-          {FILTER_REASON}
-        </span>
       </div>
-    </div>
+    </form>
   );
 }

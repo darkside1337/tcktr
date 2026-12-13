@@ -5,21 +5,19 @@ type SearchFieldProps = {
   id: string;
   label?: string;
   defaultValue?: string;
-  disabledReason?: string;
+  name?: string;
   className?: string;
 };
 
-// Search is a URL-backed control. Until the queue search ships it stays
-// visible, read-only, and described rather than silently inert.
+// Search is a live, URL-backed control: the typed term is the form's `q` and
+// the page reads it back from the address.
 export function SearchField({
   id,
   label = "Search tickets",
   defaultValue = "",
-  disabledReason,
+  name = "q",
   className,
 }: SearchFieldProps) {
-  const reasonId = `${id}-reason`;
-
   return (
     <div className={cn("relative flex min-w-0 flex-1 items-center", className)}>
       <Search
@@ -29,19 +27,12 @@ export function SearchField({
       <input
         id={id}
         type="search"
+        name={name}
         aria-label={label}
         placeholder="Search by number or subject"
         defaultValue={defaultValue}
-        readOnly={Boolean(disabledReason)}
-        aria-disabled={disabledReason ? "true" : undefined}
-        aria-describedby={disabledReason ? reasonId : undefined}
-        className="h-9 w-full min-w-0 rounded-md border border-input bg-card py-1 pr-3 pl-9 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-not-allowed aria-disabled:border-border aria-disabled:bg-muted aria-disabled:text-disabled [@media(pointer:coarse)]:h-11"
+        className="h-9 w-full min-w-0 rounded-md border border-input bg-card py-1 pr-3 pl-9 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
       />
-      {disabledReason ? (
-        <span id={reasonId} className="sr-only">
-          {disabledReason}
-        </span>
-      ) : null}
     </div>
   );
 }
