@@ -243,16 +243,25 @@ test.describe("S-04 live inbox and request list", () => {
       21, 20, 19, 18, 17, 16, 15, 14, 13, 12,
     ]);
 
-    await page.getByRole("link", { name: "2", exact: true }).click();
+    // The customer pager is compact: arrows plus the screen-reader page marker,
+    // not numbered links.
+    const pager = page.getByRole("navigation", { name: "Pagination" });
+    await page.getByRole("link", { name: "Next page" }).click();
     await page.waitForURL((url) => url.searchParams.get("page") === "2");
     expect(await requestNumbers(page)).toEqual([
       11, 10, 9, 8, 7, 6, 5, 4, 3, 2,
     ]);
+    await expect(pager.locator('[aria-current="page"]')).toHaveText(
+      "Page 2 of 3",
+    );
 
-    await page.getByRole("link", { name: "3", exact: true }).click();
+    await page.getByRole("link", { name: "Next page" }).click();
     await page.waitForURL((url) => url.searchParams.get("page") === "3");
     // Customer B's number 22 is never on A's list.
     expect(await requestNumbers(page)).toEqual([1]);
+    await expect(pager.locator('[aria-current="page"]')).toHaveText(
+      "Page 3 of 3",
+    );
 
     await page.goto(`/o/${orgSlug}/tickets`);
     await page
