@@ -13,6 +13,14 @@ type CopyFieldProps = {
   className?: string;
 };
 
+type CopyState = "idle" | "copied" | "manual";
+
+const STATUS_TEXT: Record<CopyState, string> = {
+  idle: "",
+  copied: "Link copied.",
+  manual: "Press Ctrl/Cmd+C to copy.",
+};
+
 // The read-only one-time link. The copied confirmation is code-time: the frame
 // draws no copied state, so the visible sentence and the polite announcement
 // both live here rather than in the design tokens.
@@ -20,21 +28,26 @@ export function CopyField({ label, value, id, className }: CopyFieldProps) {
   const generatedId = useId();
   const fieldId = id ?? generatedId;
   const inputRef = useRef<HTMLInputElement>(null);
-  const [copied, setCopied] = useState(false);
+  const [state, setState] = useState<CopyState>("idle");
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
-      setCopied(true);
+      setState("copied");
       return;
     } catch {
       // A browser without the async clipboard still gets the select-and-copy
       // path; the input is selected so the link is never hidden from the user.
-      const input = inputRef.current;
-      if (!input) return;
-      input.focus();
-      input.select();
-      setCopied(document.execCommand("copy"));
+    }
+
+    const input = inputRef.current;
+    if (!input) return;
+    input.focus();
+    input.select();
+    try {
+      setState(document.execCommand("copy") ? "copied" : "manual");
+    } catch {
+      setState("manual");
     }
   }
 
@@ -64,7 +77,7 @@ export function CopyField({ label, value, id, className }: CopyFieldProps) {
         aria-live="polite"
         className="min-h-5 text-[13px] leading-5 text-muted-foreground"
       >
-        {copied ? "Link copied." : ""}
+        {STATUS_TEXT[state]}
       </p>
     </div>
   );

@@ -593,4 +593,28 @@ test.describe("P-14 invitations", () => {
 
     await expectNoBlockingAxe(page);
   });
+
+  test("a blocked clipboard asks for a manual copy", async ({
+    page,
+    request,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: undefined,
+      });
+      document.execCommand = () => false;
+    });
+
+    await run.signIn(request, page.context(), owner);
+    await open(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await page.getByLabel("Email address").fill("copy.fallback@northwind.co");
+    await page.getByRole("button", { name: "Create invitation" }).click();
+
+    await expect(page.getByText("Invitation created")).toBeVisible();
+    await page.getByRole("button", { name: "Copy link" }).click();
+    await expect(page.getByText("Press Ctrl/Cmd+C to copy.")).toBeVisible();
+  });
 });
