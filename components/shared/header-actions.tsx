@@ -37,7 +37,7 @@ export function OrganisationSwitchLink({
       <span className="truncate text-base font-semibold">
         {organizationName}
       </span>
-      <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-border px-2 text-[13px] leading-5 font-medium text-muted-foreground">
+      <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-border px-2 text-[13px] leading-5 font-medium text-muted-foreground max-md:px-1.5">
         {roleLabel}
       </span>
       <ChevronDown
@@ -138,7 +138,7 @@ export function HeaderActions({
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={`Account menu for ${initials}`}
-          className="inline-flex h-9 items-center gap-1 rounded-full px-1 text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-md:h-11"
+          className="inline-flex h-9 items-center gap-1 rounded-full px-1 text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-md:h-11 max-md:w-11 max-md:justify-center max-md:gap-0 max-md:px-0"
         >
           <span
             aria-hidden="true"
@@ -146,7 +146,7 @@ export function HeaderActions({
           >
             {initials}
           </span>
-          <ChevronDown aria-hidden="true" className="size-3" />
+          <ChevronDown aria-hidden="true" className="size-3 max-md:hidden" />
         </DropdownMenuTrigger>
         {menu}
       </DropdownMenu>

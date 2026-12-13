@@ -55,8 +55,8 @@ export function AppHeader({
   navigation,
 }: AppHeaderProps) {
   return (
-    <header className="flex h-14 w-full shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-4">
-      <div className="flex min-w-0 items-center gap-4">
+    <header className="flex h-14 w-full shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-4 max-md:gap-1.5">
+      <div className="flex min-w-0 items-center gap-4 max-md:gap-1.5">
         <Sheet>
           <SheetTrigger
             aria-label="Open navigation"
@@ -102,7 +102,7 @@ export function AppHeader({
         <OrganisationSwitchLink
           organizationName={organizationName}
           roleLabel={roleLabel}
-          className="flex min-w-0 items-center gap-2 rounded-full px-2 py-1 text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="flex min-w-0 items-center gap-2 rounded-full px-2 py-1 text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-md:px-1"
         />
       </div>
 

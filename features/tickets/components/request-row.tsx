@@ -1,16 +1,8 @@
 import Link from "next/link";
 import { cn } from "cn";
+import { formatRelativeTime } from "../../../lib/time/relative-time";
 import type { QueueTicket } from "../queries";
 import { RequestStatusBadge } from "./request-status-badge";
-
-function formatDate(value: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(value));
-}
 
 type RequestRowProps = {
   ticket: QueueTicket;
@@ -45,7 +37,7 @@ export function RequestRow({ ticket, href, className }: RequestRowProps) {
             dateTime={ticket.updatedAt}
             className="tabular-nums whitespace-nowrap md:col-start-4 md:row-start-1 md:text-right"
           >
-            {formatDate(ticket.updatedAt)}
+            {formatRelativeTime(ticket.updatedAt)}
           </time>
         </span>
       </Link>

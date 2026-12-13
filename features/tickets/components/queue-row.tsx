@@ -1,16 +1,8 @@
 import Link from "next/link";
 import { cn } from "cn";
+import { formatRelativeTime } from "../../../lib/time/relative-time";
 import type { QueueTicket } from "../queries";
 import { QUEUE_PRIORITY, QUEUE_STATUS } from "./queue-labels";
-
-function formatDate(value: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(value));
-}
 
 type QueueRowProps = {
   ticket: QueueTicket;
@@ -41,7 +33,7 @@ export function QueueRow({ ticket, href, className }: QueueRowProps) {
           dateTime={ticket.updatedAt}
           className="tabular-nums whitespace-nowrap md:col-start-5 md:row-start-1 md:text-right"
         >
-          {formatDate(ticket.updatedAt)}
+          {formatRelativeTime(ticket.updatedAt)}
         </time>
       </span>
       <span className="contents max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-1">
