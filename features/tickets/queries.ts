@@ -257,10 +257,77 @@ export type StaffTicketDetail = {
   assignee: { displayName: string } | null;
 };
 
+type StaffTicketDetailRow = {
+  id: string;
+  number: number;
+  subject: string;
+  status: string;
+  priority: string;
+  created_at: Date | string;
+  updated_at: Date | string;
+  assignee_user_id: string | null;
+  requester_display_name: string;
+  requester_is_deleted: boolean;
+  assignee_display_name: string | null;
+  assignee_is_deleted: boolean | null;
+};
+
+const DELETED_USER = "Deleted User";
+
+// P-10 is staff-only. The predicate repeats what RLS enforces, so a customer,
+// a non-member and another tenant get null rather than any staff field.
 export async function getStaffTicketDetail(
   verifiedClaims: VerifiedClaims | null,
   organizationId: string,
   ticketNumber: number,
 ): Promise<StaffTicketDetail | null> {
-  return null;
+  if (!verifiedClaims) {
+    return null;
+  }
+
+  return withUserTransaction(verifiedClaims, async (tx) => {
+    const rows = await tx.execute<StaffTicketDetailRow>(
+      sql`select t.id, t.number, t.subject, t.status, t.priority,
+                 t.created_at, t.updated_at, t.assignee_user_id,
+                 requester.display_name as requester_display_name,
+                 requester.is_deleted as requester_is_deleted,
+                 assignee.display_name as assignee_display_name,
+                 assignee.is_deleted as assignee_is_deleted
+            from public.tickets t
+            join public.profiles requester on requester.id = t.customer_user_id
+            left join public.profiles assignee on assignee.id = t.assignee_user_id
+           where t.organization_id = ${organizationId}
+             and t.number = ${ticketNumber}
+             and (select private.is_active_staff(t.organization_id))
+           limit 1`,
+      "objects",
+    );
+    const row = rows[0];
+    if (!row) {
+      return null;
+    }
+
+    const assigneeName =
+      row.assignee_is_deleted === true || row.assignee_display_name === null
+        ? DELETED_USER
+        : row.assignee_display_name;
+
+    return {
+      id: row.id,
+      number: row.number,
+      subject: row.subject,
+      status: row.status as TicketStatus,
+      priority: row.priority as TicketPriority,
+      createdAt: new Date(row.created_at).toISOString(),
+      updatedAt: new Date(row.updated_at).toISOString(),
+      requester: {
+        displayName: row.requester_is_deleted
+          ? DELETED_USER
+          : row.requester_display_name,
+        isDeleted: row.requester_is_deleted,
+      },
+      assignee:
+        row.assignee_user_id === null ? null : { displayName: assigneeName },
+    };
+  });
 }

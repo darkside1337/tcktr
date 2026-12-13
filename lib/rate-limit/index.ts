@@ -23,6 +23,12 @@ export const INVITATION_CREATE_RATE_LIMIT: RateLimitPolicy = {
   windowSeconds: 3600,
 };
 
+export const MESSAGE_CREATE_RATE_LIMIT: RateLimitPolicy = {
+  bucket: "message.create",
+  limit: 30,
+  windowSeconds: 3600,
+};
+
 export async function consumeRateLimit(
   tx: DbTransaction,
   policy: RateLimitPolicy,

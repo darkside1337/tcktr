@@ -16,11 +16,24 @@ type PublicMessageRow = {
   id: string;
   body: string;
   created_at: Date | string;
-  display_name: string;
-  is_deleted: boolean;
+  display_name: string | null;
+  is_deleted: boolean | null;
 };
 
 const DELETED_AUTHOR = "Deleted User";
+
+// The staff profile policy exposes only members, so a left join can miss the
+// author of a retained message. A missing or anonymised profile is the same
+// person to the reader.
+function mapAuthor(
+  displayName: string | null,
+  isDeleted: boolean | null,
+): { displayName: string; isDeleted: boolean } {
+  if (isDeleted === true || displayName === null) {
+    return { displayName: DELETED_AUTHOR, isDeleted: true };
+  }
+  return { displayName, isDeleted: false };
+}
 
 // P-11's public thread. Visibility and tenant are explicit as well as enforced
 // by RLS; internal notes and attachment fields are never selected. S-05 extends
@@ -50,10 +63,7 @@ export async function listPublicMessages(
       id: row.id,
       body: row.body,
       createdAt: new Date(row.created_at).toISOString(),
-      author: {
-        displayName: row.is_deleted ? DELETED_AUTHOR : row.display_name,
-        isDeleted: row.is_deleted,
-      },
+      author: mapAuthor(row.display_name, row.is_deleted),
     }));
   });
 }
@@ -66,10 +76,40 @@ export type ThreadMessage = {
   author: { displayName: string; isDeleted: boolean };
 };
 
+type ThreadMessageRow = PublicMessageRow & { visibility: string };
+
+// P-10's thread. Visibility is RLS's boundary: a customer's transaction sees
+// only public rows, while staff see public replies and internal notes in one
+// stream. The left join is required because a deleted author without a
+// membership row is invisible to the staff profile policy but the message is
+// retained.
 export async function listThreadMessages(
   verifiedClaims: VerifiedClaims | null,
   organizationId: string,
   ticketId: string,
 ): Promise<ThreadMessage[]> {
-  return [];
+  if (!verifiedClaims) {
+    return [];
+  }
+
+  return withUserTransaction(verifiedClaims, async (tx) => {
+    const rows = await tx.execute<ThreadMessageRow>(
+      sql`select m.id, m.body, m.created_at, m.visibility,
+                 p.display_name, p.is_deleted
+            from public.messages m
+            left join public.profiles p on p.id = m.author_user_id
+           where m.organization_id = ${organizationId}
+             and m.ticket_id = ${ticketId}
+           order by m.created_at asc, m.id asc`,
+      "objects",
+    );
+
+    return rows.map((row) => ({
+      id: row.id,
+      body: row.body,
+      createdAt: new Date(row.created_at).toISOString(),
+      visibility: row.visibility as ThreadMessage["visibility"],
+      author: mapAuthor(row.display_name, row.is_deleted),
+    }));
+  });
 }
