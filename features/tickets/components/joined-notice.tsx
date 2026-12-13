@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { InlineNotice } from "@/components/shared/inline-notice";
 
 type JoinedNoticeProps = {
@@ -16,21 +16,40 @@ export function JoinedNotice({
   audience,
   organizationName,
 }: JoinedNoticeProps) {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const joined = searchParams.get("joined") === "1";
+  const [joined] = useState(() => searchParams.get("joined") === "1");
+  const [dismissed, setDismissed] = useState(false);
+  const cleanedQuery = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!joined) return;
+    if (!joined || cleanedQuery.current !== null) return;
 
     const params = new URLSearchParams(searchParams.toString());
     params.delete("joined");
     const query = params.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname);
-  }, [joined, pathname, router, searchParams]);
+    cleanedQuery.current = query;
 
-  if (!joined) return null;
+    // A router navigation would refetch the dynamic list, so the flag is
+    // stripped in place instead.
+    window.history.replaceState(
+      null,
+      "",
+      query ? `${pathname}?${query}` : pathname,
+    );
+  }, [joined, pathname, searchParams]);
+
+  // Once the flag is stripped, any later filter navigation means the
+  // confirmation has served its purpose and must not follow the filters.
+  useEffect(() => {
+    if (!joined || cleanedQuery.current === null) return;
+
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("joined");
+    if (params.toString() !== cleanedQuery.current) setDismissed(true);
+  }, [joined, searchParams]);
+
+  if (!joined || dismissed) return null;
 
   return (
     <InlineNotice tone="success" title={`You've joined ${organizationName}`}>
