@@ -320,6 +320,62 @@ test.describe("P-09 customer landing and customer shell", () => {
     ).toBeVisible();
   });
 
+  test("the status filter submits the live toolbar and restores the full list", async ({
+    page,
+    request,
+  }) => {
+    await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject: "Open request",
+      status: "open",
+    });
+    await run.seedTicket({
+      organizationId,
+      number: 2,
+      customerUserId: customer.id,
+      subject: "Closed request",
+      status: "closed",
+    });
+    await run.seedTicket({
+      organizationId,
+      number: 3,
+      customerUserId: otherCustomer.id,
+      subject: "Other customer secret",
+      status: "open",
+    });
+
+    await run.signIn(request, page.context(), customer);
+    await page.goto(`/o/${orgSlug}/tickets`);
+
+    await expect(page.getByText("2 requests", { exact: true })).toBeVisible();
+    await expect(page.locator("[data-request-row]")).toHaveCount(2);
+
+    const status = page.getByRole("combobox", { name: "Filter by status" });
+    await status.selectOption("open");
+    await page.waitForURL(
+      (url) =>
+        url.pathname === `/o/${orgSlug}/tickets` &&
+        url.search === "?status=open",
+    );
+
+    await expect(page.getByText("1 request", { exact: true })).toBeVisible();
+    await expect(
+      page.locator("[data-request-row]", { hasText: "Open request" }),
+    ).toBeVisible();
+    await expect(page.getByText("Closed request")).toHaveCount(0);
+    await expect(page.getByText("Other customer secret")).toHaveCount(0);
+    await expectNoBlockingAxe(page);
+
+    await status.selectOption("");
+    await page.waitForURL(
+      (url) => url.pathname === `/o/${orgSlug}/tickets` && url.search === "",
+    );
+
+    await expect(page.getByText("2 requests", { exact: true })).toBeVisible();
+  });
+
   test("the customer gets P-23 in the customer shell on settings and invitations", async ({
     page,
     request,

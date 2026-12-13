@@ -205,6 +205,11 @@ function filters(overrides: Record<string, string> = {}) {
   return parseQueueSearchParams(overrides);
 }
 
+const numbers = (result: Awaited<ReturnType<typeof listTickets>>) =>
+  result.rows.map((row) => row.number);
+const listB = (overrides: Record<string, string> = {}) =>
+  listTickets(claimsFor(ids.staffB), ids.orgB, filters(overrides));
+
 describe("listTickets", () => {
   it("returns the real empty result for an organisation with no tickets", async () => {
     const result = await listTickets(
@@ -312,115 +317,62 @@ describe("listTickets", () => {
   });
 
   it("returns exactly the filtered set for every filter and excludes the complement", async () => {
-    const numbers = (result: Awaited<ReturnType<typeof listTickets>>) =>
-      result.rows.map((row) => row.number);
-
-    const open = await listTickets(
-      claimsFor(ids.staffB),
-      ids.orgB,
-      filters({ status: "open" }),
-    );
+    const open = await listB({ status: "open" });
     expect(numbers(open)).toEqual([5, 2, 1]);
 
-    const high = await listTickets(
-      claimsFor(ids.staffB),
-      ids.orgB,
-      filters({ priority: "high" }),
-    );
+    const high = await listB({ priority: "high" });
     expect(numbers(high)).toEqual([2]);
 
-    const unassigned = await listTickets(
-      claimsFor(ids.staffB),
-      ids.orgB,
-      filters({ assignee: "unassigned" }),
-    );
+    const unassigned = await listB({ assignee: "unassigned" });
     expect(numbers(unassigned)).toEqual([3, 1]);
 
-    const ada = await listTickets(
-      claimsFor(ids.staffB),
-      ids.orgB,
-      filters({ assignee: ids.adminB }),
-    );
+    const ada = await listB({ assignee: ids.adminB });
     expect(numbers(ada)).toEqual([2]);
 
-    const zed = await listTickets(
-      claimsFor(ids.staffB),
-      ids.orgB,
-      filters({ assignee: ids.agentB }),
-    );
+    const zed = await listB({ assignee: ids.agentB });
     expect(numbers(zed)).toEqual([5, 4]);
 
-    const guest = await listTickets(
-      claimsFor(ids.staffB),
-      ids.orgB,
-      filters({ q: "guest" }),
-    );
+    const guest = await listB({ q: "guest" });
     expect(numbers(guest)).toEqual([2]);
 
-    const byNumberTwo = await listTickets(
-      claimsFor(ids.staffB),
-      ids.orgB,
-      filters({ q: "2" }),
-    );
+    const byNumberTwo = await listB({ q: "2" });
     expect(numbers(byNumberTwo)).toEqual([2]);
 
-    const tckFive = await listTickets(
-      claimsFor(ids.staffB),
-      ids.orgB,
-      filters({ q: "TCK-5" }),
-    );
+    const tckFive = await listB({ q: "TCK-5" });
     expect(numbers(tckFive)).toEqual([5]);
 
-    const refund = await listTickets(
-      claimsFor(ids.staffB),
-      ids.orgB,
-      filters({ q: "refund" }),
-    );
+    const refund = await listB({ q: "refund" });
     expect(numbers(refund)).toEqual([3]);
 
-    const combined = await listTickets(
-      claimsFor(ids.staffB),
-      ids.orgB,
-      filters({ status: "open", priority: "urgent" }),
-    );
+    const combined = await listB({ status: "open", priority: "urgent" });
     expect(numbers(combined)).toEqual([5]);
   });
 
   it("breaks the updated_at tie consistently across identical calls", async () => {
-    const first = await listTickets(claimsFor(ids.staffB), ids.orgB, filters());
-    const second = await listTickets(
-      claimsFor(ids.staffB),
-      ids.orgB,
-      filters(),
-    );
+    const first = await listB();
+    const second = await listB();
 
-    expect(first.rows.map((row) => row.number)).toEqual([5, 4, 3, 2, 1]);
-    expect(second.rows.map((row) => row.number)).toEqual(
-      first.rows.map((row) => row.number),
-    );
+    expect(numbers(first)).toEqual([5, 4, 3, 2, 1]);
+    expect(numbers(second)).toEqual(numbers(first));
   });
 
   it("gives staff every ticket and each customer only their own", async () => {
-    const staffView = await listTickets(
-      claimsFor(ids.staffB),
-      ids.orgB,
-      filters(),
-    );
-    expect(staffView.rows.map((row) => row.number)).toEqual([5, 4, 3, 2, 1]);
+    const staffView = await listB();
+    expect(numbers(staffView)).toEqual([5, 4, 3, 2, 1]);
 
     const customerBView = await listTickets(
       claimsFor(ids.customerB),
       ids.orgB,
       filters(),
     );
-    expect(customerBView.rows.map((row) => row.number)).toEqual([5, 3, 1]);
+    expect(numbers(customerBView)).toEqual([5, 3, 1]);
 
     const customerB2View = await listTickets(
       claimsFor(ids.customerB2),
       ids.orgB,
       filters(),
     );
-    expect(customerB2View.rows.map((row) => row.number)).toEqual([4, 2]);
+    expect(numbers(customerB2View)).toEqual([4, 2]);
   });
 
   it("returns nothing without a session", async () => {
