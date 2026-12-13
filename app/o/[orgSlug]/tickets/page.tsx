@@ -29,6 +29,7 @@ import {
   countTickets,
   listAssignableStaff,
   listTickets,
+  type AssigneeOption,
   type TicketSummary,
 } from "../../../../features/tickets/queries";
 import {
@@ -265,11 +266,11 @@ async function StaffTickets({
 
   const summary = await readSummary(claims, organization.id, filters);
 
-  let assignees: { userId: string; displayName: string }[] = [];
+  let assignees: AssigneeOption[] = [];
   try {
     assignees = await listAssignableStaff(claims, organization.id);
   } catch {
-    assignees = [];
+    // A failed staff list hides names; the queue still renders.
   }
 
   const lastPage = Math.max(summary?.pageCount ?? 1, 1);
