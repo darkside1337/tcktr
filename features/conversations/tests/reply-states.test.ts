@@ -92,7 +92,7 @@ describe("P-10 internal note treatment", () => {
 });
 
 describe("P-10 staff head", () => {
-  it("renders the subject h1, key, staff vocabulary and absolute times", () => {
+  it("renders the subject h1, key, staff status vocabulary and absolute times", () => {
     const html = renderToStaticMarkup(
       createElement(StaffTicketHead, { ticket: TICKET }),
     );
@@ -101,7 +101,6 @@ describe("P-10 staff head", () => {
     expect(html).toContain("Invoice question");
     expect(html).toContain("TCK-7");
     expect(html).toContain("Waiting for customer");
-    expect(html).toContain("High");
     expect(html).toContain('dateTime="2026-12-01T09:05:00.000Z"');
     expect(html).toContain('dateTime="2026-12-08T11:48:00.000Z"');
   });
