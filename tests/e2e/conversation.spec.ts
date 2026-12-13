@@ -102,6 +102,20 @@ test.describe("S-05 conversation journey", () => {
       }),
     ).toHaveCount(1);
 
+    // Enter alone sends; Shift+Enter only inserts a newline.
+    const entries = page.locator("[data-message-entry]");
+    await composer.fill("First line");
+    await composer.press("Shift+Enter");
+    await composer.pressSequentially("Second line");
+    await expect(composer).toHaveValue("First line\nSecond line");
+    await expect(entries).toHaveCount(2);
+    await composer.press("Enter");
+    await expect(politeStatus(page)).toHaveText("Reply sent");
+    await expect(
+      page.locator("[data-message-entry]", { hasText: "Second line" }),
+    ).toHaveCount(1);
+    await expect(entries).toHaveCount(3);
+
     // The agent works the queue row into P-10 and sees the customer reply.
     await run.signIn(request, page.context(), agent);
     await page.goto(`/o/${orgSlug}/tickets?status=open`);
@@ -136,12 +150,13 @@ test.describe("S-05 conversation journey", () => {
       }),
     ).toHaveCount(1);
 
-    // The internal note uses the same composer with its own draft and panel.
+    // The internal note uses the same composer with its own draft and panel,
+    // and Enter sends it rather than inserting a newline.
     await page.getByRole("tab", { name: "Internal note" }).click();
     await page
       .locator("#reply-body-internal")
       .fill("Triage: the export worker is stuck.");
-    await page.getByRole("button", { name: "Send reply" }).click();
+    await page.locator("#reply-body-internal").press("Enter");
     await expect(politeStatus(page)).toHaveText("Internal note added");
     const internalEntry = page.locator(
       '[data-message-entry][data-visibility="internal"]',

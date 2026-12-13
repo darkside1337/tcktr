@@ -1,9 +1,16 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import {
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { InlineNotice } from "../../../components/shared/inline-notice";
 import { replyAction, type ReplyActionState } from "../actions";
 import type { ReplyVisibility } from "../schemas";
+import { submitsOnEnter } from "./enter-to-send";
 import { ReplyComposer } from "./reply-composer";
 
 const INITIAL_STATE: ReplyActionState = { status: "idle" };
@@ -32,6 +39,7 @@ export function ReplyComposerLive({
   });
   const publicRef = useRef<HTMLTextAreaElement>(null);
   const internalRef = useRef<HTMLTextAreaElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const keyInputRef = useRef<HTMLInputElement>(null);
   const handledState = useRef<ReplyActionState | null>(null);
 
@@ -77,12 +85,22 @@ export function ReplyComposerLive({
     refs[active].current?.focus();
   }
 
+  // Enter sends the active panel's draft through the same form as the button;
+  // Shift+Enter falls through to the textarea's newline.
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (pending || !submitsOnEnter(event)) {
+      return;
+    }
+    event.preventDefault();
+    formRef.current?.requestSubmit();
+  }
+
   return (
     <>
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      <form action={formAction}>
+      <form action={formAction} ref={formRef}>
         <input type="hidden" name="orgSlug" value={orgSlug} />
         <input type="hidden" name="ticketId" value={ticketId} />
         <input type="hidden" name="visibility" value={active} />
@@ -103,6 +121,7 @@ export function ReplyComposerLive({
           onActiveChange={handleActiveChange}
           onDraftChange={handleDraftChange}
           onCancel={handleCancel}
+          onKeyDown={handleKeyDown}
           textareaRefs={refs}
           notice={
             state.status === "error" ? (

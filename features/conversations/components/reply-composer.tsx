@@ -14,6 +14,7 @@ export type ReplyComposerProps = {
   onActiveChange?: (visibility: ReplyVisibility) => void;
   onDraftChange?: (visibility: ReplyVisibility, value: string) => void;
   onCancel?: () => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   textareaRefs?: Partial<Record<ReplyVisibility, Ref<HTMLTextAreaElement>>>;
 };
 
@@ -34,6 +35,7 @@ export function ReplyComposer({
   onActiveChange,
   onDraftChange,
   onCancel,
+  onKeyDown,
   textareaRefs,
 }: ReplyComposerProps) {
   function moveTab(
@@ -125,6 +127,7 @@ export function ReplyComposer({
               onChange={(event) =>
                 onDraftChange?.(tab.value, event.target.value)
               }
+              onKeyDown={onKeyDown}
               aria-label="Write a reply"
               aria-invalid={bodyError ? true : undefined}
               aria-describedby={

@@ -1,11 +1,18 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import {
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { InlineNotice } from "../../../components/shared/inline-notice";
 import {
   replyAction,
   type ReplyActionState,
 } from "../../conversations/actions";
+import { submitsOnEnter } from "../../conversations/components/enter-to-send";
 import { RequestComposer } from "./request-composer";
 
 const INITIAL_STATE: ReplyActionState = { status: "idle" };
@@ -29,6 +36,7 @@ export function RequestComposerLive({
     INITIAL_STATE,
   );
   const [draft, setDraft] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const keyInputRef = useRef<HTMLInputElement>(null);
   const handledState = useRef<ReplyActionState | null>(null);
@@ -57,12 +65,20 @@ export function RequestComposerLive({
     entries[entries.length - 1]?.focus();
   }, [state]);
 
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (pending || !submitsOnEnter(event)) {
+      return;
+    }
+    event.preventDefault();
+    formRef.current?.requestSubmit();
+  }
+
   return (
     <>
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      <form action={formAction}>
+      <form action={formAction} ref={formRef}>
         <input type="hidden" name="orgSlug" value={orgSlug} />
         <input type="hidden" name="ticketId" value={ticketId} />
         <input type="hidden" name="visibility" value="public" />
@@ -80,6 +96,7 @@ export function RequestComposerLive({
             state.status === "error" ? state.fieldErrors.body : undefined
           }
           onDraftChange={setDraft}
+          onKeyDown={handleKeyDown}
           textareaRef={textareaRef}
           notice={
             state.status === "error" ? (

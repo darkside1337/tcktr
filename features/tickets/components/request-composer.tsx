@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { Button } from "../../../components/ui/button";
 import { Textarea } from "../../../components/ui/textarea";
 
@@ -8,6 +8,7 @@ export type RequestComposerProps = {
   bodyError?: string;
   notice?: ReactNode;
   onDraftChange?: (value: string) => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   textareaRef?: Ref<HTMLTextAreaElement>;
 };
 
@@ -20,6 +21,7 @@ export function RequestComposer({
   bodyError,
   notice,
   onDraftChange,
+  onKeyDown,
   textareaRef,
 }: RequestComposerProps) {
   return (
@@ -35,6 +37,7 @@ export function RequestComposer({
           rows={4}
           value={draft}
           onChange={(event) => onDraftChange?.(event.target.value)}
+          onKeyDown={onKeyDown}
           aria-label="Write a reply"
           aria-invalid={bodyError ? true : undefined}
           aria-describedby={bodyError ? "request-reply-body-error" : undefined}
