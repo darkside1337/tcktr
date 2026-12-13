@@ -13,7 +13,7 @@ const surfaceVariants = cva(
   {
     variants: {
       size: {
-        inline: "max-w-[560px] px-4 py-6",
+        inline: "max-w-[560px] p-8",
         page: "max-w-[480px] px-6 py-8 md:px-12",
       },
     },
@@ -56,12 +56,10 @@ export function StateSurface({
   return (
     <div className={cn(surfaceVariants({ size }), className)} data-size={size}>
       {Icon ? (
-        <span
+        <Icon
           aria-hidden="true"
-          className="mb-4 inline-flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground"
-        >
-          <Icon className="size-5" />
-        </span>
+          className="mb-4 size-6 text-muted-foreground"
+        />
       ) : null}
       <Heading
         className={cn(

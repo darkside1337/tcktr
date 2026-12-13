@@ -81,7 +81,11 @@ export function HeaderActions({
         </DropdownMenuLabel>
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={signOut} disabled={signingOut}>
+      <DropdownMenuItem
+        onClick={signOut}
+        disabled={signingOut}
+        className="pointer-coarse:h-11"
+      >
         {signingOut ? "Signing out…" : "Sign out"}
       </DropdownMenuItem>
     </DropdownMenuContent>

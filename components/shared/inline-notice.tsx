@@ -9,7 +9,7 @@ type InlineNoticeProps = {
   className?: string;
 };
 
-function AlertGlyph() {
+export function AlertGlyph({ className }: { className?: string }) {
   return (
     <svg
       width="16"
@@ -17,6 +17,7 @@ function AlertGlyph() {
       viewBox="0 0 16 16"
       fill="none"
       aria-hidden="true"
+      className={className}
     >
       <path
         d="M8 2.75 14.25 13H1.75L8 2.75Z"
@@ -88,14 +89,14 @@ export function InlineNotice({
       <span className="min-w-0">
         <span
           className={cn(
-            "font-medium",
+            "block font-medium",
             tone === "success" && "text-success",
-            tone === "warning" && "block text-muted-foreground",
+            tone === "warning" && "text-muted-foreground",
             tone === "error" && "text-foreground",
           )}
         >
           {title}
-        </span>{" "}
+        </span>
         {children ? <span>{children}</span> : null}
       </span>
     </p>

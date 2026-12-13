@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { InlineNotice } from "../../../components/shared/inline-notice";
+import { FormErrorSummary } from "../../../components/shared/form-error-summary";
 import { SettingsSection } from "../../../components/shared/settings-section";
 import { Button } from "../../../components/ui/button";
 import {
@@ -187,39 +188,18 @@ export function OrganizationSettingsForm({
       ) : null}
 
       {showSummary ? (
-        <div
+        <FormErrorSummary
           ref={summaryRef}
-          tabIndex={-1}
-          role="alert"
-          data-error-summary
-          className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-[13px] leading-5 text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          <p className="font-medium">{summaryNotice}</p>
-          {hasFieldErrors ? (
-            <ul className="mt-1 flex flex-col gap-1">
-              {fieldErrors.name ? (
-                <li>
-                  <a
-                    href={`#${NAME_ID}`}
-                    className="underline underline-offset-2"
-                  >
-                    Organisation name
-                  </a>
-                </li>
-              ) : null}
-              {fieldErrors.slug ? (
-                <li>
-                  <a
-                    href={`#${SLUG_ID}`}
-                    className="underline underline-offset-2"
-                  >
-                    Organisation address
-                  </a>
-                </li>
-              ) : null}
-            </ul>
-          ) : null}
-        </div>
+          notice={summaryNotice}
+          links={[
+            ...(fieldErrors.name
+              ? [{ href: `#${NAME_ID}`, label: "Organisation name" }]
+              : []),
+            ...(fieldErrors.slug
+              ? [{ href: `#${SLUG_ID}`, label: "Organisation address" }]
+              : []),
+          ]}
+        />
       ) : null}
 
       {failure ? (
@@ -290,7 +270,7 @@ export function OrganizationSettingsForm({
               readOnly={sessionExpired}
               aria-invalid={fieldErrors.name ? true : undefined}
               aria-describedby={fieldErrors.name ? NAME_ERROR_ID : undefined}
-              className="[@media(pointer:coarse)]:h-11"
+              className="text-base [@media(pointer:coarse)]:h-11"
             />
             {fieldErrors.name ? (
               <p
@@ -318,7 +298,7 @@ export function OrganizationSettingsForm({
               aria-describedby={`${SLUG_HINT_ID} ${SLUG_HELP_ID}${
                 fieldErrors.slug ? ` ${SLUG_ERROR_ID}` : ""
               }`}
-              className="[@media(pointer:coarse)]:h-11"
+              className="text-base [@media(pointer:coarse)]:h-11"
             />
             <p
               id={SLUG_HINT_ID}

@@ -14,7 +14,9 @@ const TREATMENTS: Record<LogoTreatment, { mark: string; wordmark: string }> = {
 };
 
 const VIEW_BOXES: Record<LogoArrangement, string> = {
-  horizontal: "0 0 510 220",
+  // The frame's lockup art: the same mark and wordmark, cropped to the frame's
+  // 458x164 box so 84x30 and 61x22 keep the drawn proportions.
+  horizontal: "26 2 458 164",
   symbol: "0 0 300 240",
   stacked: "0 0 300 250",
   wordmark: "0 0 240 140",

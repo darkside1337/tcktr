@@ -30,14 +30,14 @@ function HeaderLockup() {
       <TcktrLogo
         arrangement="horizontal"
         treatment="reverse"
-        width={70}
+        width={84}
         decorative
         className="hidden h-[30px] w-auto dark:block"
       />
       <TcktrLogo
         arrangement="horizontal"
         treatment="primary"
-        width={70}
+        width={84}
         decorative
         className="block h-[30px] w-auto dark:hidden"
       />
@@ -60,15 +60,15 @@ export function AppHeader({
         <Sheet>
           <SheetTrigger
             aria-label="Open navigation"
-            className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-md:size-11 md:hidden"
+            className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full text-foreground after:absolute after:-inset-1 after:rounded-full after:content-[''] hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:hidden"
           >
             <Menu aria-hidden="true" className="size-5" />
           </SheetTrigger>
           <SheetContent
             side="left"
-            className="w-[300px] gap-0 p-0 data-[side=left]:w-[300px]"
+            className="w-[300px] gap-0 rounded-none border-y-0 border-r border-l-0 border-border p-0 data-[side=left]:w-[300px]"
           >
-            <SheetHeader className="gap-4 border-b border-border p-4">
+            <SheetHeader className="gap-6 border-b border-border px-4 pt-6 pb-6">
               <SheetTitle className="sr-only">Navigation</SheetTitle>
               <Link
                 href="/"
@@ -102,7 +102,7 @@ export function AppHeader({
         <OrganisationSwitchLink
           organizationName={organizationName}
           roleLabel={roleLabel}
-          className="flex min-w-0 items-center gap-2 rounded-full px-2 py-1 text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-md:px-1"
+          className="flex h-9 min-w-0 items-center gap-2 rounded-full px-2 text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-md:h-11 max-md:px-1 pointer-coarse:h-11"
         />
       </div>
 

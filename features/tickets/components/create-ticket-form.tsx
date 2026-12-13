@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { InlineNotice } from "../../../components/shared/inline-notice";
+import { FormErrorSummary } from "../../../components/shared/form-error-summary";
 import { Button, buttonVariants } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
@@ -96,33 +97,19 @@ export function CreateTicketForm({
       <input type="hidden" name="idempotencyKey" value={key} />
 
       {hasFieldErrors ? (
-        <div
+        <FormErrorSummary
           id={SUMMARY_ID}
           ref={summaryRef}
-          role="alert"
-          tabIndex={-1}
-          className="rounded-xl border border-destructive/40 bg-muted px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          <p className="text-[13px] leading-5 font-medium text-foreground">
-            Check your request and try again.
-          </p>
-          <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-[13px] leading-5 text-muted-foreground">
-            {fieldErrorEntries.map(({ fieldId, message }) => (
-              <li key={fieldId}>
-                <a
-                  href={`#${fieldId}`}
-                  className="underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    focusField(fieldId);
-                  }}
-                >
-                  {message}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
+          notice="Check your request and try again."
+          links={fieldErrorEntries.map(({ fieldId, message }) => ({
+            href: `#${fieldId}`,
+            label: message,
+            onClick: (event) => {
+              event.preventDefault();
+              focusField(fieldId);
+            },
+          }))}
+        />
       ) : null}
 
       {state.status === "error" && !hasFieldErrors ? (
@@ -140,7 +127,7 @@ export function CreateTicketForm({
           autoComplete="off"
           aria-invalid={fieldErrors.subject ? true : undefined}
           aria-describedby={fieldErrors.subject ? SUBJECT_ERROR_ID : undefined}
-          className="[@media(pointer:coarse)]:h-11"
+          className="text-base [@media(pointer:coarse)]:h-11"
         />
         <FieldError id={SUBJECT_ERROR_ID} message={fieldErrors.subject} />
       </div>
