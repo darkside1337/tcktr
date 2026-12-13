@@ -4,7 +4,8 @@ import { existsSync } from "node:fs";
 // Apply the reviewed Drizzle migrations. Drizzle owns the schema; this script
 // exists only to keep the connection target consistent across environments and
 // to load the generated local test env when it is present.
-const LOCAL_DIRECT_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DIRECT_URL =
+  "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
 if (existsSync(".env.test")) {
   process.loadEnvFile(".env.test");

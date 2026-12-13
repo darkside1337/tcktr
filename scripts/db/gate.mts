@@ -8,7 +8,8 @@ import pg from "pg";
 //   3. a normalized sorted snapshot of policies, functions, grants and triggers.
 // `--write-snapshot` is deliberate: a snapshot change is reviewed with the
 // migration, never auto-accepted by a normal gate run.
-const LOCAL_DIRECT_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DIRECT_URL =
+  "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const SNAPSHOT_PATH = "scripts/db/gate-snapshot.json";
 
 if (existsSync(".env.test")) {
@@ -32,7 +33,7 @@ const expectedTables = [
   "tickets",
 ];
 
-const expectedTablePrivileges = {
+const expectedTablePrivileges: Record<string, string[]> = {
   profiles: ["SELECT", "UPDATE"],
   organizations: ["SELECT", "UPDATE"],
   organization_slugs: ["SELECT"],
@@ -102,7 +103,14 @@ const expectedTriggers = [
 ];
 
 const expectedPrivateTables = ["rate_limit_counters"];
-const privateCounterRoles = ["PUBLIC", "anon", "authenticated", "service_role", "tcktr_login", "tcktr_app"];
+const privateCounterRoles = [
+  "PUBLIC",
+  "anon",
+  "authenticated",
+  "service_role",
+  "tcktr_login",
+  "tcktr_app",
+];
 
 const expectedIndexes = [
   "audit_events_organization_id_created_at_idx",
@@ -145,20 +153,37 @@ const expectedIndexes = [
   "tickets_pkey",
 ];
 
-const deniedRoles = ["anon", "authenticated", "service_role", "tcktr_login", "PUBLIC"];
-const relevantGrantees = new Set(["tcktr_app", "anon", "authenticated", "service_role", "tcktr_login", "PUBLIC"]);
+const deniedRoles = [
+  "anon",
+  "authenticated",
+  "service_role",
+  "tcktr_login",
+  "PUBLIC",
+];
+const relevantGrantees = new Set([
+  "tcktr_app",
+  "anon",
+  "authenticated",
+  "service_role",
+  "tcktr_login",
+  "PUBLIC",
+]);
 const knownTableGrantees = new Set(["postgres", "supabase_admin", "tcktr_app"]);
-const knownRoutineGrantees = new Set(["postgres", "supabase_admin", "tcktr_app"]);
+const knownRoutineGrantees = new Set([
+  "postgres",
+  "supabase_admin",
+  "tcktr_app",
+]);
 
-function normalize(value) {
+function normalize(value: string | null) {
   return value == null ? null : value.replace(/\s+/g, " ").trim();
 }
 
-function sorted(values) {
+function sorted(values: unknown[]) {
   return values.map((value) => JSON.stringify(value)).sort();
 }
 
-async function collect(client) {
+async function collect(client: pg.Client) {
   const tables = (
     await client.query(`
       select c.relname as name,
@@ -361,7 +386,11 @@ async function collect(client) {
   };
 }
 
-function assertChecks(data, failures, { skipSnapshot = false } = {}) {
+function assertChecks(
+  data: Awaited<ReturnType<typeof collect>>,
+  failures: string[],
+  { skipSnapshot = false }: { skipSnapshot?: boolean } = {},
+) {
   const {
     tables,
     roles,
@@ -384,13 +413,19 @@ function assertChecks(data, failures, { skipSnapshot = false } = {}) {
   }
   for (const table of tables) {
     if (!table.rls) {
-      failures.push(`coverage: public.${table.name} does not have row level security enabled`);
+      failures.push(
+        `coverage: public.${table.name} does not have row level security enabled`,
+      );
     }
     if (!table.force_rls) {
-      failures.push(`coverage: public.${table.name} does not have FORCE row level security`);
+      failures.push(
+        `coverage: public.${table.name} does not have FORCE row level security`,
+      );
     }
     if (table.owner === "tcktr_app" || table.owner === "tcktr_login") {
-      failures.push(`coverage: public.${table.name} must not be owned by ${table.owner}`);
+      failures.push(
+        `coverage: public.${table.name} must not be owned by ${table.owner}`,
+      );
     }
   }
 
@@ -402,7 +437,8 @@ function assertChecks(data, failures, { skipSnapshot = false } = {}) {
   } else {
     if (app.can_login) failures.push("roles: tcktr_app must be NOLOGIN");
     if (app.inherit) failures.push("roles: tcktr_app must be NOINHERIT");
-    if (app.bypass_rls) failures.push("roles: tcktr_app must not have BYPASSRLS");
+    if (app.bypass_rls)
+      failures.push("roles: tcktr_app must not have BYPASSRLS");
     if (app.super) failures.push("roles: tcktr_app must not be SUPERUSER");
   }
   if (!login) {
@@ -410,22 +446,26 @@ function assertChecks(data, failures, { skipSnapshot = false } = {}) {
   } else {
     if (!login.can_login) failures.push("roles: tcktr_login must be LOGIN");
     if (login.inherit) failures.push("roles: tcktr_login must be NOINHERIT");
-    if (login.bypass_rls) failures.push("roles: tcktr_login must not have BYPASSRLS");
+    if (login.bypass_rls)
+      failures.push("roles: tcktr_login must not have BYPASSRLS");
     if (login.super) failures.push("roles: tcktr_login must not be SUPERUSER");
   }
 
   const grant = roleMemberships.find(
-    (membership) => membership.role === "tcktr_app" && membership.member === "tcktr_login",
+    (membership) =>
+      membership.role === "tcktr_app" && membership.member === "tcktr_login",
   );
   if (!grant) {
     failures.push("roles: tcktr_app is not granted to tcktr_login");
   } else {
-    if (grant.inherit) failures.push("roles: tcktr_app must not be inherited by tcktr_login");
-    if (!grant.set) failures.push("roles: tcktr_login must be able to SET ROLE tcktr_app");
+    if (grant.inherit)
+      failures.push("roles: tcktr_app must not be inherited by tcktr_login");
+    if (!grant.set)
+      failures.push("roles: tcktr_login must be able to SET ROLE tcktr_app");
   }
 
   // 2. Explicit assertions: table grants.
-  const appPrivileges = {};
+  const appPrivileges: Record<string, string[]> = {};
   for (const row of data.tableGrants) {
     if (row.grantee !== "tcktr_app") continue;
     appPrivileges[row.table] ??= [];
@@ -475,14 +515,20 @@ function assertChecks(data, failures, { skipSnapshot = false } = {}) {
   }
 
   // 2. Explicit assertions: schema privileges.
-  const schemaPrivilege = (role, schema) =>
-    data.schemaPrivileges.find((row) => row.role === role && row.schema === schema);
+  const schemaPrivilege = (role: string, schema: string) =>
+    data.schemaPrivileges.find(
+      (row) => row.role === role && row.schema === schema,
+    );
   const appPublic = schemaPrivilege("tcktr_app", "public");
   const appPrivate = schemaPrivilege("tcktr_app", "private");
-  if (!appPublic?.usage) failures.push("grants: tcktr_app must have USAGE on schema public");
-  if (appPublic?.create) failures.push("grants: tcktr_app must not have CREATE on schema public");
-  if (!appPrivate?.usage) failures.push("grants: tcktr_app must have USAGE on schema private");
-  if (appPrivate?.create) failures.push("grants: tcktr_app must not have CREATE on schema private");
+  if (!appPublic?.usage)
+    failures.push("grants: tcktr_app must have USAGE on schema public");
+  if (appPublic?.create)
+    failures.push("grants: tcktr_app must not have CREATE on schema public");
+  if (!appPrivate?.usage)
+    failures.push("grants: tcktr_app must have USAGE on schema private");
+  if (appPrivate?.create)
+    failures.push("grants: tcktr_app must not have CREATE on schema private");
   for (const role of ["anon", "authenticated", "service_role", "tcktr_login"]) {
     const row = schemaPrivilege(role, "private");
     if (row?.usage) {
@@ -502,20 +548,36 @@ function assertChecks(data, failures, { skipSnapshot = false } = {}) {
       failures.push(`functions: private.${fn.name} must be SECURITY DEFINER`);
     }
     if (fn.owner !== "postgres") {
-      failures.push(`functions: private.${fn.name} must be owned by postgres, not ${fn.owner}`);
+      failures.push(
+        `functions: private.${fn.name} must be owned by postgres, not ${fn.owner}`,
+      );
     }
     const config = fn.config ?? [];
-    if (!config.some((entry) => /^search_path=(""|'')?$/.test(entry.replace(/\s+/g, "")))) {
-      failures.push(`functions: private.${fn.name} must pin search_path = '' (found ${config.join(", ") || "none"})`);
+    if (
+      !config.some((entry: string) =>
+        /^search_path=(""|'')?$/.test(entry.replace(/\s+/g, "")),
+      )
+    ) {
+      failures.push(
+        `functions: private.${fn.name} must pin search_path = '' (found ${config.join(", ") || "none"})`,
+      );
     }
-    if ((fn.args ?? "").match(/\b(p_)?user_id\b/i) || (fn.args ?? "").match(/\buser_id\b/i)) {
+    if (
+      (fn.args ?? "").match(/\b(p_)?user_id\b/i) ||
+      (fn.args ?? "").match(/\buser_id\b/i)
+    ) {
       failures.push(`functions: private.${fn.name} accepts a user-id argument`);
     }
   }
-  const appRoutineGrants = data.routineGrants.filter((row) => row.grantee === "tcktr_app");
+  const appRoutineGrants = data.routineGrants.filter(
+    (row) => row.grantee === "tcktr_app",
+  );
   for (const fn of expectedFunctions) {
     const granted = appRoutineGrants.some(
-      (row) => row.schema === "private" && row.name === fn && row.privilege === "EXECUTE",
+      (row) =>
+        row.schema === "private" &&
+        row.name === fn &&
+        row.privilege === "EXECUTE",
     );
     if (!granted) {
       failures.push(`grants: tcktr_app must have EXECUTE on private.${fn}`);
@@ -531,7 +593,9 @@ function assertChecks(data, failures, { skipSnapshot = false } = {}) {
   }
   for (const policy of policies) {
     if (policy.roles !== "{tcktr_app}") {
-      failures.push(`policies: ${policy.name} targets ${policy.roles}, expected {tcktr_app}`);
+      failures.push(
+        `policies: ${policy.name} targets ${policy.roles}, expected {tcktr_app}`,
+      );
     }
   }
   const triggerNames = triggers.map((trigger) => trigger.name).sort();
@@ -551,20 +615,28 @@ function assertChecks(data, failures, { skipSnapshot = false } = {}) {
   // 4. Private counter tables: present, owned by postgres, FORCE RLS, the
   //    composite primary key, no policies and no API/app privilege.
   const privateTableNames = privateTables.map((table) => table.name);
-  if (JSON.stringify(privateTableNames) !== JSON.stringify(expectedPrivateTables)) {
+  if (
+    JSON.stringify(privateTableNames) !== JSON.stringify(expectedPrivateTables)
+  ) {
     failures.push(
       `private tables: private tables are [${privateTableNames.join(", ")}], expected [${expectedPrivateTables.join(", ")}]`,
     );
   }
   for (const table of privateTables) {
     if (table.owner !== "postgres") {
-      failures.push(`private tables: private.${table.name} must be owned by postgres, not ${table.owner}`);
+      failures.push(
+        `private tables: private.${table.name} must be owned by postgres, not ${table.owner}`,
+      );
     }
     if (!table.rls) {
-      failures.push(`private tables: private.${table.name} does not have row level security enabled`);
+      failures.push(
+        `private tables: private.${table.name} does not have row level security enabled`,
+      );
     }
     if (!table.force_rls) {
-      failures.push(`private tables: private.${table.name} does not have FORCE row level security`);
+      failures.push(
+        `private tables: private.${table.name} does not have FORCE row level security`,
+      );
     }
   }
   if (privatePolicies.length > 0) {
@@ -683,14 +755,17 @@ function assertChecks(data, failures, { skipSnapshot = false } = {}) {
   return { hash, counts };
 }
 
-async function run(client, options) {
+async function run(
+  client: pg.Client,
+  options: { skipSnapshot?: boolean } = {},
+) {
   const data = await collect(client);
-  const failures = [];
+  const failures: string[] = [];
   const snapshot = assertChecks(data, failures, options);
   return { data, failures, snapshot };
 }
 
-function report(failures) {
+function report(failures: string[]) {
   for (const failure of failures) {
     console.error(`db gate: FAIL ${failure}`);
   }
@@ -708,7 +783,9 @@ try {
     process.exit(1);
   }
 
-  const baseline = await run(client, { skipSnapshot: writeSnapshot && !selftest });
+  const baseline = await run(client, {
+    skipSnapshot: writeSnapshot && !selftest,
+  });
 
   if (selftest) {
     if (baseline.failures.length > 0) {
@@ -738,14 +815,18 @@ try {
 
     await client.query("drop table public.__gate_selftest_unprotected");
 
-    await client.query("alter function private.preview_invitation(text) security invoker");
+    await client.query(
+      "alter function private.preview_invitation(text) security invoker",
+    );
     const definerMutated = await run(client, { skipSnapshot: true });
     const definerFailure = definerMutated.failures.some(
       (failure) =>
         failure.includes("private.preview_invitation") &&
         failure.includes("SECURITY DEFINER"),
     );
-    await client.query("alter function private.preview_invitation(text) security definer");
+    await client.query(
+      "alter function private.preview_invitation(text) security definer",
+    );
 
     await client.query(
       "grant select on private.rate_limit_counters to tcktr_login",
@@ -765,9 +846,15 @@ try {
     report(privateGrantMutated.failures);
 
     const rejected =
-      mutated.failures.length > 0 && coverageFailure && grantFailure && definerFailure && privateGrantFailure;
+      mutated.failures.length > 0 &&
+      coverageFailure &&
+      grantFailure &&
+      definerFailure &&
+      privateGrantFailure;
     if (!rejected) {
-      console.error("db gate: selftest FAILED — the gate did not reject the mutated schema");
+      console.error(
+        "db gate: selftest FAILED — the gate did not reject the mutated schema",
+      );
       process.exit(1);
     }
 
@@ -778,7 +865,9 @@ try {
       process.exit(1);
     }
 
-    console.log("db gate: selftest PASS — mutation rejected, cleanup restored the clean schema");
+    console.log(
+      "db gate: selftest PASS — mutation rejected, cleanup restored the clean schema",
+    );
   } else {
     if (baseline.failures.length > 0) {
       report(baseline.failures);

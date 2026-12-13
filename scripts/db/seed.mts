@@ -17,7 +17,8 @@ if (executable.length === 0) {
 }
 
 const connectionString =
-  process.env.DIRECT_DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+  process.env.DIRECT_DATABASE_URL ??
+  "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const client = new pg.Client({ connectionString });
 
 try {

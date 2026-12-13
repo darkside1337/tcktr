@@ -1,3 +1,3 @@
--- Seed data is applied after Drizzle migrations by scripts/db/reset.mjs.
+-- Seed data is applied after Drizzle migrations by scripts/db/reset.mts.
 -- This file is intentionally comment-only until a slice needs fixtures.
 -- It is never schema: `drizzle/migrations` is the only schema source.
