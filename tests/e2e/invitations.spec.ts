@@ -330,6 +330,9 @@ test.describe("P-14 invitations", () => {
       expiredMenu.getByRole("button", { name: "Revoke" }),
     ).toHaveCount(0);
     await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("button", { name: `Actions for ${expired.email}` }),
+    ).toBeFocused();
 
     // Accepted and revoked rows offer nothing, and no row offers Copy link.
     await expect(
@@ -456,6 +459,104 @@ test.describe("P-14 invitations", () => {
     await expect(trigger).toBeFocused();
 
     await expectNoBlockingAxe(page);
+  });
+
+  test("the row menu closes when the layout crosses the breakpoint", async ({
+    page,
+    request,
+  }) => {
+    const seeded = await run.seedInvitation({
+      organizationId,
+      email: "breakpoint.person@northwind.co",
+      role: "customer",
+      invitedBy: owner.id,
+      expiresAt: "2027-12-01T09:00:00Z",
+    });
+
+    await run.signIn(request, page.context(), owner);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+
+    const trigger = row(page, seeded.email).getByRole("button", {
+      name: `Actions for ${seeded.email}`,
+    });
+    const menu = page.getByRole("dialog", {
+      name: `Actions for ${seeded.email}`,
+    });
+
+    // The sheet trigger only appears once hydration has settled the media
+    // query, so this also waits for the page to be interactive.
+    await expect(trigger).toHaveAttribute("data-slot", "sheet-trigger");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(trigger).toHaveAttribute("data-slot", "popover-trigger");
+
+    await trigger.click();
+    await expect(menu).toBeVisible();
+    await expect(menu).toHaveAttribute("data-slot", "popover-content");
+
+    // Crossing down closes the popover instead of carrying it into the sheet.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(trigger).toHaveAttribute("data-slot", "sheet-trigger");
+    await expect(menu).toBeHidden();
+
+    // Crossing up closes the sheet instead of carrying it into the popover.
+    await trigger.click();
+    await expect(menu).toBeVisible();
+    await expect(menu).toHaveAttribute("data-slot", "sheet-content");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(trigger).toHaveAttribute("data-slot", "popover-trigger");
+    await expect(menu).toBeHidden();
+
+    // Returning to the width that opened it leaves it closed, and the trigger
+    // still opens the surface that matches the current viewport.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(trigger).toHaveAttribute("data-slot", "sheet-trigger");
+    await expect(menu).toBeHidden();
+    await trigger.click();
+    await expect(menu).toBeVisible();
+    await expect(menu).toHaveAttribute("data-slot", "sheet-content");
+  });
+
+  test("cancelling a nested dialog returns focus to the row trigger", async ({
+    page,
+    request,
+  }) => {
+    const seeded = await run.seedInvitation({
+      organizationId,
+      email: "focus.person@northwind.co",
+      role: "customer",
+      invitedBy: owner.id,
+      expiresAt: "2027-12-01T09:00:00Z",
+    });
+
+    await run.signIn(request, page.context(), owner);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+
+    const trigger = row(page, seeded.email).getByRole("button", {
+      name: `Actions for ${seeded.email}`,
+    });
+    await expect(trigger).toHaveAttribute("data-slot", "sheet-trigger");
+    await trigger.click();
+
+    const sheet = page.getByRole("dialog", {
+      name: `Actions for ${seeded.email}`,
+    });
+    await sheet.getByRole("button", { name: "Resend invitation" }).click();
+
+    const confirmation = page.getByRole("alertdialog", {
+      name: "Resend invitation?",
+    });
+    await expect(confirmation).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.activeElement?.closest('[role="alertdialog"]') !== null,
+      ),
+    ).toBe(true);
+
+    await confirmation.getByRole("button", { name: "Cancel" }).click();
+    await expect(confirmation).toBeHidden();
+    await expect(trigger).toBeFocused();
   });
 
   test("1440 keeps the create block 720, the list 1176 and rows 64", async ({

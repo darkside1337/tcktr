@@ -27,9 +27,9 @@ type InvitationRowProps = {
   invitation: InvitationListEntry;
 };
 
-// One 64px admin row on the shared six-column grid. Below the tablet width it
-// stacks with visually hidden cell labels and the action menu becomes a sheet.
-// The row knows an invitation, not a query or an action implementation.
+// One 64px admin row on the shared six-column grid. Below 900px it stacks with
+// visually hidden cell labels; in the phone layout its action menu becomes a
+// sheet. The row knows an invitation, not a query or an action implementation.
 export function InvitationRow({ invitation }: InvitationRowProps) {
   const status = deriveInvitationStatus(invitation);
   const statusStyle = STATUS[status];
