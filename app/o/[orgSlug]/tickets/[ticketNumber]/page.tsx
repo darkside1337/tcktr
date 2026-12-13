@@ -190,10 +190,12 @@ export default async function TicketDetailPage({
   const { claims, organization, role } = await requireTicketPage(
     orgSlug,
     `/${ticketNumber}`,
+    query,
   );
 
-  // Server-rendered so a reply submitted before hydration carries a valid key
-  // instead of failing validation.
+  // Server-rendered so a hydrated reply always carries a valid key and cannot
+  // race the mount-time key generation. The draft lives in React state, so a
+  // pre-hydration (no-JS) POST sends an empty body and is not supported.
   const replyIdempotencyKey = crypto.randomUUID();
 
   const from = typeof query.from === "string" ? query.from : undefined;

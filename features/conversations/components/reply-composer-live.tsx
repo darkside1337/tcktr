@@ -36,7 +36,7 @@ export function ReplyComposerLive({
   const handledState = useRef<ReplyActionState | null>(null);
 
   // The status renders straight from the action state, so it is announced as
-  // soon as the action resolves and survives a progressive-enhancement submit.
+  // soon as the action resolves.
   const announcement =
     state.status === "sent"
       ? state.visibility === "internal"
