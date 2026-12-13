@@ -209,9 +209,38 @@ export async function getTicketDetail(
 
 export type AssigneeOption = { userId: string; displayName: string };
 
+type AssigneeOptionRow = {
+  user_id: string;
+  display_name: string;
+};
+
+// The organisation predicate is explicit as well as enforced by the policy:
+// `is_active_staff` gates the caller through the claims, so a customer or
+// non-member gets an empty list, never an error.
 export async function listAssignableStaff(
   verifiedClaims: VerifiedClaims | null,
   organizationId: string,
 ): Promise<AssigneeOption[]> {
-  return [];
+  if (!verifiedClaims) {
+    return [];
+  }
+
+  return withUserTransaction(verifiedClaims, async (tx) => {
+    const rows = await tx.execute<AssigneeOptionRow>(
+      sql`select m.user_id, p.display_name
+            from public.memberships m
+            join public.profiles p on p.id = m.user_id
+           where m.organization_id = ${organizationId}
+             and (select private.is_active_staff(m.organization_id))
+             and m.status = 'active'
+             and m.role in ('owner', 'admin', 'agent')
+           order by p.display_name asc, m.user_id asc`,
+      "objects",
+    );
+
+    return rows.map((row) => ({
+      userId: row.user_id,
+      displayName: row.display_name,
+    }));
+  });
 }

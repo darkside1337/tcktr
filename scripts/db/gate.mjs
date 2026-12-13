@@ -139,7 +139,9 @@ const expectedIndexes = [
   "tickets_organization_id_customer_user_id_idx",
   "tickets_organization_id_id_key",
   "tickets_organization_id_number_key",
+  "tickets_organization_id_priority_idx",
   "tickets_organization_id_status_idx",
+  "tickets_organization_id_updated_at_idx",
   "tickets_pkey",
 ];
 
