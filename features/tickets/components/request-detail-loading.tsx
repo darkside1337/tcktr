@@ -1,7 +1,7 @@
 import { Skeleton } from "../../../components/ui/skeleton";
 
-// The P-11 first-load state inside the real customer shell: placeholder bands
-// at the head and message rhythm, one polite announcement, no spinner.
+// The shared P-10/P-11 first-load state: placeholder bands at the head and
+// message rhythm, one polite announcement, no spinner.
 export function RequestDetailLoading() {
   return (
     <div
@@ -10,7 +10,7 @@ export function RequestDetailLoading() {
       className="flex min-h-0 flex-1 flex-col gap-6"
     >
       <p role="status" aria-live="polite" className="sr-only">
-        Loading your request
+        Loading the ticket
       </p>
       <div aria-hidden="true" className="flex flex-col gap-3">
         <Skeleton className="h-3 w-16" />

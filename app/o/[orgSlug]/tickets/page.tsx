@@ -187,7 +187,9 @@ async function QueueResults({
           <li key={ticket.id}>
             <QueueRow
               ticket={ticket}
-              href={`/o/${organizationSlug}/tickets/${ticket.number}`}
+              href={`/o/${organizationSlug}/tickets/${ticket.number}?from=${encodeURIComponent(
+                buildQueueHref(organizationSlug, filters),
+              )}`}
             />
           </li>
         ))}

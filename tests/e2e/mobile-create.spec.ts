@@ -73,9 +73,24 @@ test.describe("P-12 and P-11 at 390 on a coarse pointer", () => {
     await expectTouchTarget(
       page.getByRole("link", { name: "Back to your requests" }),
     );
+    const composer = page.getByLabel("Write a reply");
+    await expect(composer).toBeEnabled();
+    await expectTouchTarget(composer);
+    await expectTouchTarget(page.getByRole("button", { name: "Send reply" }));
+
+    await composer.fill("A reply from 390.");
+    await page.getByRole("button", { name: "Send reply" }).click();
     await expect(
-      page.getByText("Replying arrives in a later release."),
-    ).toBeVisible();
+      page.locator('[role="status"][aria-live="polite"]', {
+        hasText: "Reply sent",
+      }),
+    ).toHaveText("Reply sent");
+    await expect(
+      page.locator("[data-message-entry]", { hasText: "A reply from 390." }),
+    ).toHaveCount(1);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(390);
     await expectNoBlockingAxe(page);
   });
 });

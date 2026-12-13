@@ -398,9 +398,15 @@ test.describe("P-08 staff queue", () => {
       await page.goto(`/o/${orgSlug}/tickets`);
 
       // The whole row is the forward link to P-10, and the phone layout keeps
-      // every field rather than hiding key and priority.
-      const row = page.locator(`a[href="/o/${orgSlug}/tickets/1"]`);
+      // every field rather than hiding key and priority. `from` carries the
+      // exact canonical queue URL the back link restores.
+      const row = page.locator(`a[href^="/o/${orgSlug}/tickets/1?"]`);
       await expect(row).toBeVisible();
+      const rowHref = await row.getAttribute("href");
+      expect(rowHref).not.toBeNull();
+      const rowAddress = new URL(rowHref ?? "", "http://localhost");
+      expect(rowAddress.pathname).toBe(`/o/${orgSlug}/tickets/1`);
+      expect(rowAddress.searchParams.get("from")).toBe(`/o/${orgSlug}/tickets`);
       await expect(row).toContainText(
         "Card declined on renewal for the annual plan",
       );

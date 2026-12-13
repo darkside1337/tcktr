@@ -96,23 +96,23 @@ describe("P-09 request states", () => {
 });
 
 describe("P-11 request detail states", () => {
-  it("renders the pinned closed notice with the Copy lock copy", () => {
+  it("renders the pinned closed notice with the S-05 copy", () => {
     const html = renderToStaticMarkup(createElement(RequestClosedNotice));
 
     expect(html).toContain("This request is closed");
-    expect(html).toContain(
-      "Staff can reopen it. Replies arrive in a later release.",
-    );
+    expect(html).toContain("Staff can reopen it.");
+    expect(html).not.toContain("Replies arrive in a later release.");
     expect(html).not.toContain("data-request-composer");
   });
 
-  it("renders the composer present but disabled with its reason", () => {
+  it("renders the live composer with the Write a reply label", () => {
     const html = renderToStaticMarkup(createElement(RequestComposer));
 
-    expect(html).toContain("Replying arrives in a later release.");
-    expect(html).toContain("Send reply");
-    expect(html).toContain("disabled");
     expect(html).toContain("data-request-composer");
+    expect(html).toContain("Write a reply");
+    expect(html).toContain("Send reply");
+    expect(html).not.toContain("Replying arrives in a later release.");
+    expect(html).not.toContain('disabled=""');
   });
 
   it("renders the subject h1, key, customer status and absolute times", () => {
@@ -171,13 +171,14 @@ describe("P-11 request detail states", () => {
     expect(deleted).not.toContain("Ada Lovelace");
   });
 
-  it("announces the detail first load politely and marks the region busy", () => {
+  it("announces the shared detail first load politely and marks the region busy", () => {
     const html = renderToStaticMarkup(createElement(RequestDetailLoading));
 
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('role="status"');
     expect(html).toContain('aria-live="polite"');
-    expect(html).toContain("Loading your request");
+    expect(html).toContain("Loading the ticket");
+    expect(html).not.toContain("Loading your request");
   });
 });
 

@@ -1,11 +1,27 @@
+import type { ReactNode, Ref } from "react";
 import { Button } from "../../../components/ui/button";
 import { Textarea } from "../../../components/ui/textarea";
 
-const REASON_ID = "request-composer-reason";
+export type RequestComposerProps = {
+  draft?: string;
+  pending?: boolean;
+  bodyError?: string;
+  notice?: ReactNode;
+  onDraftChange?: (value: string) => void;
+  textareaRef?: Ref<HTMLTextAreaElement>;
+};
 
-// The customer's composer is structurally present but disabled until S-05
-// makes replying live. It is never hidden and never shipped inert-but-enabled.
-export function RequestComposer() {
+// The customer's live composer at the foot of P-11. The client wrapper owns
+// the draft, the idempotency key and the action state; this view is static so
+// it can be rendered without a browser.
+export function RequestComposer({
+  draft = "",
+  pending = false,
+  bodyError,
+  notice,
+  onDraftChange,
+  textareaRef,
+}: RequestComposerProps) {
   return (
     <section
       data-request-composer
@@ -14,24 +30,35 @@ export function RequestComposer() {
     >
       <div className="p-3">
         <Textarea
+          ref={textareaRef}
           id="reply-body"
           rows={4}
-          disabled
+          value={draft}
+          onChange={(event) => onDraftChange?.(event.target.value)}
           aria-label="Write a reply"
-          aria-describedby={REASON_ID}
+          aria-invalid={bodyError ? true : undefined}
+          aria-describedby={bodyError ? "request-reply-body-error" : undefined}
           placeholder="Write a reply…"
           className="min-h-24 text-base"
         />
+        {bodyError ? (
+          <p
+            id="request-reply-body-error"
+            role="alert"
+            className="mt-2 text-[13px] leading-5 text-error"
+          >
+            {bodyError}
+          </p>
+        ) : null}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2">
-        <p
-          id={REASON_ID}
-          className="text-[13px] leading-5 text-muted-foreground"
+      {notice ? <div className="px-3 pb-3">{notice}</div> : null}
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2">
+        <Button
+          type="submit"
+          disabled={pending}
+          className="[@media(pointer:coarse)]:h-11"
         >
-          Replying arrives in a later release.
-        </p>
-        <Button type="button" disabled>
-          Send reply
+          {pending ? "Sending reply" : "Send reply"}
         </Button>
       </div>
     </section>
