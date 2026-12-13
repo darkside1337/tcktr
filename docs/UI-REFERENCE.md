@@ -210,6 +210,8 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 
 **Code-time.** The composer tabs are one labelled tablist with arrow keys and one `aria-controls` panel per tab; on the canvas both tabs share a panel and the label stays "Reply". Times must be `<time datetime>` with an absolute value, not the relative label (P-08's rows keep the old values). The conflict surface is a real 409: it keeps the person's edit, names who changed what, and offers reload — its action sits on its own row below the last message. Ineligible assignees are absent from the select. Drafts survive failure and session expiry. Attachment failure, waiting, resolved and closed are FLOWS copy states.
 
+**S-05 delivery.** S-05 delivers the head, the thread with public replies and internal notes, the composer and four rail facts; the assignee, priority and status controls render disabled with the FLOWS reasons, and the attachments and history sections stay absent until S-08 and S-10. The composer's tablist and region label stays `Reply`, the textarea's accessible name is `Write a reply`, one `aria-controls` panel per tab, and the Cancel and Close ticket affordances follow the FLOWS copy contract. The back link restores the queue URL carried in `from`. Phone and tablet reach the rail as the summary plus `Ticket details` sheet.
+
 **Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-10, §8.3–§8.6; [DESIGN §Components](DESIGN.md#components) for `RailSection`, `MessageEntry`, `DetailSheet`, `TicketDetailsBody`. Prototype: the rail assignee opens P-13.
 
 ### P-11 — Ticket detail for customers
@@ -232,7 +234,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 
 **At 390.** Head 188 tall, composer 204 pinned; the resolved warning sits above the composer; no horizontal scroll. Resolved is 940/920 because the standard height clips the transcript — content-sized, not a new layout.
 
-**Code-time.** Internal notes and staff-only attachments must never reach the payload. Closed replaces the composer with a pinned notice. Resolved shows the reopen warning before the composer and keeps reply enabled. Send failure keeps the draft. Only the customer's own ticket resolves; anything else is P-21. S-03 delivers the head, the public initial message and the closed notice with no composer, and leaves the composer present but disabled with its reason; S-05 makes reply live and S-07 owns the reopen action.
+**Code-time.** Internal notes and staff-only attachments must never reach the payload. Closed replaces the composer with a pinned notice. Resolved shows the reopen warning before the composer and keeps reply enabled. Send failure keeps the draft. Only the customer's own ticket resolves; anything else is P-21. S-03 delivers the head, the public initial message and the closed notice with no composer, and leaves the composer present but disabled with its reason; S-05 makes reply live and owns the reply-driven reopen, and S-07 owns the explicit reopen action.
 
 **Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-11 and §8.4; [DESIGN §Components](DESIGN.md#components) for `TicketHead`, `RequestComposer`. Prototype: back to P-09; closed returns to the list.
 
