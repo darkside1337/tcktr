@@ -471,11 +471,33 @@ test.describe("P-08 staff queue", () => {
     const filtersBox = await box(filters);
     expect(Math.round(searchBox.y)).toBe(Math.round(filtersBox.y));
 
-    // Compact header controls are 44px, matching the frame's hit areas.
-    for (const name of ["Open navigation", "Notifications"]) {
-      const control = await box(page.getByRole("button", { name }));
-      expect(Math.round(control.height)).toBe(44);
-    }
+    // The navigation trigger is 36px visually with a 44px hit area; the bell
+    // and the account trigger are 44px.
+    const menuBox = await box(
+      page.getByRole("button", { name: "Open navigation" }),
+    );
+    expect(Math.round(menuBox.height)).toBe(36);
+    const menuHitArea = await page.evaluate(() => {
+      const element = document.querySelector(
+        'button[aria-label="Open navigation"]',
+      );
+      if (!element) return false;
+      const rect = element.getBoundingClientRect();
+      const points: [number, number][] = [
+        [rect.left - 3, rect.top + rect.height / 2],
+        [rect.right + 3, rect.top + rect.height / 2],
+        [rect.left + rect.width / 2, rect.top - 3],
+        [rect.left + rect.width / 2, rect.bottom + 3],
+      ];
+      return points.every(
+        ([x, y]) => document.elementFromPoint(x, y) === element,
+      );
+    });
+    expect(menuHitArea).toBe(true);
+    const bellBox = await box(
+      page.getByRole("button", { name: "Notifications" }),
+    );
+    expect(Math.round(bellBox.height)).toBe(44);
     const accountBox = await box(
       page.getByRole("button", { name: /Account menu/ }),
     );

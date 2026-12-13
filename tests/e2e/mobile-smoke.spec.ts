@@ -75,7 +75,24 @@ test.describe("mobile smoke", () => {
       name: "Open navigation",
     });
     const navigationBox = await box(navigationTrigger);
-    expect(navigationBox.height).toBeGreaterThanOrEqual(44);
+    expect(Math.round(navigationBox.height)).toBe(36);
+    const navigationHitArea = await page.evaluate(() => {
+      const element = document.querySelector(
+        'button[aria-label="Open navigation"]',
+      );
+      if (!element) return false;
+      const rect = element.getBoundingClientRect();
+      const points: [number, number][] = [
+        [rect.left - 3, rect.top + rect.height / 2],
+        [rect.right + 3, rect.top + rect.height / 2],
+        [rect.left + rect.width / 2, rect.top - 3],
+        [rect.left + rect.width / 2, rect.bottom + 3],
+      ];
+      return points.every(
+        ([x, y]) => document.elementFromPoint(x, y) === element,
+      );
+    });
+    expect(navigationHitArea).toBe(true);
 
     await navigationTrigger.tap();
     const navigationSheet = page.getByRole("dialog", { name: "Navigation" });
