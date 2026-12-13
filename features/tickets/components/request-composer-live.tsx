@@ -13,6 +13,7 @@ const INITIAL_STATE: ReplyActionState = { status: "idle" };
 type RequestComposerLiveProps = {
   orgSlug: string;
   ticketId: string;
+  initialIdempotencyKey: string;
 };
 
 // The P-11 client wrapper: it owns the draft and the idempotency key so a
@@ -21,22 +22,25 @@ type RequestComposerLiveProps = {
 export function RequestComposerLive({
   orgSlug,
   ticketId,
+  initialIdempotencyKey,
 }: RequestComposerLiveProps) {
   const [state, formAction, pending] = useActionState(
     replyAction,
     INITIAL_STATE,
   );
   const [draft, setDraft] = useState("");
-  const [announcement, setAnnouncement] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const keyInputRef = useRef<HTMLInputElement>(null);
   const handledState = useRef<ReplyActionState | null>(null);
 
-  useEffect(() => {
-    if (keyInputRef.current) {
-      keyInputRef.current.value = crypto.randomUUID();
-    }
-  }, []);
+  // The status renders straight from the action state, so it is announced as
+  // soon as the action resolves and survives a progressive-enhancement submit.
+  const announcement =
+    state.status === "sent"
+      ? state.reopened
+        ? "Reply sent. Your request is open again."
+        : "Reply sent"
+      : "";
 
   useEffect(() => {
     if (state.status !== "sent" || handledState.current === state) {
@@ -47,9 +51,6 @@ export function RequestComposerLive({
     if (keyInputRef.current) {
       keyInputRef.current.value = crypto.randomUUID();
     }
-    setAnnouncement(
-      state.reopened ? "Reply sent. Your request is open again." : "Reply sent",
-    );
     const entries = document.querySelectorAll<HTMLElement>(
       "[data-message-entry]",
     );
@@ -69,7 +70,7 @@ export function RequestComposerLive({
           ref={keyInputRef}
           type="hidden"
           name="idempotencyKey"
-          defaultValue=""
+          defaultValue={initialIdempotencyKey}
         />
         <input type="hidden" name="body" value={draft} />
         <RequestComposer

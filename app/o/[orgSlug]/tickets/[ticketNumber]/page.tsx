@@ -57,10 +57,12 @@ function CustomerTicketDetail({
   organizationSlug,
   detail,
   messages,
+  initialIdempotencyKey,
 }: {
   organizationSlug: string;
   detail: TicketDetail;
   messages: PublicMessage[];
+  initialIdempotencyKey: string;
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 p-4 pt-8 md:gap-8 md:px-0 md:py-8">
@@ -102,6 +104,7 @@ function CustomerTicketDetail({
             <RequestComposerLive
               orgSlug={organizationSlug}
               ticketId={detail.id}
+              initialIdempotencyKey={initialIdempotencyKey}
             />
           </>
         )}
@@ -115,11 +118,13 @@ function StaffTicketDetailView({
   detail,
   messages,
   backHref,
+  initialIdempotencyKey,
 }: {
   organizationSlug: string;
   detail: StaffTicketDetail;
   messages: ThreadMessage[];
   backHref: string;
+  initialIdempotencyKey: string;
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 p-4 pt-8 md:gap-8 md:p-8">
@@ -152,6 +157,7 @@ function StaffTicketDetailView({
                 <ReplyComposerLive
                   orgSlug={organizationSlug}
                   ticketId={detail.id}
+                  initialIdempotencyKey={initialIdempotencyKey}
                 />
                 <div className="mt-2 flex flex-col items-start gap-1 md:hidden">
                   <QuietAction disabled>Close ticket</QuietAction>
@@ -186,6 +192,10 @@ export default async function TicketDetailPage({
     `/${ticketNumber}`,
   );
 
+  // Server-rendered so a reply submitted before hydration carries a valid key
+  // instead of failing validation.
+  const replyIdempotencyKey = crypto.randomUUID();
+
   const from = typeof query.from === "string" ? query.from : undefined;
   const retryQuery = from ? `?from=${encodeURIComponent(from)}` : "";
   const retryHref = `/o/${organization.slug}/tickets/${ticketNumber}${retryQuery}`;
@@ -217,6 +227,7 @@ export default async function TicketDetailPage({
         organizationSlug={organization.slug}
         detail={detail}
         messages={messages}
+        initialIdempotencyKey={replyIdempotencyKey}
       />
     );
   }
@@ -245,6 +256,7 @@ export default async function TicketDetailPage({
       detail={detail}
       messages={messages}
       backHref={queueBackHref(organization.slug, from)}
+      initialIdempotencyKey={replyIdempotencyKey}
     />
   );
 }

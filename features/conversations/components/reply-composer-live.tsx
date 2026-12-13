@@ -11,6 +11,7 @@ const INITIAL_STATE: ReplyActionState = { status: "idle" };
 type ReplyComposerLiveProps = {
   orgSlug: string;
   ticketId: string;
+  initialIdempotencyKey: string;
 };
 
 // The P-10 client wrapper. Each panel keeps its own draft, the key survives a
@@ -18,6 +19,7 @@ type ReplyComposerLiveProps = {
 export function ReplyComposerLive({
   orgSlug,
   ticketId,
+  initialIdempotencyKey,
 }: ReplyComposerLiveProps) {
   const [state, formAction, pending] = useActionState(
     replyAction,
@@ -28,17 +30,19 @@ export function ReplyComposerLive({
     public: "",
     internal: "",
   });
-  const [announcement, setAnnouncement] = useState("");
   const publicRef = useRef<HTMLTextAreaElement>(null);
   const internalRef = useRef<HTMLTextAreaElement>(null);
   const keyInputRef = useRef<HTMLInputElement>(null);
   const handledState = useRef<ReplyActionState | null>(null);
 
-  useEffect(() => {
-    if (keyInputRef.current) {
-      keyInputRef.current.value = crypto.randomUUID();
-    }
-  }, []);
+  // The status renders straight from the action state, so it is announced as
+  // soon as the action resolves and survives a progressive-enhancement submit.
+  const announcement =
+    state.status === "sent"
+      ? state.visibility === "internal"
+        ? "Internal note added"
+        : "Reply sent"
+      : "";
 
   useEffect(() => {
     if (state.status !== "sent" || handledState.current === state) {
@@ -49,9 +53,6 @@ export function ReplyComposerLive({
     if (keyInputRef.current) {
       keyInputRef.current.value = crypto.randomUUID();
     }
-    setAnnouncement(
-      state.visibility === "internal" ? "Internal note added" : "Reply sent",
-    );
     const entries = document.querySelectorAll<HTMLElement>(
       "[data-message-entry]",
     );
@@ -89,7 +90,7 @@ export function ReplyComposerLive({
           ref={keyInputRef}
           type="hidden"
           name="idempotencyKey"
-          defaultValue=""
+          defaultValue={initialIdempotencyKey}
         />
         <input type="hidden" name="body" value={drafts[active]} />
         <ReplyComposer

@@ -91,7 +91,17 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
       ["Requester", "Cara Customer"],
     ] as const) {
       await expect(sheet.getByText(label, { exact: true })).toBeVisible();
-      await expect(sheet.getByText(value, { exact: true })).toBeVisible();
+      if (label === "Requester") {
+        await expect(sheet.getByText(value, { exact: true })).toBeVisible();
+      } else {
+        // The native option is never "visible" to Playwright; the visible truth
+        // is the value the disabled select shows.
+        await expect(
+          sheet
+            .getByRole("combobox", { name: label })
+            .locator("option:checked"),
+        ).toHaveText(value);
+      }
     }
     for (const [label, reason] of [
       ["Assignee", "Changing the assignee arrives in a later release."],
@@ -121,7 +131,9 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
     const close = page.getByRole("button", { name: "Close ticket" });
     await expect(close).toBeDisabled();
     await expect(
-      page.getByText("Changing the status arrives in a later release.").last(),
+      page
+        .getByText("Changing the status arrives in a later release.")
+        .filter({ visible: true }),
     ).toBeVisible();
 
     await expectNoBlockingAxe(page);
