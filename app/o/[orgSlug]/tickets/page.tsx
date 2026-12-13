@@ -379,7 +379,7 @@ async function CustomerTickets({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-8 p-4 pt-8 md:gap-8 md:px-0 md:py-8">
+    <div className="flex min-h-0 flex-1 flex-col gap-8 p-4 pt-8 max-md:pb-0 md:gap-8 md:px-0 md:py-8">
       <JoinedNotice audience="customer" organizationName={organization.name} />
 
       <PageHeader
@@ -399,7 +399,7 @@ async function CustomerTickets({
 
       <section
         aria-labelledby="requests-heading"
-        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card max-md:-mx-4 max-md:rounded-none max-md:border-x-0 max-md:border-b-0"
       >
         <h2 id="requests-heading" className="sr-only">
           Your requests
@@ -425,6 +425,7 @@ async function CustomerTickets({
             </Suspense>
             <QueuePagination
               noun="requests"
+              compact
               total={summary.total}
               page={filters.page}
               pageCount={summary.pageCount}

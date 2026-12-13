@@ -191,6 +191,13 @@ describe("P-09 request toolbar", () => {
     expect(status).toMatch(/<option[^>]*value="resolved"[^>]*selected/);
     // Customer vocabulary, not the staff queue's map.
     expect(status).toContain(">Waiting for you</option>");
+
+    // The frame keeps both controls as one row at desktop with no sort caption,
+    // and stacks the same two controls at the phone width.
+    expect(html).toContain("md:w-80");
+    expect(html).toContain("w-[120px]");
+    expect(html).not.toContain("Sorted by last activity");
+    expect(html).not.toContain(">Filters<");
   });
 });
 
@@ -236,5 +243,30 @@ describe("queue pagination", () => {
       /<span[^>]*aria-disabled="true"[^>]*>[\s\S]*?Next page/,
     );
     expect(last).toContain('href="/o/acme/tickets?page=2"');
+  });
+
+  it("keeps only the arrows and a hidden current-page marker when compact", () => {
+    const html = renderToStaticMarkup(
+      createElement(QueuePagination, {
+        total: 25,
+        page: 2,
+        pageCount: 3,
+        pageSize: 10,
+        noun: "requests",
+        compact: true,
+        hrefForPage: (target: number) => `/o/acme/tickets?page=${target}`,
+      }),
+    );
+
+    expect(html).toContain("Showing 11–20 of 25 requests");
+    expect(html).not.toContain(">2</a>");
+    // Only the two arrows remain as links.
+    expect([...html.matchAll(/<a /g)]).toHaveLength(2);
+
+    const marker = /<span[^>]*aria-current="page"[^>]*>([\s\S]*?)<\/span>/.exec(
+      html,
+    );
+    expect(marker?.[0]).toContain("Page 2 of 3");
+    expect(html).not.toMatch(/<a[^>]*aria-current/);
   });
 });

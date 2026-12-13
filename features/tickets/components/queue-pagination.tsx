@@ -11,6 +11,9 @@ type QueuePaginationProps = {
   // P-09 reads "No requests" / "… of N requests"; the staff queue keeps its
   // existing "No tickets" / "… of N" wording.
   noun?: string;
+  // P-09 shows only the arrows and the range summary; the current page stays
+  // available to assistive technology as the aria-current marker.
+  compact?: boolean;
 };
 
 function pageWindow(page: number, pageCount: number): number[] {
@@ -86,6 +89,7 @@ export function QueuePagination({
   hrefForPage,
   pageSize,
   noun,
+  compact = false,
 }: QueuePaginationProps) {
   const current = Math.min(Math.max(page, 1), Math.max(pageCount, 1));
   const start = total === 0 ? 0 : (current - 1) * pageSize + 1;
@@ -102,6 +106,11 @@ export function QueuePagination({
         {summary}
       </p>
       <nav aria-label="Pagination" className="flex items-center gap-1">
+        {compact ? (
+          <span aria-current="page" className="sr-only">
+            Page {current} of {Math.max(pageCount, 1)}
+          </span>
+        ) : null}
         <PagerItem
           href={hrefForPage(Math.max(current - 1, 1))}
           label="Previous page"
@@ -109,27 +118,29 @@ export function QueuePagination({
         >
           <ChevronLeft aria-hidden="true" className="size-3" />
         </PagerItem>
-        <span className="flex items-center gap-1 max-md:hidden">
-          {pages.map((p, index) => {
-            const previous = pages[index - 1];
-            const gap = previous !== undefined && p - previous > 1;
-            return (
-              <span key={p} className="flex items-center gap-1">
-                {gap ? (
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex h-9 min-w-9 items-center justify-center text-[13px] text-muted-foreground"
-                  >
-                    …
-                  </span>
-                ) : null}
-                <PagerItem href={hrefForPage(p)} current={p === current}>
-                  {p}
-                </PagerItem>
-              </span>
-            );
-          })}
-        </span>
+        {compact ? null : (
+          <span className="flex items-center gap-1 max-md:hidden">
+            {pages.map((p, index) => {
+              const previous = pages[index - 1];
+              const gap = previous !== undefined && p - previous > 1;
+              return (
+                <span key={p} className="flex items-center gap-1">
+                  {gap ? (
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex h-9 min-w-9 items-center justify-center text-[13px] text-muted-foreground"
+                    >
+                      …
+                    </span>
+                  ) : null}
+                  <PagerItem href={hrefForPage(p)} current={p === current}>
+                    {p}
+                  </PagerItem>
+                </span>
+              );
+            })}
+          </span>
+        )}
         <PagerItem
           href={hrefForPage(Math.min(current + 1, Math.max(pageCount, 1)))}
           label="Next page"

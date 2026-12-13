@@ -95,6 +95,14 @@ describe("P-09 request states", () => {
     expect(html).not.toContain("aria-disabled");
     expect(html.match(/<a /g)).toHaveLength(1);
     expect(html).toContain('href="/o/org/tickets/7"');
+
+    // The frame's five-column grid and the decorative trailing chevron; the
+    // chevron is hidden from assistive technology and adds no second link.
+    expect(html).toContain(
+      "md:grid-cols-[92px_minmax(0,1fr)_140px_128px_16px]",
+    );
+    expect(html).toContain("lucide-chevron-right");
+    expect(html).toMatch(/<svg[^>]*aria-hidden="true"/);
   });
 });
 
