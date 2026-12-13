@@ -2,7 +2,7 @@
 
 **Branch:** this plan lands on `refactor/visual-audit`; each audit runs on its own package branch from that tip, and the fixes land on a fix branch after the owner approves the decisions. Never `main` directly.
 **Basis:** four read-only audits of the running app against the Doop canvas `1Zrgvw7P9K`, covering every screen built outside the ticket flow, at 1440 and 390.
-**Status:** A0–A3 are complete and reconciled (68 findings: 43 code, 19 frame, 5 doc, 1 deviation; no blocker). The decisions are locked in §7 and the fixes are in progress. Findings and evidence live in `/tmp/opencode/audit2/`.
+**Status:** complete. A0–A3 ran and reconciled (68 findings: 43 code, 19 frame, 5 doc, 1 deviation; no blocker), D6–D15 were locked, and the fixes landed at `f0dfd7e`. Findings and evidence live in `/tmp/opencode/audit2/`.
 
 This is the follow-on to [visual-audit.md](visual-audit.md). That slice audited the ticket flow (P-08 to P-12) and is complete; this one covers what S-00 to S-05 built elsewhere. The method, the evidence discipline and the "report first, fix on decision" rule are inherited, not repeated.
 
