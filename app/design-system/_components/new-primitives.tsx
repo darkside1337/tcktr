@@ -1,17 +1,13 @@
 import type { ReactNode } from "react";
+import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowUp,
-  CircleDashed,
-  CircleDot,
-  Clock3,
   Info,
   Mail,
-  Minus,
   MoreHorizontal,
   ShieldOff,
   StickyNote,
-  TriangleAlert,
   UserCog,
   UserPlus,
 } from "lucide-react";
@@ -28,7 +24,6 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -103,72 +98,10 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
-const CAP = "text-[13px] leading-5 text-muted-foreground";
+import { PRIORITIES, PRIORITY_LABELS, tickets } from "../_data/content";
+import { CAP, PriorityIndicator, StatusBadge } from "./vocabulary";
+
 const UI = "text-base leading-6";
-
-/* Atlas status and priority vocabulary: label, glyph and dot together. */
-const STATUS = {
-  open: { label: "Open", glyph: CircleDot, dot: "bg-status-open" },
-  in_progress: {
-    label: "In progress",
-    glyph: CircleDashed,
-    dot: "bg-status-in-progress",
-  },
-  waiting_for_customer: {
-    label: "Waiting for customer",
-    glyph: Clock3,
-    dot: "border-[1.5px] border-status-waiting-for-customer bg-transparent",
-  },
-} as const;
-
-const PRIORITY = {
-  high: { label: "High", glyph: ArrowUp },
-  normal: { label: "Normal", glyph: Minus },
-  urgent: { label: "Urgent", glyph: TriangleAlert },
-} as const;
-
-type StatusId = keyof typeof STATUS;
-type PriorityId = keyof typeof PRIORITY;
-
-function StatusBadge({ status }: { status: StatusId }) {
-  const { label, glyph: Glyph, dot } = STATUS[status];
-
-  return (
-    <Badge variant="secondary" className="gap-1.5">
-      <span
-        aria-hidden="true"
-        className={`size-1.5 shrink-0 rounded-full ${dot}`}
-      />
-      <Glyph
-        aria-hidden="true"
-        strokeWidth={1.5}
-        className="size-3.5 shrink-0 text-muted-foreground"
-      />
-      <span>{label}</span>
-    </Badge>
-  );
-}
-
-function PriorityIndicator({ priority }: { priority: PriorityId }) {
-  const { label, glyph: Glyph } = PRIORITY[priority];
-
-  return (
-    <span className="inline-flex items-center gap-1.5 text-[13px] leading-5 whitespace-nowrap">
-      {priority === "urgent" ? (
-        <span
-          aria-hidden="true"
-          className="size-1.5 shrink-0 rounded-full bg-priority-urgent"
-        />
-      ) : null}
-      <Glyph
-        aria-hidden="true"
-        strokeWidth={1.5}
-        className="size-3.5 shrink-0 text-muted-foreground"
-      />
-      <span>{label}</span>
-    </span>
-  );
-}
 
 function Section({
   title,
@@ -184,7 +117,7 @@ function Section({
       <h3 className="text-[22px] leading-[30px] font-semibold text-foreground">
         {title}
       </h3>
-      <p className={`mt-2 max-w-[72ch] ${CAP}`}>{note}</p>
+      <p className={cn("mt-2 max-w-[72ch]", CAP)}>{note}</p>
       <div className="mt-5">{children}</div>
     </section>
   );
@@ -200,26 +133,6 @@ const danger = (label: string) => (
 );
 
 /* ------------------------------------------------------------------------- */
-
-type TicketRow = [string, string, StatusId, PriorityId, string];
-
-const TICKETS: TicketRow[] = [
-  ["TCK-1042", "Export fails at 80%", "in_progress", "high", "12 minutes ago"],
-  [
-    "TCK-1041",
-    "Invoice INV-2291 shows the wrong tax total",
-    "waiting_for_customer",
-    "normal",
-    "2 hours ago",
-  ],
-  [
-    "TCK-1039",
-    "Two-factor codes arrive after they expire",
-    "open",
-    "urgent",
-    "Yesterday",
-  ],
-];
 
 function TicketTable() {
   return (
@@ -240,18 +153,22 @@ function TicketTable() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {TICKETS.map(([key, subject, status, priority, updated]) => (
-            <TableRow key={key}>
-              <TableCell className={`tabular-nums ${CAP}`}>{key}</TableCell>
-              <TableCell className="font-medium">{subject}</TableCell>
+          {tickets.slice(0, 3).map((ticket) => (
+            <TableRow key={ticket.key}>
+              <TableCell className={cn("tabular-nums", CAP)}>
+                {ticket.key}
+              </TableCell>
+              <TableCell className="font-medium">{ticket.subject}</TableCell>
               <TableCell>
-                <StatusBadge status={status} />
+                <StatusBadge status={ticket.status} />
               </TableCell>
               <TableCell>
-                <PriorityIndicator priority={priority} />
+                <PriorityIndicator priority={ticket.priority} />
               </TableCell>
               <TableCell className="text-right">
-                <time className={CAP}>{updated}</time>
+                <time dateTime={ticket.updatedAtIso} className={CAP}>
+                  {ticket.updatedAt}
+                </time>
               </TableCell>
             </TableRow>
           ))}
@@ -322,10 +239,12 @@ function Overlays() {
                 <Input id={id} defaultValue={value} />
               </div>
             ))}
-            <Label className={UI}>
-              <Checkbox defaultChecked />
-              Only tickets assigned to me
-            </Label>
+            <div className="flex items-center gap-2">
+              <Checkbox id="np-sheet-own" defaultChecked />
+              <Label htmlFor="np-sheet-own" className={UI}>
+                Only tickets assigned to me
+              </Label>
+            </div>
             <SheetFooter>
               <Button>Apply</Button>
             </SheetFooter>
@@ -382,9 +301,9 @@ function Overlays() {
 }
 
 const MENU_ITEMS = [
-  [UserPlus, "Assign to me"],
-  [ArrowUp, "Change priority"],
-  [StickyNote, "Add internal note"],
+  { icon: UserPlus, label: "Assign to me" },
+  { icon: ArrowUp, label: "Change priority" },
+  { icon: StickyNote, label: "Add internal note" },
 ] as const;
 
 function Menus() {
@@ -396,7 +315,7 @@ function Menus() {
           Ticket actions
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-52" align="start">
-          {MENU_ITEMS.map(([Icon, label]) => (
+          {MENU_ITEMS.map(({ icon: Icon, label }) => (
             <DropdownMenuItem key={label}>
               <Icon aria-hidden="true" />
               {label}
@@ -414,17 +333,21 @@ function Menus() {
 }
 
 const TABS = [
-  [
-    "conversation",
-    "Conversation",
-    "Three public replies since the ticket opened.",
-  ],
-  ["notes", "Internal notes", "One internal note, visible to staff only."],
-  [
-    "history",
-    "History",
-    "Status moved from Open to In progress 12 minutes ago.",
-  ],
+  {
+    value: "conversation",
+    label: "Conversation",
+    panel: "Three public replies since the ticket opened.",
+  },
+  {
+    value: "notes",
+    label: "Internal notes",
+    panel: "One internal note, visible to staff only.",
+  },
+  {
+    value: "history",
+    label: "History",
+    panel: "Status moved from Open to In progress 12 minutes ago.",
+  },
 ] as const;
 
 function TabPanels() {
@@ -432,14 +355,18 @@ function TabPanels() {
     <Surface>
       <Tabs defaultValue="conversation" className="w-full">
         <TabsList className="w-full">
-          {TABS.map(([value, label]) => (
+          {TABS.map(({ value, label }) => (
             <TabsTrigger key={value} value={value} className="px-2 text-[13px]">
               {label}
             </TabsTrigger>
           ))}
         </TabsList>
-        {TABS.map(([value, , panel]) => (
-          <TabsContent key={value} value={value} className={`px-1 pt-3 ${CAP}`}>
+        {TABS.map(({ value, panel }) => (
+          <TabsContent
+            key={value}
+            value={value}
+            className={cn("px-1 pt-3", CAP)}
+          >
             {panel}
           </TabsContent>
         ))}
@@ -448,17 +375,11 @@ function TabPanels() {
   );
 }
 
-const PRIORITIES = [
-  ["low", "Low"],
-  ["normal", "Normal"],
-  ["urgent", "Urgent"],
-] as const;
-
 function Selection() {
   return (
     <div className="grid gap-6 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3">
       <div>
-        <h3 className={CAP}>Checkbox</h3>
+        <h4 className={CAP}>Checkbox</h4>
         <div className="mt-3 flex items-start gap-2.5">
           <Checkbox id="np-own" defaultChecked className="mt-0.5" />
           <Label htmlFor="np-own" className={UI}>
@@ -467,28 +388,30 @@ function Selection() {
         </div>
       </div>
       <div>
-        <h3 className={CAP}>Priority</h3>
+        <h4 className={CAP}>Priority</h4>
         <RadioGroup
           defaultValue="normal"
           aria-label="Priority"
           className="mt-3 gap-2.5"
         >
-          {PRIORITIES.map(([value, label]) => (
+          {PRIORITIES.map((value) => (
             <div key={value} className="flex items-center gap-2.5">
               <RadioGroupItem id={`np-${value}`} value={value} />
               <Label htmlFor={`np-${value}`} className={UI}>
-                {label}
+                {PRIORITY_LABELS[value]}
               </Label>
             </div>
           ))}
         </RadioGroup>
       </div>
       <div>
-        <h3 className={CAP}>Notifications</h3>
-        <Label className={`mt-3 ${UI}`}>
-          <Switch defaultChecked />
-          Email notifications
-        </Label>
+        <h4 className={CAP}>Notifications</h4>
+        <div className="mt-3 flex items-center gap-2">
+          <Switch id="np-email" defaultChecked />
+          <Label htmlFor="np-email" className={UI}>
+            Email notifications
+          </Label>
+        </div>
       </div>
     </div>
   );
@@ -552,16 +475,16 @@ function Pages() {
 }
 
 const RANGES = [
-  ["day", "Day"],
-  ["week", "Week"],
-  ["month", "Month"],
+  { value: "day", label: "Day" },
+  { value: "week", label: "Week" },
+  { value: "month", label: "Month" },
 ] as const;
 
 function Segments() {
   return (
     <Surface>
       <ToggleGroup defaultValue={["day"]} aria-label="Reporting range">
-        {RANGES.map(([value, label]) => (
+        {RANGES.map(({ value, label }) => (
           <ToggleGroupItem key={value} value={value}>
             {label}
           </ToggleGroupItem>
@@ -571,19 +494,35 @@ function Segments() {
   );
 }
 
-const AUDIT: Array<[LucideIcon, string, string]> = [
-  [ArrowUp, "Maya moved TCK-1042 to In progress", "12 minutes ago"],
-  [UserPlus, "Emma assigned TCK-1042 to herself", "18 minutes ago"],
-  [StickyNote, "Daniel added a note to TCK-1041", "41 minutes ago"],
-  [Mail, "Maya invited nadia@northwindsupply", "2 hours ago"],
-  [UserCog, "Emma changed Tom Becker's role", "Yesterday"],
+const AUDIT: Array<{ icon: LucideIcon; text: string; at: string }> = [
+  {
+    icon: ArrowUp,
+    text: "Maya moved TCK-1042 to In progress",
+    at: "12 minutes ago",
+  },
+  {
+    icon: UserPlus,
+    text: "Emma assigned TCK-1042 to herself",
+    at: "18 minutes ago",
+  },
+  {
+    icon: StickyNote,
+    text: "Daniel added a note to TCK-1041",
+    at: "41 minutes ago",
+  },
+  {
+    icon: Mail,
+    text: "Maya invited nadia@northwindsupply",
+    at: "2 hours ago",
+  },
+  { icon: UserCog, text: "Emma changed Tom Becker's role", at: "Yesterday" },
 ];
 
 function AuditList() {
   return (
     <ScrollArea className="h-40 rounded-xl border border-border bg-card">
       <ul className="divide-y divide-border">
-        {AUDIT.map(([Icon, text, at]) => (
+        {AUDIT.map(({ icon: Icon, text, at }) => (
           <li key={text} className="flex gap-3 p-3">
             <span
               aria-hidden="true"
@@ -593,7 +532,7 @@ function AuditList() {
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-[13px] leading-5">{text}</p>
-              <time className={CAP}>{at}</time>
+              <span className={CAP}>{at}</span>
             </div>
           </li>
         ))}
