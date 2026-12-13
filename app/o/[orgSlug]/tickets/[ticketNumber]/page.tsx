@@ -1,12 +1,12 @@
 import { notFound } from "next/navigation";
 import { requireTicketPage } from "../require-ticket-page";
-import { BackToQueue } from "../../../../../features/conversations/components/back-to-queue";
 import { MessageEntry } from "../../../../../features/conversations/components/message-entry";
 import { ReplyComposerLive } from "../../../../../features/conversations/components/reply-composer-live";
 import { StaffClosedNotice } from "../../../../../features/conversations/components/staff-closed-notice";
 import { StaffTicketFailure } from "../../../../../features/conversations/components/staff-ticket-failure";
 import { StaffTicketHead } from "../../../../../features/conversations/components/staff-ticket-head";
 import {
+  TicketDetailsAction,
   TicketRail,
   TicketSummary,
 } from "../../../../../features/conversations/components/ticket-details";
@@ -127,50 +127,59 @@ function StaffTicketDetailView({
   initialIdempotencyKey: string;
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-6 p-4 pt-8 md:gap-8 md:p-8">
-      <BackToQueue href={backHref} />
+    <div className="flex min-h-0 flex-1 flex-col">
+      <StaffTicketHead
+        ticket={detail}
+        backHref={backHref}
+        detailsAction={<TicketDetailsAction ticket={detail} />}
+      />
 
-      <StaffTicketHead ticket={detail} />
+      <TicketSummary ticket={detail} />
 
-      <div className="grid min-h-0 flex-1 gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
-        <div className="flex min-w-0 flex-col gap-6">
-          <TicketSummary ticket={detail} />
+      {detail.status === "closed" ? null : (
+        <div className="flex flex-col items-end px-4 md:hidden">
+          <QuietAction disabled className="h-11">
+            Close ticket
+          </QuietAction>
+          <p className="text-[13px] leading-5 text-muted-foreground">
+            Changing the status arrives in a later release.
+          </p>
+        </div>
+      )}
 
-          {messages.length > 0 ? (
-            <section
-              aria-label="Conversation"
-              className="overflow-hidden rounded-xl border border-border bg-card"
-            >
-              <ul className="m-0 list-none p-0">
-                {messages.map((message) => (
-                  <MessageEntry key={message.id} message={message} />
-                ))}
-              </ul>
-            </section>
-          ) : null}
+      <div className="flex min-h-0 flex-1 flex-col px-0 md:px-8 md:pb-8">
+        <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
+          <section
+            aria-label="Conversation"
+            className="flex min-h-0 flex-1 flex-col md:overflow-hidden md:rounded-xl md:border md:border-border md:bg-card"
+          >
+            <div className="hidden shrink-0 items-center border-b border-border px-6 py-2 xl:flex">
+              <h2 className="text-base leading-6 font-semibold text-foreground">
+                Conversation
+              </h2>
+            </div>
 
-          <div className="mt-auto sticky bottom-0 bg-background pt-4">
+            <ul className="m-0 flex min-h-0 flex-1 list-none flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3 md:gap-6 md:px-0 md:py-4 xl:px-6">
+              {messages.map((message) => (
+                <MessageEntry key={message.id} message={message} />
+              ))}
+            </ul>
+
             {detail.status === "closed" ? (
               <StaffClosedNotice />
             ) : (
-              <>
+              <div className="shrink-0 bg-card">
                 <ReplyComposerLive
                   orgSlug={organizationSlug}
                   ticketId={detail.id}
                   initialIdempotencyKey={initialIdempotencyKey}
                 />
-                <div className="mt-2 flex flex-col items-start gap-1 md:hidden">
-                  <QuietAction disabled>Close ticket</QuietAction>
-                  <p className="text-[13px] leading-5 text-muted-foreground">
-                    Changing the status arrives in a later release.
-                  </p>
-                </div>
-              </>
+              </div>
             )}
-          </div>
-        </div>
+          </section>
 
-        <TicketRail ticket={detail} />
+          <TicketRail ticket={detail} />
+        </div>
       </div>
     </div>
   );

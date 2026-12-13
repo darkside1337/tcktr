@@ -1,8 +1,7 @@
-import {
-  QUEUE_PRIORITY,
-  QUEUE_STATUS,
-} from "../../tickets/components/queue-labels";
+import type { ReactNode } from "react";
+import { QUEUE_STATUS } from "../../tickets/components/queue-labels";
 import type { StaffTicketDetail } from "../../tickets/queries";
+import { BackToQueue } from "./back-to-queue";
 
 function formatDateTime(value: string): string {
   return new Intl.DateTimeFormat("en-GB", {
@@ -16,50 +15,62 @@ function formatDateTime(value: string): string {
   }).format(new Date(value));
 }
 
-// P-10's staff head: the same subject and key as P-11, with the staff status
-// and priority vocabulary and absolute times instead of the customer words.
-export function StaffTicketHead({ ticket }: { ticket: StaffTicketDetail }) {
+// P-10's staff head: the key line carries the back link and the absolute
+// dates, and the subject shares its line with the staff status pill. The
+// priority lives in the summary band and the rail, not in a meta row.
+export function StaffTicketHead({
+  ticket,
+  backHref,
+  detailsAction,
+}: {
+  ticket: StaffTicketDetail;
+  backHref?: string;
+  detailsAction?: ReactNode;
+}) {
   const status = QUEUE_STATUS[ticket.status];
-  const priority = QUEUE_PRIORITY[ticket.priority];
-  const PriorityIcon = priority.icon;
 
   return (
-    <header className="flex flex-col gap-3">
-      <div className="min-w-0">
-        <p className="text-[13px] leading-5 font-variant-numeric tabular-nums text-muted-foreground">
+    <header className="mb-0 flex flex-none flex-col px-4 pt-2 pb-3 md:mb-5 md:px-8 md:pt-8 md:pb-0 xl:mb-6">
+      <div className="flex min-h-11 items-center gap-2 xl:min-h-0">
+        {backHref ? (
+          <>
+            <BackToQueue href={backHref} />
+            <span aria-hidden="true" className="h-3 w-px shrink-0 bg-border" />
+          </>
+        ) : null}
+        <span className="text-[13px] leading-5 font-variant-numeric tabular-nums text-muted-foreground">
           TCK-{ticket.number}
-        </p>
-        <h1 className="mt-1 max-w-[34ch] text-[22px] leading-[30px] font-semibold text-balance text-foreground">
+        </span>
+        <div className="ml-4 hidden min-w-0 items-center gap-4 text-[13px] leading-5 text-muted-foreground xl:flex">
+          <span className="whitespace-nowrap">
+            Opened{" "}
+            <time dateTime={ticket.createdAt} className="tabular-nums">
+              {formatDateTime(ticket.createdAt)}
+            </time>
+          </span>
+          <span className="whitespace-nowrap">
+            Updated{" "}
+            <time dateTime={ticket.updatedAt} className="tabular-nums">
+              {formatDateTime(ticket.updatedAt)}
+            </time>
+          </span>
+        </div>
+        {detailsAction ? (
+          <div className="ml-auto flex shrink-0 xl:hidden">{detailsAction}</div>
+        ) : null}
+      </div>
+      <div className="mt-1 flex min-w-0 items-center gap-4 xl:mt-2 xl:min-h-9">
+        <h1 className="line-clamp-2 min-w-0 text-[22px] leading-[30px] font-semibold text-balance text-foreground md:line-clamp-1 xl:line-clamp-none">
           {ticket.subject}
         </h1>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] leading-5 text-muted-foreground">
         <span
-          className={`inline-flex items-center gap-2 font-medium whitespace-nowrap ${status.className}`}
+          className={`hidden shrink-0 items-center gap-2 text-[13px] leading-5 font-medium whitespace-nowrap xl:inline-flex ${status.className}`}
         >
           <span
             aria-hidden="true"
             className="size-1.5 shrink-0 rounded-full bg-current"
           />
           {status.label}
-        </span>
-        <span
-          className={`inline-flex items-center gap-1 font-medium whitespace-nowrap ${priority.className}`}
-        >
-          <PriorityIcon aria-hidden="true" className="size-3" />
-          {priority.label}
-        </span>
-        <span>
-          Opened{" "}
-          <time dateTime={ticket.createdAt} className="tabular-nums">
-            {formatDateTime(ticket.createdAt)}
-          </time>
-        </span>
-        <span>
-          Updated{" "}
-          <time dateTime={ticket.updatedAt} className="tabular-nums">
-            {formatDateTime(ticket.updatedAt)}
-          </time>
         </span>
       </div>
     </header>

@@ -36,7 +36,7 @@ type FactProps = {
 // aria-labelledby, and the visible reason is its description.
 function Fact({ idPrefix, name, label, reason, children }: FactProps) {
   return (
-    <div className="px-4 py-3">
+    <div className="px-6 py-3">
       <p id={`${idPrefix}-${name}-label`} className={CAPTION}>
         {label}
       </p>
