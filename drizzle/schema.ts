@@ -197,6 +197,15 @@ export const tickets = pgTable(
       t.organizationId,
       t.customerUserId,
     ),
+    index("tickets_organization_id_priority_idx").on(
+      t.organizationId,
+      t.priority,
+    ),
+    index("tickets_organization_id_updated_at_idx").on(
+      t.organizationId,
+      t.updatedAt,
+      t.number,
+    ),
     foreignKey({
       name: "tickets_organization_id_customer_user_id_fkey",
       columns: [t.organizationId, t.customerUserId],
