@@ -1,0 +1,351 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  RateLimitError,
+  UnauthenticatedError,
+} from "../../../lib/observability/errors";
+
+const mocks = vi.hoisted(() => ({
+  requireUser: vi.fn(),
+  resolveOrganizationForClaims: vi.fn(),
+  createReply: vi.fn(),
+  revalidatePath: vi.fn(),
+}));
+
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
+vi.mock("../../../lib/auth/server", () => ({
+  requireUser: mocks.requireUser,
+}));
+vi.mock("../../../lib/tenant/resolve-organization", () => ({
+  resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
+}));
+vi.mock("../mutations", () => ({ createReply: mocks.createReply }));
+
+import { replyAction } from "../actions";
+
+const user = {
+  id: "a1000000-0000-4000-8000-000000000001",
+  email: "agent@example.test",
+  user_metadata: { full_name: "Agent" },
+};
+
+const ORGANIZATION_ID = "a1100000-0000-4000-8000-000000000001";
+const OTHER_ORGANIZATION_ID = "a1100000-0000-4000-8000-000000000099";
+const TICKET_ID = "a1200000-0000-4000-8000-000000000001";
+const MESSAGE_ID = "a1300000-0000-4000-8000-000000000001";
+const IDEMPOTENCY_KEY = "a1400000-0000-4000-8000-000000000001";
+const BODY = "Thanks, we are looking into it.";
+const SESSION_EXPIRED_NOTICE =
+  "Your session has expired. Sign in again and try again.";
+const PUBLIC_FAILURE_NOTICE =
+  "Your reply could not be sent. Nothing was sent. Try again.";
+const INTERNAL_FAILURE_NOTICE =
+  "Your note could not be saved. Nothing was saved. Try again.";
+
+const idle = { status: "idle" } as const;
+
+function resolvedOrganization(role: "owner" | "customer" = "customer") {
+  return {
+    organization: { id: ORGANIZATION_ID, name: "Northwind", slug: "northwind" },
+    membership: { role, status: "active" as const },
+    requestedSlug: "northwind",
+  };
+}
+
+function form(overrides: Record<string, string> = {}): FormData {
+  const formData = new FormData();
+  const values = {
+    orgSlug: "northwind",
+    organizationId: OTHER_ORGANIZATION_ID,
+    ticketId: TICKET_ID,
+    body: BODY,
+    visibility: "public",
+    idempotencyKey: IDEMPOTENCY_KEY,
+    ...overrides,
+  };
+  for (const [key, value] of Object.entries(values)) {
+    formData.set(key, value);
+  }
+  return formData;
+}
+
+function sentMessage(visibility: "public" | "internal" = "public") {
+  return {
+    id: MESSAGE_ID,
+    body: BODY,
+    createdAt: "2026-12-13T12:00:00.000Z",
+    visibility,
+    author: { displayName: "Agent", isDeleted: false },
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.requireUser.mockResolvedValue(user);
+  mocks.resolveOrganizationForClaims.mockResolvedValue(resolvedOrganization());
+  mocks.createReply.mockResolvedValue({
+    message: sentMessage(),
+    reopened: false,
+  });
+});
+
+describe("replyAction success", () => {
+  it("sends with the resolved organisation, revalidates and returns the message", async () => {
+    const state = await replyAction(idle, form({ body: `  ${BODY}  ` }));
+
+    expect(state).toEqual({
+      status: "sent",
+      messageId: MESSAGE_ID,
+      visibility: "public",
+      reopened: false,
+    });
+
+    expect(mocks.requireUser).toHaveBeenCalledTimes(1);
+    expect(mocks.resolveOrganizationForClaims).toHaveBeenCalledWith(
+      { sub: user.id, claims: { sub: user.id } },
+      "northwind",
+    );
+    expect(mocks.createReply).toHaveBeenCalledWith(
+      { sub: user.id, claims: { sub: user.id } },
+      ORGANIZATION_ID,
+      TICKET_ID,
+      {
+        body: BODY,
+        visibility: "public",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    );
+    // The client-sent organisation id is ignored; only the resolved id is used.
+    expect(mocks.createReply).not.toHaveBeenCalledWith(
+      expect.anything(),
+      OTHER_ORGANIZATION_ID,
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith(
+      "/o/[orgSlug]/tickets/[ticketNumber]",
+      "page",
+    );
+  });
+
+  it("returns the reopened flag for a reply that reopened the ticket", async () => {
+    mocks.createReply.mockResolvedValue({
+      message: sentMessage(),
+      reopened: true,
+    });
+
+    const state = await replyAction(idle, form());
+
+    expect(state).toEqual({
+      status: "sent",
+      messageId: MESSAGE_ID,
+      visibility: "public",
+      reopened: true,
+    });
+  });
+
+  it("returns an internal note's visibility", async () => {
+    mocks.createReply.mockResolvedValue({
+      message: sentMessage("internal"),
+      reopened: false,
+    });
+
+    const state = await replyAction(idle, form({ visibility: "internal" }));
+
+    expect(state).toEqual({
+      status: "sent",
+      messageId: MESSAGE_ID,
+      visibility: "internal",
+      reopened: false,
+    });
+  });
+});
+
+describe("replyAction closed notices", () => {
+  it("uses the customer notice when a customer's reply hits a closed ticket", async () => {
+    mocks.createReply.mockRejectedValue(new ConflictError("Ticket is closed"));
+
+    const state = await replyAction(idle, form({ body: "  My raw reply  " }));
+
+    expect(state).toEqual({
+      status: "error",
+      code: "closed",
+      notice: "This request is closed. Staff can reopen it.",
+      fieldErrors: {},
+      values: {
+        body: "  My raw reply  ",
+        visibility: "public",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+  });
+
+  it("uses the staff notice when a staff reply hits a closed ticket", async () => {
+    mocks.resolveOrganizationForClaims.mockResolvedValue(
+      resolvedOrganization("owner"),
+    );
+    mocks.createReply.mockRejectedValue(new ConflictError("Ticket is closed"));
+
+    const state = await replyAction(idle, form());
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "closed",
+      notice: "This ticket is closed. Reopening arrives in a later release.",
+    });
+  });
+});
+
+describe("replyAction error mappings", () => {
+  it("formats the rate limit with the complete minute output and a full stop", async () => {
+    mocks.createReply.mockRejectedValue(
+      new RateLimitError("Too many requests", 150),
+    );
+
+    const state = await replyAction(idle, form({ body: "  Keep this  " }));
+
+    expect(state).toEqual({
+      status: "error",
+      code: "rate-limit",
+      notice: "You've reached the reply limit. Try again in 3 minutes.",
+      fieldErrors: {},
+      values: {
+        body: "  Keep this  ",
+        visibility: "public",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+  });
+
+  it("returns the validation field errors without authenticating", async () => {
+    const state = await replyAction(idle, form({ body: "   " }));
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      fieldErrors: { body: "Enter a reply." },
+      values: {
+        body: "   ",
+        visibility: "public",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.createReply).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("rejects an oversized reply and a malformed ticket id as validation", async () => {
+    const oversized = await replyAction(
+      idle,
+      form({ body: "a".repeat(10_001) }),
+    );
+    expect(oversized).toMatchObject({
+      status: "error",
+      code: "validation",
+      fieldErrors: {
+        body: "Keep the reply to 10,000 characters or fewer.",
+      },
+    });
+
+    const malformedTicket = await replyAction(
+      idle,
+      form({ ticketId: "not-a-uuid" }),
+    );
+    expect(malformedTicket).toMatchObject({
+      status: "error",
+      code: "validation",
+    });
+
+    const malformedVisibility = await replyAction(
+      idle,
+      form({ visibility: "friends" }),
+    );
+    expect(malformedVisibility).toMatchObject({
+      status: "error",
+      code: "validation",
+    });
+    expect(mocks.createReply).not.toHaveBeenCalled();
+  });
+
+  it("maps an expired session", async () => {
+    mocks.requireUser.mockRejectedValue(new UnauthenticatedError());
+
+    const state = await replyAction(idle, form({ visibility: "internal" }));
+
+    expect(state).toEqual({
+      status: "error",
+      code: "unauthenticated",
+      notice: SESSION_EXPIRED_NOTICE,
+      fieldErrors: {},
+      values: {
+        body: BODY,
+        visibility: "internal",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+    expect(mocks.createReply).not.toHaveBeenCalled();
+  });
+
+  it("maps forbidden to the visibility-specific send failure", async () => {
+    mocks.createReply.mockRejectedValue(new ForbiddenError());
+
+    const publicState = await replyAction(idle, form());
+    expect(publicState).toMatchObject({
+      status: "error",
+      code: "forbidden",
+      notice: PUBLIC_FAILURE_NOTICE,
+    });
+
+    const internalState = await replyAction(
+      idle,
+      form({ visibility: "internal" }),
+    );
+    expect(internalState).toMatchObject({
+      status: "error",
+      code: "forbidden",
+      notice: INTERNAL_FAILURE_NOTICE,
+    });
+  });
+
+  it("maps not-found and unexpected failures to unknown with the send failure", async () => {
+    mocks.createReply.mockRejectedValue(new NotFoundError());
+    const notFound = await replyAction(idle, form());
+    expect(notFound).toMatchObject({
+      status: "error",
+      code: "unknown",
+      notice: PUBLIC_FAILURE_NOTICE,
+    });
+
+    mocks.createReply.mockRejectedValue(new Error("boom"));
+    const unexpected = await replyAction(
+      idle,
+      form({ visibility: "internal" }),
+    );
+    expect(unexpected).toMatchObject({
+      status: "error",
+      code: "unknown",
+      notice: INTERNAL_FAILURE_NOTICE,
+    });
+  });
+
+  it("maps a caller without an active membership instead of writing", async () => {
+    mocks.resolveOrganizationForClaims.mockResolvedValue(null);
+
+    const state = await replyAction(idle, form());
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "forbidden",
+      notice: PUBLIC_FAILURE_NOTICE,
+      values: {
+        body: BODY,
+        visibility: "public",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+    expect(mocks.createReply).not.toHaveBeenCalled();
+  });
+});

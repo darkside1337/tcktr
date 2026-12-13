@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
 import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
 import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
-import { listPublicMessages } from "../queries";
+import { listPublicMessages, listThreadMessages } from "../queries";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -22,19 +22,27 @@ const ids = {
   customerA: "e1000000-0000-4000-8000-000000000001",
   staffA: "e1000000-0000-4000-8000-000000000002",
   customerB: "e1000000-0000-4000-8000-000000000003",
+  deletedAuthor: "e1000000-0000-4000-8000-000000000004",
   orgA: "e1100000-0000-4000-8000-000000000001",
   orgB: "e1100000-0000-4000-8000-000000000002",
   ticketA: "e1200000-0000-4000-8000-000000000001",
   ticketB: "e1200000-0000-4000-8000-000000000002",
+  ticketDeletedAuthor: "e1200000-0000-4000-8000-000000000003",
   messageEarly: "e1300000-0000-4000-8000-000000000001",
   messageTieA: "e1300000-0000-4000-8000-000000000002",
   messageTieB: "e1300000-0000-4000-8000-000000000008",
   messageLate: "e1300000-0000-4000-8000-000000000009",
   messageInternal: "e1300000-0000-4000-8000-000000000010",
   messageOtherTenant: "e1300000-0000-4000-8000-000000000011",
+  messageDeletedAuthor: "e1300000-0000-4000-8000-000000000012",
 } as const;
 
-const profileIds = [ids.customerA, ids.staffA, ids.customerB];
+const profileIds = [
+  ids.customerA,
+  ids.staffA,
+  ids.customerB,
+  ids.deletedAuthor,
+];
 const organizationIds = [ids.orgA, ids.orgB];
 
 function claimsFor(sub: string): VerifiedClaims {
@@ -51,10 +59,11 @@ beforeAll(async () => {
   await cleanFixtures();
 
   await postgres.query(
-    `insert into public.profiles (id, display_name) values
-       ($1, 'Conversation Customer A'),
-       ($2, 'Conversation Staff A'),
-       ($3, 'Conversation Customer B')`,
+    `insert into public.profiles (id, display_name, is_deleted) values
+       ($1, 'Conversation Customer A', false),
+       ($2, 'Conversation Staff A', false),
+       ($3, 'Conversation Customer B', false),
+       ($4, 'Gone Author', true)`,
     profileIds,
   );
   await postgres.query(
@@ -91,7 +100,8 @@ beforeAll(async () => {
        (id, organization_id, number, customer_user_id, subject, status)
      values
        ($1, $3, 1, $5, 'Conversation ticket A', 'open'),
-       ($2, $4, 1, $6, 'Conversation ticket B', 'open')`,
+       ($2, $4, 1, $6, 'Conversation ticket B', 'open'),
+       ($7, $3, 2, $5, 'Conversation deleted author ticket', 'open')`,
     [
       ids.ticketA,
       ids.ticketB,
@@ -99,6 +109,7 @@ beforeAll(async () => {
       ids.orgB,
       ids.customerA,
       ids.customerB,
+      ids.ticketDeletedAuthor,
     ],
   );
   // Inserted out of order to prove the query orders, not the insertion.
@@ -111,7 +122,8 @@ beforeAll(async () => {
        ($3, $6, $8, $10, 'public', 'Second B', '2026-12-05T10:00:02Z'),
        ($4, $6, $8, $10, 'public', 'Second A', '2026-12-05T10:00:02Z'),
        ($5, $6, $8, $11, 'internal', 'Internal note', '2026-12-05T10:00:04Z'),
-       ($7, $9, $12, $13, 'public', 'Other tenant', '2026-12-05T10:00:01Z')`,
+       ($7, $9, $12, $13, 'public', 'Other tenant', '2026-12-05T10:00:01Z'),
+       ($14, $6, $15, $16, 'public', 'Author gone', '2026-12-05T10:00:05Z')`,
     [
       ids.messageLate,
       ids.messageEarly,
@@ -126,6 +138,9 @@ beforeAll(async () => {
       ids.staffA,
       ids.ticketB,
       ids.customerB,
+      ids.messageDeletedAuthor,
+      ids.ticketDeletedAuthor,
+      ids.deletedAuthor,
     ],
   );
 });
@@ -184,5 +199,83 @@ describe("listPublicMessages", () => {
 
   it("returns nothing without a session", async () => {
     expect(await listPublicMessages(null, ids.orgA, ids.ticketA)).toEqual([]);
+  });
+});
+
+describe("listThreadMessages", () => {
+  it("returns public replies and internal notes to staff in created_at, id order", async () => {
+    const messages = await listThreadMessages(
+      claimsFor(ids.staffA),
+      ids.orgA,
+      ids.ticketA,
+    );
+
+    expect(messages.map((message) => message.body)).toEqual([
+      "First",
+      "Second A",
+      "Second B",
+      "Third",
+      "Internal note",
+    ]);
+    expect(messages.map((message) => message.visibility)).toEqual([
+      "public",
+      "public",
+      "public",
+      "public",
+      "internal",
+    ]);
+    expect(messages.map((message) => message.author.displayName)).toEqual([
+      "Conversation Customer A",
+      "Conversation Customer A",
+      "Conversation Customer A",
+      "Conversation Customer A",
+      "Conversation Staff A",
+    ]);
+  });
+
+  it("returns only the public rows to a customer", async () => {
+    const messages = await listThreadMessages(
+      claimsFor(ids.customerA),
+      ids.orgA,
+      ids.ticketA,
+    );
+
+    expect(messages.map((message) => message.body)).toEqual([
+      "First",
+      "Second A",
+      "Second B",
+      "Third",
+    ]);
+    expect(messages.every((message) => message.visibility === "public")).toBe(
+      true,
+    );
+  });
+
+  it("keeps another organisation's thread and a missing session empty", async () => {
+    expect(
+      await listThreadMessages(claimsFor(ids.staffA), ids.orgA, ids.ticketB),
+    ).toEqual([]);
+    expect(
+      await listThreadMessages(claimsFor(ids.customerB), ids.orgB, ids.ticketA),
+    ).toEqual([]);
+    expect(await listThreadMessages(null, ids.orgA, ids.ticketA)).toEqual([]);
+  });
+
+  it("keeps a deleted author without a membership row as Deleted User", async () => {
+    const messages = await listThreadMessages(
+      claimsFor(ids.staffA),
+      ids.orgA,
+      ids.ticketDeletedAuthor,
+    );
+
+    expect(messages).toEqual([
+      {
+        id: ids.messageDeletedAuthor,
+        body: "Author gone",
+        createdAt: "2026-12-05T10:00:05.000Z",
+        visibility: "public",
+        author: { displayName: "Deleted User", isDeleted: true },
+      },
+    ]);
   });
 });

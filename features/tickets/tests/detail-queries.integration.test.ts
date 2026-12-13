@@ -5,7 +5,7 @@ import { getPool } from "../../../lib/db/client";
 import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
 import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
 import { listPublicMessages } from "../../conversations/queries";
-import { getTicketDetail } from "../queries";
+import { getStaffTicketDetail, getTicketDetail } from "../queries";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -61,7 +61,7 @@ beforeAll(async () => {
   await postgres.query(
     `insert into public.profiles (id, display_name, is_deleted) values
        ($1, 'Customer A', false),
-       ($2, 'Other Customer A', false),
+       ($2, 'Other Customer A', true),
        ($3, 'Staff A', false),
        ($4, 'Customer B', false),
        ($5, 'Gone Author', true)`,
@@ -96,11 +96,15 @@ beforeAll(async () => {
   );
   await postgres.query(
     `insert into public.tickets
-       (id, organization_id, number, customer_user_id, subject, status, created_at, updated_at)
+       (id, organization_id, number, customer_user_id, subject, status, priority,
+        assignee_user_id, created_at, updated_at)
      values
-       ($1, $4, 1, $6, 'My request', 'open', '2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z'),
-       ($2, $4, 2, $7, 'Other customer request', 'open', '2026-12-02T10:00:00Z', '2026-12-02T11:00:00Z'),
-       ($3, $5, 1, $8, 'Other organisation request', 'open', '2026-12-03T10:00:00Z', '2026-12-03T11:00:00Z')`,
+       ($1, $4, 1, $6, 'My request', 'open', 'high', $9,
+        '2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z'),
+       ($2, $4, 2, $7, 'Other customer request', 'open', 'normal', null,
+        '2026-12-02T10:00:00Z', '2026-12-02T11:00:00Z'),
+       ($3, $5, 1, $8, 'Other organisation request', 'open', 'normal', null,
+        '2026-12-03T10:00:00Z', '2026-12-03T11:00:00Z')`,
     [
       ids.ticketOwn,
       ids.ticketOtherCustomer,
@@ -110,6 +114,7 @@ beforeAll(async () => {
       ids.customerA,
       ids.otherCustomerA,
       ids.customerB,
+      ids.staffA,
     ],
   );
   await postgres.query(
@@ -215,5 +220,53 @@ describe("getTicketDetail", () => {
       ),
     ).toEqual([]);
     expect(await listPublicMessages(null, ids.orgA, ids.ticketOwn)).toEqual([]);
+  });
+});
+
+describe("getStaffTicketDetail", () => {
+  it("returns the requester, assignee, priority, status and timestamps to staff", async () => {
+    const detail = await getStaffTicketDetail(
+      claimsFor(ids.staffA),
+      ids.orgA,
+      1,
+    );
+
+    expect(detail).toEqual({
+      id: ids.ticketOwn,
+      number: 1,
+      subject: "My request",
+      status: "open",
+      priority: "high",
+      createdAt: "2026-12-01T10:00:00.000Z",
+      updatedAt: "2026-12-01T11:00:00.000Z",
+      requester: { displayName: "Customer A", isDeleted: false },
+      assignee: { displayName: "Staff A" },
+    });
+  });
+
+  it("maps a deleted requester and returns a null assignee when unassigned", async () => {
+    const detail = await getStaffTicketDetail(
+      claimsFor(ids.staffA),
+      ids.orgA,
+      2,
+    );
+
+    expect(detail).toMatchObject({
+      requester: { displayName: "Deleted User", isDeleted: true },
+      assignee: null,
+    });
+  });
+
+  it("returns null for a customer, another organisation, an unknown number and no session", async () => {
+    expect(
+      await getStaffTicketDetail(claimsFor(ids.customerA), ids.orgA, 1),
+    ).toBeNull();
+    expect(
+      await getStaffTicketDetail(claimsFor(ids.staffA), ids.orgB, 1),
+    ).toBeNull();
+    expect(
+      await getStaffTicketDetail(claimsFor(ids.staffA), ids.orgA, 999),
+    ).toBeNull();
+    expect(await getStaffTicketDetail(null, ids.orgA, 1)).toBeNull();
   });
 });
