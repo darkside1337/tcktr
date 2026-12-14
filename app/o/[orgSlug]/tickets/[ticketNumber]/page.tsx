@@ -2,8 +2,9 @@ import { notFound } from "next/navigation";
 import { requireTicketPage } from "../require-ticket-page";
 import { MessageEntry } from "../../../../../features/conversations/components/message-entry";
 import { ReplyComposerLive } from "../../../../../features/conversations/components/reply-composer-live";
-import { StaffClosedNotice } from "../../../../../features/conversations/components/staff-closed-notice";
+import { StaffClosedNoticeLive } from "../../../../../features/conversations/components/staff-closed-notice-live";
 import { StaffTicketFailure } from "../../../../../features/conversations/components/staff-ticket-failure";
+import { StatusActionLive } from "../../../../../features/conversations/components/status-action-live";
 import { StaffTicketHead } from "../../../../../features/conversations/components/staff-ticket-head";
 import {
   TicketDetailsAction,
@@ -32,7 +33,6 @@ import {
   type TicketDetail,
 } from "../../../../../features/tickets/queries";
 import { isStaffRole } from "../../../../../lib/permissions/roles";
-import { QuietAction } from "../../../../../components/shared/quiet-action";
 
 export const dynamic = "force-dynamic";
 
@@ -63,11 +63,13 @@ function CustomerTicketDetail({
   detail,
   messages,
   initialIdempotencyKey,
+  reviewHref,
 }: {
   organizationSlug: string;
   detail: TicketDetail;
   messages: PublicMessage[];
   initialIdempotencyKey: string;
+  reviewHref: string;
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col md:py-8">
@@ -102,6 +104,8 @@ function CustomerTicketDetail({
             <RequestComposerLive
               orgSlug={organizationSlug}
               ticketId={detail.id}
+              version={detail.version}
+              reviewHref={reviewHref}
               initialIdempotencyKey={initialIdempotencyKey}
             />
           </>
@@ -117,6 +121,7 @@ function StaffTicketDetailView({
   messages,
   backHref,
   initialIdempotencyKey,
+  reviewHref,
   assignment,
 }: {
   organizationSlug: string;
@@ -124,6 +129,7 @@ function StaffTicketDetailView({
   messages: ThreadMessage[];
   backHref: string;
   initialIdempotencyKey: string;
+  reviewHref: string;
   assignment: AssignmentProps;
 }) {
   return (
@@ -138,16 +144,13 @@ function StaffTicketDetailView({
 
       <TicketSummary ticket={detail} />
 
-      {detail.status === "closed" ? null : (
-        <div className="flex flex-col items-end px-4 md:hidden">
-          <QuietAction disabled className="h-11">
-            Close ticket
-          </QuietAction>
-          <p className="text-[13px] leading-5 text-muted-foreground">
-            Changing the status arrives in a later release.
-          </p>
-        </div>
-      )}
+      <StatusActionLive
+        status={detail.status}
+        orgSlug={organizationSlug}
+        ticketId={detail.id}
+        version={detail.version}
+        reviewHref={reviewHref}
+      />
 
       <div className="flex min-h-0 flex-1 flex-col px-0 md:px-8 md:pb-8">
         <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
@@ -167,17 +170,21 @@ function StaffTicketDetailView({
               ))}
             </ul>
 
-            {detail.status === "closed" ? (
-              <StaffClosedNotice />
-            ) : (
-              <div className="shrink-0 bg-card">
-                <ReplyComposerLive
-                  orgSlug={organizationSlug}
-                  ticketId={detail.id}
-                  initialIdempotencyKey={initialIdempotencyKey}
-                />
-              </div>
-            )}
+            <StaffClosedNoticeLive
+              closed={detail.status === "closed"}
+              orgSlug={organizationSlug}
+              ticketId={detail.id}
+              version={detail.version}
+              reviewHref={reviewHref}
+            >
+              <ReplyComposerLive
+                orgSlug={organizationSlug}
+                ticketId={detail.id}
+                version={detail.version}
+                reviewHref={reviewHref}
+                initialIdempotencyKey={initialIdempotencyKey}
+              />
+            </StaffClosedNoticeLive>
           </section>
 
           <TicketRail ticket={detail} assignment={assignment} />
@@ -241,6 +248,7 @@ export default async function TicketDetailPage({
         detail={detail}
         messages={messages}
         initialIdempotencyKey={replyIdempotencyKey}
+        reviewHref={customerRetryHref}
       />
     );
   }
@@ -284,6 +292,7 @@ export default async function TicketDetailPage({
       messages={messages}
       backHref={queueBackHref(organization.slug, from)}
       initialIdempotencyKey={replyIdempotencyKey}
+      reviewHref={retryHref}
       assignment={{
         orgSlug: organization.slug,
         assignableStaff,

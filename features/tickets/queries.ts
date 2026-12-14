@@ -160,6 +160,7 @@ export type TicketDetail = {
   number: number;
   subject: string;
   status: TicketStatus;
+  version: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -169,6 +170,7 @@ type TicketDetailRow = {
   number: number;
   subject: string;
   status: string;
+  version: number;
   created_at: Date | string;
   updated_at: Date | string;
 };
@@ -188,7 +190,7 @@ export async function getTicketDetail(
 
   return withUserTransaction(verifiedClaims, async (tx) => {
     const rows = await tx.execute<TicketDetailRow>(
-      sql`select t.id, t.number, t.subject, t.status, t.created_at, t.updated_at
+      sql`select t.id, t.number, t.subject, t.status, t.version, t.created_at, t.updated_at
             from public.tickets t
            where t.organization_id = ${organizationId}
              and t.number = ${ticketNumber}
@@ -207,6 +209,7 @@ export async function getTicketDetail(
       number: row.number,
       subject: row.subject,
       status: row.status as TicketStatus,
+      version: row.version,
       createdAt: new Date(row.created_at).toISOString(),
       updatedAt: new Date(row.updated_at).toISOString(),
     };

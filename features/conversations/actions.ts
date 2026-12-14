@@ -11,6 +11,7 @@ import {
   RateLimitError,
   UnauthenticatedError,
   ValidationError,
+  VersionConflictError,
 } from "../../lib/observability/errors";
 import { formatRetryAfterMinutes } from "../../lib/rate-limit";
 import { resolveOrganizationForClaims } from "../../lib/tenant/resolve-organization";
@@ -29,8 +30,11 @@ const PUBLIC_SEND_FAILURE_NOTICE =
 const INTERNAL_SEND_FAILURE_NOTICE =
   "Your note could not be saved. Nothing was saved. Try again.";
 const CUSTOMER_CLOSED_NOTICE = "This request is closed. Staff can reopen it.";
-const STAFF_CLOSED_NOTICE =
-  "This ticket is closed. Reopening arrives in a later release.";
+const STAFF_CLOSED_NOTICE = "This ticket is closed. Reopen it to reply.";
+const STAFF_CONFLICT_BODY =
+  "A teammate updated the ticket after you opened it. Review the latest before you send your reply.";
+const CUSTOMER_CONFLICT_BODY =
+  "Staff updated your request after you opened it. Review the latest before you send your reply.";
 const TICKET_DETAIL_PATH = "/o/[orgSlug]/tickets/[ticketNumber]";
 
 export type ReplyActionState =
@@ -40,11 +44,13 @@ export type ReplyActionState =
       code:
         | "validation"
         | "closed"
+        | "conflict"
         | "forbidden"
         | "rate-limit"
         | "unauthenticated"
         | "unknown";
       notice: string;
+      body?: string;
       fieldErrors: ReplyFieldErrors;
       values: {
         body: string;
@@ -79,6 +85,7 @@ type RawReplyFormValues = {
   body: string;
   visibility: string;
   idempotencyKey: string;
+  version: string;
 };
 
 function readRawValues(formData: FormData): RawReplyFormValues {
@@ -86,6 +93,7 @@ function readRawValues(formData: FormData): RawReplyFormValues {
     body: stringField(formData, "body"),
     visibility: stringField(formData, "visibility"),
     idempotencyKey: stringField(formData, "idempotencyKey"),
+    version: stringField(formData, "version"),
   };
 }
 
@@ -122,7 +130,11 @@ function errorState(
   values: ReplyFormValues,
   notice: string,
   fieldErrors: ReplyFieldErrors = {},
+  body?: string,
 ): ReplyActionState {
+  if (body !== undefined) {
+    return { status: "error", code, notice, body, fieldErrors, values };
+  }
   return { status: "error", code, fieldErrors, notice, values };
 }
 
@@ -169,6 +181,17 @@ export async function replyAction(
   } catch (error) {
     if (error instanceof ValidationError) {
       return errorState("validation", values, VALIDATION_SUMMARY_NOTICE);
+    }
+    if (error instanceof VersionConflictError) {
+      return errorState(
+        "conflict",
+        values,
+        isCustomer
+          ? "This request changed while you were working"
+          : "This ticket changed while you were working",
+        {},
+        isCustomer ? CUSTOMER_CONFLICT_BODY : STAFF_CONFLICT_BODY,
+      );
     }
     if (error instanceof ConflictError) {
       return errorState(

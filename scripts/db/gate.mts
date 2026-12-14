@@ -78,7 +78,9 @@ const expectedFunctions = [
   "consume_rate_limit",
   "create_organization",
   "current_user_id",
+  "enforce_ticket_change_audit",
   "enforce_ticket_membership_roles",
+  "enforce_ticket_status_transitions",
   "ensure_profile",
   "is_active_admin_or_owner",
   "is_active_customer",
@@ -99,6 +101,8 @@ const expectedTriggers = [
   "profiles_set_updated_at",
   "tickets_assign_number",
   "tickets_enforce_membership_roles",
+  "tickets_enforce_status_transitions",
+  "tickets_require_change_audit",
   "tickets_set_updated_at",
 ];
 

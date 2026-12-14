@@ -1,5 +1,5 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { z, type ZodType } from "zod";
 import {
   withUserTransaction,
@@ -10,9 +10,11 @@ import {
   ConflictError,
   ForbiddenError,
   IneligibleAssigneeError,
+  InvalidTicketChangeError,
   NotFoundError,
   UnauthenticatedError,
   ValidationError,
+  VersionConflictError,
 } from "../../lib/observability/errors";
 import {
   consumeRateLimit,
@@ -20,6 +22,7 @@ import {
 } from "../../lib/rate-limit";
 import {
   canChangeAssignee,
+  CAPABILITY_MATRIX,
   isEligibleAssignee,
 } from "../../lib/permissions/matrix";
 import type {
@@ -31,9 +34,14 @@ import {
   ASSIGNEE_UNASSIGNED,
   assignmentInputSchema,
   createTicketInputSchema,
+  ticketUpdateInputSchema,
   type AssignmentInput,
   type CreateTicketInput,
+  type TicketPriority,
+  type TicketStatus,
+  type TicketUpdateInput,
 } from "./schemas";
+import { canTransitionStatus } from "./domain/transitions";
 
 export type CreatedTicket = {
   id: string;
@@ -103,6 +111,69 @@ async function currentUserId(tx: DbTransaction): Promise<string> {
     throw new UnauthenticatedError();
   }
   return id;
+}
+
+type ActiveActorRow = {
+  role: string;
+  status: string;
+};
+
+// Authority comes from the current membership row, never the layout or the
+// ticket read.
+async function readActiveActor(
+  tx: DbTransaction,
+  organizationId: string,
+): Promise<{ userId: string; actor: ActiveActorRow }> {
+  const userId = await currentUserId(tx);
+  const actorRows = await tx.execute<ActiveActorRow>(
+    sql`select m.role, m.status
+          from public.memberships m
+         where m.organization_id = ${organizationId}
+           and m.user_id = ${userId}
+         limit 1`,
+    "objects",
+  );
+  const actor = actorRows[0];
+  if (!actor) {
+    throw new NotFoundError();
+  }
+  if (actor.status !== "active") {
+    throw new ForbiddenError();
+  }
+  return { userId, actor };
+}
+
+async function insertTicketAuditEvent(
+  tx: DbTransaction,
+  {
+    organizationId,
+    ticketId,
+    actorUserId,
+    eventType,
+    payload,
+  }: {
+    organizationId: string;
+    ticketId: string;
+    actorUserId: string;
+    eventType: string;
+    payload: SQL;
+  },
+): Promise<void> {
+  await tx.execute(sql`
+    insert into public.audit_events
+      (organization_id, ticket_id, actor_user_id, actor_type, entity_type,
+       entity_id, event_type, payload)
+    values (
+      ${organizationId},
+      ${ticketId},
+      ${actorUserId},
+      'user',
+      'ticket',
+      ${ticketId},
+      ${eventType},
+      ${payload}
+    )
+  `);
 }
 
 async function isActiveCustomer(
@@ -314,11 +385,6 @@ export type AssignTicketTransactionInput = {
   input: AssignmentInput;
 };
 
-type AssignmentActorRow = {
-  role: string;
-  status: string;
-};
-
 type AssignmentTicketRow = {
   id: string;
   version: number;
@@ -371,25 +437,7 @@ export async function assignTicketInTransaction(
   tx: DbTransaction,
   { organizationId, ticketId, input }: AssignTicketTransactionInput,
 ): Promise<AssignmentResult> {
-  const userId = await currentUserId(tx);
-
-  // Authority comes from the current membership row, never the layout or the
-  // ticket read.
-  const actorRows = await tx.execute<AssignmentActorRow>(
-    sql`select m.role, m.status
-          from public.memberships m
-         where m.organization_id = ${organizationId}
-           and m.user_id = ${userId}
-         limit 1`,
-    "objects",
-  );
-  const actor = actorRows[0];
-  if (!actor) {
-    throw new NotFoundError();
-  }
-  if (actor.status !== "active") {
-    throw new ForbiddenError();
-  }
+  const { userId, actor } = await readActiveActor(tx, organizationId);
 
   // The row lock serializes concurrent assignment attempts on this ticket.
   const ticketRows = await tx.execute<AssignmentTicketRow>(
@@ -529,6 +577,197 @@ export async function assignTicket(
 
   return withUserTransaction(verifiedClaims, (tx) =>
     assignTicketInTransaction(tx, {
+      organizationId: organization.data,
+      ticketId: parsedTicketId,
+      input: parsedInput,
+    }),
+  );
+}
+
+export type TicketUpdateResult = {
+  status: TicketStatus;
+  priority: TicketPriority;
+  version: number;
+  changed: boolean;
+};
+
+type TicketUpdateTicketRow = {
+  id: string;
+  status: string;
+  priority: string;
+  version: number;
+  resolved_at: Date | string | null;
+  closed_at: Date | string | null;
+};
+
+// One logical status or priority change: authorization, row lock, capability,
+// version conflict, state validation, CAS update and exactly one audit event.
+// Exported so the atomicity and two-connection tests exercise the real
+// transaction body.
+export async function updateTicketInTransaction(
+  tx: DbTransaction,
+  {
+    organizationId,
+    ticketId,
+    input,
+  }: {
+    organizationId: string;
+    ticketId: string;
+    input: TicketUpdateInput;
+  },
+): Promise<TicketUpdateResult> {
+  const { userId, actor } = await readActiveActor(tx, organizationId);
+
+  const ticketRows = await tx.execute<TicketUpdateTicketRow>(
+    sql`select t.id, t.status, t.priority, t.version, t.resolved_at, t.closed_at
+          from public.tickets t
+         where t.organization_id = ${organizationId}
+           and t.id = ${ticketId}
+         for update`,
+    "objects",
+  );
+  const ticket = ticketRows[0];
+  if (!ticket) {
+    throw new NotFoundError();
+  }
+
+  const role = actor.role as OrganizationRole;
+  if (input.field === "status") {
+    if (CAPABILITY_MATRIX.change_ticket_status[role] !== "transition-matrix") {
+      throw new ForbiddenError();
+    }
+  } else if (CAPABILITY_MATRIX.change_ticket_priority[role] !== "yes") {
+    throw new ForbiddenError();
+  }
+
+  if (ticket.version !== input.version) {
+    throw new VersionConflictError();
+  }
+
+  if (input.field === "status") {
+    const currentStatus = ticket.status as TicketStatus;
+    const targetStatus = input.status;
+    if (!canTransitionStatus(currentStatus, targetStatus, "staff")) {
+      throw new InvalidTicketChangeError();
+    }
+
+    const updated = await tx.execute<{ version: number }>(
+      sql`update public.tickets t
+             set status = ${targetStatus},
+                 resolved_at = case
+                   when ${targetStatus} = 'resolved' then now()
+                   when ${targetStatus} = 'open' then null
+                   else t.resolved_at
+                 end,
+                 closed_at = case
+                   when ${targetStatus} = 'closed' then now()
+                   when ${targetStatus} = 'open' then null
+                   when ${targetStatus} = 'resolved' then null
+                   else t.closed_at
+                 end,
+                 version = version + 1
+           where t.id = ${ticketId}
+             and t.organization_id = ${organizationId}
+             and t.version = ${input.version}
+         returning t.version`,
+      "objects",
+    );
+    const newVersion = updated[0]?.version;
+    if (newVersion === undefined) {
+      throw new VersionConflictError();
+    }
+
+    await insertTicketAuditEvent(tx, {
+      organizationId,
+      ticketId,
+      actorUserId: userId,
+      eventType: "ticket.status_changed",
+      payload: sql`jsonb_build_object(
+        'from_status', ${currentStatus}::text,
+        'to_status', ${targetStatus}::text
+      )`,
+    });
+
+    return {
+      status: targetStatus,
+      priority: ticket.priority as TicketPriority,
+      version: newVersion,
+      changed: true,
+    };
+  }
+
+  if (ticket.status === "closed") {
+    throw new InvalidTicketChangeError();
+  }
+
+  const targetPriority = input.priority;
+  if (ticket.priority === targetPriority) {
+    return {
+      status: ticket.status as TicketStatus,
+      priority: ticket.priority as TicketPriority,
+      version: ticket.version,
+      changed: false,
+    };
+  }
+
+  const updated = await tx.execute<{ version: number }>(
+    sql`update public.tickets
+           set priority = ${targetPriority},
+               version = version + 1
+         where id = ${ticketId}
+           and organization_id = ${organizationId}
+           and version = ${input.version}
+       returning version`,
+    "objects",
+  );
+  const newVersion = updated[0]?.version;
+  if (newVersion === undefined) {
+    throw new VersionConflictError();
+  }
+
+  await insertTicketAuditEvent(tx, {
+    organizationId,
+    ticketId,
+    actorUserId: userId,
+    eventType: "ticket.priority_changed",
+    payload: sql`jsonb_build_object(
+      'from_priority', ${ticket.priority}::text,
+      'to_priority', ${targetPriority}::text
+    )`,
+  });
+
+  return {
+    status: ticket.status as TicketStatus,
+    priority: targetPriority,
+    version: newVersion,
+    changed: true,
+  };
+}
+
+export async function updateTicket(
+  verifiedClaims: VerifiedClaims | null,
+  organizationId: string,
+  ticketId: string,
+  input: TicketUpdateInput,
+): Promise<TicketUpdateResult> {
+  if (!verifiedClaims) {
+    throw new UnauthenticatedError();
+  }
+
+  const organization = organizationIdSchema.safeParse(organizationId);
+  if (!organization.success) {
+    throw new NotFoundError();
+  }
+
+  const parsedTicketId = parseOrThrow(z.uuid(), ticketId, "Invalid ticket id");
+  const parsedInput = parseOrThrow(
+    ticketUpdateInputSchema,
+    input,
+    "Invalid ticket update",
+  );
+
+  return withUserTransaction(verifiedClaims, (tx) =>
+    updateTicketInTransaction(tx, {
       organizationId: organization.data,
       ticketId: parsedTicketId,
       input: parsedInput,

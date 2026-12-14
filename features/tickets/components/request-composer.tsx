@@ -5,6 +5,7 @@ import { Textarea } from "../../../components/ui/textarea";
 export type RequestComposerProps = {
   draft?: string;
   pending?: boolean;
+  held?: boolean;
   bodyError?: string;
   notice?: ReactNode;
   onDraftChange?: (value: string) => void;
@@ -20,6 +21,7 @@ export type RequestComposerProps = {
 export function RequestComposer({
   draft = "",
   pending = false,
+  held = false,
   bodyError,
   notice,
   onDraftChange,
@@ -61,10 +63,10 @@ export function RequestComposer({
       >
         <Button
           type="submit"
-          disabled={pending}
+          disabled={pending || held}
           className="[@media(pointer:coarse)]:h-11 max-sm:w-full"
         >
-          {pending ? "Sending reply" : "Send reply"}
+          {pending && !held ? "Sending reply" : "Send reply"}
         </Button>
       </div>
     </section>

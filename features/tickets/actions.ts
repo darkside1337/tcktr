@@ -11,15 +11,21 @@ import {
   IneligibleAssigneeError,
   RateLimitError,
   UnauthenticatedError,
+  VersionConflictError,
 } from "../../lib/observability/errors";
 import { formatRetryAfterMinutes } from "../../lib/rate-limit";
-import { resolveOrganizationForClaims } from "../../lib/tenant/resolve-organization";
-import { assignTicket, createTicket } from "./mutations";
+import {
+  resolveOrganizationForClaims,
+  type ResolvedOrganization,
+} from "../../lib/tenant/resolve-organization";
+import { assignTicket, createTicket, updateTicket } from "./mutations";
 import {
   assignmentInputSchema,
   createTicketInputSchema,
+  ticketUpdateInputSchema,
   type AssignTicketActionState,
   type TicketFieldErrors,
+  type UpdateTicketActionState,
 } from "./schemas";
 
 const VALIDATION_SUMMARY_NOTICE = "Check your request and try again.";
@@ -28,6 +34,7 @@ const SESSION_EXPIRED_NOTICE =
 const CREATE_FAILURE_NOTICE =
   "Your request could not be created. Nothing was created. Try again.";
 const TICKETS_PATH = "/o/[orgSlug]/tickets";
+const TICKET_DETAIL_PATH = "/o/[orgSlug]/tickets/[ticketNumber]";
 
 export type CreateTicketActionState =
   | { status: "idle" }
@@ -52,6 +59,20 @@ export type CreateTicketActionState =
 // other feature actions. Actions never call getClaims() again.
 function claimsForUser(user: { id: string }): VerifiedClaims {
   return { sub: user.id, claims: { sub: user.id } };
+}
+
+async function resolveActiveOrganization(
+  claims: VerifiedClaims,
+  organizationSlug: string,
+): Promise<ResolvedOrganization> {
+  const organization = await resolveOrganizationForClaims(
+    claims,
+    organizationSlug,
+  );
+  if (!organization || organization.membership.status !== "active") {
+    throw new ForbiddenError();
+  }
+  return organization;
 }
 
 type TicketFormValues = {
@@ -173,7 +194,11 @@ const ASSIGNMENT_FAILED_NOTICE = {
   body: "Nothing was changed. Try again.",
 } as const;
 
-const ASSIGNMENT_DETAIL_PATH = "/o/[orgSlug]/tickets/[ticketNumber]";
+const UNAUTHENTICATED_NOTICE = {
+  title: SESSION_EXPIRED_NOTICE,
+  body: "",
+  action: "sign-in",
+} as const;
 
 export async function assignTicketAction(
   _previous: AssignTicketActionState,
@@ -201,13 +226,10 @@ export async function assignTicketAction(
 
     const user = await requireUser();
     const claims = claimsForUser(user);
-    const organization = await resolveOrganizationForClaims(
+    const organization = await resolveActiveOrganization(
       claims,
       organizationSlug,
     );
-    if (!organization || organization.membership.status !== "active") {
-      throw new ForbiddenError();
-    }
 
     const result = await assignTicket(
       claims,
@@ -217,7 +239,7 @@ export async function assignTicketAction(
     );
 
     if (result.changed) {
-      revalidatePath(ASSIGNMENT_DETAIL_PATH, "page");
+      revalidatePath(TICKET_DETAIL_PATH, "page");
       revalidatePath(TICKETS_PATH, "page");
     }
 
@@ -253,11 +275,7 @@ export async function assignTicketAction(
       return {
         status: "error",
         code: "unauthenticated",
-        notice: {
-          title: SESSION_EXPIRED_NOTICE,
-          body: "",
-          action: "sign-in",
-        },
+        notice: UNAUTHENTICATED_NOTICE,
       };
     }
 
@@ -265,6 +283,111 @@ export async function assignTicketAction(
       status: "error",
       code: "failed",
       notice: ASSIGNMENT_FAILED_NOTICE,
+    };
+  }
+}
+
+const UPDATE_GENERIC_FAILURE_NOTICE = {
+  title: "The ticket could not be updated",
+  body: "Nothing was changed. Try again.",
+} as const;
+const UPDATE_STATUS_FAILURE_NOTICE = {
+  title: "The status could not be changed",
+  body: "Nothing was changed. Try again.",
+} as const;
+const UPDATE_PRIORITY_FAILURE_NOTICE = {
+  title: "The priority could not be changed",
+  body: "Nothing was changed. Try again.",
+} as const;
+const UPDATE_CONFLICT_NOTICE = {
+  title: "This ticket changed while you were working",
+  body: "A teammate updated the ticket after you opened it. Review the latest before making changes.",
+  action: "review-latest",
+} as const;
+
+export async function updateTicketAction(
+  _previous: UpdateTicketActionState,
+  formData: FormData,
+): Promise<UpdateTicketActionState> {
+  const organizationSlug = stringField(formData, "orgSlug");
+  const rawField = stringField(formData, "field");
+  const rawInput =
+    rawField === "status"
+      ? {
+          field: "status",
+          status: stringField(formData, "status"),
+          version: stringField(formData, "version"),
+        }
+      : rawField === "priority"
+        ? {
+            field: "priority",
+            priority: stringField(formData, "priority"),
+            version: stringField(formData, "version"),
+          }
+        : { field: rawField, version: stringField(formData, "version") };
+
+  const parsedTicketId = z.uuid().safeParse(stringField(formData, "ticketId"));
+  const parsedInput = ticketUpdateInputSchema.safeParse(rawInput);
+  if (!parsedTicketId.success || !parsedInput.success) {
+    return {
+      status: "error",
+      code: "failed",
+      notice: UPDATE_GENERIC_FAILURE_NOTICE,
+    };
+  }
+  const ticketId = parsedTicketId.data;
+  const input = parsedInput.data;
+
+  try {
+    const user = await requireUser();
+    const claims = claimsForUser(user);
+    const organization = await resolveActiveOrganization(
+      claims,
+      organizationSlug,
+    );
+
+    const result = await updateTicket(
+      claims,
+      organization.organization.id,
+      ticketId,
+      input,
+    );
+
+    if (result.changed) {
+      revalidatePath(TICKET_DETAIL_PATH, "page");
+      revalidatePath(TICKETS_PATH, "page");
+    }
+
+    return {
+      status: "updated",
+      field: input.field,
+      ticketStatus: result.status,
+      priority: result.priority,
+      version: result.version,
+      changed: result.changed,
+    };
+  } catch (error) {
+    if (error instanceof VersionConflictError) {
+      return {
+        status: "error",
+        code: "conflict",
+        notice: UPDATE_CONFLICT_NOTICE,
+      };
+    }
+    if (error instanceof UnauthenticatedError) {
+      return {
+        status: "error",
+        code: "unauthenticated",
+        notice: UNAUTHENTICATED_NOTICE,
+      };
+    }
+    return {
+      status: "error",
+      code: "failed",
+      notice:
+        input.field === "priority"
+          ? UPDATE_PRIORITY_FAILURE_NOTICE
+          : UPDATE_STATUS_FAILURE_NOTICE,
     };
   }
 }

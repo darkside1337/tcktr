@@ -24,6 +24,7 @@ import {
   RateLimitError,
   UnauthenticatedError,
   ValidationError,
+  VersionConflictError,
 } from "../../../lib/observability/errors";
 import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
 import { listThreadMessages } from "../queries";
@@ -191,6 +192,7 @@ function replyInput(overrides: Partial<ReplyInput> = {}): ReplyInput {
     body: "A reply body",
     visibility: "public",
     idempotencyKey: randomUUID(),
+    version: 1,
     ...overrides,
   };
 }
@@ -568,6 +570,135 @@ describe("createReply on a closed ticket", () => {
     expect(after).toEqual(before);
     expect(await messageCount(workspace.closedTicketId)).toBe(0);
     expect(await auditRowsFor(workspace.closedTicketId)).toHaveLength(0);
+  });
+});
+
+describe("createReply version conflicts", () => {
+  it("rejects a stale customer reply with nothing written", async () => {
+    const workspace = await seedWorkspace();
+    const before = await ticketState(workspace.waitingTicketId);
+
+    await expect(
+      createReply(
+        claimsFor(workspace.customerAId),
+        workspace.organizationId,
+        workspace.waitingTicketId,
+        replyInput({ body: "Stale reply", version: 999 }),
+      ),
+    ).rejects.toBeInstanceOf(VersionConflictError);
+
+    expect(await ticketState(workspace.waitingTicketId)).toEqual(before);
+    expect(await messageCount(workspace.waitingTicketId)).toBe(0);
+    expect(await auditRowsFor(workspace.waitingTicketId)).toHaveLength(0);
+  });
+
+  it("rejects a stale staff reply with nothing written", async () => {
+    const workspace = await seedWorkspace();
+    const before = await ticketState(workspace.openTicketId);
+
+    await expect(
+      createReply(
+        claimsFor(workspace.ownerId),
+        workspace.organizationId,
+        workspace.openTicketId,
+        replyInput({
+          body: "Stale staff reply",
+          visibility: "internal",
+          version: 999,
+        }),
+      ),
+    ).rejects.toBeInstanceOf(VersionConflictError);
+
+    expect(await ticketState(workspace.openTicketId)).toEqual(before);
+    expect(await messageCount(workspace.openTicketId)).toBe(0);
+    expect(await auditRowsFor(workspace.openTicketId)).toHaveLength(0);
+  });
+
+  it("checks closed before version and authorization before closed", async () => {
+    const workspace = await seedWorkspace();
+    const before = await ticketState(workspace.closedTicketId);
+
+    const staffPublic = await createReply(
+      claimsFor(workspace.ownerId),
+      workspace.organizationId,
+      workspace.closedTicketId,
+      replyInput({ body: "Closed staff", version: 999 }),
+    ).catch((caught: unknown) => caught);
+    expect(staffPublic).toBeInstanceOf(ConflictError);
+    expect(staffPublic).not.toBeInstanceOf(VersionConflictError);
+
+    const staffInternal = await createReply(
+      claimsFor(workspace.ownerId),
+      workspace.organizationId,
+      workspace.closedTicketId,
+      replyInput({
+        body: "Closed internal",
+        visibility: "internal",
+        version: 999,
+      }),
+    ).catch((caught: unknown) => caught);
+    expect(staffInternal).toBeInstanceOf(ConflictError);
+    expect(staffInternal).not.toBeInstanceOf(VersionConflictError);
+
+    const customerPublic = await createReply(
+      claimsFor(workspace.customerAId),
+      workspace.organizationId,
+      workspace.closedTicketId,
+      replyInput({ body: "Closed customer", version: 999 }),
+    ).catch((caught: unknown) => caught);
+    expect(customerPublic).toBeInstanceOf(ConflictError);
+    expect(customerPublic).not.toBeInstanceOf(VersionConflictError);
+
+    const customerInternal = await createReply(
+      claimsFor(workspace.customerAId),
+      workspace.organizationId,
+      workspace.closedTicketId,
+      replyInput({
+        body: "Closed internal",
+        visibility: "internal",
+        version: 999,
+      }),
+    ).catch((caught: unknown) => caught);
+    expect(customerInternal).toBeInstanceOf(ForbiddenError);
+
+    const staleOpen = await createReply(
+      claimsFor(workspace.customerAId),
+      workspace.organizationId,
+      workspace.openTicketId,
+      replyInput({ body: "Stale open", version: 999 }),
+    ).catch((caught: unknown) => caught);
+    expect(staleOpen).toBeInstanceOf(VersionConflictError);
+
+    expect(await ticketState(workspace.closedTicketId)).toEqual(before);
+    expect(await messageCount(workspace.closedTicketId)).toBe(0);
+    expect(await messageCount(workspace.openTicketId)).toBe(0);
+  });
+
+  it("returns VersionConflictError before the limiter at the 30-message limit", async () => {
+    const workspace = await seedWorkspace();
+    for (let index = 0; index < 30; index += 1) {
+      await createReply(
+        claimsFor(workspace.ownerId),
+        workspace.organizationId,
+        workspace.openTicketId,
+        replyInput({
+          body: `Message ${index + 1}`,
+          visibility: index % 2 === 0 ? "public" : "internal",
+        }),
+      );
+    }
+    expect(await messageCount(workspace.openTicketId)).toBe(30);
+
+    await expect(
+      createReply(
+        claimsFor(workspace.ownerId),
+        workspace.organizationId,
+        workspace.openTicketId,
+        replyInput({ body: "Message 31 stale", version: 999 }),
+      ),
+    ).rejects.toBeInstanceOf(VersionConflictError);
+
+    expect(await messageCount(workspace.openTicketId)).toBe(30);
   });
 });
 

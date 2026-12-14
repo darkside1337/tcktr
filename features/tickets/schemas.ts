@@ -149,9 +149,11 @@ export type AssignmentInput = {
   version: number;
 };
 
+const versionSchema = z.coerce.number().int().min(1);
+
 export const assignmentInputSchema: z.ZodType<AssignmentInput> = z.object({
   assigneeUserId: z.union([z.literal(ASSIGNEE_UNASSIGNED), z.uuid()]),
-  version: z.coerce.number().int().min(1),
+  version: versionSchema,
 });
 
 export type AssignmentNotice = {
@@ -170,6 +172,47 @@ export type AssignTicketActionState =
   | {
       status: "updated";
       assignee: { userId: string; displayName: string } | null;
+      version: number;
+      changed: boolean;
+    };
+
+export type StatusUpdateInput = { status: TicketStatus; version: number };
+export type PriorityUpdateInput = { priority: TicketPriority; version: number };
+
+export type TicketUpdateInput =
+  | ({ field: "status" } & StatusUpdateInput)
+  | ({ field: "priority" } & PriorityUpdateInput);
+
+export const statusUpdateInputSchema = z.object({
+  status: z.enum(TICKET_STATUSES),
+  version: versionSchema,
+}) satisfies z.ZodType<StatusUpdateInput>;
+
+export const priorityUpdateInputSchema = z.object({
+  priority: z.enum(TICKET_PRIORITIES),
+  version: versionSchema,
+}) satisfies z.ZodType<PriorityUpdateInput>;
+
+export const ticketUpdateInputSchema: z.ZodType<TicketUpdateInput> =
+  z.discriminatedUnion("field", [
+    statusUpdateInputSchema.extend({ field: z.literal("status") }),
+    priorityUpdateInputSchema.extend({ field: z.literal("priority") }),
+  ]);
+
+export type TicketMutationNotice = AssignmentNotice;
+
+export type UpdateTicketActionState =
+  | { status: "idle" }
+  | {
+      status: "error";
+      code: "conflict" | "unauthenticated" | "failed";
+      notice: TicketMutationNotice;
+    }
+  | {
+      status: "updated";
+      field: "status" | "priority";
+      ticketStatus: TicketStatus;
+      priority: TicketPriority;
       version: number;
       changed: boolean;
     };
