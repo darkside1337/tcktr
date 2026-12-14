@@ -134,29 +134,25 @@ export function ReplyComposerLive({
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      {expired ? (
-        <form action={formAction} ref={formRef}>
-          <input type="hidden" name="orgSlug" value={orgSlug} />
-          <input type="hidden" name="ticketId" value={ticketId} />
-          <input type="hidden" name="version" value={version} />
-          <input type="hidden" name="visibility" value={active} />
-          <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
-          <input type="hidden" name="body" value={state.values.body} />
+      <form action={formAction} ref={formRef}>
+        <input type="hidden" name="orgSlug" value={orgSlug} />
+        <input type="hidden" name="ticketId" value={ticketId} />
+        <input type="hidden" name="version" value={version} />
+        <input type="hidden" name="visibility" value={active} />
+        <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+        <input
+          type="hidden"
+          name="body"
+          value={expired ? state.values.body : drafts[active]}
+        />
+        {expired ? (
           <ReplyComposerExpired
             draft={state.values.body}
             signInHref={signInHrefForCurrentUrl()}
             destinationHref={`/o/${orgSlug}/tickets`}
             destinationLabel="Go to the queue"
           />
-        </form>
-      ) : (
-        <form action={formAction} ref={formRef}>
-          <input type="hidden" name="orgSlug" value={orgSlug} />
-          <input type="hidden" name="ticketId" value={ticketId} />
-          <input type="hidden" name="version" value={version} />
-          <input type="hidden" name="visibility" value={active} />
-          <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
-          <input type="hidden" name="body" value={drafts[active]} />
+        ) : (
           <ReplyComposer
             active={active}
             drafts={drafts}
@@ -192,8 +188,8 @@ export function ReplyComposerLive({
               ) : null
             }
           />
-        </form>
-      )}
+        )}
+      </form>
     </div>
   );
 }

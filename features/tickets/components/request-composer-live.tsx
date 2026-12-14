@@ -114,29 +114,25 @@ export function RequestComposerLive({
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      {expired ? (
-        <form action={formAction} ref={formRef}>
-          <input type="hidden" name="orgSlug" value={orgSlug} />
-          <input type="hidden" name="ticketId" value={ticketId} />
-          <input type="hidden" name="version" value={version} />
-          <input type="hidden" name="visibility" value="public" />
-          <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
-          <input type="hidden" name="body" value={state.values.body} />
+      <form action={formAction} ref={formRef}>
+        <input type="hidden" name="orgSlug" value={orgSlug} />
+        <input type="hidden" name="ticketId" value={ticketId} />
+        <input type="hidden" name="version" value={version} />
+        <input type="hidden" name="visibility" value="public" />
+        <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+        <input
+          type="hidden"
+          name="body"
+          value={expired ? state.values.body : draft}
+        />
+        {expired ? (
           <ReplyComposerExpired
             draft={state.values.body}
             signInHref={signInHrefForCurrentUrl()}
             destinationHref={`/o/${orgSlug}/tickets`}
             destinationLabel="Go to your requests"
           />
-        </form>
-      ) : (
-        <form action={formAction} ref={formRef}>
-          <input type="hidden" name="orgSlug" value={orgSlug} />
-          <input type="hidden" name="ticketId" value={ticketId} />
-          <input type="hidden" name="version" value={version} />
-          <input type="hidden" name="visibility" value="public" />
-          <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
-          <input type="hidden" name="body" value={draft} />
+        ) : (
           <RequestComposer
             draft={draft}
             pending={pending}
@@ -169,8 +165,8 @@ export function RequestComposerLive({
               ) : null
             }
           />
-        </form>
-      )}
+        )}
+      </form>
     </div>
   );
 }
