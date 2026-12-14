@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
   resolveOrganizationForClaims: vi.fn(),
   createTicket: vi.fn(),
+  assignTicket: vi.fn(),
   revalidatePath: vi.fn(),
   redirect: vi.fn(),
 }));
@@ -21,7 +22,10 @@ vi.mock("../../../lib/auth/server", () => ({
 vi.mock("../../../lib/tenant/resolve-organization", () => ({
   resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
 }));
-vi.mock("../mutations", () => ({ createTicket: mocks.createTicket }));
+vi.mock("../mutations", () => ({
+  createTicket: mocks.createTicket,
+  assignTicket: mocks.assignTicket,
+}));
 
 import { createTicketAction } from "../actions";
 

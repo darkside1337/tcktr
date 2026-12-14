@@ -237,10 +237,11 @@ describe("getStaffTicketDetail", () => {
       subject: "My request",
       status: "open",
       priority: "high",
+      version: 1,
       createdAt: "2026-12-01T10:00:00.000Z",
       updatedAt: "2026-12-01T11:00:00.000Z",
       requester: { displayName: "Customer A", isDeleted: false },
-      assignee: { displayName: "Staff A" },
+      assignee: { userId: ids.staffA, displayName: "Staff A" },
     });
   });
 

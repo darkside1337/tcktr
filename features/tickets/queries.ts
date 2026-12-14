@@ -270,6 +270,7 @@ type StaffTicketDetailRow = {
   subject: string;
   status: string;
   priority: string;
+  version: number;
   created_at: Date | string;
   updated_at: Date | string;
   assignee_user_id: string | null;
@@ -294,7 +295,7 @@ export async function getStaffTicketDetail(
 
   return withUserTransaction(verifiedClaims, async (tx) => {
     const rows = await tx.execute<StaffTicketDetailRow>(
-      sql`select t.id, t.number, t.subject, t.status, t.priority,
+      sql`select t.id, t.number, t.subject, t.status, t.priority, t.version,
                  t.created_at, t.updated_at, t.assignee_user_id,
                  requester.display_name as requester_display_name,
                  requester.is_deleted as requester_is_deleted,
@@ -325,7 +326,7 @@ export async function getStaffTicketDetail(
       subject: row.subject,
       status: row.status as TicketStatus,
       priority: row.priority as TicketPriority,
-      version: 0,
+      version: row.version,
       createdAt: new Date(row.created_at).toISOString(),
       updatedAt: new Date(row.updated_at).toISOString(),
       requester: {

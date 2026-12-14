@@ -2,19 +2,24 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import { requireUser } from "../../lib/auth/server";
 import type { VerifiedClaims } from "../../lib/db/with-user-transaction";
 import {
+  ConflictError,
   ForbiddenError,
+  IneligibleAssigneeError,
   RateLimitError,
   UnauthenticatedError,
 } from "../../lib/observability/errors";
 import { formatRetryAfterMinutes } from "../../lib/rate-limit";
 import { resolveOrganizationForClaims } from "../../lib/tenant/resolve-organization";
-import { createTicket } from "./mutations";
+import { assignTicket, createTicket } from "./mutations";
 import {
+  assignmentInputSchema,
   createTicketInputSchema,
   type AssignTicketActionState,
+  type AssignmentInput,
   type TicketFieldErrors,
 } from "./schemas";
 
@@ -164,9 +169,105 @@ export async function createTicketAction(
   redirect(`/o/${organizationSlug}/tickets/${created.number}`);
 }
 
+const ASSIGNMENT_FAILED_NOTICE = {
+  title: "The assignee could not be changed",
+  body: "Nothing was changed. Try again.",
+} as const;
+
+const ASSIGNMENT_DETAIL_PATH = "/o/[orgSlug]/tickets/[ticketNumber]";
+
 export async function assignTicketAction(
   _previous: AssignTicketActionState,
-  _formData: FormData,
+  formData: FormData,
 ): Promise<AssignTicketActionState> {
-  return { status: "idle" };
+  const organizationSlug = stringField(formData, "orgSlug");
+
+  let ticketId: string;
+  let input: AssignmentInput;
+  try {
+    const parsedTicketId = z
+      .uuid()
+      .safeParse(stringField(formData, "ticketId"));
+    const parsedInput = assignmentInputSchema.safeParse({
+      assigneeUserId: stringField(formData, "assigneeUserId"),
+      version: stringField(formData, "version"),
+    });
+    if (!parsedTicketId.success || !parsedInput.success) {
+      return {
+        status: "error",
+        code: "failed",
+        notice: ASSIGNMENT_FAILED_NOTICE,
+      };
+    }
+    ticketId = parsedTicketId.data;
+    input = parsedInput.data;
+
+    const user = await requireUser();
+    const claims = claimsForUser(user);
+    const organization = await resolveOrganizationForClaims(
+      claims,
+      organizationSlug,
+    );
+    if (!organization || organization.membership.status !== "active") {
+      throw new ForbiddenError();
+    }
+
+    const result = await assignTicket(
+      claims,
+      organization.organization.id,
+      ticketId,
+      input,
+    );
+
+    if (result.changed) {
+      revalidatePath(ASSIGNMENT_DETAIL_PATH, "page");
+      revalidatePath(TICKETS_PATH, "page");
+    }
+
+    return {
+      status: "updated",
+      assignee: result.assignee,
+      version: result.version,
+      changed: result.changed,
+    };
+  } catch (error) {
+    if (error instanceof IneligibleAssigneeError) {
+      return {
+        status: "error",
+        code: "ineligible",
+        notice: {
+          title: "That member is no longer eligible",
+          body: "Nothing was changed. Choose another assignee.",
+        },
+      };
+    }
+    if (error instanceof ConflictError) {
+      return {
+        status: "error",
+        code: "conflict",
+        notice: {
+          title: "This ticket changed while you were working",
+          body: "Review the latest before changing the assignee.",
+          action: "review-latest",
+        },
+      };
+    }
+    if (error instanceof UnauthenticatedError) {
+      return {
+        status: "error",
+        code: "unauthenticated",
+        notice: {
+          title: SESSION_EXPIRED_NOTICE,
+          body: "",
+          action: "sign-in",
+        },
+      };
+    }
+
+    return {
+      status: "error",
+      code: "failed",
+      notice: ASSIGNMENT_FAILED_NOTICE,
+    };
+  }
 }
