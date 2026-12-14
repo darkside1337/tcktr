@@ -12,7 +12,11 @@ import {
 import { formatRetryAfterMinutes } from "../../lib/rate-limit";
 import { resolveOrganizationForClaims } from "../../lib/tenant/resolve-organization";
 import { createTicket } from "./mutations";
-import { createTicketInputSchema, type TicketFieldErrors } from "./schemas";
+import {
+  createTicketInputSchema,
+  type AssignTicketActionState,
+  type TicketFieldErrors,
+} from "./schemas";
 
 const VALIDATION_SUMMARY_NOTICE = "Check your request and try again.";
 const SESSION_EXPIRED_NOTICE =
@@ -158,4 +162,11 @@ export async function createTicketAction(
 
   revalidatePath(TICKETS_PATH, "page");
   redirect(`/o/${organizationSlug}/tickets/${created.number}`);
+}
+
+export async function assignTicketAction(
+  _previous: AssignTicketActionState,
+  _formData: FormData,
+): Promise<AssignTicketActionState> {
+  return { status: "idle" };
 }

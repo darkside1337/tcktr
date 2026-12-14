@@ -17,7 +17,11 @@ import {
   TICKET_CREATE_RATE_LIMIT,
 } from "../../lib/rate-limit";
 import { organizationIdSchema } from "../organizations/schemas";
-import { createTicketInputSchema, type CreateTicketInput } from "./schemas";
+import {
+  createTicketInputSchema,
+  type AssignmentInput,
+  type CreateTicketInput,
+} from "./schemas";
 
 export type CreatedTicket = {
   id: string;
@@ -284,4 +288,19 @@ export async function createTicket(
 
     throw error;
   }
+}
+
+export type AssignmentResult = {
+  assignee: { userId: string; displayName: string } | null;
+  version: number;
+  changed: boolean;
+};
+
+export async function assignTicket(
+  verifiedClaims: VerifiedClaims | null,
+  organizationId: string,
+  ticketId: string,
+  input: AssignmentInput,
+): Promise<AssignmentResult> {
+  throw new Error("not implemented");
 }

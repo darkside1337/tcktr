@@ -19,6 +19,7 @@ const TICKET: StaffTicketDetail = {
   subject: "Invoice question",
   status: "waiting_for_customer",
   priority: "high",
+  version: 1,
   createdAt: "2026-12-01T09:05:00.000Z",
   updatedAt: "2026-12-08T11:48:00.000Z",
   requester: { displayName: "Cara Customer", isDeleted: false },

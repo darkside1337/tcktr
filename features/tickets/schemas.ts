@@ -140,3 +140,36 @@ export const createTicketInputSchema: z.ZodType<CreateTicketInput> = z.object({
     ),
   idempotencyKey: z.uuid(),
 });
+
+export type AssigneeOption = { userId: string; displayName: string };
+export const ASSIGNEE_UNASSIGNED = "unassigned";
+
+export type AssignmentInput = {
+  assigneeUserId: string; // ASSIGNEE_UNASSIGNED or a user UUID
+  version: number;
+};
+
+export const assignmentInputSchema: z.ZodType<AssignmentInput> = z.object({
+  assigneeUserId: z.union([z.literal(ASSIGNEE_UNASSIGNED), z.uuid()]),
+  version: z.coerce.number().int().min(1),
+});
+
+export type AssignmentNotice = {
+  title: string;
+  body: string;
+  action?: "review-latest" | "sign-in";
+};
+
+export type AssignTicketActionState =
+  | { status: "idle" }
+  | {
+      status: "error";
+      code: "ineligible" | "conflict" | "unauthenticated" | "failed";
+      notice: AssignmentNotice;
+    }
+  | {
+      status: "updated";
+      assignee: { userId: string; displayName: string } | null;
+      version: number;
+      changed: boolean;
+    };

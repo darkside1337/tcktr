@@ -7,6 +7,7 @@ import {
 } from "../../lib/db/with-user-transaction";
 import {
   QUEUE_PAGE_SIZE,
+  type AssigneeOption,
   type QueueFilters,
   type TicketPriority,
   type TicketStatus,
@@ -212,7 +213,7 @@ export async function getTicketDetail(
   });
 }
 
-export type AssigneeOption = { userId: string; displayName: string };
+export type { AssigneeOption };
 
 type AssigneeOptionRow = {
   user_id: string;
@@ -256,10 +257,11 @@ export type StaffTicketDetail = {
   subject: string;
   status: TicketStatus;
   priority: TicketPriority;
+  version: number;
   createdAt: string;
   updatedAt: string;
   requester: { displayName: string; isDeleted: boolean };
-  assignee: { displayName: string } | null;
+  assignee: { userId: string; displayName: string } | null;
 };
 
 type StaffTicketDetailRow = {
@@ -323,6 +325,7 @@ export async function getStaffTicketDetail(
       subject: row.subject,
       status: row.status as TicketStatus,
       priority: row.priority as TicketPriority,
+      version: 0,
       createdAt: new Date(row.created_at).toISOString(),
       updatedAt: new Date(row.updated_at).toISOString(),
       requester: {
@@ -332,7 +335,9 @@ export async function getStaffTicketDetail(
         isDeleted: row.requester_is_deleted,
       },
       assignee:
-        row.assignee_user_id === null ? null : { displayName: assigneeName },
+        row.assignee_user_id === null
+          ? null
+          : { userId: row.assignee_user_id, displayName: assigneeName },
     };
   });
 }

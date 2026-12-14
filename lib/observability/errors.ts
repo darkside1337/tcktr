@@ -35,6 +35,13 @@ export class ConflictError extends Error {
   }
 }
 
+export class IneligibleAssigneeError extends Error {
+  constructor(message = "Assignee is not eligible") {
+    super(message);
+    this.name = "IneligibleAssigneeError";
+  }
+}
+
 export class QuotaExceededError extends Error {
   constructor(message = "Quota exceeded") {
     super(message);
