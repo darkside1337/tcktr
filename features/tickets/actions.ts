@@ -11,13 +11,15 @@ import {
   IneligibleAssigneeError,
   RateLimitError,
   UnauthenticatedError,
+  VersionConflictError,
 } from "../../lib/observability/errors";
 import { formatRetryAfterMinutes } from "../../lib/rate-limit";
 import { resolveOrganizationForClaims } from "../../lib/tenant/resolve-organization";
-import { assignTicket, createTicket } from "./mutations";
+import { assignTicket, createTicket, updateTicket } from "./mutations";
 import {
   assignmentInputSchema,
   createTicketInputSchema,
+  ticketUpdateInputSchema,
   type AssignTicketActionState,
   type TicketFieldErrors,
   type UpdateTicketActionState,
@@ -270,9 +272,115 @@ export async function assignTicketAction(
   }
 }
 
+const UPDATE_GENERIC_FAILURE_NOTICE = {
+  title: "The ticket could not be updated",
+  body: "Nothing was changed. Try again.",
+} as const;
+const UPDATE_STATUS_FAILURE_NOTICE = {
+  title: "The status could not be changed",
+  body: "Nothing was changed. Try again.",
+} as const;
+const UPDATE_PRIORITY_FAILURE_NOTICE = {
+  title: "The priority could not be changed",
+  body: "Nothing was changed. Try again.",
+} as const;
+const UPDATE_CONFLICT_NOTICE = {
+  title: "This ticket changed while you were working",
+  body: "A teammate updated the ticket after you opened it. Review the latest before making changes.",
+  action: "review-latest",
+} as const;
+const UPDATE_DETAIL_PATH = "/o/[orgSlug]/tickets/[ticketNumber]";
+
 export async function updateTicketAction(
   _previous: UpdateTicketActionState,
-  _formData: FormData,
+  formData: FormData,
 ): Promise<UpdateTicketActionState> {
-  return { status: "idle" };
+  const organizationSlug = stringField(formData, "orgSlug");
+  const rawField = stringField(formData, "field");
+  const rawInput =
+    rawField === "status"
+      ? {
+          field: "status",
+          status: stringField(formData, "status"),
+          version: stringField(formData, "version"),
+        }
+      : rawField === "priority"
+        ? {
+            field: "priority",
+            priority: stringField(formData, "priority"),
+            version: stringField(formData, "version"),
+          }
+        : { field: rawField, version: stringField(formData, "version") };
+
+  const parsedTicketId = z.uuid().safeParse(stringField(formData, "ticketId"));
+  const parsedInput = ticketUpdateInputSchema.safeParse(rawInput);
+  if (!parsedTicketId.success || !parsedInput.success) {
+    return {
+      status: "error",
+      code: "failed",
+      notice: UPDATE_GENERIC_FAILURE_NOTICE,
+    };
+  }
+  const ticketId = parsedTicketId.data;
+  const input = parsedInput.data;
+
+  try {
+    const user = await requireUser();
+    const claims = claimsForUser(user);
+    const organization = await resolveOrganizationForClaims(
+      claims,
+      organizationSlug,
+    );
+    if (!organization || organization.membership.status !== "active") {
+      throw new ForbiddenError();
+    }
+
+    const result = await updateTicket(
+      claims,
+      organization.organization.id,
+      ticketId,
+      input,
+    );
+
+    if (result.changed) {
+      revalidatePath(UPDATE_DETAIL_PATH, "page");
+      revalidatePath(TICKETS_PATH, "page");
+    }
+
+    return {
+      status: "updated",
+      field: input.field,
+      ticketStatus: result.status,
+      priority: result.priority,
+      version: result.version,
+      changed: result.changed,
+    };
+  } catch (error) {
+    if (error instanceof VersionConflictError) {
+      return {
+        status: "error",
+        code: "conflict",
+        notice: UPDATE_CONFLICT_NOTICE,
+      };
+    }
+    if (error instanceof UnauthenticatedError) {
+      return {
+        status: "error",
+        code: "unauthenticated",
+        notice: {
+          title: SESSION_EXPIRED_NOTICE,
+          body: "",
+          action: "sign-in",
+        },
+      };
+    }
+    return {
+      status: "error",
+      code: "failed",
+      notice:
+        input.field === "priority"
+          ? UPDATE_PRIORITY_FAILURE_NOTICE
+          : UPDATE_STATUS_FAILURE_NOTICE,
+    };
+  }
 }

@@ -49,18 +49,21 @@ export function nextStatusesForStaff(from: TicketStatus): TicketStatus[] {
   ).map((transition) => transition.to);
 }
 
-// Stub: P2 implements from TICKET_TRANSITIONS; this is the domain red.
 export function canTransitionStatus(
   from: TicketStatus,
   to: TicketStatus,
   actor: TransitionActor,
 ): boolean {
-  return false;
+  return TICKET_TRANSITIONS.some((transition) =>
+    actor === "staff"
+      ? transition.from === from && transition.to === to && transition.staff
+      : transition.from === from &&
+        transition.to === to &&
+        transition.customerReply,
+  );
 }
 
-// Kept for S-05 reply callers/guards; P2 may delegate to TICKET_TRANSITIONS.
+// Kept for S-05 reply callers/guards; delegates to the transition table.
 export function nextCustomerReplyStatus(status: TicketStatus): "open" | null {
-  return status === "waiting_for_customer" || status === "resolved"
-    ? "open"
-    : null;
+  return canTransitionStatus(status, "open", "customer-reply") ? "open" : null;
 }

@@ -5,6 +5,7 @@ import {
   NotFoundError,
   RateLimitError,
   UnauthenticatedError,
+  VersionConflictError,
 } from "../../../lib/observability/errors";
 
 const mocks = vi.hoisted(() => ({
@@ -63,6 +64,7 @@ function form(overrides: Record<string, string> = {}): FormData {
     body: BODY,
     visibility: "public",
     idempotencyKey: IDEMPOTENCY_KEY,
+    version: "1",
     ...overrides,
   };
   for (const [key, value] of Object.entries(values)) {
@@ -115,6 +117,7 @@ describe("replyAction success", () => {
         body: BODY,
         visibility: "public",
         idempotencyKey: IDEMPOTENCY_KEY,
+        version: 1,
       },
     );
     // The client-sent organisation id is ignored; only the resolved id is used.
@@ -193,8 +196,81 @@ describe("replyAction closed notices", () => {
     expect(state).toMatchObject({
       status: "error",
       code: "closed",
-      notice: "This ticket is closed. Reopening arrives in a later release.",
+      notice: "This ticket is closed. Reopen it to reply.",
     });
+  });
+});
+
+describe("replyAction version conflicts", () => {
+  it("maps a staff version conflict with the exact notice, body and preserved values", async () => {
+    mocks.resolveOrganizationForClaims.mockResolvedValue(
+      resolvedOrganization("owner"),
+    );
+    mocks.createReply.mockRejectedValue(new VersionConflictError());
+
+    const state = await replyAction(
+      idle,
+      form({ body: "  Keep my staff draft  " }),
+    );
+
+    expect(state).toEqual({
+      status: "error",
+      code: "conflict",
+      notice: "This ticket changed while you were working",
+      body: "A teammate updated the ticket after you opened it. Review the latest before you send your reply.",
+      fieldErrors: {},
+      values: {
+        body: "  Keep my staff draft  ",
+        visibility: "public",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("maps a customer version conflict with the customer notice, body and preserved values", async () => {
+    mocks.resolveOrganizationForClaims.mockResolvedValue(
+      resolvedOrganization("customer"),
+    );
+    mocks.createReply.mockRejectedValue(new VersionConflictError());
+
+    const state = await replyAction(
+      idle,
+      form({ body: "  Keep my request draft  " }),
+    );
+
+    expect(state).toEqual({
+      status: "error",
+      code: "conflict",
+      notice: "This request changed while you were working",
+      body: "Staff updated your request after you opened it. Review the latest before you send your reply.",
+      fieldErrors: {},
+      values: {
+        body: "  Keep my request draft  ",
+        visibility: "public",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("leaves body undefined on non-conflict errors", async () => {
+    mocks.createReply.mockRejectedValue(new ConflictError("Ticket is closed"));
+
+    const state = await replyAction(idle, form({ body: "  Keep me  " }));
+
+    expect(state).toEqual({
+      status: "error",
+      code: "closed",
+      notice: "This request is closed. Staff can reopen it.",
+      fieldErrors: {},
+      values: {
+        body: "  Keep me  ",
+        visibility: "public",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+    expect((state as { body?: string }).body).toBeUndefined();
   });
 });
 
@@ -268,6 +344,19 @@ describe("replyAction error mappings", () => {
       code: "validation",
     });
     expect(mocks.createReply).not.toHaveBeenCalled();
+  });
+
+  it("rejects missing or malformed versions as validation before authenticating", async () => {
+    for (const version of ["", "0", "1.5", "not-a-number"]) {
+      const state = await replyAction(idle, form({ version }));
+      expect(state).toMatchObject({
+        status: "error",
+        code: "validation",
+      });
+    }
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.createReply).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 
   it("maps an expired session", async () => {

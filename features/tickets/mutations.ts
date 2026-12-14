@@ -10,9 +10,11 @@ import {
   ConflictError,
   ForbiddenError,
   IneligibleAssigneeError,
+  InvalidTicketChangeError,
   NotFoundError,
   UnauthenticatedError,
   ValidationError,
+  VersionConflictError,
 } from "../../lib/observability/errors";
 import {
   consumeRateLimit,
@@ -20,6 +22,7 @@ import {
 } from "../../lib/rate-limit";
 import {
   canChangeAssignee,
+  CAPABILITY_MATRIX,
   isEligibleAssignee,
 } from "../../lib/permissions/matrix";
 import type {
@@ -31,12 +34,14 @@ import {
   ASSIGNEE_UNASSIGNED,
   assignmentInputSchema,
   createTicketInputSchema,
+  ticketUpdateInputSchema,
   type AssignmentInput,
   type CreateTicketInput,
   type TicketPriority,
   type TicketStatus,
   type TicketUpdateInput,
 } from "./schemas";
+import { canTransitionStatus } from "./domain/transitions";
 
 export type CreatedTicket = {
   id: string;
@@ -546,24 +551,223 @@ export type TicketUpdateResult = {
   changed: boolean;
 };
 
+type TicketUpdateActorRow = {
+  role: string;
+  status: string;
+};
+
+type TicketUpdateTicketRow = {
+  id: string;
+  status: string;
+  priority: string;
+  version: number;
+  resolved_at: Date | string | null;
+  closed_at: Date | string | null;
+};
+
+// One logical status or priority change: authorization, row lock, capability,
+// version conflict, state validation, CAS update and exactly one audit event.
+// Exported so the atomicity and two-connection tests exercise the real
+// transaction body.
+export async function updateTicketInTransaction(
+  tx: DbTransaction,
+  {
+    organizationId,
+    ticketId,
+    input,
+  }: {
+    organizationId: string;
+    ticketId: string;
+    input: TicketUpdateInput;
+  },
+): Promise<TicketUpdateResult> {
+  const userId = await currentUserId(tx);
+
+  const actorRows = await tx.execute<TicketUpdateActorRow>(
+    sql`select m.role, m.status
+          from public.memberships m
+         where m.organization_id = ${organizationId}
+           and m.user_id = ${userId}
+         limit 1`,
+    "objects",
+  );
+  const actor = actorRows[0];
+  if (!actor) {
+    throw new NotFoundError();
+  }
+  if (actor.status !== "active") {
+    throw new ForbiddenError();
+  }
+
+  const ticketRows = await tx.execute<TicketUpdateTicketRow>(
+    sql`select t.id, t.status, t.priority, t.version, t.resolved_at, t.closed_at
+          from public.tickets t
+         where t.organization_id = ${organizationId}
+           and t.id = ${ticketId}
+         for update`,
+    "objects",
+  );
+  const ticket = ticketRows[0];
+  if (!ticket) {
+    throw new NotFoundError();
+  }
+
+  const role = actor.role as OrganizationRole;
+  if (input.field === "status") {
+    if (CAPABILITY_MATRIX.change_ticket_status[role] !== "transition-matrix") {
+      throw new ForbiddenError();
+    }
+  } else if (CAPABILITY_MATRIX.change_ticket_priority[role] !== "yes") {
+    throw new ForbiddenError();
+  }
+
+  if (ticket.version !== input.version) {
+    throw new VersionConflictError();
+  }
+
+  if (input.field === "status") {
+    const currentStatus = ticket.status as TicketStatus;
+    const targetStatus = input.status;
+    if (!canTransitionStatus(currentStatus, targetStatus, "staff")) {
+      throw new InvalidTicketChangeError();
+    }
+
+    const updated = await tx.execute<{ version: number }>(
+      sql`update public.tickets t
+             set status = ${targetStatus},
+                 resolved_at = case
+                   when ${targetStatus} = 'resolved' then now()
+                   when ${targetStatus} = 'open' then null
+                   else t.resolved_at
+                 end,
+                 closed_at = case
+                   when ${targetStatus} = 'closed' then now()
+                   when ${targetStatus} = 'open' then null
+                   when ${targetStatus} = 'resolved' then null
+                   else t.closed_at
+                 end,
+                 version = version + 1
+           where t.id = ${ticketId}
+             and t.organization_id = ${organizationId}
+             and t.version = ${input.version}
+         returning t.version`,
+      "objects",
+    );
+    const newVersion = updated[0]?.version;
+    if (newVersion === undefined) {
+      throw new VersionConflictError();
+    }
+
+    await tx.execute(sql`
+      insert into public.audit_events
+        (organization_id, ticket_id, actor_user_id, actor_type, entity_type,
+         entity_id, event_type, payload)
+      values (
+        ${organizationId},
+        ${ticketId},
+        ${userId},
+        'user',
+        'ticket',
+        ${ticketId},
+        'ticket.status_changed',
+        jsonb_build_object(
+          'from_status', ${currentStatus}::text,
+          'to_status', ${targetStatus}::text
+        )
+      )
+    `);
+
+    return {
+      status: targetStatus,
+      priority: ticket.priority as TicketPriority,
+      version: newVersion,
+      changed: true,
+    };
+  }
+
+  if (ticket.status === "closed") {
+    throw new InvalidTicketChangeError();
+  }
+
+  const targetPriority = input.priority;
+  if (ticket.priority === targetPriority) {
+    return {
+      status: ticket.status as TicketStatus,
+      priority: ticket.priority as TicketPriority,
+      version: ticket.version,
+      changed: false,
+    };
+  }
+
+  const updated = await tx.execute<{ version: number }>(
+    sql`update public.tickets
+           set priority = ${targetPriority},
+               version = version + 1
+         where id = ${ticketId}
+           and organization_id = ${organizationId}
+           and version = ${input.version}
+       returning version`,
+    "objects",
+  );
+  const newVersion = updated[0]?.version;
+  if (newVersion === undefined) {
+    throw new VersionConflictError();
+  }
+
+  await tx.execute(sql`
+    insert into public.audit_events
+      (organization_id, ticket_id, actor_user_id, actor_type, entity_type,
+       entity_id, event_type, payload)
+    values (
+      ${organizationId},
+      ${ticketId},
+      ${userId},
+      'user',
+      'ticket',
+      ${ticketId},
+      'ticket.priority_changed',
+      jsonb_build_object(
+        'from_priority', ${ticket.priority}::text,
+        'to_priority', ${targetPriority}::text
+      )
+    )
+  `);
+
+  return {
+    status: ticket.status as TicketStatus,
+    priority: targetPriority,
+    version: newVersion,
+    changed: true,
+  };
+}
+
 export async function updateTicket(
   verifiedClaims: VerifiedClaims | null,
   organizationId: string,
   ticketId: string,
   input: TicketUpdateInput,
 ): Promise<TicketUpdateResult> {
-  throw new Error("not implemented");
-}
+  if (!verifiedClaims) {
+    throw new UnauthenticatedError();
+  }
 
-// Seeded so the atomicity/two-connection tests import a real (throwing) export
-// and go red for the stated reason, not an import failure.
-export async function updateTicketInTransaction(
-  tx: DbTransaction,
-  input: {
-    organizationId: string;
-    ticketId: string;
-    input: TicketUpdateInput;
-  },
-): Promise<TicketUpdateResult> {
-  throw new Error("not implemented");
+  const organization = organizationIdSchema.safeParse(organizationId);
+  if (!organization.success) {
+    throw new NotFoundError();
+  }
+
+  const parsedTicketId = parseOrThrow(z.uuid(), ticketId, "Invalid ticket id");
+  const parsedInput = parseOrThrow(
+    ticketUpdateInputSchema,
+    input,
+    "Invalid ticket update",
+  );
+
+  return withUserTransaction(verifiedClaims, (tx) =>
+    updateTicketInTransaction(tx, {
+      organizationId: organization.data,
+      ticketId: parsedTicketId,
+      input: parsedInput,
+    }),
+  );
 }
