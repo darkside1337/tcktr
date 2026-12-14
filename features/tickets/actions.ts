@@ -14,7 +14,10 @@ import {
   VersionConflictError,
 } from "../../lib/observability/errors";
 import { formatRetryAfterMinutes } from "../../lib/rate-limit";
-import { resolveOrganizationForClaims } from "../../lib/tenant/resolve-organization";
+import {
+  resolveOrganizationForClaims,
+  type ResolvedOrganization,
+} from "../../lib/tenant/resolve-organization";
 import { assignTicket, createTicket, updateTicket } from "./mutations";
 import {
   assignmentInputSchema,
@@ -31,6 +34,7 @@ const SESSION_EXPIRED_NOTICE =
 const CREATE_FAILURE_NOTICE =
   "Your request could not be created. Nothing was created. Try again.";
 const TICKETS_PATH = "/o/[orgSlug]/tickets";
+const TICKET_DETAIL_PATH = "/o/[orgSlug]/tickets/[ticketNumber]";
 
 export type CreateTicketActionState =
   | { status: "idle" }
@@ -55,6 +59,20 @@ export type CreateTicketActionState =
 // other feature actions. Actions never call getClaims() again.
 function claimsForUser(user: { id: string }): VerifiedClaims {
   return { sub: user.id, claims: { sub: user.id } };
+}
+
+async function resolveActiveOrganization(
+  claims: VerifiedClaims,
+  organizationSlug: string,
+): Promise<ResolvedOrganization> {
+  const organization = await resolveOrganizationForClaims(
+    claims,
+    organizationSlug,
+  );
+  if (!organization || organization.membership.status !== "active") {
+    throw new ForbiddenError();
+  }
+  return organization;
 }
 
 type TicketFormValues = {
@@ -176,7 +194,11 @@ const ASSIGNMENT_FAILED_NOTICE = {
   body: "Nothing was changed. Try again.",
 } as const;
 
-const ASSIGNMENT_DETAIL_PATH = "/o/[orgSlug]/tickets/[ticketNumber]";
+const UNAUTHENTICATED_NOTICE = {
+  title: SESSION_EXPIRED_NOTICE,
+  body: "",
+  action: "sign-in",
+} as const;
 
 export async function assignTicketAction(
   _previous: AssignTicketActionState,
@@ -204,13 +226,10 @@ export async function assignTicketAction(
 
     const user = await requireUser();
     const claims = claimsForUser(user);
-    const organization = await resolveOrganizationForClaims(
+    const organization = await resolveActiveOrganization(
       claims,
       organizationSlug,
     );
-    if (!organization || organization.membership.status !== "active") {
-      throw new ForbiddenError();
-    }
 
     const result = await assignTicket(
       claims,
@@ -220,7 +239,7 @@ export async function assignTicketAction(
     );
 
     if (result.changed) {
-      revalidatePath(ASSIGNMENT_DETAIL_PATH, "page");
+      revalidatePath(TICKET_DETAIL_PATH, "page");
       revalidatePath(TICKETS_PATH, "page");
     }
 
@@ -256,11 +275,7 @@ export async function assignTicketAction(
       return {
         status: "error",
         code: "unauthenticated",
-        notice: {
-          title: SESSION_EXPIRED_NOTICE,
-          body: "",
-          action: "sign-in",
-        },
+        notice: UNAUTHENTICATED_NOTICE,
       };
     }
 
@@ -289,7 +304,6 @@ const UPDATE_CONFLICT_NOTICE = {
   body: "A teammate updated the ticket after you opened it. Review the latest before making changes.",
   action: "review-latest",
 } as const;
-const UPDATE_DETAIL_PATH = "/o/[orgSlug]/tickets/[ticketNumber]";
 
 export async function updateTicketAction(
   _previous: UpdateTicketActionState,
@@ -327,13 +341,10 @@ export async function updateTicketAction(
   try {
     const user = await requireUser();
     const claims = claimsForUser(user);
-    const organization = await resolveOrganizationForClaims(
+    const organization = await resolveActiveOrganization(
       claims,
       organizationSlug,
     );
-    if (!organization || organization.membership.status !== "active") {
-      throw new ForbiddenError();
-    }
 
     const result = await updateTicket(
       claims,
@@ -343,7 +354,7 @@ export async function updateTicketAction(
     );
 
     if (result.changed) {
-      revalidatePath(UPDATE_DETAIL_PATH, "page");
+      revalidatePath(TICKET_DETAIL_PATH, "page");
       revalidatePath(TICKETS_PATH, "page");
     }
 
@@ -367,11 +378,7 @@ export async function updateTicketAction(
       return {
         status: "error",
         code: "unauthenticated",
-        notice: {
-          title: SESSION_EXPIRED_NOTICE,
-          body: "",
-          action: "sign-in",
-        },
+        notice: UNAUTHENTICATED_NOTICE,
       };
     }
     return {
