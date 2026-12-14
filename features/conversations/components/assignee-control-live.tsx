@@ -179,7 +179,11 @@ export function AssigneeControlLive({
       return;
     }
     if (event.key === "Escape") {
-      navigating.current = false;
+      if (navigating.current) {
+        navigating.current = false;
+        setValue(accepted);
+      }
+      return;
     }
   }
 
@@ -191,8 +195,16 @@ export function AssigneeControlLive({
     submit(value);
   }
 
+  const assignedUserId =
+    state.status === "updated"
+      ? (state.assignee?.userId ?? ASSIGNEE_UNASSIGNED)
+      : null;
   const announcement =
-    !notice && state.status === "updated" && state.changed
+    !notice &&
+    state.status === "updated" &&
+    state.changed &&
+    state.version >= version &&
+    (state.version > version || assignedUserId === accepted)
       ? state.assignee
         ? `Assigned to ${state.assignee.displayName}`
         : "Ticket unassigned"
