@@ -157,6 +157,7 @@ describe("getTicketDetail", () => {
       number: 1,
       subject: "My request",
       status: "open",
+      version: 1,
       createdAt: "2026-12-01T10:00:00.000Z",
       updatedAt: "2026-12-01T11:00:00.000Z",
     });

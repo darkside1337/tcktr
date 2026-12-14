@@ -11,6 +11,7 @@ import {
   NotFoundError,
   UnauthenticatedError,
   ValidationError,
+  VersionConflictError,
 } from "../../lib/observability/errors";
 import {
   consumeRateLimit,
@@ -203,6 +204,13 @@ export async function insertReply(
     throw new ConflictError("Ticket is closed");
   }
 
+  // The submitted version is checked under the FOR UPDATE lock before the
+  // limiter. Non-reopen replies and internal notes deliberately do not bump
+  // `version` (S-05 pinned), so only version-changing writes can stale a form.
+  if (ticket.version !== input.version) {
+    throw new VersionConflictError();
+  }
+
   await consumeRateLimit(tx, MESSAGE_CREATE_RATE_LIMIT);
 
   const inserted = await tx.execute<{
@@ -237,7 +245,10 @@ export async function insertReply(
     if (nextStatus === "open") {
       await tx.execute(sql`
         update public.tickets
-           set status = 'open', resolved_at = null, version = version + 1
+           set status = 'open',
+               resolved_at = null,
+               closed_at = null,
+               version = version + 1
          where organization_id = ${organizationId}
            and id = ${ticketId}
       `);

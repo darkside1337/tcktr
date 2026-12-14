@@ -6,6 +6,7 @@ export type ReplyInput = {
   body: string;
   visibility: ReplyVisibility;
   idempotencyKey: string;
+  version: number;
 };
 
 export type ReplyFieldErrors = { body?: string };
@@ -22,4 +23,5 @@ export const replyInputSchema: z.ZodType<ReplyInput> = z.object({
     .max(REPLY_BODY_MAX, "Keep the reply to 10,000 characters or fewer."),
   visibility: z.enum(["public", "internal"]),
   idempotencyKey: z.uuid(),
+  version: z.coerce.number().int().min(1),
 });
