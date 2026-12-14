@@ -15,6 +15,30 @@ function assigneeStatus(scope: Page | Locator): Locator {
   return scope.locator("[data-assignee-control]").getByRole("status");
 }
 
+const RAIL_SELECT = '[data-ticket-rail] select[name="assigneeUserId"]';
+
+// A full page load is interactive to Playwright before React has hydrated the
+// server-rendered select; acting then lets the replayed change event read the
+// mount-time default. Wait until the element carries React's props with the
+// live change handler attached.
+async function waitForHydration(select: Locator) {
+  await expect
+    .poll(
+      () =>
+        select.evaluate((element) =>
+          Object.entries(element).some(([key, value]) => {
+            if (!key.startsWith("__reactProps$")) {
+              return false;
+            }
+            const props = value as { onChange?: unknown } | null;
+            return typeof props?.onChange === "function";
+          }),
+        ),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+}
+
 test.describe("S-06 assignment journey", () => {
   let run: Run;
   let admin: E2eUser;
@@ -135,6 +159,7 @@ test.describe("S-06 assignment journey", () => {
     await page.goto(`/o/${orgSlug}/tickets/1`);
 
     const select = assigneeSelect(page);
+    await waitForHydration(select);
     await expect(select).toBeEnabled();
 
     await select.selectOption({ label: "Ada Agent" });
@@ -184,6 +209,7 @@ test.describe("S-06 assignment journey", () => {
     });
 
     const select = assigneeSelect(page);
+    await waitForHydration(select);
     await select.focus();
     await select.press("ArrowDown");
 
@@ -205,6 +231,7 @@ test.describe("S-06 assignment journey", () => {
     await page.goto(`/o/${orgSlug}/tickets/1`);
 
     const select = assigneeSelect(page);
+    await waitForHydration(select);
     await expect(select).toBeEnabled();
 
     // A teammate changes the ticket after this page was rendered.
@@ -233,6 +260,7 @@ test.describe("S-06 assignment journey", () => {
       page.getByText("This ticket changed while you were working"),
     ).toHaveCount(0);
 
+    await waitForHydration(assigneeSelect(page));
     await assigneeSelect(page).selectOption({ label: "Ada Agent" });
     await expect(assigneeStatus(page)).toHaveText("Assigned to Ada Agent");
   });
@@ -244,6 +272,7 @@ test.describe("S-06 assignment journey", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await run.signIn(request, page.context(), admin);
     await page.goto(`/o/${orgSlug}/tickets/1`);
+    await waitForHydration(page.locator(RAIL_SELECT));
 
     await page.getByRole("button", { name: "Ticket details" }).click();
     const sheet = page.getByRole("dialog", { name: "Ticket details" });
