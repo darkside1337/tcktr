@@ -9,6 +9,7 @@ import {
   TicketDetailsAction,
   TicketRail,
   TicketSummary,
+  type AssignmentProps,
 } from "../../../../../features/conversations/components/ticket-details";
 import {
   listPublicMessages,
@@ -25,9 +26,12 @@ import { TicketHead } from "../../../../../features/tickets/components/ticket-he
 import {
   getStaffTicketDetail,
   getTicketDetail,
+  listAssignableStaff,
+  type AssigneeOption,
   type StaffTicketDetail,
   type TicketDetail,
 } from "../../../../../features/tickets/queries";
+import { isStaffRole } from "../../../../../lib/permissions/roles";
 import { QuietAction } from "../../../../../components/shared/quiet-action";
 
 export const dynamic = "force-dynamic";
@@ -113,19 +117,23 @@ function StaffTicketDetailView({
   messages,
   backHref,
   initialIdempotencyKey,
+  assignment,
 }: {
   organizationSlug: string;
   detail: StaffTicketDetail;
   messages: ThreadMessage[];
   backHref: string;
   initialIdempotencyKey: string;
+  assignment: AssignmentProps;
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <StaffTicketHead
         ticket={detail}
         backHref={backHref}
-        detailsAction={<TicketDetailsAction ticket={detail} />}
+        detailsAction={
+          <TicketDetailsAction ticket={detail} assignment={assignment} />
+        }
       />
 
       <TicketSummary ticket={detail} />
@@ -172,7 +180,7 @@ function StaffTicketDetailView({
             )}
           </section>
 
-          <TicketRail ticket={detail} />
+          <TicketRail ticket={detail} assignment={assignment} />
         </div>
       </div>
     </div>
@@ -237,6 +245,10 @@ export default async function TicketDetailPage({
     );
   }
 
+  if (!isStaffRole(role)) {
+    notFound();
+  }
+
   let detail: StaffTicketDetail | null;
   try {
     detail = await getStaffTicketDetail(claims, organization.id, ticketNumber);
@@ -255,6 +267,16 @@ export default async function TicketDetailPage({
     return <StaffTicketFailure retryHref={retryHref} />;
   }
 
+  // A failed staff list must not break the page or mislabel the current
+  // assignee: the control falls back to the value the ticket already has.
+  let assignableStaff: AssigneeOption[] = [];
+  let staffListFailed = false;
+  try {
+    assignableStaff = await listAssignableStaff(claims, organization.id);
+  } catch {
+    staffListFailed = true;
+  }
+
   return (
     <StaffTicketDetailView
       organizationSlug={organization.slug}
@@ -262,6 +284,14 @@ export default async function TicketDetailPage({
       messages={messages}
       backHref={queueBackHref(organization.slug, from)}
       initialIdempotencyKey={replyIdempotencyKey}
+      assignment={{
+        orgSlug: organization.slug,
+        assignableStaff,
+        staffListFailed,
+        currentUserId: claims.sub,
+        role,
+        reviewHref: retryHref,
+      }}
     />
   );
 }

@@ -104,7 +104,6 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
       }
     }
     for (const [label, reason] of [
-      ["Assignee", "Changing the assignee arrives in a later release."],
       ["Priority", "Changing the priority arrives in a later release."],
       ["Status", "Changing the status arrives in a later release."],
     ] as const) {
@@ -116,6 +115,17 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
       );
       await expect(sheet.getByText(reason)).toBeVisible();
     }
+
+    // Assignee is live from S-06 on, so it is an enabled control with the
+    // active staff as choices and a 44px target at a coarse pointer.
+    const assignee = sheet.getByRole("combobox", { name: "Assignee" });
+    await expect(assignee).toBeEnabled();
+    await expect(assignee.locator("option:checked")).toHaveText("Unassigned");
+    await expect(
+      assignee.locator("option", { hasText: "Ada Agent" }),
+    ).toHaveCount(1);
+    await expectTouchTarget(assignee);
+    await expectNoBlockingAxe(page);
 
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
