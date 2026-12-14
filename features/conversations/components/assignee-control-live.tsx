@@ -76,6 +76,7 @@ export function AssigneeControlLive({
   const [notice, setNotice] = useState<AssignmentNotice | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const navigating = useRef(false);
+  const pointerSelecting = useRef(false);
   const handledState = useRef<AssignTicketActionState | null>(null);
   const lastServer = useRef({ version, assignee: accepted });
 
@@ -158,9 +159,11 @@ export function AssigneeControlLive({
     }
     const selected = event.target.value;
     setValue(selected);
-    if (navigating.current) {
+    if (navigating.current && !pointerSelecting.current) {
       return;
     }
+    navigating.current = false;
+    pointerSelecting.current = false;
     submit(selected);
   }
 
@@ -215,7 +218,16 @@ export function AssigneeControlLive({
   )}`;
 
   return (
-    <form action={formAction} ref={formRef}>
+    <form
+      action={formAction}
+      ref={formRef}
+      onPointerDownCapture={() => {
+        pointerSelecting.current = true;
+      }}
+      onKeyDownCapture={() => {
+        pointerSelecting.current = false;
+      }}
+    >
       <input type="hidden" name="orgSlug" value={orgSlug} />
       <input type="hidden" name="ticketId" value={ticketId} />
       <input type="hidden" name="version" value={version} />
