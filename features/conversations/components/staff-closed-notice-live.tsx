@@ -9,7 +9,6 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { InlineNotice } from "../../../components/shared/inline-notice";
 import { Button } from "../../../components/ui/button";
 import { updateTicketAction } from "../../tickets/actions";
 import type {
@@ -17,11 +16,9 @@ import type {
   UpdateTicketActionState,
 } from "../../tickets/schemas";
 import { StaffClosedNotice } from "./staff-closed-notice";
+import { MutationNotice } from "./ticket-mutation-notice";
 
 const INITIAL_STATE: UpdateTicketActionState = { status: "idle" };
-
-const NOTICE_LINK =
-  "font-medium text-foreground underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 export type StaffClosedNoticeLiveProps = {
   closed: boolean;
@@ -144,23 +141,12 @@ export function StaffClosedNoticeLive({
         className={closed && notice ? "bg-card px-4 pb-4 md:px-6" : undefined}
       >
         {notice ? (
-          <InlineNotice title={notice.title}>
-            {notice.body ? `${notice.body} ` : null}
-            {notice.action === "review-latest" ? (
-              <a
-                data-staff-closed-notice-review
-                href={reviewHref}
-                className={NOTICE_LINK}
-              >
-                Review the latest
-              </a>
-            ) : null}
-            {notice.action === "sign-in" ? (
-              <a href={signInHref} className={NOTICE_LINK}>
-                Sign in
-              </a>
-            ) : null}
-          </InlineNotice>
+          <MutationNotice
+            notice={notice}
+            reviewHref={reviewHref}
+            signInHref={signInHref}
+            reviewAttribute="data-staff-closed-notice-review"
+          />
         ) : null}
       </div>
 

@@ -8,13 +8,13 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { InlineNotice } from "../../../components/shared/inline-notice";
 import { updateTicketAction } from "../../tickets/actions";
 import type {
   TicketMutationNotice,
   TicketStatus,
   UpdateTicketActionState,
 } from "../../tickets/schemas";
+import { MutationNotice } from "./ticket-mutation-notice";
 
 const INITIAL_STATE: UpdateTicketActionState = { status: "idle" };
 
@@ -22,9 +22,6 @@ const INITIAL_STATE: UpdateTicketActionState = { status: "idle" };
 // block's 44px height on a real submit button.
 const QUIET_ACTION =
   "inline-flex min-h-6 items-center rounded-md text-[13px] leading-5 font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:text-disabled [@media(pointer:coarse)]:min-h-11 h-11";
-
-const NOTICE_LINK =
-  "font-medium text-foreground underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 export type StatusActionLiveProps = {
   status: TicketStatus;
@@ -142,23 +139,12 @@ export function StatusActionLive({
 
       <div className={notice ? "mt-2 w-full" : "w-full"}>
         {notice ? (
-          <InlineNotice title={notice.title}>
-            {notice.body ? `${notice.body} ` : null}
-            {notice.action === "review-latest" ? (
-              <a
-                data-status-action-review
-                href={reviewHref}
-                className={NOTICE_LINK}
-              >
-                Review the latest
-              </a>
-            ) : null}
-            {notice.action === "sign-in" ? (
-              <a href={signInHref} className={NOTICE_LINK}>
-                Sign in
-              </a>
-            ) : null}
-          </InlineNotice>
+          <MutationNotice
+            notice={notice}
+            reviewHref={reviewHref}
+            signInHref={signInHref}
+            reviewAttribute="data-status-action-review"
+          />
         ) : null}
       </div>
 

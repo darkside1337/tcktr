@@ -1,19 +1,16 @@
 import type { ChangeEvent, FocusEvent, KeyboardEvent } from "react";
 import { ChevronDown } from "lucide-react";
-import { InlineNotice } from "../../../components/shared/inline-notice";
 import type {
   TicketMutationNotice,
   TicketPriority,
 } from "../../tickets/schemas";
+import { MutationNotice } from "./ticket-mutation-notice";
 
 // P-10's priority select. It is the pure half: options, the closed reason, the
 // notices and the polite status, with no hooks, no state and no server action.
 // PriorityControlLive supplies the controlled value and the submission rules.
 const CONTROL =
   "h-9 w-full min-w-0 appearance-none rounded-md border border-control bg-card px-2 pr-8 text-[13px] leading-5 font-medium text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:text-disabled [@media(pointer:coarse)]:h-11";
-
-const NOTICE_LINK =
-  "font-medium text-foreground underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 export type PriorityOption = { value: TicketPriority; label: string };
 
@@ -87,19 +84,12 @@ export function PriorityControl({
 
       {error ? (
         <div className="mt-2">
-          <InlineNotice title={error.title}>
-            {error.body ? `${error.body} ` : null}
-            {error.action === "review-latest" ? (
-              <a data-priority-review href={reviewHref} className={NOTICE_LINK}>
-                Review the latest
-              </a>
-            ) : null}
-            {error.action === "sign-in" ? (
-              <a href={signInHref} className={NOTICE_LINK}>
-                Sign in
-              </a>
-            ) : null}
-          </InlineNotice>
+          <MutationNotice
+            notice={error}
+            reviewHref={reviewHref}
+            signInHref={signInHref}
+            reviewAttribute="data-priority-review"
+          />
         </div>
       ) : null}
 
