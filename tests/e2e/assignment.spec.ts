@@ -139,11 +139,7 @@ test.describe("S-06 assignment journey", () => {
     // out of that filtered list.
     await run.signIn(request, page.context(), agent);
     await page.goto(`/o/${orgSlug}/tickets?assignee=${agent.id}`);
-    await expect(
-      page
-        .locator(`a[href^="/o/${orgSlug}/tickets/1?"]`)
-        .filter({ hasText: UNASSIGNED_SUBJECT }),
-    ).toBeVisible();
+    await expect(row).toBeVisible();
     await expect(
       page
         .locator(`a[href^="/o/${orgSlug}/tickets/2?"]`)

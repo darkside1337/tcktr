@@ -88,7 +88,6 @@ function render(overrides: Partial<AssigneeControlProps> = {}): string {
   return renderToStaticMarkup(
     createElement(AssigneeControl, {
       idPrefix,
-      labelId: `${idPrefix}-assignee-label`,
       value: ASSIGNEE_UNASSIGNED,
       currentAssignee: null,
       assignableStaff: ACTIVE_STAFF,
@@ -325,7 +324,6 @@ describe("P-10 assignee control states", () => {
           idPrefix,
           assigneeControl: createElement(AssigneeControl, {
             idPrefix,
-            labelId: `${idPrefix}-assignee-label`,
             value: ASSIGNEE_UNASSIGNED,
             currentAssignee: null,
             assignableStaff: ACTIVE_STAFF,

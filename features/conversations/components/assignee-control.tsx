@@ -25,7 +25,6 @@ type Choice = { value: string; label: string; disabled?: boolean };
 
 export type AssigneeControlProps = {
   idPrefix: string;
-  labelId: string;
   value: string;
   currentAssignee: AssigneeOption | null;
   assignableStaff: AssigneeOption[];
@@ -33,7 +32,6 @@ export type AssigneeControlProps = {
   currentUserId: string;
   role: StaffRole;
   pending?: boolean;
-  disabled?: boolean;
   error?: AssignmentNotice | null;
   reviewHref: string;
   signInHref: string;
@@ -65,12 +63,12 @@ function choicesFor({
     value: ASSIGNEE_UNASSIGNED,
     label: "Unassigned",
   };
-  const current: Choice[] = currentAssignee
-    ? [{ value: currentAssignee.userId, label: currentAssignee.displayName }]
-    : [];
+  const currentChoice: Choice | null = currentAssignee
+    ? { value: currentAssignee.userId, label: currentAssignee.displayName }
+    : null;
 
   if (staffListFailed || !canAssign) {
-    return current.length > 0 ? current : [unassigned];
+    return currentChoice ? [currentChoice] : [unassigned];
   }
 
   if (role === "agent") {
@@ -91,7 +89,13 @@ function choicesFor({
   const ineligibleCurrent =
     currentAssignee &&
     !assignableStaff.some((member) => member.userId === currentAssignee.userId)
-      ? [{ ...current[0], disabled: true }]
+      ? [
+          {
+            value: currentAssignee.userId,
+            label: currentAssignee.displayName,
+            disabled: true,
+          },
+        ]
       : [];
 
   return [
@@ -106,7 +110,6 @@ function choicesFor({
 
 export function AssigneeControl({
   idPrefix,
-  labelId,
   value,
   currentAssignee,
   assignableStaff,
@@ -114,7 +117,6 @@ export function AssigneeControl({
   currentUserId,
   role,
   pending = false,
-  disabled = false,
   error = null,
   reviewHref,
   signInHref,
@@ -123,6 +125,8 @@ export function AssigneeControl({
   onBlur,
   onKeyDown,
 }: AssigneeControlProps) {
+  const labelId = `${idPrefix}-assignee-label`;
+
   // The agent self-only rule lives in the capability matrix; asking it with no
   // target tells us whether this ticket is theirs to change at all.
   const canAssign = canChangeAssignee({
@@ -132,7 +136,7 @@ export function AssigneeControl({
   });
   const showReason = !canAssign && currentAssignee !== null;
   const conflict = error?.action === "review-latest";
-  const held = disabled || staffListFailed || !canAssign || conflict;
+  const held = staffListFailed || !canAssign || conflict;
   const choices = choicesFor({
     role,
     currentUserId,

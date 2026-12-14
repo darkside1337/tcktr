@@ -44,7 +44,6 @@ function select(html: string, labelId: string): string {
 function assigneeSlot(idPrefix: string) {
   return createElement(AssigneeControl, {
     idPrefix,
-    labelId: `${idPrefix}-assignee-label`,
     value: ASSIGNEE_UNASSIGNED,
     currentAssignee: null,
     assignableStaff: [{ userId: ADMIN_ID, displayName: "Amir Admin" }],

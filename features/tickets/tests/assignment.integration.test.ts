@@ -1037,14 +1037,13 @@ describe("assignment atomicity", () => {
     await expect(run).rejects.toThrow("forced audit failure");
     expect(auditAttempted).toBe(true);
 
-    expect(await ticketState(ids.ticketAtomic)).toMatchObject({
+    const state = await ticketState(ids.ticketAtomic);
+    expect(state).toMatchObject({
       assignee_user_id: null,
       version: 1,
       status: "open",
     });
-    expect(
-      new Date((await ticketState(ids.ticketAtomic)).updated_at).toISOString(),
-    ).toBe(SEEDED_UPDATED_AT);
+    expect(new Date(state.updated_at).toISOString()).toBe(SEEDED_UPDATED_AT);
     expect(await auditRowsFor(ids.ticketAtomic)).toHaveLength(0);
   });
 });

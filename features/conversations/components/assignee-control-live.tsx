@@ -38,6 +38,32 @@ function navigates(event: KeyboardEvent<HTMLSelectElement>): boolean {
   );
 }
 
+// A success announces only when it belongs to this ticket, is at least as new
+// as the props on screen, and either is newer or shows the accepted assignee.
+// A notice takes the status slot instead, so it is checked at the call site.
+function successAnnouncement(
+  state: AssignTicketActionState,
+  version: number,
+  accepted: string,
+): string {
+  if (state.status !== "updated") {
+    return "";
+  }
+  if (!state.changed) {
+    return "";
+  }
+  if (state.version < version) {
+    return "";
+  }
+  const shownAssignee = state.assignee?.userId ?? ASSIGNEE_UNASSIGNED;
+  if (state.version === version && shownAssignee !== accepted) {
+    return "";
+  }
+  return state.assignee
+    ? `Assigned to ${state.assignee.displayName}`
+    : "Ticket unassigned";
+}
+
 export type AssigneeControlLiveProps = {
   idPrefix: string;
   orgSlug: string;
@@ -198,20 +224,9 @@ export function AssigneeControlLive({
     submit(value);
   }
 
-  const assignedUserId =
-    state.status === "updated"
-      ? (state.assignee?.userId ?? ASSIGNEE_UNASSIGNED)
-      : null;
-  const announcement =
-    !notice &&
-    state.status === "updated" &&
-    state.changed &&
-    state.version >= version &&
-    (state.version > version || assignedUserId === accepted)
-      ? state.assignee
-        ? `Assigned to ${state.assignee.displayName}`
-        : "Ticket unassigned"
-      : "";
+  const announcement = notice
+    ? ""
+    : successAnnouncement(state, version, accepted);
 
   const signInHref = `/login?reason=session-expired&next=${encodeURIComponent(
     reviewHref,
@@ -233,7 +248,6 @@ export function AssigneeControlLive({
       <input type="hidden" name="version" value={version} />
       <AssigneeControl
         idPrefix={idPrefix}
-        labelId={`${idPrefix}-assignee-label`}
         value={value}
         currentAssignee={currentAssignee}
         assignableStaff={assignableStaff}

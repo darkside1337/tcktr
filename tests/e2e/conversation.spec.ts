@@ -9,7 +9,7 @@ const CLOSED_SUBJECT = "Old request";
 
 // P-10 now carries a second polite region, the assignment status in the rail,
 // so a staff-page read is scoped to the conversation it belongs to.
-function politeStatus(page: Page, scope: Locator | Page = page) {
+function politeStatus(scope: Page | Locator) {
   return scope.locator('[role="status"][aria-live="polite"]');
 }
 
@@ -148,7 +148,7 @@ test.describe("S-05 conversation journey", () => {
     // A public staff reply joins the same stream.
     await page.locator("#reply-body-public").fill("We are looking into it.");
     await page.getByRole("button", { name: "Send reply" }).click();
-    await expect(politeStatus(page, page.locator(CONVERSATION))).toHaveText(
+    await expect(politeStatus(page.locator(CONVERSATION))).toHaveText(
       "Reply sent",
     );
     await expect(
@@ -164,7 +164,7 @@ test.describe("S-05 conversation journey", () => {
       .locator("#reply-body-internal")
       .fill("Triage: the export worker is stuck.");
     await page.locator("#reply-body-internal").press("Enter");
-    await expect(politeStatus(page, page.locator(CONVERSATION))).toHaveText(
+    await expect(politeStatus(page.locator(CONVERSATION))).toHaveText(
       "Internal note added",
     );
     const internalEntry = page.locator(
@@ -309,9 +309,7 @@ test.describe("S-05 conversation journey", () => {
     await expect(page.locator("[data-ticket-rail]")).toBeVisible();
     await expect(page.locator("[data-ticket-summary]")).toBeHidden();
     const railBox = await box(page.locator("[data-ticket-rail]"));
-    const threadBox = await box(
-      page.locator('section[aria-label="Conversation"]'),
-    );
+    const threadBox = await box(page.locator(CONVERSATION));
     expect(railBox.x).toBeGreaterThan(threadBox.x);
 
     await page.setViewportSize({ width: 834, height: 900 });

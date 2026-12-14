@@ -171,8 +171,6 @@ describe("isEligibleAssignee", () => {
   });
 });
 
-type Actor = { role: OrganizationRole; status: MembershipStatus };
-
 describe("canChangeAssignee", () => {
   it.each(["owner", "admin"] as const)(
     "%s may assign any target and unassign, including another teammate's ticket",
@@ -309,12 +307,7 @@ describe("canChangeAssignee", () => {
       }),
     ).toBe(false);
 
-    for (const role of [
-      "owner",
-      "admin",
-      "agent",
-      "customer",
-    ] as Actor["role"][]) {
+    for (const role of ORGANIZATION_ROLES) {
       for (const status of ["suspended", "removed", "deleted_user"] as const) {
         expect(
           canChangeAssignee({

@@ -19,7 +19,6 @@ import {
   assignmentInputSchema,
   createTicketInputSchema,
   type AssignTicketActionState,
-  type AssignmentInput,
   type TicketFieldErrors,
 } from "./schemas";
 
@@ -182,8 +181,6 @@ export async function assignTicketAction(
 ): Promise<AssignTicketActionState> {
   const organizationSlug = stringField(formData, "orgSlug");
 
-  let ticketId: string;
-  let input: AssignmentInput;
   try {
     const parsedTicketId = z
       .uuid()
@@ -199,8 +196,8 @@ export async function assignTicketAction(
         notice: ASSIGNMENT_FAILED_NOTICE,
       };
     }
-    ticketId = parsedTicketId.data;
-    input = parsedInput.data;
+    const ticketId = parsedTicketId.data;
+    const input = parsedInput.data;
 
     const user = await requireUser();
     const claims = claimsForUser(user);

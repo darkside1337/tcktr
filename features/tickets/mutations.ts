@@ -335,11 +335,13 @@ type AssignmentTargetRow = {
 
 const ASSIGNMENT_DELETED_USER = "Deleted User";
 
-async function readDisplayName(
+// The target's membership and profile row serves both the no-op display name
+// and the change path's eligibility and display name.
+async function readAssignmentMember(
   tx: DbTransaction,
   organizationId: string,
   userId: string,
-): Promise<string> {
+): Promise<AssignmentTargetRow | null> {
   const rows = await tx.execute<AssignmentTargetRow>(
     sql`select m.role, m.status, p.display_name, p.is_deleted
           from public.memberships m
@@ -349,11 +351,16 @@ async function readDisplayName(
          limit 1`,
     "objects",
   );
-  const row = rows[0];
-  if (!row || row.display_name === null || row.is_deleted === true) {
+  return rows[0] ?? null;
+}
+
+// A missing row, a null display name or a deleted profile all read as the
+// deleted-user placeholder.
+function assignmentDisplayName(member: AssignmentTargetRow | null): string {
+  if (!member || member.display_name === null || member.is_deleted === true) {
     return ASSIGNMENT_DELETED_USER;
   }
-  return row.display_name;
+  return member.display_name;
 }
 
 // One logical assignment: authorization, version CAS, optional eligibility,
@@ -419,6 +426,13 @@ export async function assignTicketInTransaction(
     throw new ConflictError("Ticket version conflict");
   }
 
+  // Read the target once, after the version check so a stale submission still
+  // reports the conflict first. Unassigning has no target to read.
+  const targetMember =
+    targetUserId === null
+      ? null
+      : await readAssignmentMember(tx, organizationId, targetUserId);
+
   if (targetUserId === currentAssignee) {
     if (currentAssignee === null) {
       return { assignee: null, version: ticket.version, changed: false };
@@ -426,38 +440,28 @@ export async function assignTicketInTransaction(
     return {
       assignee: {
         userId: currentAssignee,
-        displayName: await readDisplayName(tx, organizationId, currentAssignee),
+        displayName: assignmentDisplayName(targetMember),
       },
       version: ticket.version,
       changed: false,
     };
   }
 
-  let targetDisplayName: string | null = null;
+  let targetAssignee: AssignmentResult["assignee"] = null;
   if (targetUserId !== null) {
-    const targetRows = await tx.execute<AssignmentTargetRow>(
-      sql`select m.role, m.status, p.display_name, p.is_deleted
-            from public.memberships m
-            left join public.profiles p on p.id = m.user_id
-           where m.organization_id = ${organizationId}
-             and m.user_id = ${targetUserId}
-           limit 1`,
-      "objects",
-    );
-    const target = targetRows[0];
     if (
-      !target ||
+      !targetMember ||
       !isEligibleAssignee({
-        role: target.role as OrganizationRole,
-        status: target.status as MembershipStatus,
+        role: targetMember.role as OrganizationRole,
+        status: targetMember.status as MembershipStatus,
       })
     ) {
       throw new IneligibleAssigneeError();
     }
-    targetDisplayName =
-      target.is_deleted === true || target.display_name === null
-        ? ASSIGNMENT_DELETED_USER
-        : target.display_name;
+    targetAssignee = {
+      userId: targetUserId,
+      displayName: assignmentDisplayName(targetMember),
+    };
   }
 
   const updated = await tx.execute<{ version: number }>(
@@ -495,13 +499,7 @@ export async function assignTicketInTransaction(
   `);
 
   return {
-    assignee:
-      targetUserId === null
-        ? null
-        : {
-            userId: targetUserId,
-            displayName: targetDisplayName ?? ASSIGNMENT_DELETED_USER,
-          },
+    assignee: targetAssignee,
     version: newVersion,
     changed: true,
   };

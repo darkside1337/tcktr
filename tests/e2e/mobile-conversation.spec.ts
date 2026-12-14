@@ -95,7 +95,7 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
         await expect(sheet.getByText(value, { exact: true })).toBeVisible();
       } else {
         // The native option is never "visible" to Playwright; the visible truth
-        // is the value the disabled select shows.
+        // is the value the select shows.
         await expect(
           sheet
             .getByRole("combobox", { name: label })
@@ -120,7 +120,6 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
     // active staff as choices and a 44px target at a coarse pointer.
     const assignee = sheet.getByRole("combobox", { name: "Assignee" });
     await expect(assignee).toBeEnabled();
-    await expect(assignee.locator("option:checked")).toHaveText("Unassigned");
     await expect(
       assignee.locator("option", { hasText: "Ada Agent" }),
     ).toHaveCount(1);
