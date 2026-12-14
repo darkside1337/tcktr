@@ -1,14 +1,7 @@
-import {
-  QUEUE_PRIORITY,
-  QUEUE_STATUS,
-} from "../../tickets/components/queue-labels";
-import { TICKET_PRIORITIES, TICKET_STATUSES } from "../../tickets/schemas";
 import type { StaffTicketDetail } from "../../tickets/queries";
 
 export const CAPTION =
   "text-[13px] leading-5 font-medium text-muted-foreground";
-const CONTROL =
-  "w-full rounded-md border border-border bg-muted px-2 py-1.5 text-[13px] leading-5 font-medium text-foreground disabled:cursor-not-allowed disabled:text-disabled";
 
 export function assigneeName(ticket: StaffTicketDetail): string {
   return ticket.assignee ? ticket.assignee.displayName : "Unassigned";
@@ -24,44 +17,38 @@ type FactProps = {
   idPrefix: string;
   name: string;
   label: string;
-  reason?: string;
   children: React.ReactNode;
 };
 
-// One rail fact. The caption names its control through aria-labelledby, and a
-// held control adds its visible reason as the description.
-function Fact({ idPrefix, name, label, reason, children }: FactProps) {
+// One rail fact. The caption names its control through aria-labelledby and
+// renders the label only; the caller's control owns any reason or notice.
+function Fact({ idPrefix, name, label, children }: FactProps) {
   return (
     <div className="px-6 py-3">
       <p id={`${idPrefix}-${name}-label`} className={CAPTION}>
         {label}
       </p>
       <div className="mt-1.5">{children}</div>
-      {reason ? (
-        <p
-          id={`${idPrefix}-${name}-reason`}
-          className="mt-1 text-[13px] leading-5 text-muted-foreground"
-        >
-          {reason}
-        </p>
-      ) : null}
     </div>
   );
 }
 
-// The four P-10 facts and, below the requester, the three controls S-06 and
-// S-07 own. The assignee fact's caption names the live control through
-// aria-labelledby and renders the caller's control in its slot; priority and
-// status stay native disabled selects with the current value selected until
-// S-07. Attachments and ticket history are absent until S-08 and S-10.
+// The four P-10 facts and, below the requester, the three live controls S-06
+// and S-07 own. Each caption names its control once through aria-labelledby
+// and renders the caller's control in its slot. Attachments and ticket history
+// are absent until S-08 and S-10.
 export function TicketDetailsBody({
   ticket,
   idPrefix,
   assigneeControl,
+  statusControl,
+  priorityControl,
 }: {
   ticket: StaffTicketDetail;
   idPrefix: string;
   assigneeControl: React.ReactNode;
+  statusControl: React.ReactNode;
+  priorityControl: React.ReactNode;
 }) {
   return (
     <div data-ticket-details-body className="divide-y divide-border">
@@ -69,46 +56,12 @@ export function TicketDetailsBody({
         {assigneeControl}
       </Fact>
 
-      <Fact
-        idPrefix={idPrefix}
-        name="priority"
-        label="Priority"
-        reason="Changing the priority arrives in a later release."
-      >
-        <select
-          aria-labelledby={`${idPrefix}-priority-label`}
-          aria-describedby={`${idPrefix}-priority-reason`}
-          className={CONTROL}
-          defaultValue={ticket.priority}
-          disabled
-        >
-          {TICKET_PRIORITIES.map((priority) => (
-            <option key={priority} value={priority}>
-              {QUEUE_PRIORITY[priority].label}
-            </option>
-          ))}
-        </select>
+      <Fact idPrefix={idPrefix} name="priority" label="Priority">
+        {priorityControl}
       </Fact>
 
-      <Fact
-        idPrefix={idPrefix}
-        name="status"
-        label="Status"
-        reason="Changing the status arrives in a later release."
-      >
-        <select
-          aria-labelledby={`${idPrefix}-status-label`}
-          aria-describedby={`${idPrefix}-status-reason`}
-          className={CONTROL}
-          defaultValue={ticket.status}
-          disabled
-        >
-          {TICKET_STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {QUEUE_STATUS[status].label}
-            </option>
-          ))}
-        </select>
+      <Fact idPrefix={idPrefix} name="status" label="Status">
+        {statusControl}
       </Fact>
 
       <Fact idPrefix={idPrefix} name="requester" label="Requester">

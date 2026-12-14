@@ -11,14 +11,16 @@ import {
 import type { AssigneeOption } from "../../tickets/schemas";
 import type { StaffTicketDetail } from "../../tickets/queries";
 import { AssigneeControlLive } from "./assignee-control-live";
+import { PriorityControlLive } from "./priority-control-live";
+import { StatusControlLive } from "./status-control-live";
 import {
   CAPTION,
   TicketDetailsBody,
   assigneeName,
 } from "./ticket-details-body";
 
-// Everything P-10's assignee control needs from the page. The rail and the
-// sheet each mount their own instance, so each converges from these props.
+// Everything P-10's rail controls need from the page. The rail and the sheet
+// each mount their own instances, so each converges from these props.
 export type AssignmentProps = {
   orgSlug: string;
   assignableStaff: AssigneeOption[];
@@ -44,6 +46,41 @@ function assigneeControl(
       staffListFailed={assignment.staffListFailed}
       currentUserId={assignment.currentUserId}
       role={assignment.role}
+      reviewHref={assignment.reviewHref}
+    />
+  );
+}
+
+function statusControl(
+  ticket: StaffTicketDetail,
+  assignment: AssignmentProps,
+  idPrefix: string,
+) {
+  return (
+    <StatusControlLive
+      idPrefix={idPrefix}
+      orgSlug={assignment.orgSlug}
+      ticketId={ticket.id}
+      version={ticket.version}
+      status={ticket.status}
+      reviewHref={assignment.reviewHref}
+    />
+  );
+}
+
+function priorityControl(
+  ticket: StaffTicketDetail,
+  assignment: AssignmentProps,
+  idPrefix: string,
+) {
+  return (
+    <PriorityControlLive
+      idPrefix={idPrefix}
+      orgSlug={assignment.orgSlug}
+      ticketId={ticket.id}
+      version={ticket.version}
+      priority={ticket.priority}
+      ticketStatus={ticket.status}
       reviewHref={assignment.reviewHref}
     />
   );
@@ -77,6 +114,8 @@ export function TicketRail({
         ticket={ticket}
         idPrefix="rail"
         assigneeControl={assigneeControl(ticket, assignment, "rail")}
+        statusControl={statusControl(ticket, assignment, "rail")}
+        priorityControl={priorityControl(ticket, assignment, "rail")}
       />
     </aside>
   );
@@ -171,7 +210,7 @@ export function TicketDetailsAction({
             </Dialog.Title>
             <Dialog.Close
               aria-label="Close ticket details"
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <XIcon aria-hidden="true" className="size-4" />
             </Dialog.Close>
@@ -181,6 +220,8 @@ export function TicketDetailsAction({
               ticket={ticket}
               idPrefix="sheet"
               assigneeControl={assigneeControl(ticket, assignment, "sheet")}
+              statusControl={statusControl(ticket, assignment, "sheet")}
+              priorityControl={priorityControl(ticket, assignment, "sheet")}
             />
           </div>
         </Dialog.Popup>

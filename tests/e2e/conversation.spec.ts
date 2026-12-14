@@ -7,8 +7,8 @@ const OPEN_SUBJECT = "Cannot export my report";
 const RESOLVED_SUBJECT = "Invoice copy";
 const CLOSED_SUBJECT = "Old request";
 
-// P-10 now carries a second polite region, the assignment status in the rail,
-// so a staff-page read is scoped to the conversation it belongs to.
+// P-10 now carries polite regions in the rail controls and the conversation
+// footer, so staff reply reads are scoped to the live reply composer.
 function politeStatus(scope: Page | Locator) {
   return scope.locator('[role="status"][aria-live="polite"]');
 }
@@ -148,9 +148,9 @@ test.describe("S-05 conversation journey", () => {
     // A public staff reply joins the same stream.
     await page.locator("#reply-body-public").fill("We are looking into it.");
     await page.getByRole("button", { name: "Send reply" }).click();
-    await expect(politeStatus(page.locator(CONVERSATION))).toHaveText(
-      "Reply sent",
-    );
+    await expect(
+      politeStatus(page.locator("[data-reply-composer-live]")),
+    ).toHaveText("Reply sent");
     await expect(
       page.locator("[data-message-entry]", {
         hasText: "We are looking into it.",
@@ -164,9 +164,9 @@ test.describe("S-05 conversation journey", () => {
       .locator("#reply-body-internal")
       .fill("Triage: the export worker is stuck.");
     await page.locator("#reply-body-internal").press("Enter");
-    await expect(politeStatus(page.locator(CONVERSATION))).toHaveText(
-      "Internal note added",
-    );
+    await expect(
+      politeStatus(page.locator("[data-reply-composer-live]")),
+    ).toHaveText("Internal note added");
     const internalEntry = page.locator(
       '[data-message-entry][data-visibility="internal"]',
     );
@@ -272,9 +272,10 @@ test.describe("S-05 conversation journey", () => {
     // A staff closed ticket keeps the rail and thread but drops the composer.
     await run.signIn(request, page.context(), agent);
     await page.goto(`/o/${orgSlug}/tickets/3`);
-    await expect(page.getByText("This ticket is closed")).toBeVisible();
+    const closedNotice = page.locator("[data-staff-closed-notice-live]");
+    await expect(closedNotice.getByText("This ticket is closed")).toBeVisible();
     await expect(
-      page.getByText("Reopening arrives in a later release."),
+      closedNotice.getByText("Reopen the ticket to reply."),
     ).toBeVisible();
     await expect(page.locator("#reply-body-public")).toHaveCount(0);
   });
@@ -322,15 +323,21 @@ test.describe("S-05 conversation journey", () => {
     for (const label of ["Assignee", "Priority", "Status", "Requester"]) {
       await expect(sheet.getByText(label, { exact: true })).toBeVisible();
     }
-    for (const reason of [
-      "Changing the priority arrives in a later release.",
-      "Changing the status arrives in a later release.",
-    ]) {
-      await expect(sheet.getByText(reason)).toBeVisible();
-    }
     const assignee = sheet.getByRole("combobox", { name: "Assignee" });
     await expect(assignee).toBeEnabled();
     await expect(assignee.locator("option:checked")).toHaveText("Unassigned");
+    const priority = sheet.getByRole("combobox", { name: "Priority" });
+    await expect(priority).toBeEnabled();
+    await expect(priority.locator("option:checked")).toHaveText("Normal");
+    const status = sheet.getByRole("combobox", { name: "Status" });
+    await expect(status).toBeEnabled();
+    await expect(status.locator("option:checked")).toHaveText("Open");
+    await expect(
+      sheet.getByText("Changing the priority arrives in a later release."),
+    ).toHaveCount(0);
+    await expect(
+      sheet.getByText("Changing the status arrives in a later release."),
+    ).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
     await expect(details).toBeFocused();

@@ -18,6 +18,9 @@ import { RequestComposer } from "./request-composer";
 
 const INITIAL_STATE: ReplyActionState = { status: "idle" };
 
+const NOTICE_LINK =
+  "font-medium text-foreground underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
 function signInHrefForCurrentUrl(): string {
   const next = `${window.location.pathname}${window.location.search}`;
   return `/login?${new URLSearchParams({
@@ -29,15 +32,20 @@ function signInHrefForCurrentUrl(): string {
 type RequestComposerLiveProps = {
   orgSlug: string;
   ticketId: string;
+  version: number;
+  reviewHref: string;
   initialIdempotencyKey: string;
 };
 
 // The P-11 client wrapper: it owns the draft and the idempotency key so a
 // failed send keeps both, and it rotates the key only after the server accepts
-// a reply. The pure view stays action-free.
+// a reply. The pure view stays action-free. A stale conflict holds the action,
+// keeps the draft and offers a full reload.
 export function RequestComposerLive({
   orgSlug,
   ticketId,
+  version,
+  reviewHref,
   initialIdempotencyKey,
 }: RequestComposerLiveProps) {
   const [state, formAction, pending] = useActionState(
@@ -49,6 +57,9 @@ export function RequestComposerLive({
   const formRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const handledState = useRef<ReplyActionState | null>(null);
+
+  const conflict = state.status === "error" && state.code === "conflict";
+  const held = conflict;
 
   // The status renders straight from the action state, so it is announced as
   // soon as the action resolves.
@@ -72,64 +83,94 @@ export function RequestComposerLive({
     entries[entries.length - 1]?.focus();
   }, [state]);
 
+  // The conflict's only exit is a full reload, so focus lands on that link.
+  useEffect(() => {
+    if (!conflict) {
+      return;
+    }
+    formRef.current
+      ?.querySelector<HTMLAnchorElement>("[data-request-review]")
+      ?.focus();
+  }, [conflict]);
+
+  // Enter sends the active draft through the same form as the button;
+  // Shift+Enter falls through to the textarea's newline. While held, Enter is
+  // swallowed so the draft stays byte-identical.
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (pending || !submitsOnEnter(event)) {
+    if (!submitsOnEnter(event)) {
       return;
     }
     event.preventDefault();
+    if (pending || held) {
+      return;
+    }
     formRef.current?.requestSubmit();
   }
 
   const expired = state.status === "error" && state.code === "unauthenticated";
 
-  if (expired) {
-    return (
-      <form action={formAction} ref={formRef}>
-        <input type="hidden" name="orgSlug" value={orgSlug} />
-        <input type="hidden" name="ticketId" value={ticketId} />
-        <input type="hidden" name="visibility" value="public" />
-        <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
-        <input type="hidden" name="body" value={state.values.body} />
-        <ReplyComposerExpired
-          draft={state.values.body}
-          signInHref={signInHrefForCurrentUrl()}
-          destinationHref={`/o/${orgSlug}/tickets`}
-          destinationLabel="Go to your requests"
-        />
-      </form>
-    );
-  }
-
   return (
-    <>
+    <div data-request-composer-live>
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      <form action={formAction} ref={formRef}>
-        <input type="hidden" name="orgSlug" value={orgSlug} />
-        <input type="hidden" name="ticketId" value={ticketId} />
-        <input type="hidden" name="visibility" value="public" />
-        <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
-        <input type="hidden" name="body" value={draft} />
-        <RequestComposer
-          draft={draft}
-          pending={pending}
-          bodyError={
-            state.status === "error" ? state.fieldErrors.body : undefined
-          }
-          onDraftChange={setDraft}
-          onKeyDown={handleKeyDown}
-          textareaRef={textareaRef}
-          notice={
-            state.status === "error" ? (
-              <InlineNotice
-                tone={state.code === "closed" ? "warning" : "error"}
-                title={state.notice}
-              />
-            ) : null
-          }
-        />
-      </form>
-    </>
+      {expired ? (
+        <form action={formAction} ref={formRef}>
+          <input type="hidden" name="orgSlug" value={orgSlug} />
+          <input type="hidden" name="ticketId" value={ticketId} />
+          <input type="hidden" name="version" value={version} />
+          <input type="hidden" name="visibility" value="public" />
+          <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+          <input type="hidden" name="body" value={state.values.body} />
+          <ReplyComposerExpired
+            draft={state.values.body}
+            signInHref={signInHrefForCurrentUrl()}
+            destinationHref={`/o/${orgSlug}/tickets`}
+            destinationLabel="Go to your requests"
+          />
+        </form>
+      ) : (
+        <form action={formAction} ref={formRef}>
+          <input type="hidden" name="orgSlug" value={orgSlug} />
+          <input type="hidden" name="ticketId" value={ticketId} />
+          <input type="hidden" name="version" value={version} />
+          <input type="hidden" name="visibility" value="public" />
+          <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+          <input type="hidden" name="body" value={draft} />
+          <RequestComposer
+            draft={draft}
+            pending={pending}
+            held={held}
+            bodyError={
+              state.status === "error" ? state.fieldErrors.body : undefined
+            }
+            onDraftChange={setDraft}
+            onKeyDown={handleKeyDown}
+            textareaRef={textareaRef}
+            notice={
+              state.status === "error" ? (
+                <InlineNotice
+                  tone={state.code === "closed" ? "warning" : "error"}
+                  title={state.notice}
+                >
+                  {conflict ? (
+                    <>
+                      {state.body ? `${state.body} ` : null}
+                      <a
+                        data-request-review
+                        href={reviewHref}
+                        className={NOTICE_LINK}
+                      >
+                        Review the latest
+                      </a>
+                    </>
+                  ) : undefined}
+                </InlineNotice>
+              ) : null
+            }
+          />
+        </form>
+      )}
+    </div>
   );
 }

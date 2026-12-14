@@ -9,6 +9,28 @@ async function expectTouchTarget(locator: Locator) {
   expect(measured.width).toBeGreaterThanOrEqual(44);
 }
 
+// A full page load is interactive to Playwright before React has hydrated the
+// server-rendered select; acting then lets the replayed change event read the
+// mount-time default. Wait until the element carries React's props with the
+// live change handler attached.
+async function waitForHydration(select: Locator) {
+  await expect
+    .poll(
+      () =>
+        select.evaluate((element) =>
+          Object.entries(element).some(([key, value]) => {
+            if (!key.startsWith("__reactProps$")) {
+              return false;
+            }
+            const props = value as { onChange?: unknown } | null;
+            return typeof props?.onChange === "function";
+          }),
+        ),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+}
+
 test.describe("P-10 at 390 on a coarse pointer", () => {
   let run: Run;
   let staff: E2eUser;
@@ -62,6 +84,21 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
       visibility: "public",
       body: "This is over.",
     });
+
+    const resolvedTicket = await run.seedTicket({
+      organizationId,
+      number: 3,
+      customerUserId: customer.id,
+      subject: "Invoice copy",
+      status: "resolved",
+      priority: "normal",
+    });
+    await run.seedMessage({
+      ticketId: resolvedTicket,
+      authorUserId: customer.id,
+      visibility: "public",
+      body: "Please send a copy of the invoice.",
+    });
   });
 
   test("the summary, sheet, facts and usable composer fit 390", async ({
@@ -103,18 +140,18 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
         ).toHaveText(value);
       }
     }
-    for (const [label, reason] of [
-      ["Priority", "Changing the priority arrives in a later release."],
-      ["Status", "Changing the status arrives in a later release."],
-    ] as const) {
+    for (const label of ["Priority", "Status"]) {
       const control = sheet.getByRole("combobox", { name: label });
-      await expect(control).toBeDisabled();
-      await expect(control).toHaveAttribute(
-        "aria-describedby",
-        `sheet-${label.toLowerCase()}-reason`,
-      );
-      await expect(sheet.getByText(reason)).toBeVisible();
+      await expect(control).toBeEnabled();
+      await expect(control).not.toHaveAttribute("aria-describedby");
+      await expectTouchTarget(control);
     }
+    await expect(
+      sheet.getByText("Changing the priority arrives in a later release."),
+    ).toHaveCount(0);
+    await expect(
+      sheet.getByText("Changing the status arrives in a later release."),
+    ).toHaveCount(0);
 
     // Assignee is live from S-06 on, so it is an enabled control with the
     // active staff as choices and a 44px target at a coarse pointer.
@@ -137,13 +174,12 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
     await expectTouchTarget(page.getByRole("tab", { name: "Public reply" }));
     await expectTouchTarget(page.getByRole("tab", { name: "Internal note" }));
 
-    const close = page.getByRole("button", { name: "Close ticket" });
-    await expect(close).toBeDisabled();
     await expect(
-      page
-        .getByText("Changing the status arrives in a later release.")
-        .filter({ visible: true }),
-    ).toBeVisible();
+      page.getByRole("button", { name: "Close ticket" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText("Changing the status arrives in a later release."),
+    ).toHaveCount(0);
 
     await expectNoBlockingAxe(page);
   });
@@ -189,14 +225,65 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/o/${orgSlug}/tickets/2`);
 
-    await expect(page.getByText("This ticket is closed")).toBeVisible();
+    const closedNotice = page.locator("[data-staff-closed-notice-live]");
+    await expect(closedNotice.getByText("This ticket is closed")).toBeVisible();
     await expect(
-      page.getByText("Reopening arrives in a later release."),
+      closedNotice.getByText("Reopen the ticket to reply."),
     ).toBeVisible();
     await expect(page.locator("#reply-body-public")).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Close ticket" }),
     ).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(390);
+    await expectNoBlockingAxe(page);
+  });
+
+  test("a resolved ticket closes and reopens from the phone actions at 390", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), staff);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/o/${orgSlug}/tickets/3`);
+    await waitForHydration(
+      page.locator('[data-ticket-rail] select[name="status"]'),
+    );
+
+    const close = page.getByRole("button", { name: "Close ticket" });
+    await expect(close).toBeVisible();
+    await expect(close).toBeEnabled();
+    await expectTouchTarget(close);
+    await expectNoBlockingAxe(page);
+
+    await close.click();
+
+    const closedNotice = page.locator("[data-staff-closed-notice-live]");
+    await expect(closedNotice.getByText("This ticket is closed")).toBeVisible();
+    await expect(
+      closedNotice.getByText("Reopen the ticket to reply."),
+    ).toBeVisible();
+    await expect(page.locator("#reply-body-public")).toHaveCount(0);
+    await expect(page.locator("#staff-closed-title")).toBeFocused();
+    await expect(
+      page
+        .locator("[data-status-action-live]")
+        .locator('[role="status"][aria-live="polite"]'),
+    ).toHaveText("Status changed to Closed");
+    await expectNoBlockingAxe(page);
+
+    const reopen = closedNotice.getByRole("button", { name: "Reopen ticket" });
+    await expect(reopen).toBeVisible();
+    await expectTouchTarget(reopen);
+    await reopen.click();
+
+    const composer = page.locator("#reply-body-public");
+    await expect(composer).toBeVisible();
+    await expect(composer).toBeFocused();
+    await expect(
+      closedNotice.locator(':scope > p[role="status"][aria-live="polite"]'),
+    ).toHaveText("Status changed to Open");
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(390);

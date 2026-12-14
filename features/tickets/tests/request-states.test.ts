@@ -152,6 +152,36 @@ describe("P-11 request detail states", () => {
     expect(html).not.toContain('disabled=""');
   });
 
+  it("holds send without changing its label when held", () => {
+    const html = renderToStaticMarkup(
+      createElement(RequestComposer, { held: true }),
+    );
+    const send =
+      /<button[^>]*type="submit"[^>]*>[\s\S]*?<\/button>/.exec(html)?.[0] ?? "";
+
+    expect(send).toContain('disabled=""');
+    expect(send).toContain("Send reply");
+    expect(send).not.toContain("Sending reply");
+    expect(html).toContain('id="reply-body"');
+    expect(html).not.toContain("aria-disabled");
+  });
+
+  it("renders a passed notice in the slot between the field and actions", () => {
+    const html = renderToStaticMarkup(
+      createElement(RequestComposer, {
+        notice: createElement("span", { "data-testid": "notice" }, "Notice"),
+      }),
+    );
+
+    expect(html).toContain('data-testid="notice"');
+    expect(html.indexOf("Notice")).toBeGreaterThan(
+      html.indexOf('id="reply-body"'),
+    );
+    expect(html.indexOf("Notice")).toBeLessThan(
+      html.indexOf("data-composer-actions"),
+    );
+  });
+
   it("renders the status as a bordered pill with the current tone", () => {
     const html = renderToStaticMarkup(
       createElement(RequestStatusBadge, { status: "waiting_for_customer" }),
