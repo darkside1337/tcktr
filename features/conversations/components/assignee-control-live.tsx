@@ -3,6 +3,7 @@
 import {
   useActionState,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent,
@@ -92,16 +93,35 @@ export function AssigneeControlLive({
     setNotice((current) => (current?.action ? current : null));
   }, [version, accepted]);
 
-  // One action result is handled once. Any error resets the control to the
-  // last server-accepted assignee, so the same choice can be retried.
+  // One action result is handled once. A success adopts the server-accepted
+  // assignee, so the control shows it before the page's props catch up; any
+  // error resets the control to the last server-accepted assignee instead, so
+  // the same choice can be retried.
   useEffect(() => {
-    if (state.status !== "error" || handledState.current === state) {
+    if (state.status === "idle" || handledState.current === state) {
       return;
     }
     handledState.current = state;
-    setValue(accepted);
-    setNotice(state.notice);
+    setValue(
+      state.status === "error"
+        ? accepted
+        : (state.assignee?.userId ?? ASSIGNEE_UNASSIGNED),
+    );
+    setNotice(state.status === "error" ? state.notice : null);
   }, [state, accepted]);
+
+  // React resets a form when its action is dispatched, and a native reset puts
+  // a select back on its mount-time default without any value-prop change, so
+  // the checked option would silently disagree with the state above. Re-assert
+  // the controlled value after every commit that can follow a submit.
+  useLayoutEffect(() => {
+    const select = formRef.current?.querySelector<HTMLSelectElement>(
+      'select[name="assigneeUserId"]',
+    );
+    if (select && select.value !== value) {
+      select.value = value;
+    }
+  }, [value, state, pending]);
 
   // The conflict's only exit is a full reload, so focus lands on that link.
   useEffect(() => {
