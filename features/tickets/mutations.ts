@@ -1,5 +1,5 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { z, type ZodType } from "zod";
 import {
   withUserTransaction,
@@ -111,6 +111,69 @@ async function currentUserId(tx: DbTransaction): Promise<string> {
     throw new UnauthenticatedError();
   }
   return id;
+}
+
+type ActiveActorRow = {
+  role: string;
+  status: string;
+};
+
+// Authority comes from the current membership row, never the layout or the
+// ticket read.
+async function readActiveActor(
+  tx: DbTransaction,
+  organizationId: string,
+): Promise<{ userId: string; actor: ActiveActorRow }> {
+  const userId = await currentUserId(tx);
+  const actorRows = await tx.execute<ActiveActorRow>(
+    sql`select m.role, m.status
+          from public.memberships m
+         where m.organization_id = ${organizationId}
+           and m.user_id = ${userId}
+         limit 1`,
+    "objects",
+  );
+  const actor = actorRows[0];
+  if (!actor) {
+    throw new NotFoundError();
+  }
+  if (actor.status !== "active") {
+    throw new ForbiddenError();
+  }
+  return { userId, actor };
+}
+
+async function insertTicketAuditEvent(
+  tx: DbTransaction,
+  {
+    organizationId,
+    ticketId,
+    actorUserId,
+    eventType,
+    payload,
+  }: {
+    organizationId: string;
+    ticketId: string;
+    actorUserId: string;
+    eventType: string;
+    payload: SQL;
+  },
+): Promise<void> {
+  await tx.execute(sql`
+    insert into public.audit_events
+      (organization_id, ticket_id, actor_user_id, actor_type, entity_type,
+       entity_id, event_type, payload)
+    values (
+      ${organizationId},
+      ${ticketId},
+      ${actorUserId},
+      'user',
+      'ticket',
+      ${ticketId},
+      ${eventType},
+      ${payload}
+    )
+  `);
 }
 
 async function isActiveCustomer(
@@ -322,11 +385,6 @@ export type AssignTicketTransactionInput = {
   input: AssignmentInput;
 };
 
-type AssignmentActorRow = {
-  role: string;
-  status: string;
-};
-
 type AssignmentTicketRow = {
   id: string;
   version: number;
@@ -379,25 +437,7 @@ export async function assignTicketInTransaction(
   tx: DbTransaction,
   { organizationId, ticketId, input }: AssignTicketTransactionInput,
 ): Promise<AssignmentResult> {
-  const userId = await currentUserId(tx);
-
-  // Authority comes from the current membership row, never the layout or the
-  // ticket read.
-  const actorRows = await tx.execute<AssignmentActorRow>(
-    sql`select m.role, m.status
-          from public.memberships m
-         where m.organization_id = ${organizationId}
-           and m.user_id = ${userId}
-         limit 1`,
-    "objects",
-  );
-  const actor = actorRows[0];
-  if (!actor) {
-    throw new NotFoundError();
-  }
-  if (actor.status !== "active") {
-    throw new ForbiddenError();
-  }
+  const { userId, actor } = await readActiveActor(tx, organizationId);
 
   // The row lock serializes concurrent assignment attempts on this ticket.
   const ticketRows = await tx.execute<AssignmentTicketRow>(
@@ -551,11 +591,6 @@ export type TicketUpdateResult = {
   changed: boolean;
 };
 
-type TicketUpdateActorRow = {
-  role: string;
-  status: string;
-};
-
 type TicketUpdateTicketRow = {
   id: string;
   status: string;
@@ -581,23 +616,7 @@ export async function updateTicketInTransaction(
     input: TicketUpdateInput;
   },
 ): Promise<TicketUpdateResult> {
-  const userId = await currentUserId(tx);
-
-  const actorRows = await tx.execute<TicketUpdateActorRow>(
-    sql`select m.role, m.status
-          from public.memberships m
-         where m.organization_id = ${organizationId}
-           and m.user_id = ${userId}
-         limit 1`,
-    "objects",
-  );
-  const actor = actorRows[0];
-  if (!actor) {
-    throw new NotFoundError();
-  }
-  if (actor.status !== "active") {
-    throw new ForbiddenError();
-  }
+  const { userId, actor } = await readActiveActor(tx, organizationId);
 
   const ticketRows = await tx.execute<TicketUpdateTicketRow>(
     sql`select t.id, t.status, t.priority, t.version, t.resolved_at, t.closed_at
@@ -658,24 +677,16 @@ export async function updateTicketInTransaction(
       throw new VersionConflictError();
     }
 
-    await tx.execute(sql`
-      insert into public.audit_events
-        (organization_id, ticket_id, actor_user_id, actor_type, entity_type,
-         entity_id, event_type, payload)
-      values (
-        ${organizationId},
-        ${ticketId},
-        ${userId},
-        'user',
-        'ticket',
-        ${ticketId},
-        'ticket.status_changed',
-        jsonb_build_object(
-          'from_status', ${currentStatus}::text,
-          'to_status', ${targetStatus}::text
-        )
-      )
-    `);
+    await insertTicketAuditEvent(tx, {
+      organizationId,
+      ticketId,
+      actorUserId: userId,
+      eventType: "ticket.status_changed",
+      payload: sql`jsonb_build_object(
+        'from_status', ${currentStatus}::text,
+        'to_status', ${targetStatus}::text
+      )`,
+    });
 
     return {
       status: targetStatus,
@@ -714,24 +725,16 @@ export async function updateTicketInTransaction(
     throw new VersionConflictError();
   }
 
-  await tx.execute(sql`
-    insert into public.audit_events
-      (organization_id, ticket_id, actor_user_id, actor_type, entity_type,
-       entity_id, event_type, payload)
-    values (
-      ${organizationId},
-      ${ticketId},
-      ${userId},
-      'user',
-      'ticket',
-      ${ticketId},
-      'ticket.priority_changed',
-      jsonb_build_object(
-        'from_priority', ${ticket.priority}::text,
-        'to_priority', ${targetPriority}::text
-      )
-    )
-  `);
+  await insertTicketAuditEvent(tx, {
+    organizationId,
+    ticketId,
+    actorUserId: userId,
+    eventType: "ticket.priority_changed",
+    payload: sql`jsonb_build_object(
+      'from_priority', ${ticket.priority}::text,
+      'to_priority', ${targetPriority}::text
+    )`,
+  });
 
   return {
     status: ticket.status as TicketStatus,
