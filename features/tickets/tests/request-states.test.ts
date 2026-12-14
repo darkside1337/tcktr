@@ -173,6 +173,7 @@ describe("P-11 request detail states", () => {
           number: 7,
           subject: "Invoice question",
           status: "waiting_for_customer",
+          version: 1,
           createdAt: "2026-12-01T09:05:00.000Z",
           updatedAt: "2026-12-08T11:48:00.000Z",
         },

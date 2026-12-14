@@ -58,3 +58,17 @@ export class RateLimitError extends Error {
     this.retryAfterSeconds = retryAfterSeconds;
   }
 }
+
+export class VersionConflictError extends ConflictError {
+  constructor(message = "Ticket version conflict") {
+    super(message);
+    this.name = "VersionConflictError";
+  }
+}
+
+export class InvalidTicketChangeError extends Error {
+  constructor(message = "Ticket change is not allowed") {
+    super(message);
+    this.name = "InvalidTicketChangeError";
+  }
+}

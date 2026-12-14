@@ -20,6 +20,7 @@ import {
   createTicketInputSchema,
   type AssignTicketActionState,
   type TicketFieldErrors,
+  type UpdateTicketActionState,
 } from "./schemas";
 
 const VALIDATION_SUMMARY_NOTICE = "Check your request and try again.";
@@ -267,4 +268,11 @@ export async function assignTicketAction(
       notice: ASSIGNMENT_FAILED_NOTICE,
     };
   }
+}
+
+export async function updateTicketAction(
+  _previous: UpdateTicketActionState,
+  _formData: FormData,
+): Promise<UpdateTicketActionState> {
+  return { status: "idle" };
 }

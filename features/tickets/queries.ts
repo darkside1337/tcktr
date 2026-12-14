@@ -160,6 +160,7 @@ export type TicketDetail = {
   number: number;
   subject: string;
   status: TicketStatus;
+  version: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -207,6 +208,7 @@ export async function getTicketDetail(
       number: row.number,
       subject: row.subject,
       status: row.status as TicketStatus,
+      version: 0,
       createdAt: new Date(row.created_at).toISOString(),
       updatedAt: new Date(row.updated_at).toISOString(),
     };

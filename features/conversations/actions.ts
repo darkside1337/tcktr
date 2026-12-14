@@ -40,11 +40,13 @@ export type ReplyActionState =
       code:
         | "validation"
         | "closed"
+        | "conflict"
         | "forbidden"
         | "rate-limit"
         | "unauthenticated"
         | "unknown";
       notice: string;
+      body?: string;
       fieldErrors: ReplyFieldErrors;
       values: {
         body: string;

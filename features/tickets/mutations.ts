@@ -33,6 +33,9 @@ import {
   createTicketInputSchema,
   type AssignmentInput,
   type CreateTicketInput,
+  type TicketPriority,
+  type TicketStatus,
+  type TicketUpdateInput,
 } from "./schemas";
 
 export type CreatedTicket = {
@@ -534,4 +537,33 @@ export async function assignTicket(
       input: parsedInput,
     }),
   );
+}
+
+export type TicketUpdateResult = {
+  status: TicketStatus;
+  priority: TicketPriority;
+  version: number;
+  changed: boolean;
+};
+
+export async function updateTicket(
+  verifiedClaims: VerifiedClaims | null,
+  organizationId: string,
+  ticketId: string,
+  input: TicketUpdateInput,
+): Promise<TicketUpdateResult> {
+  throw new Error("not implemented");
+}
+
+// Seeded so the atomicity/two-connection tests import a real (throwing) export
+// and go red for the stated reason, not an import failure.
+export async function updateTicketInTransaction(
+  tx: DbTransaction,
+  input: {
+    organizationId: string;
+    ticketId: string;
+    input: TicketUpdateInput;
+  },
+): Promise<TicketUpdateResult> {
+  throw new Error("not implemented");
 }
