@@ -1,24 +1,10 @@
 "use client";
 
-import {
-  startTransition,
-  useActionState,
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import type { ReactNode } from "react";
 import { Button } from "../../../components/ui/button";
-import { updateTicketAction } from "../../tickets/actions";
-import type {
-  TicketMutationNotice,
-  UpdateTicketActionState,
-} from "../../tickets/schemas";
 import { StaffClosedNotice } from "./staff-closed-notice";
 import { MutationNotice } from "./ticket-mutation-notice";
-
-const INITIAL_STATE: UpdateTicketActionState = { status: "idle" };
+import { useTicketStatusAction } from "./use-ticket-status-action";
 
 export type StaffClosedNoticeLiveProps = {
   closed: boolean;
@@ -41,72 +27,23 @@ export function StaffClosedNoticeLive({
   reviewHref,
   children,
 }: StaffClosedNoticeLiveProps) {
-  const [state, formAction, pending] = useActionState(
-    updateTicketAction,
-    INITIAL_STATE,
-  );
-  const [notice, setNotice] = useState<TicketMutationNotice | null>(null);
-  const [announcement, setAnnouncement] = useState("");
-  const rootRef = useRef<HTMLDivElement>(null);
-  const formRef = useRef<HTMLFormElement>(null);
-  const handledState = useRef<UpdateTicketActionState | null>(null);
-  const pendingSuccess = useRef<"reopen" | null>(null);
-  const previousClosed = useRef(closed);
-
-  useEffect(() => {
-    if (state.status === "idle" || handledState.current === state) {
-      return;
-    }
-    handledState.current = state;
-    setNotice(state.status === "error" ? state.notice : null);
-    if (
-      state.status === "updated" &&
-      state.field === "status" &&
-      state.ticketStatus === "open" &&
-      state.changed
-    ) {
-      pendingSuccess.current = "reopen";
-    }
-  }, [state]);
-
-  useEffect(() => {
-    const wasClosed = previousClosed.current;
-    previousClosed.current = closed;
-    if (wasClosed && !closed && pendingSuccess.current === "reopen") {
-      pendingSuccess.current = null;
-      setAnnouncement("Status changed to Open");
-      document.getElementById("reply-body-public")?.focus();
-    } else if (!wasClosed && closed) {
-      setAnnouncement("");
-    }
-  }, [closed]);
-
-  useEffect(() => {
-    if (notice?.action !== "review-latest") {
-      return;
-    }
-    rootRef.current
-      ?.querySelector<HTMLAnchorElement>("[data-staff-closed-notice-review]")
-      ?.focus();
-  }, [notice]);
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending || notice?.action === "review-latest") {
-      return;
-    }
-    const form = formRef.current;
-    if (!form) {
-      return;
-    }
-    const data = new FormData(form);
-    startTransition(() => formAction(data));
-  }
-
-  const held = notice?.action === "review-latest";
-  const signInHref = `/login?reason=session-expired&next=${encodeURIComponent(
+  const {
+    rootRef,
+    formRef,
+    notice,
+    pending,
+    announcement,
+    held,
+    signInHref,
+    handleSubmit,
+  } = useTicketStatusAction({
+    closed,
+    targetStatus: "open",
+    successAnnouncement: "Status changed to Open",
+    focusTargetId: "reply-body-public",
     reviewHref,
-  )}`;
+    reviewSelector: "[data-staff-closed-notice-review]",
+  });
 
   return (
     <div
