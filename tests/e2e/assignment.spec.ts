@@ -125,6 +125,7 @@ test.describe("S-06 assignment journey", () => {
       select.locator("option", { hasText: "Cara Customer" }),
     ).toHaveCount(0);
 
+    await waitForHydration(select);
     await select.selectOption({ label: "Ada Agent" });
     await expect(assigneeStatus(page)).toHaveText("Assigned to Ada Agent");
     await expectNoBlockingAxe(page);
@@ -228,7 +229,9 @@ test.describe("S-06 assignment journey", () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await run.signIn(request, page.context(), admin);
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    const fromPath = `/o/${orgSlug}/tickets?status=open`;
+    const fromQuery = `?from=${encodeURIComponent(fromPath)}`;
+    await page.goto(`/o/${orgSlug}/tickets/1${fromQuery}`);
 
     const select = assigneeSelect(page);
     await waitForHydration(select);
@@ -251,6 +254,10 @@ test.describe("S-06 assignment journey", () => {
 
     const review = page.getByRole("link", { name: "Review the latest" });
     await expect(review).toBeFocused();
+    await expect(review).toHaveAttribute(
+      "href",
+      `/o/${orgSlug}/tickets/1${fromQuery}`,
+    );
 
     // The link is a plain anchor: a full document reload clears the conflict.
     await review.click();
@@ -285,5 +292,6 @@ test.describe("S-06 assignment journey", () => {
     await select.selectOption({ label: "Ada Agent" });
     await expect(assigneeStatus(sheet)).toHaveText("Assigned to Ada Agent");
     await expect(select.locator("option:checked")).toHaveText("Ada Agent");
+    await expect(page.locator(RAIL_SELECT)).toHaveValue(agent.id);
   });
 });

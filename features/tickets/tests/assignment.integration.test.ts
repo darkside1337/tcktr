@@ -16,6 +16,7 @@ import {
   IneligibleAssigneeError,
   NotFoundError,
   UnauthenticatedError,
+  ValidationError,
 } from "../../../lib/observability/errors";
 import {
   isEligibleAssignee,
@@ -724,6 +725,54 @@ describe("assignment authorization rejections", () => {
     expect(await auditRowsFor(ids.ticketEligibility)).toHaveLength(0);
     expect(await auditRowsFor(ids.ticketOrgB)).toHaveLength(0);
     expect(await auditRowsFor(ids.ticketCustomerB)).toHaveLength(0);
+  });
+
+  it("rejects malformed input before writing anything", async () => {
+    await expect(
+      assignTicket(
+        claimsFor(ids.adminA),
+        "not-a-uuid",
+        ids.ticketEligibility,
+        assignmentInput(ids.agentA, 1),
+      ),
+      "invalid organization id",
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    await expect(
+      assignTicket(
+        claimsFor(ids.adminA),
+        ids.orgA,
+        "not-a-uuid",
+        assignmentInput(ids.agentA, 1),
+      ),
+      "invalid ticket id",
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      assignTicket(
+        claimsFor(ids.adminA),
+        ids.orgA,
+        ids.ticketEligibility,
+        assignmentInput(ids.agentA, 0),
+      ),
+      "invalid version",
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      assignTicket(
+        claimsFor(ids.adminA),
+        ids.orgA,
+        ids.ticketEligibility,
+        assignmentInput("not-a-uuid", 1),
+      ),
+      "invalid assignee id",
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    expect(await ticketState(ids.ticketEligibility)).toMatchObject({
+      assignee_user_id: null,
+      version: 1,
+    });
+    expect(await auditRowsFor(ids.ticketEligibility)).toHaveLength(0);
   });
 
   it("forbids an inactive caller and rejects null claims", async () => {
