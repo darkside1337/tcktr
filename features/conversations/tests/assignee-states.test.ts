@@ -1,12 +1,19 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import {
+  QUEUE_PRIORITY,
+  QUEUE_STATUS,
+} from "../../tickets/components/queue-labels";
+import { nextStatusesForStaff } from "../../tickets/domain/transitions";
 import type { StaffTicketDetail } from "../../tickets/queries";
-import { ASSIGNEE_UNASSIGNED } from "../../tickets/schemas";
+import { ASSIGNEE_UNASSIGNED, TICKET_PRIORITIES } from "../../tickets/schemas";
 import {
   AssigneeControl,
   type AssigneeControlProps,
 } from "../components/assignee-control";
+import { PriorityControl } from "../components/priority-control";
+import { StatusControl } from "../components/status-control";
 import { TicketDetailsBody } from "../components/ticket-details-body";
 
 // P-10's context rail and Ticket details sheet mount the same control twice, so
@@ -312,7 +319,7 @@ describe("P-10 assignee control states", () => {
     );
   });
 
-  it("never renders the caption id; the fact owns it once", () => {
+  it("never renders the caption id; the fact owns it once and controls stay live", () => {
     for (const idPrefix of PREFIXES) {
       expect(render({ idPrefix })).not.toContain(
         `id="${idPrefix}-assignee-label"`,
@@ -332,6 +339,26 @@ describe("P-10 assignee control states", () => {
             reviewHref: REVIEW_HREF,
             signInHref: SIGN_IN_HREF,
           }),
+          statusControl: createElement(StatusControl, {
+            idPrefix,
+            value: TICKET.status,
+            options: [
+              TICKET.status,
+              ...nextStatusesForStaff(TICKET.status),
+            ].map((value) => ({ value, label: QUEUE_STATUS[value].label })),
+            reviewHref: REVIEW_HREF,
+            signInHref: SIGN_IN_HREF,
+          }),
+          priorityControl: createElement(PriorityControl, {
+            idPrefix,
+            value: TICKET.priority,
+            options: TICKET_PRIORITIES.map((value) => ({
+              value,
+              label: QUEUE_PRIORITY[value].label,
+            })),
+            reviewHref: REVIEW_HREF,
+            signInHref: SIGN_IN_HREF,
+          }),
         }),
       );
 
@@ -346,16 +373,20 @@ describe("P-10 assignee control states", () => {
       const status = new RegExp(
         `<select[^>]*aria-labelledby="${idPrefix}-status-label"[^>]*>[\\s\\S]*?</select>`,
       ).exec(body)?.[0];
-      expect(priority).toContain('disabled=""');
-      expect(priority).toContain(
-        `aria-describedby="${idPrefix}-priority-reason"`,
-      );
-      expect(body).toContain(
+      expect(priority).not.toBe("");
+      expect(priority).not.toContain('disabled=""');
+      expect(priority).not.toContain("aria-describedby");
+      expect(status).not.toBe("");
+      expect(status).not.toContain('disabled=""');
+      expect(status).not.toContain("aria-describedby");
+      expect(body).not.toContain(
         "Changing the priority arrives in a later release.",
       );
-      expect(status).toContain('disabled=""');
-      expect(status).toContain(`aria-describedby="${idPrefix}-status-reason"`);
-      expect(body).toContain("Changing the status arrives in a later release.");
+      expect(body).not.toContain(
+        "Changing the status arrives in a later release.",
+      );
+      expect(body).not.toContain(`id="${idPrefix}-priority-reason"`);
+      expect(body).not.toContain(`id="${idPrefix}-status-reason"`);
     }
   });
 });

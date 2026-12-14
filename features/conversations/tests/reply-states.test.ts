@@ -3,16 +3,27 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { formatRelativeTime } from "../../../lib/time/relative-time";
 import type { ThreadMessage } from "../queries";
+import {
+  QUEUE_PRIORITY,
+  QUEUE_STATUS,
+} from "../../tickets/components/queue-labels";
+import { nextStatusesForStaff } from "../../tickets/domain/transitions";
 import type { StaffTicketDetail } from "../../tickets/queries";
-import { ASSIGNEE_UNASSIGNED } from "../../tickets/schemas";
+import {
+  ASSIGNEE_UNASSIGNED,
+  TICKET_PRIORITIES,
+  type TicketStatus,
+} from "../../tickets/schemas";
 import { AssigneeControl } from "../components/assignee-control";
 import { BackToQueue } from "../components/back-to-queue";
 import { MessageEntry } from "../components/message-entry";
+import { PriorityControl } from "../components/priority-control";
 import { ReplyComposer } from "../components/reply-composer";
 import { ReplyComposerExpired } from "../components/reply-composer-saved";
 import { StaffClosedNotice } from "../components/staff-closed-notice";
 import { StaffTicketFailure } from "../components/staff-ticket-failure";
 import { StaffTicketHead } from "../components/staff-ticket-head";
+import { StatusControl } from "../components/status-control";
 import { TicketDetailsBody } from "../components/ticket-details-body";
 
 const ADMIN_ID = "44444444-4444-4444-8444-444444444444";
@@ -38,9 +49,26 @@ function select(html: string, labelId: string): string {
   );
 }
 
-// The slot's real contents without the live half: the pure control owns every
-// option and notice, so the details surface renders it server-side here and
-// never the client wrapper.
+const REVIEW_HREF = "/o/acme/tickets/7";
+const SIGN_IN_HREF = `/login?reason=session-expired&next=${encodeURIComponent(
+  REVIEW_HREF,
+)}`;
+
+function statusOptions(status: TicketStatus) {
+  return [status, ...nextStatusesForStaff(status)].map((value) => ({
+    value,
+    label: QUEUE_STATUS[value].label,
+  }));
+}
+
+const PRIORITY_OPTIONS = TICKET_PRIORITIES.map((value) => ({
+  value,
+  label: QUEUE_PRIORITY[value].label,
+}));
+
+// The slots' real contents without the live half: the pure controls own every
+// option and notice, so the details surface renders them server-side here and
+// never the client wrappers.
 function assigneeSlot(idPrefix: string) {
   return createElement(AssigneeControl, {
     idPrefix,
@@ -49,8 +77,28 @@ function assigneeSlot(idPrefix: string) {
     assignableStaff: [{ userId: ADMIN_ID, displayName: "Amir Admin" }],
     currentUserId: ADMIN_ID,
     role: "admin",
-    reviewHref: "/o/acme/tickets/7",
-    signInHref: "/login?reason=session-expired&next=%2Fo%2Facme%2Ftickets%2F7",
+    reviewHref: REVIEW_HREF,
+    signInHref: SIGN_IN_HREF,
+  });
+}
+
+function statusSlot(idPrefix: string) {
+  return createElement(StatusControl, {
+    idPrefix,
+    value: TICKET.status,
+    options: statusOptions(TICKET.status),
+    reviewHref: REVIEW_HREF,
+    signInHref: SIGN_IN_HREF,
+  });
+}
+
+function prioritySlot(idPrefix: string) {
+  return createElement(PriorityControl, {
+    idPrefix,
+    value: TICKET.priority,
+    options: PRIORITY_OPTIONS,
+    reviewHref: REVIEW_HREF,
+    signInHref: SIGN_IN_HREF,
   });
 }
 
@@ -129,12 +177,14 @@ describe("P-10 staff head", () => {
 });
 
 describe("P-10 ticket details", () => {
-  it("renders the four facts, a live assignee and two described disabled controls", () => {
+  it("renders the four facts with live assignee, priority and status slots", () => {
     const html = renderToStaticMarkup(
       createElement(TicketDetailsBody, {
         ticket: TICKET,
         idPrefix: "rail",
         assigneeControl: assigneeSlot("rail"),
+        statusControl: statusSlot("rail"),
+        priorityControl: prioritySlot("rail"),
       }),
     );
 
@@ -146,29 +196,32 @@ describe("P-10 ticket details", () => {
     expect(html).toContain("Waiting for customer");
     expect(html).toContain("Cara Customer");
 
-    // Assignee is live from S-06 on; only priority and status stay held.
+    // Assignee is live from S-06 on and priority/status from S-07 on.
     expect(html).not.toContain(
       "Changing the assignee arrives in a later release.",
     );
     expect(html).not.toContain('id="rail-assignee-reason"');
-
-    for (const [name, reason] of [
-      ["priority", "Changing the priority arrives in a later release."],
-      ["status", "Changing the status arrives in a later release."],
-    ] as const) {
-      const control = select(html, `rail-${name}-label`);
-      expect(control).not.toBe("");
-      expect(control).toContain('disabled=""');
-      expect(control).toContain(`aria-describedby="rail-${name}-reason"`);
-      expect(html).toContain(`id="rail-${name}-label"`);
-      expect(html).toContain(`id="rail-${name}-reason"`);
-      expect(html).toContain(reason);
-    }
+    expect(html).not.toContain(
+      "Changing the priority arrives in a later release.",
+    );
+    expect(html).not.toContain(
+      "Changing the status arrives in a later release.",
+    );
+    expect(html).not.toContain('id="rail-priority-reason"');
+    expect(html).not.toContain('id="rail-status-reason"');
 
     const status = select(html, "rail-status-label");
+    expect(status).not.toBe("");
+    expect(status).not.toContain('disabled=""');
+    expect(status).not.toContain("aria-describedby");
+    expect(status.match(/<option/g)).toHaveLength(3);
     expect(status).toMatch(/<option[^>]*selected[^>]*>Waiting for customer/);
 
     const priority = select(html, "rail-priority-label");
+    expect(priority).not.toBe("");
+    expect(priority).not.toContain('disabled=""');
+    expect(priority).not.toContain("aria-describedby");
+    expect(priority.match(/<option/g)).toHaveLength(4);
     expect(priority).toMatch(/<option[^>]*selected[^>]*>High/);
 
     const assignee = select(html, "rail-assignee-label");
@@ -215,6 +268,41 @@ describe("P-10 composer", () => {
     expect(html).toContain("pointer:coarse");
     expect(html.indexOf("Cancel")).toBeLessThan(html.indexOf("Send reply"));
   });
+
+  it("holds send and cancel without changing the send label", () => {
+    const html = renderToStaticMarkup(
+      createElement(ReplyComposer, { held: true }),
+    );
+    const send =
+      /<button[^>]*type="submit"[^>]*>[\s\S]*?<\/button>/.exec(html)?.[0] ?? "";
+    const cancel =
+      [...html.matchAll(/<button[^>]*>[\s\S]*?<\/button>/g)]
+        .map((match) => match[0])
+        .find((button) => button.includes("Cancel")) ?? "";
+
+    expect(send).toContain('disabled=""');
+    expect(send).toContain("Send reply");
+    expect(send).not.toContain("Sending reply");
+    expect(cancel).toContain("Cancel");
+    expect(cancel).toContain('disabled=""');
+    expect(html).not.toContain("aria-disabled");
+  });
+
+  it("renders a passed notice in the slot between the panels and actions", () => {
+    const html = renderToStaticMarkup(
+      createElement(ReplyComposer, {
+        notice: createElement("span", { "data-testid": "notice" }, "Notice"),
+      }),
+    );
+
+    expect(html).toContain('data-testid="notice"');
+    expect(html.indexOf("Notice")).toBeGreaterThan(
+      html.indexOf('id="reply-panel-internal"'),
+    );
+    expect(html.indexOf("Notice")).toBeLessThan(
+      html.indexOf("data-composer-actions"),
+    );
+  });
 });
 
 describe("P-22 session expiry", () => {
@@ -246,11 +334,17 @@ describe("P-22 session expiry", () => {
 });
 
 describe("P-10 closed and failure states", () => {
-  it("renders the pinned closed notice", () => {
+  it("renders the pinned closed notice with the live reopen copy", () => {
     const html = renderToStaticMarkup(createElement(StaffClosedNotice));
 
+    expect(html).toContain("data-staff-closed-notice");
+    expect(html).toContain('aria-labelledby="staff-closed-title"');
     expect(html).toContain("This ticket is closed");
-    expect(html).toContain("Reopening arrives in a later release.");
+    expect(html).toContain("Reopen the ticket to reply.");
+    expect(html).not.toContain("Reopening arrives in a later release.");
+    expect(html).toContain('id="staff-closed-title"');
+    expect(html).toContain('tabindex="-1"');
+    expect(html).toContain("outline-none");
     expect(html).not.toContain("data-reply-composer");
   });
 

@@ -9,6 +9,7 @@ export type ReplyComposerProps = {
   active?: ReplyVisibility;
   drafts?: Record<ReplyVisibility, string>;
   pending?: boolean;
+  held?: boolean;
   bodyError?: string;
   notice?: ReactNode;
   onActiveChange?: (visibility: ReplyVisibility) => void;
@@ -32,6 +33,7 @@ export function ReplyComposer({
   active = "public",
   drafts = { public: "", internal: "" },
   pending = false,
+  held = false,
   bodyError,
   notice,
   onActiveChange,
@@ -163,6 +165,7 @@ export function ReplyComposer({
         <Button
           type="button"
           variant="ghost"
+          disabled={held || undefined}
           onClick={onCancel}
           className="[@media(pointer:coarse)]:h-11"
         >
@@ -170,10 +173,10 @@ export function ReplyComposer({
         </Button>
         <Button
           type="submit"
-          disabled={pending}
+          disabled={pending || held}
           className="[@media(pointer:coarse)]:h-11 max-sm:w-full"
         >
-          {pending ? "Sending reply" : "Send reply"}
+          {pending && !held ? "Sending reply" : "Send reply"}
         </Button>
       </div>
     </section>
