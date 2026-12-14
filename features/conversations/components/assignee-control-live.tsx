@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  startTransition,
   useActionState,
   useEffect,
   useLayoutEffect,
@@ -133,22 +134,34 @@ export function AssigneeControlLive({
       ?.focus();
   }, [notice]);
 
-  function submit() {
+  // Submitting builds the payload from the form's hidden fields and the
+  // selected value we were given, never from the select's DOM state: a
+  // controlled select can be restored or reset around submission, so reading
+  // it back at submit time can deliver the pre-change value. Calling the
+  // action inside a transition keeps pending and the returned state intact.
+  function submit(assigneeUserId: string) {
     if (pending) {
       return;
     }
-    formRef.current?.requestSubmit();
+    const form = formRef.current;
+    if (!form) {
+      return;
+    }
+    const data = new FormData(form);
+    data.set("assigneeUserId", assigneeUserId);
+    startTransition(() => formAction(data));
   }
 
   function handleChange(event: ChangeEvent<HTMLSelectElement>) {
     if (pending) {
       return;
     }
-    setValue(event.target.value);
+    const selected = event.target.value;
+    setValue(selected);
     if (navigating.current) {
       return;
     }
-    submit();
+    submit(selected);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLSelectElement>) {
@@ -162,7 +175,7 @@ export function AssigneeControlLive({
     if (event.key === "Enter") {
       event.preventDefault();
       navigating.current = false;
-      submit();
+      submit(value);
       return;
     }
     if (event.key === "Escape") {
@@ -175,7 +188,7 @@ export function AssigneeControlLive({
       return;
     }
     navigating.current = false;
-    submit();
+    submit(value);
   }
 
   const announcement =
