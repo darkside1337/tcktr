@@ -27,3 +27,4 @@ Number records sequentially in the order listed in SPEC §19. Keep an existing n
 | ADR-0017 | Slug history is recorded by a structural trigger         | [Slug history is recorded by a structural trigger](0017-structural-slug-history-trigger.md)                |
 | ADR-0018 | Invitation preview and acceptance                        | [Invitation preview and acceptance](0018-invitation-preview-and-acceptance.md)                             |
 | ADR-0019 | Ticket creation, numbering and rate limits               | [Ticket creation, numbering and rate limits](0019-ticket-creation-numbering-and-rate-limits.md)            |
+| ADR-0020 | Table-wide grants for the shared application role        | [Table-wide grants for the shared application role](0020-table-wide-grants-for-shared-app-role.md)         |

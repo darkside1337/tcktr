@@ -22,7 +22,7 @@ This file is an orientation and index, with linked authoritative documents and A
 
 Every fact has exactly one owner; other documents point to it rather than copying it. Project structure, data stores and integrations are inventory sections that are candidates for regeneration from the repository rather than hand-editing, so they cannot silently rot. Schema and grant invariants are mechanically checked by the drift gate in [SPEC §18](SPEC.md#18-migration-and-schema-workflow), making “living” a checked property for that layer.
 
-This document is an orientation and reasoning aid. It does not supersede requirements or the technical contract: the [PRD](PRD.md) owns product intent and the [SPEC](SPEC.md) owns normative technical behaviour. References below identify the source of truth; this document explains how its parts fit together. Only the design-system shell exists today, so paths and runtime flows describe the target architecture.
+This document is an orientation and reasoning aid. It does not supersede requirements or the technical contract: the [PRD](PRD.md) owns product intent and the [SPEC](SPEC.md) owns normative technical behaviour. References below identify the source of truth; this document explains how its parts fit together. The S-00 to S-05 vertical slices are built, so paths and runtime flows for later slices describe the target architecture.
 
 ## 1. Project Structure
 
@@ -140,13 +140,13 @@ Trust in an identifier is never sufficient on its own: a slug, ticket number, at
 
 The application shell exists and is runnable: `pnpm run dev`, `pnpm run build`, `pnpm run start`, `pnpm run format` and `pnpm run format:check` are the current commands ([package.json](../package.json)). The hosted Supabase project is linked with Google as the only auth provider, and the local Supabase stack used for local development and CI has run. Tests and lint run with `pnpm run test:unit`, `pnpm run test:integration`, `pnpm run test:e2e` and `pnpm run lint`; `pnpm run verify` runs the static checks and both Vitest projects, and `pnpm run verify:full` adds the browser suite. [PROGRESS](PROGRESS.md#in-flight) records current state.
 
-- Start the local Supabase stack through the CLI and Docker once scaffolded. It supports local RLS and database integration tests; it does not prove hosted pooler behaviour ([SPEC §3](SPEC.md#3-technology-baseline) and [§20](SPEC.md#20-technical-spikes-and-release-gates)).
+- Start the local Supabase stack with `pnpm db:start`, and stop it with `pnpm db:stop`. It supports local RLS and database integration tests; it does not prove hosted pooler behaviour ([SPEC §3](SPEC.md#3-technology-baseline) and [§20](SPEC.md#20-technical-spikes-and-release-gates)).
 - Use Vitest for feature unit and PostgreSQL/Supabase-role integration suites, including `pgTAP` where specified ([SPEC §15](SPEC.md#15-testing-strategy)).
 - Use Playwright for cross-feature user journeys and multi-tenant security coverage ([SPEC §15](SPEC.md#15-testing-strategy)).
 - Mark hosted-only checks `@hosted`; they use the on-demand hosted project for Supavisor, Auth session and Storage/Realtime behaviour. Local results are not substitutes ([SPEC §3](SPEC.md#3-technology-baseline) and [§20](SPEC.md#20-technical-spikes-and-release-gates)).
-- CI runs the schema and grant drift gate described in [SPEC §18](SPEC.md#18-migration-and-schema-workflow). Its command is not established yet and should be documented once scaffolded.
+- CI runs the schema and grant drift gate described in [SPEC §18](SPEC.md#18-migration-and-schema-workflow). It runs as `pnpm run db:gate`, with `pnpm run db:gate:selftest` proving the gate rejects a deliberate mutation.
 - The integration suite should exercise real PostgreSQL roles and claims, not mocks, for tenant isolation and helper grants ([SPEC §15](SPEC.md#15-testing-strategy)).
-- E2E journeys cover organisation switching, invitation onboarding, conversations, attachment access, notification delivery, membership revocation and account deletion ([SPEC §15](SPEC.md#15-testing-strategy)).
+- E2E journeys cover organisation switching, invitation onboarding and conversations today; attachment access, notification delivery, membership revocation and account deletion are covered as their slices land ([SPEC §15](SPEC.md#15-testing-strategy)).
 - Hosted tests are deliberately on-demand: they depend on hosted service behaviour and should not be reported as proved by local PgBouncer or local mail capture ([SPEC §3](SPEC.md#3-technology-baseline) and [§20](SPEC.md#20-technical-spikes-and-release-gates)).
 
 ## 9. Future Considerations / Roadmap
@@ -169,7 +169,7 @@ These are not approvals to change the design. Each transition is contingent on t
 | -------------- | --------------------------------------- |
 | Project        | Tcktr — multi-tenant helpdesk SaaS      |
 | Repository URL | `git@github.com:darkside1337/tcktr.git` |
-| Last updated   | 2026-12-11                              |
+| Last updated   | 2026-12-14                              |
 
 ## 11. Glossary / Acronyms
 

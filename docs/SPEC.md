@@ -348,7 +348,7 @@ Roles: `owner`, `admin`, `agent`, `customer`, stored on `memberships` and scoped
 
 \* Admins cannot suspend, remove, or demote the `owner`, and cannot invite or promote a user to `owner` (`OD-04`).
 
-**Single source of truth (`lib/permissions`):** Define this capability matrix once as a typed data structure in `lib/permissions/matrix.ts` and drive both `mutations.ts`/`queries.ts` unit tests and PostgreSQL RLS integration tests from the same table.
+**Single source of truth (`lib/permissions`):** `lib/permissions/roles.ts` currently owns the role predicates; the capability matrix will be defined once as a typed data structure when the slice that consumes it lands, and it must drive both `mutations.ts`/`queries.ts` unit tests and PostgreSQL RLS integration tests from the same table.
 
 ### 7.3 Authorization layers
 
@@ -461,12 +461,12 @@ Constraints & lifecycle (`OD-04`, `OD-05`, `OD-10`):
 - Enforce all foreign keys, composite tenant FKs (`§7.1`), check constraints, and triggers (`§8.3`, `§8.5`) in versioned SQL migrations.
 - **Delete behavior (`OD-10`):** Default `ON DELETE RESTRICT` across all domain relationships; history rows (`tickets`, `messages`, `audit_events`) are never deleted or cascaded in v1. The single exception is `profiles.id`, which carries **no** FK to `auth.users` (`§8.1`) so account deletion can proceed independently of retained history.
 - **Atomic workflows (`features/*/mutations.ts`):**
-  - Ticket creation + `organizations.next_ticket_number` increment + initial `public` message + `audit_events` + `notifications` commit in one transaction.
+  - Ticket creation + `organizations.next_ticket_number` increment + initial `public` message + `audit_events` commit in one transaction.
   - Ticket status/priority/assignment update + `tickets.version` increment + `audit_events` + `notifications` commit in one transaction.
   - Membership status change (`suspended`/`removed`/`deleted_user`) + ticket unassignment + `audit_events` commit in one transaction.
   - Attachment finalisation + `organizations.storage_used_bytes` reconciliation commits in one transaction; reservation happens at upload intent, not at finalisation.
   - Quota reaping (`pending → expired`) commits without releasing quota; `expired → reclaimed` releases quota only after the Storage object is confirmed deleted.
-- **Optimistic concurrency (`TQ-13`):** Status, priority, and assignment mutations use `UPDATE tickets SET ..., version = version + 1 WHERE id = $1 AND organization_id = $2 AND version = $3`, returning a typed conflict error if zero rows match.
+- **Optimistic concurrency (`TQ-13`):** Status, priority, and assignment mutations use `UPDATE tickets SET ..., version = version + 1 WHERE id = $1 AND organization_id = $2 AND version = $3`, returning a typed conflict error if zero rows match. The reply-driven reopen is the exception: it holds the ticket row `FOR UPDATE` inside the reply transaction and increments `version` without a CAS predicate, because the lock serializes it.
 
 ## 10. Ticket domain rules — **[BASELINE — OD-03]**
 
@@ -630,7 +630,8 @@ Separate local, preview/test, and production environments:
 16. Reading preference — dark as the default, light chosen by the person in P-19's Appearance section, remembered in the browser and applied as the existing `light` class; no account storage, no media query, no operating-system preference, no second design language. [ADR:](adr/0016-reading-preference.md)
 17. Slug history — `organization_slugs` is appended by a structural `AFTER UPDATE OF slug` trigger backed by the pinned `SECURITY DEFINER` function registered as §6.5 P-10; the table stays `SELECT`-only for `tcktr_app`, and creation remains `create_organization` (`ORG-11`, `§8.2`). [ADR:](adr/0017-structural-slug-history-trigger.md)
 18. Invitation preview and acceptance — `P-11` previews invitation facts by token hash (`STABLE`) and `P-3` accepts under a row lock with verified `auth.users.email_confirmed_at`, expiry/revocation/single use, the membership matrix, the removed-with-assigned-tickets guard and audit in the same transaction; SHA-256 token hash, no user-id argument, `tcktr_app`-only `EXECUTE`, no service-role path. [ADR:](adr/0018-invitation-preview-and-acceptance.md)
-19. Ticket creation, numbering and rate limits — `P-12` assigns the per-organisation `number` from a `BEFORE INSERT` structural trigger that locks the organisation row and rolls the counter back with the transaction; creation looks up a replay before allocation, inserts the initial public message with the same idempotency key and exactly one `ticket.created` audit event, and `P-13` consumes a private per-user fixed-window counter (10 tickets/hour, 20 invitations/hour with resend counted) through a `SECURITY DEFINER` function. [ADR:](adr/0019-ticket-creation-numbering-and-rate-limits.md)
+19. Ticket creation, numbering and rate limits — `P-12` assigns the per-organisation `number` from a `BEFORE INSERT` structural trigger that locks the organisation row and rolls the counter back with the transaction; creation looks up a replay before allocation, inserts the initial public message with the same idempotency key and exactly one `ticket.created` audit event, and `P-13` consumes a private per-user fixed-window counter (10 tickets/hour, 20 invitations/hour with resend counted, 30 messages/hour across public replies and internal notes) through a `SECURITY DEFINER` function. [ADR:](adr/0019-ticket-creation-numbering-and-rate-limits.md)
+20. Shared application role and table-wide grants — `tcktr_app` serves staff and customers, so column-level `SELECT` grants cannot vary by claim; RLS remains the row boundary and the operational columns on `organizations` and `profiles` are accepted as readable until a customer-facing role or view exists. [ADR:](adr/0020-table-wide-grants-for-shared-app-role.md)
 
 ## 20. Technical spikes and release gates
 

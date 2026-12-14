@@ -48,7 +48,7 @@ Ticket creation with per-organisation sequential `#number`, minimal invite-only 
 
 ### Complete v1
 
-Invitation revocation and cancel (resend ships in S-02), internal notes, attachments with file-signature validation and atomic 500 MB organisation quota, in-app notifications with Realtime delivery, audit history views, account deletion with anonymisation, the dashboard, the accessibility gate, and end-to-end coverage.
+Invitation revocation and cancel (resend ships in S-02), attachments with file-signature validation and atomic 500 MB organisation quota, in-app notifications with Realtime delivery, audit history views, account deletion with anonymisation, the dashboard, the accessibility gate, and end-to-end coverage.
 
 **Exit criteria**
 
@@ -85,7 +85,7 @@ Deployment from documented instructions, seeded demo data, the architecture diag
 | S-09 | Notifications and Realtime       | The approved event-to-recipient matrix, persisted transactionally, delivered as an identifier-only live signal with the documented revocation lag.                                                                    | S-07                                        | domain, feature operation, RLS policy, journey                       | L    |
 | S-10 | Audit views                      | Staff see full ticket history; customers see only allowlisted status events; owners and admins see the organisation log.                                                                                              | S-07                                        | feature operation, RLS policy, journey                               | M    |
 | S-11 | Account deletion                 | A non-owner deletes their account; profile anonymised, memberships marked, open tickets unassigned, history retained; an active owner is blocked.                                                                     | S-01                                        | domain, schema, feature operation                                    | S    |
-| S-12 | Dashboard and accessibility gate | Tenant-scoped workload counts, plus five core flows passing automated accessibility checks with zero critical or serious violations and a manual pass.                                                                | S-04                                        | feature operation, RLS policy, journey                               | M    |
+| S-12 | Dashboard and accessibility gate | Tenant-scoped workload counts, plus five core flows passing automated accessibility checks with zero critical or serious violations and a manual pass.                                                                | S-02, S-04, S-05                            | feature operation, RLS policy, journey                               | M    |
 | S-13 | Portfolio release                | Deployed from documented instructions, seeded demo data, README, complete ADR set, demoable.                                                                                                                          | S-06, S-08, S-09, S-10, S-11, S-12          | journey                                                              | M    |
 
 ### S-00 — Walking skeleton
@@ -225,6 +225,7 @@ flowchart TD
   S07 --> S10["S-10 Audit views"]
   S01 --> S11["S-11 Account deletion"]
   S04 --> S12["S-12 Dashboard and accessibility gate"]
+  S05 --> S12
   S06 --> S13["S-13 Portfolio release"]
   S08 --> S13
   S09 --> S13
@@ -233,7 +234,7 @@ flowchart TD
   S12 --> S13
 ```
 
-**Parallel work.** S-04 can run alongside S-05 once S-03 lands. S-06 and S-12 follow S-04 independently. S-08 follows S-05 and does not wait for status transitions. S-10 and S-11 can run once their stated dependencies clear, and S-11 is deliberately early because account deletion constrains the membership and assignment model that later slices consume.
+**Parallel work.** S-04 can run alongside S-05 once S-03 lands. S-06 follows S-04 independently; S-12 follows S-02, S-04 and S-05. S-08 follows S-05 and does not wait for status transitions. S-10 and S-11 can run once their stated dependencies clear, and S-11 is deliberately early because account deletion constrains the membership and assignment model that later slices consume.
 
 **External lead time.** S-02 needs Spike B's two halves: B1 (SSR session lifecycle, hosted Google sign-in, claims shape, cache headers) before code, and B2 (`AUTH-07` against `/invite/[token]`) before final review. Spike A0 and A2 need hosted project access, which is a prerequisite rather than a task. S-13 needs a deployment target and credentials, so those are requested during Complete v1 rather than discovered at the end.
 

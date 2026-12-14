@@ -155,7 +155,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 
 **At 390.** The rail becomes the navigation sheet behind a menu button; the three filters collapse into one Filters button opening the filter sheet; rows become single-column with subject, status and time. Long subjects truncate at 261 px with the full subject in the accessible name — `inspect_frame` reports these as `clipped`; that is intended. The count moves under the title and the primary action goes full width.
 
-**Code-time.** Search and filter state live in the URL and survive reload and back. The row list needs real semantics: the canvas has bare anchors with no list or table role, so code supplies the list/table model and its header. `Pagination` is a link with `aria-current` on the active page. Loading keeps the header, filter row and pager in place with skeleton rows, `aria-busy="true"` on the region and one polite announcement ([FLOWS §9](FLOWS.md#9-cross-screen-states)). Empty and no-matches differ only by whether a filter is active, and no-matches keeps the filters visible. Failure, page-past-end and stale counts are the `EmptyState` failure variant plus a refetch indicator, not new layouts. S-04 makes the search, filters and pager live: the desktop filters are native selects inside the toolbar's GET form, the phone sheet lists option links, and assignee names come from the organisation's active staff. The row grid carries all six lanes; the assignee lane is plain text, the member's display name or `Unassigned` when null. Activity times display as a relative label inside `<time datetime>` — `just now` under 60 s, minutes under 60 m, hours under 24 h, days under 30 d, then a day-level date such as `5 Dec 2026` — with the absolute value in the attribute and the label server-rendered.
+**Code-time.** Search and filter state live in the URL and survive reload and back. The row list needs real semantics: the canvas has bare anchors with no list or table role, so code supplies the list/table model and its header. `Pagination` is a link with `aria-current` on the active page. Loading keeps the header, filter row and pager in place with skeleton rows, `aria-busy="true"` on the region and one polite announcement ([FLOWS §9](FLOWS.md#9-cross-screen-states)). Empty and no-matches differ only by whether a filter is active, and no-matches keeps the filters visible. Failure is the `EmptyState` failure variant plus a refetch indicator, not a new layout; stale counts is deferred to S-12. S-04 makes the search, filters and pager live: the desktop filters are native selects inside the toolbar's GET form, the phone sheet lists option links, and assignee names come from the organisation's active staff. The row grid carries all six lanes; the assignee lane is plain text, the member's display name or `Unassigned` when null. Activity times display as a relative label inside `<time datetime>` — `just now` under 60 s, minutes under 60 m, hours under 24 h, days under 30 d, then a day-level date such as `5 Dec 2026` — with the absolute value in the attribute and the label server-rendered. Code deviation: the page header carries the title and count, and the primary Invite a customer action is rendered in the empty state.
 
 **Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-08 and §9; [DESIGN §Components](DESIGN.md#components) for `QueueRow`, `FilterSelect`, `Pagination`, `SearchField`. Prototype: a row opens P-10; the phone close returns to P-08.
 
@@ -283,7 +283,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 | phone                    | 390   | `eltPtHrDSz` |
 | menu overlay (prototype) | 200   | `Br69VYE1ou` |
 
-**Composition.** `AppHeader` plus rail → `PageHeader` with the title, the count and Invite member → `SearchField` plus a role `FilterSelect` → a six-column grid of `MemberRow` → a `RowMenu` trigger per row → `Pagination`; `ConfirmDialog` for role change and removal, and the post-action frames carry an `InlineNotice` success.
+**Composition.** `AppHeader` plus rail → `PageHeader` with the title, the count and Invite member → `SearchField` plus a role `FilterSelect` → a six-column grid of `MemberRow` → a `RowMenu` trigger per row → `Pagination`; `AlertDialog` for role change and removal, and the post-action frames carry an `InlineNotice` success.
 
 **Geometry.** Content 1176: the `h1` at y 88 with the count beside it, the search and role filter above the table, then the 609 px table from y 218 holding eight of ten 64 px rows; the pager is 156 wide at y 781. The owner row has no action cell and explains the protection instead.
 
@@ -291,7 +291,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 
 **Code-time.** Role change and removal are `alertdialog`s naming the consequence — removal states that the person loses access and their history stays. Customers are a separate population: removing and re-inviting, never a role change. Agents see the list with no actions. Success announces `role="status"`. Loading follows the shared recipe. The member link from P-10 lands here.
 
-**Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-13 and §8.6; [DESIGN §Components](DESIGN.md#components) for `MemberRow`, `ConfirmDialog`, `RowMenu`, `Pagination`; [SPEC](SPEC.md) membership rules.
+**Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-13 and §8.6; [DESIGN §Components](DESIGN.md#components) for `MemberRow`, `AlertDialog`, `RowMenu`, `Pagination`; [SPEC](SPEC.md) membership rules.
 
 ### P-14 — Invitations
 
@@ -334,7 +334,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 | slug change          | 1440  | `Ro1dsMJ_UV` |
 | phone — editable     | 390   | `dWtDepAnSP` |
 
-**Composition.** `PageHeader` → `SettingsSection` for identity: name and address (`Input`s) with hint, Save and Discard; a `ConfirmDialog` for a slug change.
+**Composition.** `PageHeader` → `SettingsSection` for identity: name and address (`Input`s) with hint, Save and Discard; a `AlertDialog` for a slug change.
 
 **Geometry.** Sections are 720 wide, left-aligned inside the 1176 content — not centred — at y 150 and y 581. Section `h2`s at y 175 and y 606.
 
@@ -342,7 +342,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 
 **Code-time.** Save and Discard stay inert until a field differs from the saved values. A slug change is the plain confirmation tier and names the redirect consequence. Validation reuses P-12's error-summary pattern; the saved state is an `InlineNotice` success announcing `role="status"`. Permission denied is P-23. There is no empty state and no deletion, billing or ownership control.
 
-**Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-15; [DESIGN §Components](DESIGN.md#components) for `SettingsSection`, `ConfirmDialog`, `Input`.
+**Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-15; [DESIGN §Components](DESIGN.md#components) for `SettingsSection`, `AlertDialog`, `Input`.
 
 ### P-16 — Dashboard
 

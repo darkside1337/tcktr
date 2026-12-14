@@ -67,7 +67,7 @@ Create files when a screen needs them. The tree is a shape, not a checklist.
 
 **Confirmations use `AlertDialog`.** Role change, removal, revoke and slug change are `alertdialog`s naming the consequence. Do not build them on `Dialog`, and do not use a blanket "Are you sure?".
 
-**Reuse before authoring.** `EmptyState`, loading skeletons, the pager, sheets and dialogs exist. A new primitive needs a screen that the existing one cannot serve.
+**Reuse before authoring.** `Empty`, loading skeletons, the pager, sheets and dialogs exist. A new primitive needs a screen that the existing one cannot serve.
 
 ## 5. Next.js 16 rules that decide structure
 
@@ -75,7 +75,7 @@ Create files when a screen needs them. The tree is a shape, not a checklist.
 - **A layout is async and receives `params`, but it does not re-render on client navigation.** That is the constraint, not "a layout cannot know the role". Chrome is chosen once per layout instance. A mutation that changes the viewer's own membership or role must end in a redirect or `router.refresh()`; a slug change is a different segment and resolves again. See [ADR-0015](adr/0015-organisation-chrome-is-presentation.md).
 - **The layout is presentation, never authorization.** Staff and customer surfaces share routes ([FLOWS §4](FLOWS.md#4-route-map)), so chrome must come from the layout; authorization must not. Every query and mutation re-verifies membership and capability independently (SPEC §4.4.4). The layout's role is a rendering input, never a permission.
 - **Loading is a Suspense boundary around the region, not a whole-page skeleton.** `loading.tsx` alone cannot keep the header, filters and pager in place with `aria-busy` on the list; the first-load recipe is [FLOWS §9](FLOWS.md#9-cross-screen-states).
-- **`error.tsx` is a crash boundary, not P-22.** A segment error replaces the page, so the filters, pager and draft that P-22 preserves would vanish. P-22 is a state inside the page; session expiry arrives as returned action state. In 16.5.1 the props are `{ error, retry }`, not `reset`. `global-error.tsx` is not P-22 either.
+- **`error.tsx` is a crash boundary, not P-22.** A segment error replaces the page, so the filters, pager and draft that P-22 preserves would vanish. P-22 is a state inside the page; session expiry arrives as returned action state. In 16.5.1 the props are `{ error, retry }`; prefer `retry` (stable since 16.3), though `reset` still exists to clear the error without refetching. `global-error.tsx` is not P-22 either.
 - **`notFound()` for P-21, from the root.** Unknown route, unknown slug, no membership and another customer's ticket all resolve to one bare `StateSurface`. A `not-found.tsx` placed under `/o/[orgSlug]` renders inside that layout and inherits the staff or customer chrome the surface must not have. Keep it at `app/not-found.tsx`; the root layout carries no chrome, so the surface stays bare.
 - **Do not enable `forbidden()`.** It maps to P-23 conceptually, but it is experimental in 16.5.1 behind `authInterrupts`. Render P-23 from the page's role check before the forbidden screen renders. P-21 stays 404-shaped for another customer's ticket; a 403 would confirm that the ticket exists.
 - **Caching stays off.** Authenticated routes are dynamic and must never be cached (SPEC §14). Leave Cache Components off until a slice genuinely needs it. After a mutation, call `revalidatePath` inside `actions.ts`; a dynamic segment needs the `type` argument. The single-argument `revalidateTag` is deprecated and does nothing without tagged data; `updateTag` is for read-your-own-writes and only once `use cache` exists.
@@ -102,7 +102,7 @@ Create files when a screen needs them. The tree is a shape, not a checklist.
 ## 8. Refuse
 
 - Porting every component before the first slice (the set is [UI-REFERENCE §3](UI-REFERENCE.md#3-canvas-map)). S-00 needs about five.
-- Treating `app/design-system/page.tsx` as a page template. It is a 2,700-line living reference.
+- Treating `app/design-system/page.tsx` as a page template. It is the modularised living reference under `app/design-system/`.
 - A role-neutral shell, or the same shell for staff and customers (FLOWS §2.6).
 - Duplicating shell markup per page, or branching the shell inside a page.
 - Hiding a forbidden action with CSS instead of not rendering it.
