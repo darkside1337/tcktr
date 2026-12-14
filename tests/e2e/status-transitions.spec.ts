@@ -866,6 +866,7 @@ test.describe("S-07 status transitions and conflict surface", () => {
     await page.getByRole("button", { name: "Ticket details" }).click();
     const sheet = page.getByRole("dialog", { name: "Ticket details" });
     await expect(sheet).toBeVisible();
+    await expect(sheet).toHaveCSS("opacity", "1");
     await expectNoBlockingAxe(page);
     await page.keyboard.press("Escape");
 
