@@ -194,6 +194,18 @@ describe("P-10 assignee control options", () => {
     }
   });
 
+  it("renders a decorative dropdown chevron beside the select", () => {
+    for (const idPrefix of PREFIXES) {
+      const html = render({ idPrefix });
+      const select = selectTag(html);
+
+      expect(html).toMatch(/<svg[^>]*aria-hidden="true"/);
+      expect(html).toContain("pointer-events-none");
+      expect(html).toContain("right-3");
+      expect(select).not.toContain("<svg");
+    }
+  });
+
   it("shows a current ineligible assignee only as a disabled selected option", () => {
     const html = render({
       value: SASHA.userId,

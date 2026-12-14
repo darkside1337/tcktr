@@ -1,4 +1,5 @@
 import type { ChangeEvent, FocusEvent, KeyboardEvent } from "react";
+import { ChevronDown } from "lucide-react";
 import { InlineNotice } from "../../../components/shared/inline-notice";
 import { canChangeAssignee } from "../../../lib/permissions/matrix";
 import type { StaffRole } from "../../../lib/permissions/roles";
@@ -143,30 +144,36 @@ export function AssigneeControl({
 
   return (
     <div data-assignee-control>
-      <select
-        name="assigneeUserId"
-        aria-labelledby={labelId}
-        aria-describedby={
-          showReason ? `${idPrefix}-assignee-reason` : undefined
-        }
-        aria-busy={pending || undefined}
-        disabled={held || undefined}
-        value={value}
-        onChange={onChange}
-        onBlur={onBlur}
-        onKeyDown={onKeyDown}
-        className={CONTROL}
-      >
-        {choices.map((choice) => (
-          <option
-            key={choice.value}
-            value={choice.value}
-            disabled={choice.disabled || undefined}
-          >
-            {choice.label}
-          </option>
-        ))}
-      </select>
+      <div className="relative flex w-full items-center">
+        <select
+          name="assigneeUserId"
+          aria-labelledby={labelId}
+          aria-describedby={
+            showReason ? `${idPrefix}-assignee-reason` : undefined
+          }
+          aria-busy={pending || undefined}
+          disabled={held || undefined}
+          value={value}
+          onChange={onChange}
+          onBlur={onBlur}
+          onKeyDown={onKeyDown}
+          className={CONTROL}
+        >
+          {choices.map((choice) => (
+            <option
+              key={choice.value}
+              value={choice.value}
+              disabled={choice.disabled || undefined}
+            >
+              {choice.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDown
+          aria-hidden="true"
+          className="pointer-events-none absolute right-3 size-3 text-muted-foreground"
+        />
+      </div>
 
       {showReason ? (
         <p
