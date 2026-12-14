@@ -148,7 +148,7 @@ export type MembershipFacts = {
 
 // The single target-eligibility predicate shared by the operation and tests.
 export function isEligibleAssignee(member: MembershipFacts): boolean {
-  return true; // stub — P2 implements active staff only; this is the domain-seam red
+  return member.status === "active" && isStaffRole(member.role);
 }
 
 // Actor/current/target authorization only; target eligibility is isEligibleAssignee.

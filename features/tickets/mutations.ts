@@ -1,13 +1,15 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import type { ZodType } from "zod";
+import { z, type ZodType } from "zod";
 import {
   withUserTransaction,
   type DbTransaction,
   type VerifiedClaims,
 } from "../../lib/db/with-user-transaction";
 import {
+  ConflictError,
   ForbiddenError,
+  IneligibleAssigneeError,
   NotFoundError,
   UnauthenticatedError,
   ValidationError,
@@ -16,8 +18,18 @@ import {
   consumeRateLimit,
   TICKET_CREATE_RATE_LIMIT,
 } from "../../lib/rate-limit";
+import {
+  canChangeAssignee,
+  isEligibleAssignee,
+} from "../../lib/permissions/matrix";
+import type {
+  MembershipStatus,
+  OrganizationRole,
+} from "../../lib/permissions/roles";
 import { organizationIdSchema } from "../organizations/schemas";
 import {
+  ASSIGNEE_UNASSIGNED,
+  assignmentInputSchema,
   createTicketInputSchema,
   type AssignmentInput,
   type CreateTicketInput,
@@ -296,11 +308,232 @@ export type AssignmentResult = {
   changed: boolean;
 };
 
+export type AssignTicketTransactionInput = {
+  organizationId: string;
+  ticketId: string;
+  input: AssignmentInput;
+};
+
+type AssignmentActorRow = {
+  role: string;
+  status: string;
+};
+
+type AssignmentTicketRow = {
+  id: string;
+  version: number;
+  assignee_user_id: string | null;
+  status: string;
+};
+
+type AssignmentTargetRow = {
+  role: string;
+  status: string;
+  display_name: string | null;
+  is_deleted: boolean | null;
+};
+
+const ASSIGNMENT_DELETED_USER = "Deleted User";
+
+async function readDisplayName(
+  tx: DbTransaction,
+  organizationId: string,
+  userId: string,
+): Promise<string> {
+  const rows = await tx.execute<AssignmentTargetRow>(
+    sql`select m.role, m.status, p.display_name, p.is_deleted
+          from public.memberships m
+          left join public.profiles p on p.id = m.user_id
+         where m.organization_id = ${organizationId}
+           and m.user_id = ${userId}
+         limit 1`,
+    "objects",
+  );
+  const row = rows[0];
+  if (!row || row.display_name === null || row.is_deleted === true) {
+    return ASSIGNMENT_DELETED_USER;
+  }
+  return row.display_name;
+}
+
+// One logical assignment: authorization, version CAS, optional eligibility,
+// the single tickets update and exactly one audit event. Exported so the
+// atomicity and two-connection tests exercise the real transaction body. Not a
+// cross-phase contract.
+export async function assignTicketInTransaction(
+  tx: DbTransaction,
+  { organizationId, ticketId, input }: AssignTicketTransactionInput,
+): Promise<AssignmentResult> {
+  const userId = await currentUserId(tx);
+
+  // Authority comes from the current membership row, never the layout or the
+  // ticket read.
+  const actorRows = await tx.execute<AssignmentActorRow>(
+    sql`select m.role, m.status
+          from public.memberships m
+         where m.organization_id = ${organizationId}
+           and m.user_id = ${userId}
+         limit 1`,
+    "objects",
+  );
+  const actor = actorRows[0];
+  if (!actor) {
+    throw new NotFoundError();
+  }
+  if (actor.status !== "active") {
+    throw new ForbiddenError();
+  }
+
+  // The row lock serializes concurrent assignment attempts on this ticket.
+  const ticketRows = await tx.execute<AssignmentTicketRow>(
+    sql`select t.id, t.version, t.assignee_user_id, t.status
+          from public.tickets t
+         where t.organization_id = ${organizationId}
+           and t.id = ${ticketId}
+         for update`,
+    "objects",
+  );
+  const ticket = ticketRows[0];
+  if (!ticket) {
+    throw new NotFoundError();
+  }
+
+  const currentAssignee = ticket.assignee_user_id;
+  const targetUserId =
+    input.assigneeUserId === ASSIGNEE_UNASSIGNED ? null : input.assigneeUserId;
+
+  const allowed = canChangeAssignee({
+    actor: {
+      userId,
+      role: actor.role as OrganizationRole,
+      status: actor.status as MembershipStatus,
+    },
+    currentAssigneeUserId: currentAssignee,
+    targetAssigneeUserId: targetUserId,
+  });
+  if (!allowed) {
+    throw new ForbiddenError();
+  }
+
+  if (ticket.version !== input.version) {
+    throw new ConflictError("Ticket version conflict");
+  }
+
+  if (targetUserId === currentAssignee) {
+    if (currentAssignee === null) {
+      return { assignee: null, version: ticket.version, changed: false };
+    }
+    return {
+      assignee: {
+        userId: currentAssignee,
+        displayName: await readDisplayName(tx, organizationId, currentAssignee),
+      },
+      version: ticket.version,
+      changed: false,
+    };
+  }
+
+  let targetDisplayName: string | null = null;
+  if (targetUserId !== null) {
+    const targetRows = await tx.execute<AssignmentTargetRow>(
+      sql`select m.role, m.status, p.display_name, p.is_deleted
+            from public.memberships m
+            left join public.profiles p on p.id = m.user_id
+           where m.organization_id = ${organizationId}
+             and m.user_id = ${targetUserId}
+           limit 1`,
+      "objects",
+    );
+    const target = targetRows[0];
+    if (
+      !target ||
+      !isEligibleAssignee({
+        role: target.role as OrganizationRole,
+        status: target.status as MembershipStatus,
+      })
+    ) {
+      throw new IneligibleAssigneeError();
+    }
+    targetDisplayName =
+      target.is_deleted === true || target.display_name === null
+        ? ASSIGNMENT_DELETED_USER
+        : target.display_name;
+  }
+
+  const updated = await tx.execute<{ version: number }>(
+    sql`update public.tickets
+           set assignee_user_id = ${targetUserId}::uuid,
+               version = version + 1
+         where id = ${ticketId}
+           and organization_id = ${organizationId}
+           and version = ${input.version}
+        returning version`,
+    "objects",
+  );
+  const newVersion = updated[0]?.version;
+  if (newVersion === undefined) {
+    throw new ConflictError("Ticket version conflict");
+  }
+
+  await tx.execute(sql`
+    insert into public.audit_events
+      (organization_id, ticket_id, actor_user_id, actor_type, entity_type,
+       entity_id, event_type, payload)
+    values (
+      ${organizationId},
+      ${ticketId},
+      ${userId},
+      'user',
+      'ticket',
+      ${ticketId},
+      ${targetUserId === null ? "ticket.unassigned" : "ticket.assigned"},
+      jsonb_build_object(
+        'from_assignee_user_id', ${currentAssignee}::uuid,
+        'to_assignee_user_id', ${targetUserId}::uuid
+      )
+    )
+  `);
+
+  return {
+    assignee:
+      targetUserId === null
+        ? null
+        : {
+            userId: targetUserId,
+            displayName: targetDisplayName ?? ASSIGNMENT_DELETED_USER,
+          },
+    version: newVersion,
+    changed: true,
+  };
+}
+
 export async function assignTicket(
   verifiedClaims: VerifiedClaims | null,
   organizationId: string,
   ticketId: string,
   input: AssignmentInput,
 ): Promise<AssignmentResult> {
-  throw new Error("not implemented");
+  if (!verifiedClaims) {
+    throw new UnauthenticatedError();
+  }
+
+  const organization = organizationIdSchema.safeParse(organizationId);
+  if (!organization.success) {
+    throw new NotFoundError();
+  }
+
+  const parsedTicketId = parseOrThrow(z.uuid(), ticketId, "Invalid ticket id");
+  const parsedInput = parseOrThrow(
+    assignmentInputSchema,
+    input,
+    "Invalid assignment",
+  );
+
+  return withUserTransaction(verifiedClaims, (tx) =>
+    assignTicketInTransaction(tx, {
+      organizationId: organization.data,
+      ticketId: parsedTicketId,
+      input: parsedInput,
+    }),
+  );
 }
