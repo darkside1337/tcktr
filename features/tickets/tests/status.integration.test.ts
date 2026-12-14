@@ -21,6 +21,7 @@ import {
 } from "../../../lib/observability/errors";
 import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
 import { createReply } from "../../conversations/mutations";
+import type { ReplyInput } from "../../conversations/schemas";
 import { updateTicket, updateTicketInTransaction } from "../mutations";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -148,6 +149,19 @@ type AuditRow = {
 
 function iso(value: Date | null): string | null {
   return value === null ? null : new Date(value).toISOString();
+}
+
+function replyInput({
+  body,
+  ...overrides
+}: Partial<ReplyInput> & { body: string }): ReplyInput {
+  return {
+    body,
+    visibility: "public",
+    idempotencyKey: randomUUID(),
+    version: 1,
+    ...overrides,
+  };
 }
 
 async function clearRateLimitCounters(): Promise<void> {
@@ -824,12 +838,7 @@ describe("reply-driven customer reopen guard", () => {
         claimsFor(ids.customerA),
         ids.orgA,
         ticketId,
-        {
-          body: "Customer reopened",
-          visibility: "public",
-          idempotencyKey: randomUUID(),
-          version: 1,
-        },
+        replyInput({ body: "Customer reopened" }),
       );
 
       expect(result.reopened).toBe(true);
@@ -857,12 +866,12 @@ describe("reply-driven customer reopen guard", () => {
   it("refuses a customer reply on a closed ticket", async () => {
     const before = await ticketState(ids.ticketClosed);
     await expect(
-      createReply(claimsFor(ids.customerA), ids.orgA, ids.ticketClosed, {
-        body: "Should not send",
-        visibility: "public",
-        idempotencyKey: randomUUID(),
-        version: 1,
-      }),
+      createReply(
+        claimsFor(ids.customerA),
+        ids.orgA,
+        ids.ticketClosed,
+        replyInput({ body: "Should not send" }),
+      ),
     ).rejects.toBeInstanceOf(ConflictError);
 
     expect(await ticketState(ids.ticketClosed)).toEqual(before);
@@ -877,30 +886,30 @@ describe("reply version conflict and precedence", () => {
     const waitingBefore = await ticketState(ids.ticketWaiting);
 
     await expect(
-      createReply(claimsFor(ids.customerA), ids.orgA, ids.ticketOpen, {
-        body: "Stale open reply",
-        visibility: "public",
-        idempotencyKey: randomUUID(),
-        version: 999,
-      }),
+      createReply(
+        claimsFor(ids.customerA),
+        ids.orgA,
+        ids.ticketOpen,
+        replyInput({ body: "Stale open reply", version: 999 }),
+      ),
     ).rejects.toBeInstanceOf(VersionConflictError);
 
     await expect(
-      createReply(claimsFor(ids.customerA), ids.orgA, ids.ticketWaiting, {
-        body: "Stale waiting reply",
-        visibility: "public",
-        idempotencyKey: randomUUID(),
-        version: 999,
-      }),
+      createReply(
+        claimsFor(ids.customerA),
+        ids.orgA,
+        ids.ticketWaiting,
+        replyInput({ body: "Stale waiting reply", version: 999 }),
+      ),
     ).rejects.toBeInstanceOf(VersionConflictError);
 
     await expect(
-      createReply(claimsFor(ids.ownerA), ids.orgA, ids.ticketOpen, {
-        body: "Stale staff reply",
-        visibility: "public",
-        idempotencyKey: randomUUID(),
-        version: 999,
-      }),
+      createReply(
+        claimsFor(ids.ownerA),
+        ids.orgA,
+        ids.ticketOpen,
+        replyInput({ body: "Stale staff reply", version: 999 }),
+      ),
     ).rejects.toBeInstanceOf(VersionConflictError);
 
     expect(await ticketState(ids.ticketOpen)).toEqual(openBefore);
@@ -916,12 +925,11 @@ describe("reply version conflict and precedence", () => {
       claimsFor(ids.ownerA),
       ids.orgA,
       ids.ticketClosed,
-      {
+      replyInput({
         body: "Staff internal",
         visibility: "internal",
-        idempotencyKey: randomUUID(),
         version: 999,
-      },
+      }),
     ).catch((caught: unknown) => caught);
     expect(staffInternal).toBeInstanceOf(ConflictError);
     expect(staffInternal).not.toBeInstanceOf(VersionConflictError);
@@ -930,12 +938,7 @@ describe("reply version conflict and precedence", () => {
       claimsFor(ids.customerA),
       ids.orgA,
       ids.ticketClosed,
-      {
-        body: "Customer public",
-        visibility: "public",
-        idempotencyKey: randomUUID(),
-        version: 999,
-      },
+      replyInput({ body: "Customer public", version: 999 }),
     ).catch((caught: unknown) => caught);
     expect(customerPublic).toBeInstanceOf(ConflictError);
     expect(customerPublic).not.toBeInstanceOf(VersionConflictError);
@@ -944,12 +947,11 @@ describe("reply version conflict and precedence", () => {
       claimsFor(ids.customerA),
       ids.orgA,
       ids.ticketClosed,
-      {
+      replyInput({
         body: "Customer internal",
         visibility: "internal",
-        idempotencyKey: randomUUID(),
         version: 999,
-      },
+      }),
     ).catch((caught: unknown) => caught);
     expect(customerInternal).toBeInstanceOf(ForbiddenError);
 
@@ -957,12 +959,7 @@ describe("reply version conflict and precedence", () => {
       claimsFor(ids.customerA),
       ids.orgA,
       ids.ticketOpen,
-      {
-        body: "Stale open",
-        visibility: "public",
-        idempotencyKey: randomUUID(),
-        version: 999,
-      },
+      replyInput({ body: "Stale open", version: 999 }),
     ).catch((caught: unknown) => caught);
     expect(staleOpen).toBeInstanceOf(VersionConflictError);
   });
@@ -973,12 +970,7 @@ describe("reply version conflict and precedence", () => {
       claimsFor(ids.customerA),
       ids.orgA,
       ids.ticketWaiting,
-      {
-        body: "Original reply",
-        visibility: "public",
-        idempotencyKey,
-        version: 1,
-      },
+      replyInput({ body: "Original reply", idempotencyKey }),
     );
     expect(first.reopened).toBe(true);
 
@@ -991,12 +983,7 @@ describe("reply version conflict and precedence", () => {
       claimsFor(ids.customerA),
       ids.orgA,
       ids.ticketWaiting,
-      {
-        body: "Changed body",
-        visibility: "public",
-        idempotencyKey,
-        version: 999,
-      },
+      replyInput({ body: "Changed body", idempotencyKey, version: 999 }),
     );
 
     expect(replay.message).toEqual(first.message);
@@ -1011,12 +998,7 @@ describe("reply version conflict and precedence", () => {
       claimsFor(ids.customerA),
       ids.orgA,
       ids.ticketWaiting,
-      {
-        body: "Original reply",
-        visibility: "public",
-        idempotencyKey,
-        version: 1,
-      },
+      replyInput({ body: "Original reply", idempotencyKey }),
     );
     expect((await ticketState(ids.ticketWaiting)).version).toBe(2);
 
@@ -1024,12 +1006,7 @@ describe("reply version conflict and precedence", () => {
       claimsFor(ids.customerA),
       ids.orgA,
       ids.ticketWaiting,
-      {
-        body: "Different body",
-        visibility: "public",
-        idempotencyKey,
-        version: 1,
-      },
+      replyInput({ body: "Different body", idempotencyKey }),
     );
     expect(replay.message).toEqual(first.message);
     expect(replay.reopened).toBe(false);
@@ -1038,22 +1015,25 @@ describe("reply version conflict and precedence", () => {
 
   it("returns VersionConflictError before the rate limiter at the 30-message limit", async () => {
     for (let index = 0; index < 30; index += 1) {
-      await createReply(claimsFor(ids.ownerA), ids.orgA, ids.ticketOpen, {
-        body: `Message ${index + 1}`,
-        visibility: index % 2 === 0 ? "public" : "internal",
-        idempotencyKey: randomUUID(),
-        version: 1,
-      });
+      await createReply(
+        claimsFor(ids.ownerA),
+        ids.orgA,
+        ids.ticketOpen,
+        replyInput({
+          body: `Message ${index + 1}`,
+          visibility: index % 2 === 0 ? "public" : "internal",
+        }),
+      );
     }
     expect(await messageCount(ids.ticketOpen)).toBe(30);
 
     await expect(
-      createReply(claimsFor(ids.ownerA), ids.orgA, ids.ticketOpen, {
-        body: "Message 31 stale",
-        visibility: "public",
-        idempotencyKey: randomUUID(),
-        version: 999,
-      }),
+      createReply(
+        claimsFor(ids.ownerA),
+        ids.orgA,
+        ids.ticketOpen,
+        replyInput({ body: "Message 31 stale", version: 999 }),
+      ),
     ).rejects.toBeInstanceOf(VersionConflictError);
 
     expect(await messageCount(ids.ticketOpen)).toBe(30);
