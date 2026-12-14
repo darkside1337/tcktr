@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { formatRelativeTime } from "../../../lib/time/relative-time";
 import type { ThreadMessage } from "../queries";
 import type { StaffTicketDetail } from "../../tickets/queries";
+import { ASSIGNEE_UNASSIGNED } from "../../tickets/schemas";
+import { AssigneeControl } from "../components/assignee-control";
 import { BackToQueue } from "../components/back-to-queue";
 import { MessageEntry } from "../components/message-entry";
 import { ReplyComposer } from "../components/reply-composer";
@@ -12,6 +14,8 @@ import { StaffClosedNotice } from "../components/staff-closed-notice";
 import { StaffTicketFailure } from "../components/staff-ticket-failure";
 import { StaffTicketHead } from "../components/staff-ticket-head";
 import { TicketDetailsBody } from "../components/ticket-details-body";
+
+const ADMIN_ID = "44444444-4444-4444-8444-444444444444";
 
 const TICKET: StaffTicketDetail = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -32,6 +36,23 @@ function select(html: string, labelId: string): string {
       `<select[^>]*aria-labelledby="${labelId}"[^>]*>[\\s\\S]*?</select>`,
     ).exec(html)?.[0] ?? ""
   );
+}
+
+// The slot's real contents without the live half: the pure control owns every
+// option and notice, so the details surface renders it server-side here and
+// never the client wrapper.
+function assigneeSlot(idPrefix: string) {
+  return createElement(AssigneeControl, {
+    idPrefix,
+    labelId: `${idPrefix}-assignee-label`,
+    value: ASSIGNEE_UNASSIGNED,
+    currentAssignee: null,
+    assignableStaff: [{ userId: ADMIN_ID, displayName: "Amir Admin" }],
+    currentUserId: ADMIN_ID,
+    role: "admin",
+    reviewHref: "/o/acme/tickets/7",
+    signInHref: "/login?reason=session-expired&next=%2Fo%2Facme%2Ftickets%2F7",
+  });
 }
 
 describe("P-10 internal note treatment", () => {
@@ -109,9 +130,13 @@ describe("P-10 staff head", () => {
 });
 
 describe("P-10 ticket details", () => {
-  it("renders the four facts and three described disabled controls", () => {
+  it("renders the four facts, a live assignee and two described disabled controls", () => {
     const html = renderToStaticMarkup(
-      createElement(TicketDetailsBody, { ticket: TICKET, idPrefix: "rail" }),
+      createElement(TicketDetailsBody, {
+        ticket: TICKET,
+        idPrefix: "rail",
+        assigneeControl: assigneeSlot("rail"),
+      }),
     );
 
     for (const caption of ["Assignee", "Priority", "Status", "Requester"]) {
@@ -122,8 +147,13 @@ describe("P-10 ticket details", () => {
     expect(html).toContain("Waiting for customer");
     expect(html).toContain("Cara Customer");
 
+    // Assignee is live from S-06 on; only priority and status stay held.
+    expect(html).not.toContain(
+      "Changing the assignee arrives in a later release.",
+    );
+    expect(html).not.toContain('id="rail-assignee-reason"');
+
     for (const [name, reason] of [
-      ["assignee", "Changing the assignee arrives in a later release."],
       ["priority", "Changing the priority arrives in a later release."],
       ["status", "Changing the status arrives in a later release."],
     ] as const) {
@@ -143,7 +173,10 @@ describe("P-10 ticket details", () => {
     expect(priority).toMatch(/<option[^>]*selected[^>]*>High/);
 
     const assignee = select(html, "rail-assignee-label");
+    expect(assignee).not.toBe("");
+    expect(assignee).not.toContain('disabled=""');
     expect(assignee).toMatch(/<option[^>]*selected[^>]*>Unassigned/);
+    expect(html).toContain('id="rail-assignee-label"');
 
     expect(html).not.toContain("Attachment");
     expect(html).not.toContain("History");

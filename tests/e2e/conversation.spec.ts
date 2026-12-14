@@ -1,3 +1,4 @@
+import type { Locator, Page } from "@playwright/test";
 import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
 import { expect, test, type E2eUser, type Run } from "../support/run";
@@ -6,9 +7,13 @@ const OPEN_SUBJECT = "Cannot export my report";
 const RESOLVED_SUBJECT = "Invoice copy";
 const CLOSED_SUBJECT = "Old request";
 
-function politeStatus(page: import("@playwright/test").Page) {
-  return page.locator('[role="status"][aria-live="polite"]');
+// P-10 now carries a second polite region, the assignment status in the rail,
+// so a staff-page read is scoped to the conversation it belongs to.
+function politeStatus(page: Page, scope: Locator | Page = page) {
+  return scope.locator('[role="status"][aria-live="polite"]');
 }
+
+const CONVERSATION = 'section[aria-label="Conversation"]';
 
 test.describe("S-05 conversation journey", () => {
   let run: Run;
@@ -143,7 +148,9 @@ test.describe("S-05 conversation journey", () => {
     // A public staff reply joins the same stream.
     await page.locator("#reply-body-public").fill("We are looking into it.");
     await page.getByRole("button", { name: "Send reply" }).click();
-    await expect(politeStatus(page)).toHaveText("Reply sent");
+    await expect(politeStatus(page, page.locator(CONVERSATION))).toHaveText(
+      "Reply sent",
+    );
     await expect(
       page.locator("[data-message-entry]", {
         hasText: "We are looking into it.",
@@ -157,7 +164,9 @@ test.describe("S-05 conversation journey", () => {
       .locator("#reply-body-internal")
       .fill("Triage: the export worker is stuck.");
     await page.locator("#reply-body-internal").press("Enter");
-    await expect(politeStatus(page)).toHaveText("Internal note added");
+    await expect(politeStatus(page, page.locator(CONVERSATION))).toHaveText(
+      "Internal note added",
+    );
     const internalEntry = page.locator(
       '[data-message-entry][data-visibility="internal"]',
     );
@@ -316,12 +325,14 @@ test.describe("S-05 conversation journey", () => {
       await expect(sheet.getByText(label, { exact: true })).toBeVisible();
     }
     for (const reason of [
-      "Changing the assignee arrives in a later release.",
       "Changing the priority arrives in a later release.",
       "Changing the status arrives in a later release.",
     ]) {
       await expect(sheet.getByText(reason)).toBeVisible();
     }
+    const assignee = sheet.getByRole("combobox", { name: "Assignee" });
+    await expect(assignee).toBeEnabled();
+    await expect(assignee.locator("option:checked")).toHaveText("Unassigned");
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
     await expect(details).toBeFocused();

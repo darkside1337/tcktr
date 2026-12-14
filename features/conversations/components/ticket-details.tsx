@@ -3,16 +3,51 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
+import type { StaffRole } from "../../../lib/permissions/roles";
 import {
   QUEUE_PRIORITY,
   QUEUE_STATUS,
 } from "../../tickets/components/queue-labels";
+import type { AssigneeOption } from "../../tickets/schemas";
 import type { StaffTicketDetail } from "../../tickets/queries";
+import { AssigneeControlLive } from "./assignee-control-live";
 import {
   CAPTION,
   TicketDetailsBody,
   assigneeName,
 } from "./ticket-details-body";
+
+// Everything P-10's assignee control needs from the page. The rail and the
+// sheet each mount their own instance, so each converges from these props.
+export type AssignmentProps = {
+  orgSlug: string;
+  assignableStaff: AssigneeOption[];
+  staffListFailed: boolean;
+  currentUserId: string;
+  role: StaffRole;
+  reviewHref: string;
+};
+
+function assigneeControl(
+  ticket: StaffTicketDetail,
+  assignment: AssignmentProps,
+  idPrefix: string,
+) {
+  return (
+    <AssigneeControlLive
+      idPrefix={idPrefix}
+      orgSlug={assignment.orgSlug}
+      ticketId={ticket.id}
+      version={ticket.version}
+      currentAssignee={ticket.assignee}
+      assignableStaff={assignment.assignableStaff}
+      staffListFailed={assignment.staffListFailed}
+      currentUserId={assignment.currentUserId}
+      role={assignment.role}
+      reviewHref={assignment.reviewHref}
+    />
+  );
+}
 
 function initials(name: string): string {
   return name
@@ -25,14 +60,24 @@ function initials(name: string): string {
 
 // The desktop rail, 280px in the page grid. It is a surface panel, not an
 // inset: sections are separated by the same hairline the page uses.
-export function TicketRail({ ticket }: { ticket: StaffTicketDetail }) {
+export function TicketRail({
+  ticket,
+  assignment,
+}: {
+  ticket: StaffTicketDetail;
+  assignment: AssignmentProps;
+}) {
   return (
     <aside
       aria-label="Ticket context"
       data-ticket-rail
       className="hidden self-start overflow-hidden rounded-xl border border-border bg-card xl:block"
     >
-      <TicketDetailsBody ticket={ticket} idPrefix="rail" />
+      <TicketDetailsBody
+        ticket={ticket}
+        idPrefix="rail"
+        assigneeControl={assigneeControl(ticket, assignment, "rail")}
+      />
     </aside>
   );
 }
@@ -102,7 +147,13 @@ export function TicketSummary({ ticket }: { ticket: StaffTicketDetail }) {
 // The phone and tablet entry to the rail. It is the head's quiet action and
 // opens the frame's details surface: a 480px right drawer from 720px and a
 // full-screen panel below it. The accessible name stays "Ticket details".
-export function TicketDetailsAction({ ticket }: { ticket: StaffTicketDetail }) {
+export function TicketDetailsAction({
+  ticket,
+  assignment,
+}: {
+  ticket: StaffTicketDetail;
+  assignment: AssignmentProps;
+}) {
   return (
     <Dialog.Root>
       <Dialog.Trigger className="inline-flex h-11 items-center rounded-md text-[13px] leading-5 font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
@@ -126,7 +177,11 @@ export function TicketDetailsAction({ ticket }: { ticket: StaffTicketDetail }) {
             </Dialog.Close>
           </div>
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-4">
-            <TicketDetailsBody ticket={ticket} idPrefix="sheet" />
+            <TicketDetailsBody
+              ticket={ticket}
+              idPrefix="sheet"
+              assigneeControl={assigneeControl(ticket, assignment, "sheet")}
+            />
           </div>
         </Dialog.Popup>
       </Dialog.Portal>

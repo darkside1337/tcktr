@@ -14,10 +14,6 @@ export function assigneeName(ticket: StaffTicketDetail): string {
   return ticket.assignee ? ticket.assignee.displayName : "Unassigned";
 }
 
-function assigneeValue(ticket: StaffTicketDetail): string {
-  return ticket.assignee ? ticket.assignee.displayName : "unassigned";
-}
-
 export function requesterName(ticket: StaffTicketDetail): string {
   return ticket.requester.isDeleted
     ? "Deleted User"
@@ -32,8 +28,8 @@ type FactProps = {
   children: React.ReactNode;
 };
 
-// One rail fact. The caption names the disabled control through
-// aria-labelledby, and the visible reason is its description.
+// One rail fact. The caption names its control through aria-labelledby, and a
+// held control adds its visible reason as the description.
 function Fact({ idPrefix, name, label, reason, children }: FactProps) {
   return (
     <div className="px-6 py-3">
@@ -54,32 +50,23 @@ function Fact({ idPrefix, name, label, reason, children }: FactProps) {
 }
 
 // The four P-10 facts and, below the requester, the three controls S-06 and
-// S-07 own. They are native disabled selects with the current value selected;
-// attachments and ticket history are absent until S-08 and S-10.
+// S-07 own. The assignee fact's caption names the live control through
+// aria-labelledby and renders the caller's control in its slot; priority and
+// status stay native disabled selects with the current value selected until
+// S-07. Attachments and ticket history are absent until S-08 and S-10.
 export function TicketDetailsBody({
   ticket,
   idPrefix,
+  assigneeControl,
 }: {
   ticket: StaffTicketDetail;
   idPrefix: string;
+  assigneeControl: React.ReactNode;
 }) {
   return (
     <div data-ticket-details-body className="divide-y divide-border">
-      <Fact
-        idPrefix={idPrefix}
-        name="assignee"
-        label="Assignee"
-        reason="Changing the assignee arrives in a later release."
-      >
-        <select
-          aria-labelledby={`${idPrefix}-assignee-label`}
-          aria-describedby={`${idPrefix}-assignee-reason`}
-          className={CONTROL}
-          defaultValue={assigneeValue(ticket)}
-          disabled
-        >
-          <option value={assigneeValue(ticket)}>{assigneeName(ticket)}</option>
-        </select>
+      <Fact idPrefix={idPrefix} name="assignee" label="Assignee">
+        {assigneeControl}
       </Fact>
 
       <Fact
