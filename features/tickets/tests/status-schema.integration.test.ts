@@ -199,6 +199,23 @@ async function failureOf(promise: Promise<void>): Promise<unknown> {
   throw new Error("expected the transaction to fail");
 }
 
+function expectFailurePhase(
+  error: unknown,
+  commitPhase: boolean,
+  expectedSqlState: string,
+): void {
+  expect(isCommitPhase(error)).toBe(commitPhase);
+  expect(sqlState(error)).toBe(expectedSqlState);
+}
+
+async function expectNoTicketOrAuditChange(
+  ticketId: string,
+  before: TicketStateRow,
+): Promise<void> {
+  expect(await ticketState(ticketId)).toEqual(before);
+  expect(await auditRowsFor(ticketId)).toHaveLength(0);
+}
+
 function auditStep({
   organizationId = ids.orgA,
   ticketId,
@@ -585,10 +602,8 @@ describe("ticket status transition mirror: all 25 staff pairs", () => {
         },
       ]),
     );
-    expect(isCommitPhase(error)).toBe(false);
-    expect(sqlState(error)).toBe("23514");
-    expect(await ticketState(ticketId)).toEqual(before);
-    expect(await auditRowsFor(ticketId)).toHaveLength(0);
+    expectFailurePhase(error, false, "23514");
+    await expectNoTicketOrAuditChange(ticketId, before);
   });
 
   it("rejects self-pair updates that change version", async () => {
@@ -603,10 +618,8 @@ describe("ticket status transition mirror: all 25 staff pairs", () => {
           },
         ]),
       );
-      expect(isCommitPhase(error)).toBe(false);
-      expect(sqlState(error)).toBe("23514");
-      expect(await ticketState(ticketId)).toEqual(before);
-      expect(await auditRowsFor(ticketId)).toHaveLength(0);
+      expectFailurePhase(error, false, "23514");
+      await expectNoTicketOrAuditChange(ticketId, before);
     }
   });
 
@@ -621,8 +634,7 @@ describe("ticket status transition mirror: all 25 staff pairs", () => {
         },
       ]),
     );
-    expect(isCommitPhase(customerError)).toBe(false);
-    expect(sqlState(customerError)).toBe("23514");
+    expectFailurePhase(customerError, false, "23514");
     expect(await ticketState(ids.ticketOpen)).toEqual(before);
 
     const orgError = await failureOf(
@@ -635,10 +647,8 @@ describe("ticket status transition mirror: all 25 staff pairs", () => {
         },
       ]),
     );
-    expect(isCommitPhase(orgError)).toBe(false);
-    expect(sqlState(orgError)).toBe("23514");
-    expect(await ticketState(ids.ticketOpen)).toEqual(before);
-    expect(await auditRowsFor(ids.ticketOpen)).toHaveLength(0);
+    expectFailurePhase(orgError, false, "23514");
+    await expectNoTicketOrAuditChange(ids.ticketOpen, before);
   });
 });
 
@@ -684,8 +694,7 @@ describe("ticket INSERT validation mirror", () => {
           insertStep(ticketId, ids.customerA, status, priority, version),
         ]),
       );
-      expect(isCommitPhase(error)).toBe(false);
-      expect(sqlState(error)).toBe("23514");
+      expectFailurePhase(error, false, "23514");
       const rows = await postgres.query(
         "select 1 from public.tickets where id = $1",
         [ticketId],
@@ -707,8 +716,7 @@ describe("ticket INSERT validation mirror", () => {
           insertStep(ticketId, ids.customerA, "open", "normal", 1),
         ]),
       );
-      expect(isCommitPhase(error)).toBe(false);
-      expect(sqlState(error)).toBe("42501");
+      expectFailurePhase(error, false, "42501");
       const rows = await postgres.query(
         "select 1 from public.tickets where id = $1",
         [ticketId],
@@ -727,8 +735,7 @@ describe("ticket INSERT validation mirror", () => {
         ),
       ]),
     );
-    expect(isCommitPhase(suspendedError)).toBe(false);
-    expect(sqlState(suspendedError)).toBe("42501");
+    expectFailurePhase(suspendedError, false, "42501");
   });
 });
 
@@ -783,10 +790,8 @@ describe("validation mirror: combined changes, version and ownership", () => {
         priorityAuditStep(ids.ticketResolved, ids.ownerA, "normal", "high"),
       ]),
     );
-    expect(isCommitPhase(error)).toBe(false);
-    expect(sqlState(error)).toBe("23514");
-    expect(await ticketState(ids.ticketResolved)).toEqual(before);
-    expect(await auditRowsFor(ids.ticketResolved)).toHaveLength(0);
+    expectFailurePhase(error, false, "23514");
+    await expectNoTicketOrAuditChange(ids.ticketResolved, before);
   });
 
   it("rejects a combined change when the old status is closed", async () => {
@@ -803,10 +808,8 @@ describe("validation mirror: combined changes, version and ownership", () => {
         priorityAuditStep(ids.ticketClosed, ids.ownerA, "normal", "high"),
       ]),
     );
-    expect(isCommitPhase(error)).toBe(false);
-    expect(sqlState(error)).toBe("23514");
-    expect(await ticketState(ids.ticketClosed)).toEqual(before);
-    expect(await auditRowsFor(ids.ticketClosed)).toHaveLength(0);
+    expectFailurePhase(error, false, "23514");
+    await expectNoTicketOrAuditChange(ids.ticketClosed, before);
   });
 
   it("rejects a customer combined reply pair and priority change with 42501", async () => {
@@ -828,10 +831,8 @@ describe("validation mirror: combined changes, version and ownership", () => {
         priorityAuditStep(ids.ticketWaiting, ids.customerA, "normal", "high"),
       ]),
     );
-    expect(isCommitPhase(error)).toBe(false);
-    expect(sqlState(error)).toBe("42501");
-    expect(await ticketState(ids.ticketWaiting)).toEqual(before);
-    expect(await auditRowsFor(ids.ticketWaiting)).toHaveLength(0);
+    expectFailurePhase(error, false, "42501");
+    await expectNoTicketOrAuditChange(ids.ticketWaiting, before);
   });
 
   it("rejects a distinct update without a version bump", async () => {
@@ -845,10 +846,8 @@ describe("validation mirror: combined changes, version and ownership", () => {
         statusAuditStep(ids.ticketOpen, ids.ownerA, "open", "in_progress"),
       ]),
     );
-    expect(isCommitPhase(error)).toBe(false);
-    expect(sqlState(error)).toBe("23514");
-    expect(await ticketState(ids.ticketOpen)).toEqual(before);
-    expect(await auditRowsFor(ids.ticketOpen)).toHaveLength(0);
+    expectFailurePhase(error, false, "23514");
+    await expectNoTicketOrAuditChange(ids.ticketOpen, before);
   });
 
   it("rejects distinct updates that change customer or organization", async () => {
@@ -865,8 +864,7 @@ describe("validation mirror: combined changes, version and ownership", () => {
         statusAuditStep(ids.ticketOpen, ids.ownerA, "open", "in_progress"),
       ]),
     );
-    expect(isCommitPhase(customerError)).toBe(false);
-    expect(sqlState(customerError)).toBe("23514");
+    expectFailurePhase(customerError, false, "23514");
     expect(await ticketState(ids.ticketOpen)).toEqual(before);
 
     const orgError = await failureOf(
@@ -886,10 +884,8 @@ describe("validation mirror: combined changes, version and ownership", () => {
         statusAuditStep(ids.ticketOpen, ids.bridgeStaff, "open", "in_progress"),
       ]),
     );
-    expect(isCommitPhase(orgError)).toBe(false);
-    expect(sqlState(orgError)).toBe("23514");
-    expect(await ticketState(ids.ticketOpen)).toEqual(before);
-    expect(await auditRowsFor(ids.ticketOpen)).toHaveLength(0);
+    expectFailurePhase(orgError, false, "23514");
+    await expectNoTicketOrAuditChange(ids.ticketOpen, before);
   });
 });
 
@@ -948,10 +944,8 @@ describe("validation mirror: customer reply pairs and priority", () => {
         ),
       ]),
     );
-    expect(isCommitPhase(error)).toBe(true);
-    expect(sqlState(error)).toBe("23514");
-    expect(await ticketState(ids.ticketWaiting)).toEqual(before);
-    expect(await auditRowsFor(ids.ticketWaiting)).toHaveLength(0);
+    expectFailurePhase(error, true, "23514");
+    await expectNoTicketOrAuditChange(ids.ticketWaiting, before);
     expect(await messageRowsFor(ids.ticketWaiting)).toHaveLength(0);
   });
 
@@ -974,10 +968,8 @@ describe("validation mirror: customer reply pairs and priority", () => {
           statusAuditStep(ticketId, ids.customerA, from, to),
         ]),
       );
-      expect(isCommitPhase(error)).toBe(false);
-      expect(sqlState(error)).toBe("42501");
-      expect(await ticketState(ticketId)).toEqual(before);
-      expect(await auditRowsFor(ticketId)).toHaveLength(0);
+      expectFailurePhase(error, false, "42501");
+      await expectNoTicketOrAuditChange(ticketId, before);
     }
 
     const before = await ticketState(ids.ticketClosed);
@@ -990,10 +982,8 @@ describe("validation mirror: customer reply pairs and priority", () => {
         statusAuditStep(ids.ticketClosed, ids.customerA, "closed", "open"),
       ]),
     );
-    expect(isCommitPhase(closedError)).toBe(false);
-    expect(sqlState(closedError)).toBe("42501");
-    expect(await ticketState(ids.ticketClosed)).toEqual(before);
-    expect(await auditRowsFor(ids.ticketClosed)).toHaveLength(0);
+    expectFailurePhase(closedError, false, "42501");
+    await expectNoTicketOrAuditChange(ids.ticketClosed, before);
   });
 
   it("accepts a staff priority change on a non-closed ticket with one priority audit", async () => {
@@ -1038,10 +1028,8 @@ describe("validation mirror: customer reply pairs and priority", () => {
         priorityAuditStep(ids.ticketClosed, ids.ownerA, "normal", "high"),
       ]),
     );
-    expect(isCommitPhase(error)).toBe(false);
-    expect(sqlState(error)).toBe("23514");
-    expect(await ticketState(ids.ticketClosed)).toEqual(before);
-    expect(await auditRowsFor(ids.ticketClosed)).toHaveLength(0);
+    expectFailurePhase(error, false, "23514");
+    await expectNoTicketOrAuditChange(ids.ticketClosed, before);
   });
 
   it("rejects a customer priority change on a non-closed ticket with 42501", async () => {
@@ -1055,10 +1043,8 @@ describe("validation mirror: customer reply pairs and priority", () => {
         priorityAuditStep(ids.ticketOpen, ids.customerA, "normal", "high"),
       ]),
     );
-    expect(isCommitPhase(error)).toBe(false);
-    expect(sqlState(error)).toBe("42501");
-    expect(await ticketState(ids.ticketOpen)).toEqual(before);
-    expect(await auditRowsFor(ids.ticketOpen)).toHaveLength(0);
+    expectFailurePhase(error, false, "42501");
+    await expectNoTicketOrAuditChange(ids.ticketOpen, before);
   });
 });
 
@@ -1145,10 +1131,8 @@ describe("deferred audit constraint trigger", () => {
       const error = await failureOf(
         runAs(ids.ownerA, [validUpdate, ...extraSteps]),
       );
-      expect(isCommitPhase(error)).toBe(true);
-      expect(sqlState(error)).toBe("23514");
-      expect(await ticketState(ids.ticketOpen)).toEqual(before);
-      expect(await auditRowsFor(ids.ticketOpen)).toHaveLength(0);
+      expectFailurePhase(error, true, "23514");
+      await expectNoTicketOrAuditChange(ids.ticketOpen, before);
     },
   );
 
@@ -1160,10 +1144,8 @@ describe("deferred audit constraint trigger", () => {
         statusAuditStep(ids.ticketOpen, ids.adminA, "open", "in_progress"),
       ]),
     );
-    expect(isCommitPhase(error)).toBe(false);
-    expect(sqlState(error)).toBe("42501");
-    expect(await ticketState(ids.ticketOpen)).toEqual(before);
-    expect(await auditRowsFor(ids.ticketOpen)).toHaveLength(0);
+    expectFailurePhase(error, false, "42501");
+    await expectNoTicketOrAuditChange(ids.ticketOpen, before);
   });
 
   it("rejects a wrong-org audit insert before commit (RLS/FK)", async () => {
@@ -1176,10 +1158,8 @@ describe("deferred audit constraint trigger", () => {
         }),
       ]),
     );
-    expect(isCommitPhase(error)).toBe(false);
-    expect(sqlState(error)).toBe("23503");
-    expect(await ticketState(ids.ticketOpen)).toEqual(before);
-    expect(await auditRowsFor(ids.ticketOpen)).toHaveLength(0);
+    expectFailurePhase(error, false, "23503");
+    await expectNoTicketOrAuditChange(ids.ticketOpen, before);
   });
 
   it("does not satisfy a later update with an identical audit from a prior transaction, even with matching created_at", async () => {
