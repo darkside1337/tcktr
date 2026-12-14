@@ -1,6 +1,7 @@
 // A closed request keeps its conversation readable and replaces the composer
-// with this pinned full-width panel. The explicit reopen action is S-07 and the
-// frame's "Start a new request" is a deliberate deviation.
+// with this pinned full-width panel. Customer reopen is reply-only and staff
+// reopen lives on P-10; the frame's "Start a new request" is a deliberate
+// deviation.
 export function RequestClosedNotice() {
   return (
     <section
