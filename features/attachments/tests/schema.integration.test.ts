@@ -328,6 +328,17 @@ async function cleanFixtures() {
   profileIds.length = 0;
 }
 
+async function applyMigrationFile(path: string): Promise<void> {
+  const migrationSql = readFileSync(path, "utf8");
+  const statements = migrationSql
+    .split("--> statement-breakpoint")
+    .map((statement) => statement.trim())
+    .filter((statement) => statement.length > 0);
+  for (const statement of statements) {
+    await postgres.query(statement);
+  }
+}
+
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
@@ -428,20 +439,22 @@ describe("attachment lifecycle and quota invariant", () => {
     );
     expect(await quotaOf(postgres, ws.orgId)).toBe(1234);
 
-    const migrationSql = readFileSync(
-      "drizzle/migrations/20261215200000_attachment_lifecycle_fix/migration.sql",
-      "utf8",
-    );
-    const statements = migrationSql
-      .split("--> statement-breakpoint")
-      .map((statement) => statement.trim())
-      .filter((statement) => statement.length > 0);
-    for (let pass = 0; pass < 2; pass += 1) {
-      for (const statement of statements) {
-        await postgres.query(statement);
+    try {
+      for (let pass = 0; pass < 2; pass += 1) {
+        await applyMigrationFile(
+          "drizzle/migrations/20261215200000_attachment_lifecycle_fix/migration.sql",
+        );
+        expect(await quotaOf(postgres, ws.orgId)).toBe(80);
+        expect(await quotaOf(postgres, ws.orgId)).toBe(
+          await heldBytes(ws.orgId),
+        );
       }
-      expect(await quotaOf(postgres, ws.orgId)).toBe(80);
-      expect(await quotaOf(postgres, ws.orgId)).toBe(await heldBytes(ws.orgId));
+    } finally {
+      // The replay above restores the superseded function body; put the
+      // latest migration's body back so the live schema matches db:gate.
+      await applyMigrationFile(
+        "drizzle/migrations/20261215230000_attachment_lifecycle_simplify/migration.sql",
+      );
     }
   });
 
