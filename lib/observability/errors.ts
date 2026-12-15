@@ -72,3 +72,19 @@ export class InvalidTicketChangeError extends Error {
     this.name = "InvalidTicketChangeError";
   }
 }
+
+export type AttachmentRejectionReason =
+  "type" | "size" | "too-many" | "total-size" | "signature";
+
+export class AttachmentRejectedError extends ValidationError {
+  readonly reason: AttachmentRejectionReason;
+
+  constructor(
+    reason: AttachmentRejectionReason,
+    message = "Attachment rejected",
+  ) {
+    super(message);
+    this.name = "AttachmentRejectedError";
+    this.reason = reason;
+  }
+}

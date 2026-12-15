@@ -4,12 +4,14 @@ import {
   withUserTransaction,
   type VerifiedClaims,
 } from "../../lib/db/with-user-transaction";
+import type { AttachmentSummary } from "../attachments/schemas";
 
 export type PublicMessage = {
   id: string;
   body: string;
   createdAt: string;
   author: { displayName: string; isDeleted: boolean };
+  attachments: AttachmentSummary[];
 };
 
 type PublicMessageRow = {
@@ -64,6 +66,7 @@ export async function listPublicMessages(
       body: row.body,
       createdAt: new Date(row.created_at).toISOString(),
       author: mapAuthor(row.display_name, row.is_deleted),
+      attachments: [],
     }));
   });
 }
@@ -74,6 +77,7 @@ export type ThreadMessage = {
   createdAt: string;
   visibility: "public" | "internal";
   author: { displayName: string; isDeleted: boolean };
+  attachments: AttachmentSummary[];
 };
 
 type ThreadMessageRow = PublicMessageRow & { visibility: string };
@@ -110,6 +114,7 @@ export async function listThreadMessages(
       createdAt: new Date(row.created_at).toISOString(),
       visibility: row.visibility as ThreadMessage["visibility"],
       author: mapAuthor(row.display_name, row.is_deleted),
+      attachments: [],
     }));
   });
 }

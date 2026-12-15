@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ATTACHMENT_MAX_FILES_PER_MESSAGE } from "../attachments/schemas";
 
 // Browser-safe: no server-only, database or Node imports. The queue page and
 // its tests share these parsers, and the URL is the only place filter state
@@ -118,6 +119,7 @@ export type CreateTicketInput = {
   subject: string;
   description: string;
   idempotencyKey: string;
+  attachmentIds?: string[];
 };
 
 export type TicketFieldErrors = { subject?: string; description?: string };
@@ -139,6 +141,10 @@ export const createTicketInputSchema: z.ZodType<CreateTicketInput> = z.object({
       "Keep the description to 10,000 characters or fewer.",
     ),
   idempotencyKey: z.uuid(),
+  attachmentIds: z
+    .array(z.uuid())
+    .max(ATTACHMENT_MAX_FILES_PER_MESSAGE)
+    .optional(),
 });
 
 export type AssigneeOption = { userId: string; displayName: string };

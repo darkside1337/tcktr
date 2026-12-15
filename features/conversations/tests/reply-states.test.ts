@@ -110,6 +110,7 @@ describe("P-10 internal note treatment", () => {
       createdAt: "2026-12-05T10:00:00.000Z",
       visibility: "internal",
       author: { displayName: "Ada Agent", isDeleted: false },
+      attachments: [],
     };
 
     const html = renderToStaticMarkup(
@@ -138,6 +139,7 @@ describe("P-10 internal note treatment", () => {
       createdAt: "2026-12-05T10:00:00.000Z",
       visibility: "public",
       author: { displayName: "Ada Agent", isDeleted: false },
+      attachments: [],
     };
 
     const html = renderToStaticMarkup(

@@ -234,6 +234,7 @@ describe("P-11 request detail states", () => {
           body: "First line\nSecond line",
           createdAt: "2026-12-01T09:05:00.000Z",
           author: { displayName: "Ada Lovelace", isDeleted: false },
+          attachments: [],
         },
       }),
     );
@@ -259,6 +260,7 @@ describe("P-11 request detail states", () => {
           body: "A past reply",
           createdAt: "2026-12-02T10:00:00.000Z",
           author: { displayName: "Ada Lovelace", isDeleted: true },
+          attachments: [],
         },
       }),
     );

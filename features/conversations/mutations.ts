@@ -123,6 +123,7 @@ function toThreadMessage(row: ReplyMessageRow): ThreadMessage {
       row.is_deleted === true || row.display_name === null
         ? { displayName: DELETED_USER, isDeleted: true }
         : { displayName: row.display_name, isDeleted: false },
+    attachments: [],
   };
 }
 
@@ -290,6 +291,7 @@ export async function insertReply(
       createdAt: new Date(message.created_at).toISOString(),
       visibility: input.visibility,
       author,
+      attachments: [],
     },
     reopened,
   };
