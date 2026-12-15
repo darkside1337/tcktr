@@ -197,6 +197,27 @@ async function rawPut(path: string, accessToken: string) {
   return { ok: response.ok, body: await response.text() };
 }
 
+async function uploadStandard(path: string, accessToken: string) {
+  const form = new FormData();
+  form.append("cacheControl", "3600");
+  form.append(
+    "",
+    new File([PNG_BYTES as Uint8Array<ArrayBuffer>], "probe.png", {
+      type: "image/png",
+    }),
+  );
+  const response = await fetch(`${storageUrl}/object/attachments/${path}`, {
+    method: "POST",
+    headers: {
+      apikey: publishableKey,
+      authorization: `Bearer ${accessToken}`,
+      "x-upsert": "false",
+    },
+    body: form,
+  });
+  return { ok: response.ok, body: await response.text() };
+}
+
 async function visibleAttachmentIds(userId: string): Promise<string[]> {
   return withUserTransaction(claimsFor(userId), async (tx) => {
     const rows = await tx.execute<{ id: string }>(
@@ -441,18 +462,73 @@ describe("storage objects RLS", () => {
     expect(expiredPut.body).toContain(
       "new row violates row-level security policy",
     );
+  });
 
-    // Branch B narrow INSERT policy is exercised by signed minting, but a
-    // direct unsigned PUT to the caller's own fresh pending path is rejected
-    // locally because storage-api needs SELECT and only available rows are
-    // selectable (P-6), so pending objects stay undownloadable.
-    const ownPendingPut = await rawPut(
-      ids.pendingA,
+  it("allows standard authenticated upload only for the caller's own pending path and denies delete/overwrite", async () => {
+    const uploadPath = randomUUID();
+    await insertAttachment({
+      id: uploadPath,
+      uploadedBy: ids.customerA,
+      status: "pending",
+    });
+    const own = await uploadStandard(uploadPath, users.customerA.accessToken);
+    expect(own.ok, own.body).toBe(true);
+    uploadedPaths.push(uploadPath);
+
+    const otherUser = await uploadStandard(
+      ids.pendingB,
       users.customerA.accessToken,
     );
-    expect(ownPendingPut.ok).toBe(false);
-    expect(ownPendingPut.body).toContain(
-      "new row violates row-level security policy",
+    expect(otherUser.ok).toBe(false);
+    expect(otherUser.body).toContain("row-level security policy");
+
+    const expiredPath = randomUUID();
+    await insertAttachment({
+      id: expiredPath,
+      uploadedBy: ids.customerA,
+      status: "pending",
+      createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
+    });
+    const expired = await uploadStandard(
+      expiredPath,
+      users.customerA.accessToken,
     );
+    expect(expired.ok).toBe(false);
+    expect(expired.body).toContain("row-level security policy");
+
+    const overwrite = await uploadStandard(
+      uploadPath,
+      users.customerA.accessToken,
+    );
+    expect(overwrite.ok).toBe(false);
+
+    const deleteResponse = await fetch(
+      `${storageUrl}/object/attachments/${uploadPath}`,
+      {
+        method: "DELETE",
+        headers: {
+          apikey: publishableKey,
+          authorization: `Bearer ${users.customerA.accessToken}`,
+        },
+      },
+    );
+    expect(deleteResponse.ok).toBe(false);
+    const stillThere = await admin.storage
+      .from("attachments")
+      .download(uploadPath);
+    expect(stillThere.error).toBeNull();
+
+    const rejectedPath = randomUUID();
+    await insertAttachment({
+      id: rejectedPath,
+      uploadedBy: ids.customerA,
+      status: "expired",
+    });
+    const rejected = await uploadStandard(
+      rejectedPath,
+      users.customerA.accessToken,
+    );
+    expect(rejected.ok).toBe(false);
+    expect(rejected.body).toContain("row-level security policy");
   });
 });

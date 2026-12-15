@@ -1418,7 +1418,7 @@ describe("attachment helper functions", () => {
     expect(await check(null, "not-a-uuid")).toBe(false);
   });
 
-  it("P-18 allows only the caller's fresh pending path and false for non-UUID", async () => {
+  it("P-18 allows only the caller's fresh pending path within reserved size/MIME and false for non-UUID", async () => {
     const ws = await seedWorkspace();
     const fresh = await insertPending({
       orgId: ws.orgId,
@@ -1442,15 +1442,20 @@ describe("attachment helper functions", () => {
       [expired],
     );
 
-    const check = async (sub: string, name: string) => {
+    const check = async (
+      sub: string,
+      name: string,
+      sizeBytes: number | null = null,
+      contentType: string | null = null,
+    ) => {
       const client = new pg.Client({ connectionString: directDatabaseUrl });
       await client.connect();
       try {
         await client.query("begin");
         await setClaims(client, sub);
         const result = await client.query<{ allowed: boolean }>(
-          "select private.can_upload_attachment($1) as allowed",
-          [name],
+          "select private.can_upload_attachment($1, $2, $3) as allowed",
+          [name, sizeBytes, contentType],
         );
         await client.query("commit");
         return result.rows[0].allowed;
@@ -1460,6 +1465,12 @@ describe("attachment helper functions", () => {
     };
 
     expect(await check(ws.customerId, fresh)).toBe(true);
+    expect(await check(ws.customerId, fresh, 5, "text/plain")).toBe(true);
+    expect(
+      await check(ws.customerId, fresh, 5, "text/plain; charset=utf-8"),
+    ).toBe(true);
+    expect(await check(ws.customerId, fresh, 6, "text/plain")).toBe(false);
+    expect(await check(ws.customerId, fresh, 5, "image/png")).toBe(false);
     expect(await check(ws.otherCustomerId, fresh)).toBe(false);
     expect(await check(ws.customerId, stale)).toBe(false);
     expect(await check(ws.customerId, available)).toBe(false);
@@ -1679,14 +1690,16 @@ describe("attachment helper functions", () => {
          join pg_namespace n on n.oid = p.pronamespace
         where n.nspname = 'private'
           and p.proname in (
-            'can_access_attachment', 'can_upload_attachment',
-            'enforce_attachment_lifecycle', 'expire_pending_attachments',
+            'attachment_orphan_paths', 'can_access_attachment',
+            'can_upload_attachment', 'enforce_attachment_lifecycle',
+            'expire_pending_attachments',
             'protect_organization_storage_used_bytes',
             'reclaim_expired_attachment'
           )
         order by p.proname`,
     );
     expect(functions.rows.map((row) => row.name)).toEqual([
+      "attachment_orphan_paths",
       "can_access_attachment",
       "can_upload_attachment",
       "enforce_attachment_lifecycle",

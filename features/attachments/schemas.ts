@@ -75,8 +75,6 @@ export function isExistingAttachmentIdsTooMany(
 export type AttachmentUploadTarget = {
   bucket: string;
   path: string;
-  token: string;
-  signedUrl: string; // absolute URL; UI uploads to signedUrl only
 };
 
 export type AttachmentUploadActionResult =

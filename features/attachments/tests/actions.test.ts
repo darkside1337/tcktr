@@ -10,9 +10,6 @@ import {
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
   resolveOrganizationForClaims: vi.fn(),
-  cookies: vi.fn(),
-  createServerSupabaseClient: vi.fn(),
-  mintUploadTarget: vi.fn(),
   createAttachmentUpload: vi.fn(),
   verifyAttachmentUpload: vi.fn(),
   removeAttachmentUpload: vi.fn(),
@@ -20,17 +17,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-vi.mock("next/headers", () => ({ cookies: mocks.cookies }));
 vi.mock("../../../lib/auth/server", () => ({
   requireUser: mocks.requireUser,
-  createServerSupabaseClient: mocks.createServerSupabaseClient,
 }));
 vi.mock("../../../lib/tenant/resolve-organization", () => ({
   resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
-}));
-vi.mock("../../../lib/storage", () => ({
-  ATTACHMENTS_BUCKET: "attachments",
-  mintUploadTarget: mocks.mintUploadTarget,
 }));
 vi.mock("../mutations", () => ({
   createAttachmentUpload: mocks.createAttachmentUpload,
@@ -49,8 +40,6 @@ const ORGANIZATION_ID = "a9100000-0000-4000-8000-000000000001";
 const ATTACHMENT_ID = "a9200000-0000-4000-8000-000000000001";
 const EXISTING_ID = "a9300000-0000-4000-8000-000000000001";
 const claims = { sub: user.id, claims: { sub: user.id } };
-const cookieStore = { marker: "cookies" };
-const userClient = { marker: "user-scoped-client" };
 
 const resolvedOrganization = {
   organization: { id: ORGANIZATION_ID, name: "Northwind", slug: "northwind" },
@@ -61,8 +50,6 @@ const resolvedOrganization = {
 const upload = {
   bucket: "attachments",
   path: ATTACHMENT_ID,
-  token: "token",
-  signedUrl: "http://localhost/storage/sign/attachments/token",
 };
 
 const summary = {
@@ -99,12 +86,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.requireUser.mockResolvedValue(user);
   mocks.resolveOrganizationForClaims.mockResolvedValue(resolvedOrganization);
-  mocks.cookies.mockResolvedValue(cookieStore);
-  mocks.createServerSupabaseClient.mockReturnValue(userClient);
-  mocks.mintUploadTarget.mockImplementation(async (_client, path) => ({
-    ...upload,
-    path,
-  }));
   mocks.createAttachmentUpload.mockResolvedValue({
     attachmentId: ATTACHMENT_ID,
     upload,
@@ -114,7 +95,7 @@ beforeEach(() => {
 });
 
 describe("requestAttachmentUploadAction", () => {
-  it("resolves the organisation, injects the user-scoped mint once and returns the upload target", async () => {
+  it("resolves the organisation and returns the authenticated upload target", async () => {
     const state = await requestAttachmentUploadAction({
       orgSlug: "northwind",
       organizationId: "a9100000-0000-4000-8000-000000000099",
@@ -132,7 +113,7 @@ describe("requestAttachmentUploadAction", () => {
       "northwind",
     );
     expect(mocks.createAttachmentUpload).toHaveBeenCalledTimes(1);
-    const [callClaims, callOrg, callInput, callDeps] =
+    const [callClaims, callOrg, callInput] =
       mocks.createAttachmentUpload.mock.calls[0];
     expect(callClaims).toEqual(claims);
     expect(callOrg).toBe(ORGANIZATION_ID);
@@ -142,17 +123,9 @@ describe("requestAttachmentUploadAction", () => {
       sizeBytes: 12,
       existingAttachmentIds: [EXISTING_ID],
     });
-    expect(callDeps.mintUpload).toBeTypeOf("function");
-    expect(mocks.cookies).toHaveBeenCalledTimes(1);
-    expect(mocks.createServerSupabaseClient).toHaveBeenCalledWith(cookieStore);
-    await expect(callDeps.mintUpload("path-1")).resolves.toEqual({
-      ...upload,
-      path: "path-1",
-    });
-    expect(mocks.mintUploadTarget).toHaveBeenCalledWith(userClient, "path-1");
   });
 
-  it("parses malformed input before authenticating and maps rejection before any mint", async () => {
+  it("parses malformed input before authenticating and maps rejection before any reservation", async () => {
     for (const input of [
       null,
       {},
@@ -171,7 +144,6 @@ describe("requestAttachmentUploadAction", () => {
     }
     expect(mocks.requireUser).not.toHaveBeenCalled();
     expect(mocks.createAttachmentUpload).not.toHaveBeenCalled();
-    expect(mocks.mintUploadTarget).not.toHaveBeenCalled();
 
     const disallowed = await requestAttachmentUploadAction({
       orgSlug: "northwind",
@@ -185,7 +157,6 @@ describe("requestAttachmentUploadAction", () => {
     });
     expect(mocks.requireUser).not.toHaveBeenCalled();
     expect(mocks.createAttachmentUpload).not.toHaveBeenCalled();
-    expect(mocks.mintUploadTarget).not.toHaveBeenCalled();
   });
 
   it("maps more than five existing attachment ids to too-many before auth", async () => {
@@ -205,7 +176,6 @@ describe("requestAttachmentUploadAction", () => {
     });
     expect(mocks.requireUser).not.toHaveBeenCalled();
     expect(mocks.createAttachmentUpload).not.toHaveBeenCalled();
-    expect(mocks.mintUploadTarget).not.toHaveBeenCalled();
 
     const malformed = await requestAttachmentUploadAction({
       orgSlug: "northwind",
@@ -314,7 +284,6 @@ describe("requestAttachmentUploadAction", () => {
       }),
     ).toEqual({ status: "error", code: "forbidden", notice: NOTICES.upload });
     expect(mocks.createAttachmentUpload).not.toHaveBeenCalled();
-    expect(mocks.cookies).not.toHaveBeenCalled();
   });
 });
 

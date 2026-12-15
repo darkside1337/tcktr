@@ -1,8 +1,7 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { z } from "zod";
-import { createServerSupabaseClient, requireUser } from "../../lib/auth/server";
+import { requireUser } from "../../lib/auth/server";
 import type { VerifiedClaims } from "../../lib/db/with-user-transaction";
 import {
   AttachmentRejectedError,
@@ -12,7 +11,6 @@ import {
   UnauthenticatedError,
   type AttachmentRejectionReason,
 } from "../../lib/observability/errors";
-import { mintUploadTarget } from "../../lib/storage";
 import { organizationSlugSchema } from "../organizations/schemas";
 import {
   resolveOrganizationForClaims,
@@ -236,16 +234,11 @@ export async function requestAttachmentUploadAction(input: {
       claims,
       parsedSlug.data,
     );
-    const cookieStore = await cookies();
-    const client = createServerSupabaseClient(cookieStore);
 
     const created = await createAttachmentUpload(
       claims,
       organization.organization.id,
       parsedFile.data,
-      {
-        mintUpload: (path) => mintUploadTarget(client, path),
-      },
     );
     return {
       status: "upload",

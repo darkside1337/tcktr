@@ -248,24 +248,6 @@ async function attachmentRow(id: string) {
   return result.rows[0];
 }
 
-function mintDeps(mintUpload: AttachmentStorageDeps["mintUpload"]) {
-  return {
-    mintUpload: mockMint(mintUpload),
-  };
-}
-
-function mockMint(mintUpload?: AttachmentStorageDeps["mintUpload"]) {
-  return vi.fn(
-    mintUpload ??
-      (async (path: string) => ({
-        bucket: "attachments",
-        path,
-        token: "token",
-        signedUrl: `http://127.0.0.1/storage/${path}`,
-      })),
-  );
-}
-
 async function createIntent(
   ws: Workspace,
   userId: string,
@@ -277,8 +259,7 @@ async function createIntent(
   }> = {},
   deps?: Partial<AttachmentStorageDeps>,
 ) {
-  const mintUpload = mockMint(deps?.mintUpload);
-  const result = await createAttachmentUpload(
+  return createAttachmentUpload(
     claimsFor(userId),
     ws.orgId,
     {
@@ -288,12 +269,8 @@ async function createIntent(
       existingAttachmentIds: [],
       ...overrides,
     },
-    {
-      mintUpload,
-      deleteObject: deps?.deleteObject ?? vi.fn(async () => undefined),
-    },
+    { deleteObject: deps?.deleteObject ?? vi.fn(async () => undefined) },
   );
-  return { ...result, mintUpload };
 }
 
 beforeAll(async () => {
@@ -313,9 +290,8 @@ afterAll(async () => {
 });
 
 describe("createAttachmentUpload", () => {
-  it("rejects disallowed type and oversized files before reserving or minting", async () => {
+  it("rejects disallowed type and oversized files before reserving", async () => {
     const ws = await seedWorkspace();
-    const typeMint = mockMint();
     await expect(
       createAttachmentUpload(
         claimsFor(ws.customerAId),
@@ -326,15 +302,12 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: [],
         },
-        { mintUpload: typeMint, deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: vi.fn(async () => undefined) },
       ),
     ).rejects.toMatchObject({
       name: "AttachmentRejectedError",
       reason: "type",
     });
-    expect(typeMint).not.toHaveBeenCalled();
-
-    const sizeMint = mockMint();
     await expect(
       createAttachmentUpload(
         claimsFor(ws.customerAId),
@@ -345,12 +318,9 @@ describe("createAttachmentUpload", () => {
           sizeBytes: MAX_FILE + 1,
           existingAttachmentIds: [],
         },
-        { mintUpload: sizeMint, deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: vi.fn(async () => undefined) },
       ),
     ).rejects.toMatchObject({ reason: "size" });
-    expect(sizeMint).not.toHaveBeenCalled();
-
-    const zeroMint = mockMint();
     await expect(
       createAttachmentUpload(
         claimsFor(ws.customerAId),
@@ -361,22 +331,20 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 0,
           existingAttachmentIds: [],
         },
-        { mintUpload: zeroMint, deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: vi.fn(async () => undefined) },
       ),
     ).rejects.toMatchObject({ reason: "size" });
-    expect(zeroMint).not.toHaveBeenCalled();
 
     expect(await quotaOf(ws.orgId)).toBe(0);
   });
 
-  it("checks count and combined size against caller-supplied existing ids before insert/mint", async () => {
+  it("checks count and combined size against caller-supplied existing ids before insert", async () => {
     const ws = await seedWorkspace();
     const existing: string[] = [];
     for (let index = 0; index < 5; index += 1) {
       const created = await createIntent(ws, ws.customerAId);
       existing.push(created.attachmentId);
     }
-    const sixthMint = mockMint();
     await expect(
       createAttachmentUpload(
         claimsFor(ws.customerAId),
@@ -387,15 +355,13 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: existing,
         },
-        { mintUpload: sixthMint, deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: vi.fn(async () => undefined) },
       ),
     ).rejects.toMatchObject({ reason: "too-many" });
-    expect(sixthMint).not.toHaveBeenCalled();
 
     const ws2 = await seedWorkspace();
     const a = await createIntent(ws2, ws2.customerAId, { sizeBytes: MAX_FILE });
     const b = await createIntent(ws2, ws2.customerAId, { sizeBytes: MAX_FILE });
-    const totalMint = mockMint();
     await expect(
       createAttachmentUpload(
         claimsFor(ws2.customerAId),
@@ -406,10 +372,9 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 6 * 1024 * 1024,
           existingAttachmentIds: [a.attachmentId, b.attachmentId],
         },
-        { mintUpload: totalMint, deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: vi.fn(async () => undefined) },
       ),
     ).rejects.toMatchObject({ reason: "total-size" });
-    expect(totalMint).not.toHaveBeenCalled();
 
     const exact = await createIntent(ws2, ws2.customerAId, {
       sizeBytes: 5 * 1024 * 1024,
@@ -418,10 +383,9 @@ describe("createAttachmentUpload", () => {
     expect(exact.upload.bucket).toBe("attachments");
   });
 
-  it("maps more than five existing attachment ids to too-many before minting", async () => {
+  it("maps more than five existing attachment ids to too-many before reserving", async () => {
     const ws = await seedWorkspace();
     const six = Array.from({ length: 6 }, () => randomUUID());
-    const mint = mockMint();
     await expect(
       createAttachmentUpload(
         claimsFor(ws.customerAId),
@@ -432,15 +396,12 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: six,
         },
-        { mintUpload: mint, deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: vi.fn(async () => undefined) },
       ),
     ).rejects.toMatchObject({
       name: "AttachmentRejectedError",
       reason: "too-many",
     });
-    expect(mint).not.toHaveBeenCalled();
-
-    const malformedMint = mockMint();
     await expect(
       createAttachmentUpload(
         claimsFor(ws.customerAId),
@@ -451,20 +412,15 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: [...six.slice(0, 5), "not-a-uuid"],
         },
-        {
-          mintUpload: malformedMint,
-          deleteObject: vi.fn(async () => undefined),
-        },
+        { deleteObject: vi.fn(async () => undefined) },
       ),
     ).rejects.toBeInstanceOf(ValidationError);
-    expect(malformedMint).not.toHaveBeenCalled();
     expect(await quotaOf(ws.orgId)).toBe(0);
   });
 
   it("rejects invalid, other-user and non-pending existing attachment ids as ValidationError", async () => {
     const ws = await seedWorkspace();
     const mine = await createIntent(ws, ws.customerAId);
-    const mint = mockMint();
     await expect(
       createAttachmentUpload(
         claimsFor(ws.customerBId),
@@ -475,10 +431,9 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: [mine.attachmentId],
         },
-        { mintUpload: mint, deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: vi.fn(async () => undefined) },
       ),
     ).rejects.toBeInstanceOf(ValidationError);
-    expect(mint).not.toHaveBeenCalled();
 
     const nonPending = await seedVerifiedPending(ws, ws.customerAId);
     await postgres.query(
@@ -495,19 +450,17 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: [nonPending],
         },
-        { mintUpload: mint, deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: vi.fn(async () => undefined) },
       ),
     ).rejects.toBeInstanceOf(ValidationError);
-    expect(mint).not.toHaveBeenCalled();
   });
 
-  it("maps quota exhaustion to QuotaExceededError without minting", async () => {
+  it("maps quota exhaustion to QuotaExceededError without reserving", async () => {
     const ws = await seedWorkspace();
     await postgres.query(
       "update public.organizations set storage_used_bytes = $2 where id = $1",
       [ws.orgId, QUOTA - 5],
     );
-    const mint = mockMint();
     await expect(
       createAttachmentUpload(
         claimsFor(ws.customerAId),
@@ -518,10 +471,9 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: [],
         },
-        { mintUpload: mint, deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: vi.fn(async () => undefined) },
       ),
     ).rejects.toBeInstanceOf(QuotaExceededError);
-    expect(mint).not.toHaveBeenCalled();
     expect(await quotaOf(ws.orgId)).toBe(QUOTA - 5);
   });
 
@@ -639,7 +591,7 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: [],
         },
-        { mintUpload: mockMint(), deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: vi.fn(async () => undefined) },
       ),
     ).rejects.toBeInstanceOf(UnauthenticatedError);
     await expect(
@@ -652,37 +604,19 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: [],
         },
-        { mintUpload: mockMint(), deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: vi.fn(async () => undefined) },
       ),
     ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
-  it("compensates pending to expired and reclaimed when mint fails", async () => {
+  it("returns the authenticated upload target for the pending reservation", async () => {
     const ws = await seedWorkspace();
-    await expect(
-      createAttachmentUpload(
-        claimsFor(ws.customerAId),
-        ws.orgId,
-        {
-          originalFilename: "mint.txt",
-          contentType: "text/plain",
-          sizeBytes: 10,
-          existingAttachmentIds: [],
-        },
-        {
-          mintUpload: vi.fn(async () => {
-            throw new Error("mint failed");
-          }),
-          deleteObject: vi.fn(async () => undefined),
-        },
-      ),
-    ).rejects.toThrow("mint failed");
-    const rows = await postgres.query<{ status: string }>(
-      "select status from public.message_attachments where organization_id = $1",
-      [ws.orgId],
-    );
-    expect(rows.rows).toEqual([{ status: "reclaimed" }]);
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    const created = await createIntent(ws, ws.customerAId, { sizeBytes: 10 });
+    expect(created.upload).toEqual({
+      bucket: "attachments",
+      path: created.attachmentId,
+    });
+    expect((await attachmentRow(created.attachmentId))?.status).toBe("pending");
   });
 
   it("reserves quota atomically under two concurrent connections", async () => {
@@ -1692,7 +1626,7 @@ describe("message binding and attachment reads", () => {
 });
 
 describe("storage boundary", () => {
-  it("keeps lib/storage and actions free of domain queries and secret-key minting", () => {
+  it("keeps lib/storage and actions free of domain queries and client-side secret-key upload minting", () => {
     const source = readFileSync("lib/storage/index.ts", "utf8");
     expect(source).not.toMatch(/from\s+public\./i);
     expect(source).not.toMatch(

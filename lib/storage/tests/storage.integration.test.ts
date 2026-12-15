@@ -7,7 +7,6 @@ import {
   deleteStoredObject,
   inspectStoredObject,
   mintDownloadUrl,
-  mintUploadTarget,
 } from "../index";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
@@ -41,9 +40,6 @@ const storageUrl = `${new URL(supabaseUrl).origin}/storage/v1`;
 const RUN_ID = randomUUID().replace(/-/g, "").slice(0, 10);
 
 const admin = createClient(supabaseUrl, secretKey, {
-  auth: { autoRefreshToken: false, persistSession: false },
-});
-const anonClient = createClient(supabaseUrl, publishableKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
@@ -88,27 +84,30 @@ async function rawRequest(url: string, init: RequestInit = {}) {
   return { status: response.status, ok: response.ok, body };
 }
 
-async function uploadSigned(input: {
-  signedUrl: string;
+async function uploadAuthenticated(input: {
+  path: string;
   accessToken: string;
   bytes: Uint8Array<ArrayBuffer>;
   contentType: string;
-  upsert: boolean;
   filename?: string;
+  upsert?: boolean;
 }) {
-  return rawRequest(input.signedUrl, {
-    method: "PUT",
-    headers: {
-      apikey: publishableKey,
-      authorization: `Bearer ${input.accessToken}`,
-      "x-upsert": String(input.upsert),
+  return rawRequest(
+    `${storageUrl}/object/${ATTACHMENTS_BUCKET}/${input.path}`,
+    {
+      method: "POST",
+      headers: {
+        apikey: publishableKey,
+        authorization: `Bearer ${input.accessToken}`,
+        "x-upsert": String(input.upsert ?? false),
+      },
+      body: browserUploadForm(
+        input.bytes,
+        input.filename ?? "probe.bin",
+        input.contentType,
+      ),
     },
-    body: browserUploadForm(
-      input.bytes,
-      input.filename ?? "probe.bin",
-      input.contentType,
-    ),
-  });
+  );
 }
 
 async function createTestUser(key: string): Promise<TestUser> {
@@ -181,6 +180,14 @@ function bytesEqual(a: Uint8Array | null, b: Uint8Array): boolean {
   return (
     a !== null && a.length === b.length && a.every((value, i) => value === b[i])
   );
+}
+
+async function storedRowExists(path: string): Promise<boolean> {
+  const result = await postgres.query(
+    "select 1 from storage.objects where bucket_id = $1 and name = $2",
+    [ATTACHMENTS_BUCKET, path],
+  );
+  return result.rowCount !== 0;
 }
 
 beforeAll(async () => {
@@ -264,76 +271,226 @@ describe("attachment bucket", () => {
   });
 });
 
-describe("user-scoped mint and signed upload", () => {
-  it("mints an absolute target with the 7200 s TTL and uploads with the pinned wire shape", async () => {
+describe("authenticated direct upload policy", () => {
+  it("uploads directly with the user's session JWT and no signed URL", async () => {
     const path = randomUUID();
-    await insertPending({ path, uploadedBy: userA.id });
+    await insertPending({ path, uploadedBy: userA.id, sizeBytes: 1024 });
 
-    const target = await mintUploadTarget(userA.client, path);
-    expect(target.bucket).toBe(ATTACHMENTS_BUCKET);
-    expect(target.path).toBe(path);
-    expect(target.token).toBeTruthy();
-    expect(target.signedUrl).toMatch(/^https?:\/\//);
-    expect(new URL(target.signedUrl).searchParams.get("token")).toBe(
-      target.token,
-    );
-    const payload = decodeJwt(target.token);
-    expect(payload.scope).toBe("upload");
-    expect(payload.upsert).toBe(false);
-    expect(Number(payload.exp) - Number(payload.iat)).toBe(7200);
-    expect(payload.url).toBe(`${ATTACHMENTS_BUCKET}/${path}`);
-
-    const uploaded = await uploadSigned({
-      signedUrl: target.signedUrl,
+    const uploaded = await uploadAuthenticated({
+      path,
       accessToken: userA.accessToken,
       bytes: PNG_BYTES as Uint8Array<ArrayBuffer>,
       contentType: "image/png",
       filename: "probe.png",
-      upsert: false,
     });
     expect(uploaded.ok, uploaded.body).toBe(true);
     expect(bytesEqual(await downloadStored(path), PNG_BYTES)).toBe(true);
+
+    const noSession = await rawRequest(
+      `${storageUrl}/object/${ATTACHMENTS_BUCKET}/${path}`,
+      {
+        method: "POST",
+        headers: { apikey: publishableKey, "x-upsert": "false" },
+        body: browserUploadForm(
+          JPEG_BYTES as Uint8Array<ArrayBuffer>,
+          "probe.jpg",
+          "image/jpeg",
+        ),
+      },
+    );
+    expect(noSession.ok).toBe(false);
   });
 
-  it("never falls back to the service key when minting without a user session", async () => {
-    const path = randomUUID();
-    await insertPending({ path, uploadedBy: userA.id });
-    await expect(mintUploadTarget(anonClient, path)).rejects.toThrow();
-  });
-
-  it("does not overwrite the stored bytes on a second signed PUT even with upsert", async () => {
-    const path = randomUUID();
-    await insertPending({ path, uploadedBy: userA.id });
-    const target = await mintUploadTarget(userA.client, path);
-    const first = await uploadSigned({
-      signedUrl: target.signedUrl,
+  it("rejects upload after the reservation is rejected or deleted", async () => {
+    const expiredPath = randomUUID();
+    await insertPending({
+      path: expiredPath,
+      uploadedBy: userA.id,
+      sizeBytes: 1024,
+    });
+    await postgres.query(
+      "update public.message_attachments set status = 'expired' where id = $1",
+      [expiredPath],
+    );
+    const expired = await uploadAuthenticated({
+      path: expiredPath,
       accessToken: userA.accessToken,
       bytes: PNG_BYTES as Uint8Array<ArrayBuffer>,
       contentType: "image/png",
       filename: "probe.png",
-      upsert: false,
     });
-    expect(first.ok).toBe(true);
+    expect(expired.ok).toBe(false);
+    expect(expired.body).toContain("row-level security policy");
+    expect(await storedRowExists(expiredPath)).toBe(false);
+
+    const reclaimedPath = randomUUID();
+    await insertPending({
+      path: reclaimedPath,
+      uploadedBy: userA.id,
+      sizeBytes: 1024,
+    });
+    await postgres.query(
+      "update public.message_attachments set status = 'expired' where id = $1",
+      [reclaimedPath],
+    );
+    await postgres.query(
+      "update public.message_attachments set status = 'reclaimed' where id = $1",
+      [reclaimedPath],
+    );
+    const reclaimed = await uploadAuthenticated({
+      path: reclaimedPath,
+      accessToken: userA.accessToken,
+      bytes: PNG_BYTES as Uint8Array<ArrayBuffer>,
+      contentType: "image/png",
+      filename: "probe.png",
+    });
+    expect(reclaimed.ok).toBe(false);
+    expect(reclaimed.body).toContain("row-level security policy");
+
+    const deletedPath = randomUUID();
+    await insertPending({
+      path: deletedPath,
+      uploadedBy: userA.id,
+      sizeBytes: 1024,
+    });
+    await postgres.query(
+      "delete from public.message_attachments where id = $1",
+      [deletedPath],
+    );
+    const deleted = await uploadAuthenticated({
+      path: deletedPath,
+      accessToken: userA.accessToken,
+      bytes: PNG_BYTES as Uint8Array<ArrayBuffer>,
+      contentType: "image/png",
+      filename: "probe.png",
+    });
+    expect(deleted.ok).toBe(false);
+    expect(deleted.body).toContain("row-level security policy");
+    expect(await storedRowExists(deletedPath)).toBe(false);
+  });
+
+  it("enforces the reserved size in the INSERT policy and the 10 MB bucket cap", async () => {
+    const path = randomUUID();
+    await insertPending({
+      path,
+      uploadedBy: userA.id,
+      sizeBytes: 10,
+      contentType: "image/png",
+    });
+    const tooLargeForReservation = await uploadAuthenticated({
+      path,
+      accessToken: userA.accessToken,
+      bytes: new Uint8Array(20).fill(0x41) as Uint8Array<ArrayBuffer>,
+      contentType: "image/png",
+      filename: "too-big.png",
+    });
+    expect(tooLargeForReservation.ok).toBe(false);
+    expect(tooLargeForReservation.body).toContain("row-level security policy");
+    expect(await storedRowExists(path)).toBe(false);
+
+    const fits = await uploadAuthenticated({
+      path,
+      accessToken: userA.accessToken,
+      bytes: new Uint8Array([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2,
+      ]) as Uint8Array<ArrayBuffer>,
+      contentType: "image/png",
+      filename: "fits.png",
+    });
+    expect(fits.ok, fits.body).toBe(true);
+
+    const bucketCapPath = randomUUID();
+    await insertPending({
+      path: bucketCapPath,
+      uploadedBy: userA.id,
+      sizeBytes: 10_485_760,
+      contentType: "image/png",
+    });
+    const overBucketCap = await uploadAuthenticated({
+      path: bucketCapPath,
+      accessToken: userA.accessToken,
+      bytes: new Uint8Array(10_485_761) as Uint8Array<ArrayBuffer>,
+      contentType: "image/png",
+      filename: "over-bucket-cap.png",
+    });
+    expect(overBucketCap.ok).toBe(false);
+    expect(await storedRowExists(bucketCapPath)).toBe(false);
+  });
+
+  it("rejects uploading to another user's reservation path", async () => {
+    const path = randomUUID();
+    await insertPending({ path, uploadedBy: userB.id, sizeBytes: 1024 });
+    const result = await uploadAuthenticated({
+      path,
+      accessToken: userA.accessToken,
+      bytes: PNG_BYTES as Uint8Array<ArrayBuffer>,
+      contentType: "image/png",
+      filename: "other.png",
+    });
+    expect(result.ok).toBe(false);
+    expect(result.body).toContain("row-level security policy");
+    expect(await storedRowExists(path)).toBe(false);
+  });
+
+  it("does not overwrite an existing object with upsert false or true (no UPDATE policy)", async () => {
+    const path = randomUUID();
+    await insertPending({ path, uploadedBy: userA.id, sizeBytes: 1024 });
+    const first = await uploadAuthenticated({
+      path,
+      accessToken: userA.accessToken,
+      bytes: PNG_BYTES as Uint8Array<ArrayBuffer>,
+      contentType: "image/png",
+      filename: "probe.png",
+    });
+    expect(first.ok, first.body).toBe(true);
 
     const overwrite = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 99, 99]);
-    for (const upsert of [false, true]) {
-      const second = await uploadSigned({
-        signedUrl: target.signedUrl,
-        accessToken: userA.accessToken,
-        bytes: overwrite,
-        contentType: "image/png",
-        filename: "probe.png",
-        upsert,
-      });
-      expect(second.ok).toBe(false);
-      expect(second.body).toContain("The resource already exists");
-    }
+    const duplicate = await uploadAuthenticated({
+      path,
+      accessToken: userA.accessToken,
+      bytes: overwrite as Uint8Array<ArrayBuffer>,
+      contentType: "image/png",
+      filename: "probe.png",
+      upsert: false,
+    });
+    expect(duplicate.ok).toBe(false);
+    expect(duplicate.body).toContain("already exists");
+
+    const updateAttempt = await uploadAuthenticated({
+      path,
+      accessToken: userA.accessToken,
+      bytes: overwrite as Uint8Array<ArrayBuffer>,
+      contentType: "image/png",
+      filename: "probe.png",
+      upsert: true,
+    });
+    expect(updateAttempt.ok).toBe(false);
+    expect(updateAttempt.body).toContain("row-level security policy");
     expect(bytesEqual(await downloadStored(path), PNG_BYTES)).toBe(true);
+  });
+
+  it("rejects a MIME mismatch in the policy before the server verification", async () => {
+    const path = randomUUID();
+    await insertPending({
+      path,
+      uploadedBy: userA.id,
+      sizeBytes: 1024,
+      contentType: "image/png",
+    });
+    const result = await uploadAuthenticated({
+      path,
+      accessToken: userA.accessToken,
+      bytes: JPEG_BYTES as Uint8Array<ArrayBuffer>,
+      contentType: "image/jpeg",
+      filename: "wrong.jpg",
+    });
+    expect(result.ok).toBe(false);
+    expect(result.body).toContain("row-level security policy");
   });
 });
 
 describe("direct unsigned PUT matrix", () => {
-  it("rejects unreserved, other-user and expired pending paths, and characterizes the Branch B own-pending path", async () => {
+  it("rejects unreserved, other-user and expired pending paths", async () => {
     const barePut = async (path: string, bytes: Uint8Array<ArrayBuffer>) =>
       rawRequest(`${storageUrl}/object/${ATTACHMENTS_BUCKET}/${path}`, {
         method: "PUT",
@@ -351,9 +508,7 @@ describe("direct unsigned PUT matrix", () => {
       PNG_BYTES as Uint8Array<ArrayBuffer>,
     );
     expect(unreservedPut.ok).toBe(false);
-    expect(unreservedPut.body).toContain(
-      "new row violates row-level security policy",
-    );
+    expect(unreservedPut.body).toContain("row-level security policy");
 
     const otherPath = randomUUID();
     await insertPending({ path: otherPath, uploadedBy: userB.id });
@@ -362,9 +517,7 @@ describe("direct unsigned PUT matrix", () => {
       PNG_BYTES as Uint8Array<ArrayBuffer>,
     );
     expect(otherPut.ok).toBe(false);
-    expect(otherPut.body).toContain(
-      "new row violates row-level security policy",
-    );
+    expect(otherPut.body).toContain("row-level security policy");
 
     const oldPath = randomUUID();
     await insertPending({
@@ -377,38 +530,28 @@ describe("direct unsigned PUT matrix", () => {
       PNG_BYTES as Uint8Array<ArrayBuffer>,
     );
     expect(expiredPut.ok).toBe(false);
-    expect(expiredPut.body).toContain(
-      "new row violates row-level security policy",
-    );
-
-    // Branch B characterization: the narrow storage INSERT policy passes
-    // P-18 for the caller's own fresh pending path (minting above relies on
-    // it), but a direct unsigned PUT is still rejected locally because the
-    // storage API needs SELECT on the row and the only SELECT policy admits
-    // available attachments (P-6), keeping pending objects undownloadable.
-    const ownPath = randomUUID();
-    await insertPending({ path: ownPath, uploadedBy: userA.id });
-    const ownPut = await barePut(ownPath, PNG_BYTES as Uint8Array<ArrayBuffer>);
-    expect(ownPut.ok).toBe(false);
-    expect(ownPut.body).toContain("new row violates row-level security policy");
-    expect(await downloadStored(ownPath)).toBeNull();
+    expect(expiredPut.body).toContain("row-level security policy");
+    expect(await storedRowExists(oldPath)).toBe(false);
   });
 });
 
 describe("signed download and inspection", () => {
   it("downloads through an absolute 60 s URL with attachment disposition", async () => {
     const path = randomUUID();
-    await insertPending({ path, uploadedBy: userA.id });
-    const target = await mintUploadTarget(userA.client, path);
+    await insertPending({
+      path,
+      uploadedBy: userA.id,
+      contentType: "application/pdf",
+      filename: "doc.pdf",
+    });
     expect(
       (
-        await uploadSigned({
-          signedUrl: target.signedUrl,
+        await uploadAuthenticated({
+          path,
           accessToken: userA.accessToken,
           bytes: PDF_BYTES as Uint8Array<ArrayBuffer>,
           contentType: "application/pdf",
           filename: "doc.pdf",
-          upsert: false,
         })
       ).ok,
     ).toBe(true);
@@ -435,24 +578,34 @@ describe("signed download and inspection", () => {
       reservedType: string;
       reservedSize?: number;
       filename?: string;
+      bypassPolicy?: boolean;
     }) => {
       const path = randomUUID();
       await insertPending({
         path,
         uploadedBy: userA.id,
         contentType: input.reservedType,
+        sizeBytes: input.reservedSize ?? 1024,
         filename: input.filename ?? "file.bin",
       });
-      const target = await mintUploadTarget(userA.client, path);
-      const uploaded = await uploadSigned({
-        signedUrl: target.signedUrl,
-        accessToken: userA.accessToken,
-        bytes: input.bytes,
-        contentType: input.storedType,
-        filename: input.filename ?? "file.bin",
-        upsert: false,
-      });
-      expect(uploaded.ok).toBe(true);
+      if (input.bypassPolicy) {
+        const uploaded = await admin.storage
+          .from(ATTACHMENTS_BUCKET)
+          .upload(path, input.bytes, {
+            contentType: input.storedType,
+            upsert: false,
+          });
+        expect(uploaded.error).toBeNull();
+      } else {
+        const uploaded = await uploadAuthenticated({
+          path,
+          accessToken: userA.accessToken,
+          bytes: input.bytes,
+          contentType: input.storedType,
+          filename: input.filename ?? "file.bin",
+        });
+        expect(uploaded.ok, uploaded.body).toBe(true);
+      }
       return path;
     };
 
@@ -488,7 +641,9 @@ describe("signed download and inspection", () => {
       bytes: JPEG_BYTES as Uint8Array<ArrayBuffer>,
       storedType: "image/jpeg",
       reservedType: "image/jpeg",
+      reservedSize: JPEG_BYTES.length - 1,
       filename: "photo.jpg",
+      bypassPolicy: true,
     });
     await expect(
       inspectStoredObject({
@@ -520,6 +675,7 @@ describe("signed download and inspection", () => {
       storedType: "image/jpeg",
       reservedType: "image/png",
       filename: "declared.png",
+      bypassPolicy: true,
     });
     await expect(
       inspectStoredObject({
@@ -556,16 +712,14 @@ describe("signed download and inspection", () => {
   it("deletes an object and treats a missing object as confirmed deleted", async () => {
     const path = randomUUID();
     await insertPending({ path, uploadedBy: userA.id });
-    const target = await mintUploadTarget(userA.client, path);
     expect(
       (
-        await uploadSigned({
-          signedUrl: target.signedUrl,
+        await uploadAuthenticated({
+          path,
           accessToken: userA.accessToken,
           bytes: PNG_BYTES as Uint8Array<ArrayBuffer>,
           contentType: "image/png",
           filename: "delete.png",
-          upsert: false,
         })
       ).ok,
     ).toBe(true);

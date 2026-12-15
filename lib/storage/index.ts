@@ -5,13 +5,6 @@ import { matchesMagicBytes } from "./magic-bytes";
 export const ATTACHMENTS_BUCKET = "attachments";
 export const ATTACHMENT_DOWNLOAD_URL_TTL_SECONDS = 60;
 
-export type SignedUploadTarget = {
-  bucket: string;
-  path: string;
-  token: string;
-  signedUrl: string; // absolute
-};
-
 export type StoredObjectInspection =
   | { status: "ok"; sizeBytes: number }
   | { status: "missing" }
@@ -44,29 +37,8 @@ function isNotFoundError(
   return /not found|no such key|no such object/i.test(error.message ?? "");
 }
 
-// User-scoped caller (publishable key + request session/JWT), never the secret
-// key; calls createSignedUploadUrl(path, { upsert: false }).
-export async function mintUploadTarget(
-  client: SupabaseClient,
-  path: string,
-): Promise<SignedUploadTarget> {
-  const result = await client.storage
-    .from(ATTACHMENTS_BUCKET)
-    .createSignedUploadUrl(path, { upsert: false });
-  if (result.error || !result.data) {
-    throw new Error(
-      `Could not mint upload target: ${result.error?.message ?? "no target returned"}`,
-    );
-  }
-  return {
-    bucket: ATTACHMENTS_BUCKET,
-    path: result.data.path || path,
-    token: result.data.token,
-    signedUrl: result.data.signedUrl,
-  };
-}
-
-// Server-only secret client: verification/deletion/download signing.
+// Server-only secret client: listing, verification, deletion and download
+// signing; it never queries domain tables and is never exposed to the browser.
 export async function inspectStoredObject(input: {
   path: string;
   reservedSizeBytes: number;
@@ -173,4 +145,33 @@ export async function deleteStoredObject(path: string): Promise<void> {
       `Could not delete stored object: ${result.error.message ?? "unknown error"}`,
     );
   }
+}
+
+// Admin-only inventory used by the daily cleanup job; flat UUID object names.
+export async function listStoredObjects(): Promise<{ path: string }[]> {
+  const admin = storageAdminClient();
+  const entries: { path: string }[] = [];
+  const limit = 1000;
+  let offset = 0;
+  for (;;) {
+    const result = await admin.storage
+      .from(ATTACHMENTS_BUCKET)
+      .list("", { limit, offset });
+    if (result.error) {
+      throw new Error(
+        `Could not list stored objects: ${result.error.message ?? "unknown error"}`,
+      );
+    }
+    const page = result.data ?? [];
+    for (const item of page) {
+      if (item.id !== null && item.name) {
+        entries.push({ path: item.name });
+      }
+    }
+    if (page.length < limit) {
+      break;
+    }
+    offset += limit;
+  }
+  return entries;
 }

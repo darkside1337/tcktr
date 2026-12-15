@@ -17,6 +17,7 @@ import {
   type AttachmentRejectionReason,
 } from "../../lib/observability/errors";
 import {
+  ATTACHMENTS_BUCKET,
   deleteStoredObject,
   inspectStoredObject,
   type StoredObjectInspection,
@@ -42,9 +43,6 @@ export type AttachmentReapSummary = {
 };
 
 export type AttachmentStorageDeps = {
-  // Required by createAttachmentUpload; the action supplies a user-scoped
-  // mintUploadTarget(client, path) with no secret-key fallback.
-  mintUpload?: (path: string) => Promise<AttachmentUploadTarget>;
   inspectObject?: (input: {
     path: string;
     reservedSizeBytes: number;
@@ -195,19 +193,14 @@ export async function createAttachmentUpload(
   verifiedClaims: VerifiedClaims | null,
   organizationId: string,
   input: AttachmentUploadIntentInput,
-  deps: AttachmentStorageDeps & {
-    mintUpload: NonNullable<AttachmentStorageDeps["mintUpload"]>;
-  },
+  deps?: AttachmentStorageDeps,
 ): Promise<{ attachmentId: string; upload: AttachmentUploadTarget }> {
   const claims = requireClaims(verifiedClaims);
   const orgId = parseOrganizationId(organizationId);
-  if (typeof deps?.mintUpload !== "function") {
-    throw new Error("mintUpload dependency is required");
-  }
 
   // Lazy bounded reaping runs best-effort at the start of every intent.
   try {
-    await reapAttachments({ deleteObject: deps.deleteObject });
+    await reapAttachments({ deleteObject: deps?.deleteObject });
   } catch {
     // Reaping must never fail the user's intent.
   }
@@ -322,31 +315,13 @@ export async function createAttachmentUpload(
     throw error;
   }
 
-  try {
-    const upload = await deps.mintUpload(attachmentId);
-    return { attachmentId, upload };
-  } catch (error) {
-    // No object exists when minting fails: compensate pending -> expired ->
-    // reclaimed in one transaction so the reservation is released.
-    try {
-      await withUserTransaction(claims, async (tx) => {
-        await tx.execute(sql`
-          update public.message_attachments
-             set status = 'expired'
-           where id = ${attachmentId}::uuid
-             and organization_id = ${orgId}::uuid
-             and uploaded_by = ${userId}::uuid
-             and status = 'pending'
-        `);
-        await tx.execute(
-          sql`select private.reclaim_expired_attachment(${attachmentId}::text)`,
-        );
-      });
-    } catch {
-      // Preserve the mint failure; a later reaper can resolve an orphan row.
-    }
-    throw error;
-  }
+  return {
+    attachmentId,
+    upload: {
+      bucket: ATTACHMENTS_BUCKET,
+      path: attachmentId,
+    },
+  };
 }
 
 export async function verifyAttachmentUpload(

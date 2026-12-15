@@ -74,6 +74,7 @@ const expectedPolicies = [
 const expectedFunctions = [
   "accept_invitation",
   "assign_ticket_number",
+  "attachment_orphan_paths",
   "can_access_attachment",
   "can_upload_attachment",
   "can_view_ticket",
@@ -197,7 +198,7 @@ const expectedStoragePolicies = [
     cmd: "INSERT",
     using: null,
     check:
-      "((bucket_id = 'attachments'::text) AND private.can_upload_attachment(name))",
+      "((bucket_id = 'attachments'::text) AND private.can_upload_attachment(name, CASE WHEN ((metadata ->> 'size'::text) ~ '^[0-9]+$'::text) THEN ((metadata ->> 'size'::text))::bigint ELSE NULL::bigint END, (metadata ->> 'mimetype'::text)))",
   },
   {
     name: "storage_attachments_select",

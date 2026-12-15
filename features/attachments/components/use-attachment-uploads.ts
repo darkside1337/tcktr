@@ -3,7 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createBrowserSupabaseClient } from "../../../lib/auth/browser";
-import { getSupabasePublishableKey } from "../../../lib/auth/env";
+import {
+  getSupabasePublishableKey,
+  getSupabaseUrl,
+} from "../../../lib/auth/env";
 import {
   removeAttachmentUploadAction,
   requestAttachmentUploadAction,
@@ -212,6 +215,7 @@ export function useAttachmentUploads({
     key: string,
     target: AttachmentUploadTarget,
     file: File,
+    contentType: string,
     session: SessionInfo,
   ): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -220,9 +224,17 @@ export function useAttachmentUploads({
 
       const formData = new FormData();
       formData.append("cacheControl", "3600");
-      formData.append("", file, file.name);
+      const typedFile =
+        file.type === contentType
+          ? file
+          : new File([file], file.name, { type: contentType });
+      formData.append("", typedFile, file.name);
 
-      xhr.open("PUT", target.signedUrl);
+      const baseUrl = getSupabaseUrl().replace(/\/+$/, "");
+      xhr.open(
+        "POST",
+        `${baseUrl}/storage/v1/object/${encodeURIComponent(target.bucket)}/${encodeURIComponent(target.path)}`,
+      );
       xhr.setRequestHeader("x-upsert", "false");
       xhr.setRequestHeader("apikey", session.apikey);
       xhr.setRequestHeader("Authorization", `Bearer ${session.accessToken}`);
@@ -384,7 +396,13 @@ export function useAttachmentUploads({
 
     patchRow(key, { attachmentId: intent.attachmentId });
     try {
-      await uploadBytes(key, intent.upload, initial.file, session);
+      await uploadBytes(
+        key,
+        intent.upload,
+        initial.file,
+        initial.contentType,
+        session,
+      );
     } catch (error) {
       if (isAbortError(error)) return;
       const row = getRow(key);

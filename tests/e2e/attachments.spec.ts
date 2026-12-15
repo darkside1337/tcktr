@@ -296,9 +296,9 @@ test.describe("S-08 attachment journeys", () => {
     await page.goto(`/o/${orgSlug}/tickets/new`);
 
     let abortedFirstPut = false;
-    const uploadRoute = /\/storage\/v1\/object\/upload\/sign\//;
+    const uploadRoute = /\/storage\/v1\/object\/attachments\//;
     await page.route(uploadRoute, async (route) => {
-      if (route.request().method() === "PUT" && !abortedFirstPut) {
+      if (route.request().method() === "POST" && !abortedFirstPut) {
         abortedFirstPut = true;
         await route.abort("failed");
         return;
