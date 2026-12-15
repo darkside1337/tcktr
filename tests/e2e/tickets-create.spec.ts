@@ -52,7 +52,7 @@ test.describe("P-12 create and P-11 detail journey", () => {
       page.getByRole("link", { name: "Start a request" }),
     ).toHaveAttribute("href", `/o/${orgSlug}/tickets/new`);
 
-    // P-12 is the whole form with the later attachment control disabled.
+    // P-12 is the whole form with the live attachment control.
     await page.getByRole("link", { name: "New request" }).click();
     await page.waitForURL(`**/o/${orgSlug}/tickets/new`);
     await expect(
