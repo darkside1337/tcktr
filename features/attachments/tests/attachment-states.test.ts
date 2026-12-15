@@ -1,0 +1,568 @@
+import {
+  createElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import {
+  ATTACHMENT_ADD_LABEL,
+  ATTACHMENT_HELD_HELPER,
+  ATTACHMENT_LIMITS_COPY,
+  ATTACHMENT_QUOTA_COPY,
+  ATTACHMENT_REMOVE_FAILED_COPY,
+  ATTACHMENT_REMOVE_LABEL,
+  ATTACHMENT_RETRY_LABEL,
+  ATTACHMENT_SESSION_EXPIRED_COPY,
+  ATTACHMENT_SIGNATURE_COPY,
+  ATTACHMENT_SIZE_COPY,
+  ATTACHMENT_TOO_MANY_COPY,
+  ATTACHMENT_TOTAL_SIZE_COPY,
+  ATTACHMENT_TYPE_COPY,
+  ATTACHMENT_UPLOADED_LABEL,
+  ATTACHMENT_UPLOAD_FAILED_COPY,
+  attachmentDownloadHref,
+  attachmentDownloadLabel,
+  attachmentRejectionNotice,
+  attachmentUploadedAnnouncement,
+  formatAttachmentSize,
+  formatUploadingSummary,
+} from "../components/attachment-copy";
+import {
+  AttachmentField,
+  type AttachmentFieldProps,
+} from "../components/attachment-field";
+import { AttachmentRow } from "../components/attachment-row";
+import {
+  attachmentDraftSummary,
+  hiddenAttachmentIds,
+  rejectedRow,
+  removeFailedRow,
+  serverAttachmentIds,
+  transientFailureRow,
+  uploadedRow,
+  type AttachmentFileState,
+} from "../components/attachment-state";
+import type { AttachmentSummary } from "../schemas";
+import { ReplyComposer } from "../../conversations/components/reply-composer";
+import { AttachmentSessionNotice } from "../components/attachment-session-notice";
+import { MessageEntry } from "../../conversations/components/message-entry";
+import { RequestComposer } from "../../tickets/components/request-composer";
+
+const FILE: File = new File(["hello"], "report.pdf", {
+  type: "application/pdf",
+});
+
+function baseRow(
+  overrides: Partial<AttachmentFileState> = {},
+): AttachmentFileState {
+  return {
+    key: "row-1",
+    name: "report.pdf",
+    sizeBytes: 1536,
+    status: "uploading",
+    progress: 42,
+    ...overrides,
+  };
+}
+
+function field(props: Partial<AttachmentFieldProps> = {}) {
+  return createElement(AttachmentField, {
+    idPrefix: "field",
+    ...props,
+  });
+}
+
+function allElements(
+  node: ReactNode,
+  out: ReactElement[] = [],
+): ReactElement[] {
+  if (Array.isArray(node)) {
+    for (const child of node) allElements(child, out);
+    return out;
+  }
+  if (!isValidElement(node)) return out;
+  out.push(node);
+  const children = (node.props as { children?: ReactNode }).children;
+  if (children !== undefined) allElements(children, out);
+  return out;
+}
+
+describe("attachment copy contract", () => {
+  it("uses the exact limits, control and summary copy", () => {
+    expect(ATTACHMENT_LIMITS_COPY).toBe(
+      "Up to 5 files, 10 MB each, 25 MB combined.",
+    );
+    expect(ATTACHMENT_ADD_LABEL).toBe("Add files");
+    expect(ATTACHMENT_REMOVE_LABEL).toBe("Remove");
+    expect(ATTACHMENT_RETRY_LABEL).toBe("Try again");
+    expect(ATTACHMENT_UPLOADED_LABEL).toBe("Uploaded");
+    expect(ATTACHMENT_HELD_HELPER).toBe("Wait for the uploads to finish.");
+    expect(ATTACHMENT_SESSION_EXPIRED_COPY).toBe(
+      "Your session has expired. Sign in again and try again.",
+    );
+    expect(formatUploadingSummary(1)).toBe("Uploading 1 file");
+    expect(formatUploadingSummary(2)).toBe("Uploading 2 files");
+    expect(attachmentDownloadLabel("report.pdf", "1.5 KB")).toBe(
+      "Download report.pdf (1.5 KB)",
+    );
+    expect(attachmentUploadedAnnouncement("report.pdf")).toBe(
+      "report.pdf uploaded",
+    );
+  });
+
+  it("renders the session-expired notice with a Sign in link in the notice slot", () => {
+    const html = renderToStaticMarkup(
+      createElement(AttachmentSessionNotice, {
+        signInHref:
+          "/login?reason=session-expired&next=%2Fo%2Facme%2Ftickets%2F1",
+      }),
+    );
+
+    expect(html).toContain(ATTACHMENT_SESSION_EXPIRED_COPY);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain(
+      'href="/login?reason=session-expired&amp;next=%2Fo%2Facme%2Ftickets%2F1"',
+    );
+    expect(html).toContain(">Sign in</a>");
+  });
+
+  it("maps every rejection and failure reason to the exact Copy string", () => {
+    expect(attachmentRejectionNotice("type")).toBe(
+      "This file type is not supported. Use PNG, JPEG, WebP, GIF, PDF, TXT, CSV or MD.",
+    );
+    expect(attachmentRejectionNotice("size")).toBe(
+      "Each file must be 10 MB or smaller.",
+    );
+    expect(attachmentRejectionNotice("too-many")).toBe(
+      "You can add up to 5 files per message.",
+    );
+    expect(attachmentRejectionNotice("total-size")).toBe(
+      "Files on one message can total 25 MB at most.",
+    );
+    expect(attachmentRejectionNotice("signature")).toBe(
+      "This file's contents do not match its type.",
+    );
+    expect(attachmentRejectionNotice("quota")).toBe(
+      "The organisation has reached its 500 MB storage limit. You can send without this file.",
+    );
+    expect(ATTACHMENT_TYPE_COPY).toBe(attachmentRejectionNotice("type"));
+    expect(ATTACHMENT_SIZE_COPY).toBe(attachmentRejectionNotice("size"));
+    expect(ATTACHMENT_TOO_MANY_COPY).toBe(
+      attachmentRejectionNotice("too-many"),
+    );
+    expect(ATTACHMENT_TOTAL_SIZE_COPY).toBe(
+      attachmentRejectionNotice("total-size"),
+    );
+    expect(ATTACHMENT_SIGNATURE_COPY).toBe(
+      attachmentRejectionNotice("signature"),
+    );
+    expect(ATTACHMENT_QUOTA_COPY).toBe(attachmentRejectionNotice("quota"));
+    expect(ATTACHMENT_UPLOAD_FAILED_COPY).toBe(
+      "The file could not be uploaded. Try again.",
+    );
+    expect(ATTACHMENT_REMOVE_FAILED_COPY).toBe(
+      "The file could not be removed. Try again.",
+    );
+  });
+
+  it("formats sizes deterministically at the 1024-based boundaries", () => {
+    expect(formatAttachmentSize(0)).toBe("0 B");
+    expect(formatAttachmentSize(512)).toBe("512 B");
+    expect(formatAttachmentSize(1024)).toBe("1 KB");
+    expect(formatAttachmentSize(1536)).toBe("1.5 KB");
+    expect(formatAttachmentSize(1024 * 1024)).toBe("1 MB");
+    expect(formatAttachmentSize(1.5 * 1024 * 1024)).toBe("1.5 MB");
+    expect(formatAttachmentSize(10 * 1024 * 1024)).toBe("10 MB");
+  });
+});
+
+describe("AttachmentField", () => {
+  it("renders a labelled multiple accept-typed input that resets after selection", () => {
+    const onAddFiles = vi.fn();
+    const tree = AttachmentField({ idPrefix: "field", onAddFiles });
+    const input = allElements(tree).find((element) => element.type === "input");
+
+    expect(input).toBeDefined();
+    const inputProps = input?.props as Record<string, unknown>;
+    expect(inputProps.type).toBe("file");
+    expect(inputProps.multiple).toBe(true);
+    expect(inputProps.id).toBe("field-input");
+    expect(inputProps.accept).toContain("image/png");
+    expect(inputProps.accept).toContain("image/jpeg");
+    expect(inputProps.accept).toContain("image/webp");
+    expect(inputProps.accept).toContain("image/gif");
+    expect(inputProps.accept).toContain("application/pdf");
+    expect(inputProps.accept).toContain("text/plain");
+    expect(inputProps.accept).toContain("text/csv");
+    expect(inputProps.accept).toContain("text/markdown");
+    expect(inputProps.accept).toContain(".txt");
+    expect(inputProps.accept).toContain(".csv");
+    expect(inputProps.accept).toContain(".md");
+
+    const html = renderToStaticMarkup(field({ onAddFiles }));
+    expect(html).toContain(`for="field-input"`);
+    expect(html).toContain(ATTACHMENT_ADD_LABEL);
+
+    const target = { files: [FILE], value: "C:\\fakepath\\report.pdf" };
+    (inputProps.onChange as (event: unknown) => void)({
+      currentTarget: target,
+    });
+    expect(target.value).toBe("");
+    expect(onAddFiles).toHaveBeenCalledWith([FILE]);
+  });
+
+  it("shows the limits only when requested and omits them on P-12", () => {
+    const shown = renderToStaticMarkup(field({ showLimits: true }));
+    const hidden = renderToStaticMarkup(field({ showLimits: false }));
+
+    expect(shown).toContain(ATTACHMENT_LIMITS_COPY);
+    expect(hidden).not.toContain(ATTACHMENT_LIMITS_COPY);
+  });
+
+  it("never renders hidden inputs", () => {
+    const html = renderToStaticMarkup(
+      field({
+        files: [
+          baseRow({
+            status: "uploaded",
+            attachmentId: "11111111-1111-4111-8111-111111111111",
+          }),
+        ],
+      }),
+    );
+
+    expect(html).not.toContain('type="hidden"');
+    expect(html).not.toContain("attachmentIds");
+  });
+
+  it("renders uploading rows with an accessible progressbar, clamped percent and uploading summary", () => {
+    const html = renderToStaticMarkup(
+      field({
+        files: [
+          baseRow({ key: "a", name: "report.pdf", progress: 42 }),
+          baseRow({ key: "b", name: "high.png", progress: 150 }),
+          baseRow({ key: "c", name: "low.png", progress: -10 }),
+        ],
+      }),
+    );
+
+    expect(html).toContain("Uploading 3 files");
+    expect(html).toContain(`aria-label="Uploading report.pdf"`);
+    expect(html).toContain('aria-valuenow="42"');
+    expect(html).toContain('aria-valuemax="100"');
+    expect(html).toContain('aria-valuetext="42%"');
+    expect(html).toContain("42%");
+    expect(html.indexOf("Uploading report.pdf")).toBeLessThan(
+      html.indexOf("42%"),
+    );
+    expect(html).toMatch(/<progress[^>]*value="42"[^>]*max="100"/);
+    expect(html).toContain('aria-valuenow="100"');
+    expect(html).toContain('aria-valuetext="100%"');
+    expect(html).toContain('aria-valuenow="0"');
+    expect(html).toContain('aria-valuetext="0%"');
+    expect(html).not.toContain("151%");
+    expect(html).not.toContain("aria-live");
+  });
+
+  it("renders one uploading file in the singular", () => {
+    const html = renderToStaticMarkup(
+      field({ files: [baseRow({ name: "report.pdf" })] }),
+    );
+    expect(html).toContain("Uploading 1 file");
+    expect(html).not.toContain("Uploading 1 files");
+  });
+
+  it("renders uploaded rows with size, name wrapping and filename-scoped remove", () => {
+    const html = renderToStaticMarkup(
+      field({
+        files: [
+          uploadedRow(
+            baseRow({ key: "done", name: "report.pdf", sizeBytes: 1536 }),
+            {
+              id: "11111111-1111-4111-8111-111111111111",
+              originalFilename: "report.pdf",
+              contentType: "application/pdf",
+              sizeBytes: 1536,
+            },
+          ),
+        ],
+      }),
+    );
+
+    expect(html).toContain("report.pdf");
+    expect(html).toContain("1.5 KB");
+    expect(html).toContain("min-w-0");
+    expect(html).toContain("break-all");
+    expect(html).toContain(ATTACHMENT_UPLOADED_LABEL);
+    expect(html).toContain(`aria-label="Remove report.pdf"`);
+    expect(html).toContain(`>${ATTACHMENT_REMOVE_LABEL}<`);
+    expect(html).not.toContain("Try again");
+    expect(html).not.toContain('aria-label="Uploading report.pdf"');
+  });
+
+  it("maps deterministic rejections to Remove only, clears the server id and never retries", () => {
+    const previous = baseRow({
+      status: "uploaded",
+      attachmentId: "11111111-1111-4111-8111-111111111111",
+      retryable: true,
+      busy: true,
+    });
+    const cases = [
+      "type",
+      "size",
+      "too-many",
+      "total-size",
+      "quota",
+      "signature",
+    ] as const;
+
+    for (const reason of cases) {
+      const row = rejectedRow(previous, reason);
+      expect(row.status).toBe("rejected");
+      expect(row.attachmentId).toBeUndefined();
+      expect(row.retryable).toBe(false);
+      expect(row.busy).toBe(false);
+      expect(row.notice).toBe(attachmentRejectionNotice(reason));
+
+      const html = renderToStaticMarkup(field({ files: [row] }));
+      expect(html).toContain(
+        attachmentRejectionNotice(reason).replaceAll("'", "&#x27;"),
+      );
+      expect(html).toContain(`aria-label="Remove report.pdf"`);
+      expect(html).not.toContain("Try again");
+      expect(html).not.toContain(ATTACHMENT_UPLOADED_LABEL);
+      expect(hiddenAttachmentIds([row])).toEqual([]);
+    }
+  });
+
+  it("renders transient failures with Remove and Try again and keeps the pending id for cleanup", () => {
+    const failed = transientFailureRow(
+      baseRow({ key: "failed", name: "report.pdf" }),
+      "22222222-2222-4222-8222-222222222222",
+    );
+
+    expect(failed.status).toBe("rejected");
+    expect(failed.retryable).toBe(true);
+    expect(failed.notice).toBe(ATTACHMENT_UPLOAD_FAILED_COPY);
+    expect(failed.attachmentId).toBe("22222222-2222-4222-8222-222222222222");
+    expect(hiddenAttachmentIds([failed])).toEqual([]);
+
+    const html = renderToStaticMarkup(field({ files: [failed] }));
+    expect(html).toContain(ATTACHMENT_UPLOAD_FAILED_COPY);
+    expect(html).toContain(`aria-label="Remove report.pdf"`);
+    expect(html).toContain(`aria-label="Try again report.pdf"`);
+    expect(html).toContain(`>${ATTACHMENT_RETRY_LABEL}<`);
+    expect(html).not.toContain(ATTACHMENT_UPLOADED_LABEL);
+  });
+
+  it("keeps the prior status and shows the remove notice when removal fails", () => {
+    const uploaded = uploadedRow(baseRow({ key: "done", name: "report.pdf" }), {
+      id: "11111111-1111-4111-8111-111111111111",
+      originalFilename: "report.pdf",
+      contentType: "application/pdf",
+      sizeBytes: 1536,
+    });
+    const failed = removeFailedRow({ ...uploaded, busy: true });
+
+    expect(failed.status).toBe("uploaded");
+    expect(failed.attachmentId).toBe("11111111-1111-4111-8111-111111111111");
+    expect(failed.busy).toBe(false);
+    expect(failed.notice).toBe(ATTACHMENT_REMOVE_FAILED_COPY);
+
+    const html = renderToStaticMarkup(field({ files: [failed] }));
+    expect(html).toContain(ATTACHMENT_UPLOADED_LABEL);
+    expect(html).toContain(ATTACHMENT_REMOVE_FAILED_COPY);
+    expect(html).toContain(`aria-label="Remove report.pdf"`);
+  });
+
+  it("disables row actions while busy and the whole field while disabled", () => {
+    const busyRow = {
+      ...transientFailureRow(baseRow({ name: "report.pdf" })),
+      busy: true,
+    };
+    const busy = renderToStaticMarkup(field({ files: [busyRow] }));
+    const busyRemove =
+      /<button[^>]*aria-label="Remove report\.pdf"[^>]*>/.exec(busy)?.[0] ?? "";
+    const busyRetry =
+      /<button[^>]*aria-label="Try again report\.pdf"[^>]*>/.exec(busy)?.[0] ??
+      "";
+    expect(busyRemove).toContain('disabled=""');
+    expect(busyRetry).toContain('disabled=""');
+
+    const disabled = renderToStaticMarkup(
+      field({ disabled: true, files: [baseRow({ name: "report.pdf" })] }),
+    );
+    expect(disabled).toMatch(/<input[^>]*disabled=""/);
+    const disabledRemove =
+      /<button[^>]*aria-label="Remove report\.pdf"[^>]*>/.exec(disabled)?.[0] ??
+      "";
+    expect(disabledRemove).toContain('disabled=""');
+  });
+
+  it("keeps ids unique when two P-10 attachment fields render together", () => {
+    const html = renderToStaticMarkup(
+      createElement(ReplyComposer, {
+        attachmentFiles: {
+          public: [baseRow({ key: "pub", name: "public.pdf", progress: 10 })],
+          internal: [
+            baseRow({ key: "int", name: "internal.pdf", progress: 20 }),
+          ],
+        },
+      }),
+    );
+
+    expect(html).toContain('id="reply-attachments-public-input"');
+    expect(html).toContain('id="reply-attachments-internal-input"');
+    expect(html).toContain('for="reply-attachments-public-input"');
+    expect(html).toContain('for="reply-attachments-internal-input"');
+    const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(html).toContain('aria-label="Uploading public.pdf"');
+    expect(html).toContain('aria-label="Uploading internal.pdf"');
+  });
+
+  it("excludes rejected rows from count, total and hidden ids and does not block submit", () => {
+    const uploaded = uploadedRow(
+      baseRow({ key: "up", name: "keep.pdf", sizeBytes: 2000 }),
+      {
+        id: "11111111-1111-4111-8111-111111111111",
+        originalFilename: "keep.pdf",
+        contentType: "application/pdf",
+        sizeBytes: 2000,
+      },
+    );
+    const rejected = rejectedRow(
+      baseRow({ key: "bad", name: "bad.zip", sizeBytes: 9000 }),
+      "type",
+    );
+    const uploading = baseRow({
+      key: "in-flight",
+      name: "wip.pdf",
+      sizeBytes: 1000,
+      attachmentId: "33333333-3333-4333-8333-333333333333",
+      status: "uploading",
+    });
+    const rows = [uploaded, rejected, uploading];
+    const summary = attachmentDraftSummary(rows);
+
+    expect(summary.uploading).toBe(true);
+    expect(summary.uploadingCount).toBe(1);
+    expect(summary.hiddenIds).toEqual(["11111111-1111-4111-8111-111111111111"]);
+    expect(summary.nonRejectedSizes).toEqual([2000, 1000]);
+    expect(serverAttachmentIds(rows)).toEqual([
+      "11111111-1111-4111-8111-111111111111",
+      "33333333-3333-4333-8333-333333333333",
+    ]);
+    expect(serverAttachmentIds(rows, "in-flight")).toEqual([
+      "11111111-1111-4111-8111-111111111111",
+    ]);
+    expect(hiddenAttachmentIds(rows)).toEqual([
+      "11111111-1111-4111-8111-111111111111",
+    ]);
+    expect(hiddenAttachmentIds([rejected, uploaded])).toEqual([
+      "11111111-1111-4111-8111-111111111111",
+    ]);
+    expect(attachmentDraftSummary([rejected, uploaded]).uploading).toBe(false);
+  });
+});
+
+describe("held submit helpers", () => {
+  it("associates the P-11 send button with the held helper while uploading", () => {
+    const html = renderToStaticMarkup(
+      createElement(RequestComposer, { held: true, heldByUploads: true }),
+    );
+    const send =
+      /<button[^>]*type="submit"[^>]*>[\s\S]*?<\/button>/.exec(html)?.[0] ?? "";
+
+    expect(send).toContain('aria-describedby="request-held-helper"');
+    expect(html).toContain('id="request-held-helper"');
+    expect(html).toContain(ATTACHMENT_HELD_HELPER);
+  });
+
+  it("associates the P-10 send button with the held helper while uploading", () => {
+    const html = renderToStaticMarkup(
+      createElement(ReplyComposer, { held: true, heldByUploads: true }),
+    );
+    const send =
+      /<button[^>]*type="submit"[^>]*>[\s\S]*?<\/button>/.exec(html)?.[0] ?? "";
+
+    expect(send).toContain('aria-describedby="reply-held-helper"');
+    expect(html).toContain('id="reply-held-helper"');
+    expect(html).toContain(ATTACHMENT_HELD_HELPER);
+  });
+});
+
+describe("AttachmentRow", () => {
+  const attachment: AttachmentSummary = {
+    id: "11111111-1111-4111-8111-111111111111",
+    originalFilename: "quarterly report.pdf",
+    contentType: "application/pdf",
+    sizeBytes: 1536,
+  };
+
+  it("renders a download link with formatted size, aria-label and no storage path", () => {
+    const withSecret = {
+      ...attachment,
+      storagePath: "attachments/secret/path.pdf",
+      storage_path: "secret/path.pdf",
+    } as AttachmentSummary;
+    const html = renderToStaticMarkup(
+      createElement(AttachmentRow, { attachment: withSecret }),
+    );
+
+    expect(html).toContain(`href="${attachmentDownloadHref(attachment.id)}"`);
+    expect(html).toContain(
+      'href="/api/attachments/11111111-1111-4111-8111-111111111111/download"',
+    );
+    expect(html).toContain(
+      'aria-label="Download quarterly report.pdf (1.5 KB)"',
+    );
+    expect(html).toContain("quarterly report.pdf");
+    expect(html).toContain("1.5 KB");
+    expect(html).not.toContain("secret/path.pdf");
+    expect(html).not.toContain("storagePath");
+    expect(html).not.toContain("storage_path");
+    expect(html).not.toContain("/storage/");
+  });
+});
+
+describe("message attachment rows", () => {
+  const attachment: AttachmentSummary = {
+    id: "11111111-1111-4111-8111-111111111111",
+    originalFilename: "reply.pdf",
+    contentType: "application/pdf",
+    sizeBytes: 512,
+  };
+
+  it("renders attachments below the body on public and internal entries", () => {
+    for (const visibility of ["public", "internal"] as const) {
+      const html = renderToStaticMarkup(
+        createElement(MessageEntry, {
+          message: {
+            id: "22222222-2222-4222-8222-222222222222",
+            body: "Body text",
+            createdAt: "2026-12-05T10:00:00.000Z",
+            visibility,
+            author: { displayName: "Ada Agent", isDeleted: false },
+            attachments: [attachment],
+          },
+        }),
+      );
+
+      expect(html).toContain('aria-label="Download reply.pdf (512 B)"');
+      expect(html).toContain(
+        'href="/api/attachments/11111111-1111-4111-8111-111111111111/download"',
+      );
+      expect(html.indexOf("Body text")).toBeLessThan(
+        html.indexOf("Download reply.pdf (512 B)"),
+      );
+      if (visibility === "internal") {
+        expect(html).toContain("Only staff can see this");
+      } else {
+        expect(html).not.toContain("Only staff can see this");
+      }
+    }
+  });
+});

@@ -132,6 +132,37 @@ describe("P-10 internal note treatment", () => {
     );
   });
 
+  it("renders attachments below the body on public and internal entries", () => {
+    const attachment = {
+      id: "11111111-1111-4111-8111-111111111111",
+      originalFilename: "triage.pdf",
+      contentType: "application/pdf" as const,
+      sizeBytes: 1536,
+    };
+    for (const visibility of ["public", "internal"] as const) {
+      const html = renderToStaticMarkup(
+        createElement(MessageEntry, {
+          message: {
+            id: "44444444-4444-4444-8444-444444444444",
+            body: "Message with a file",
+            createdAt: "2026-12-05T10:00:00.000Z",
+            visibility,
+            author: { displayName: "Ada Agent", isDeleted: false },
+            attachments: [attachment],
+          },
+        }),
+      );
+
+      expect(html).toContain('aria-label="Download triage.pdf (1.5 KB)"');
+      expect(html).toContain(
+        'href="/api/attachments/11111111-1111-4111-8111-111111111111/download"',
+      );
+      expect(html.indexOf("Message with a file")).toBeLessThan(
+        html.indexOf("Download triage.pdf (1.5 KB)"),
+      );
+    }
+  });
+
   it("renders a public entry as a detached row with an initials avatar", () => {
     const publicMessage: ThreadMessage = {
       id: "33333333-3333-4333-8333-333333333333",
@@ -255,6 +286,11 @@ describe("P-10 composer", () => {
     expect(html).toContain("Write a reply");
     expect(html).toContain("Cancel");
     expect(html).toContain("Send reply");
+    expect(html).toContain("Add files");
+    expect(html).toContain("Up to 5 files, 10 MB each, 25 MB combined.");
+    expect(html).toContain('id="reply-attachments-public-input"');
+    expect(html).toContain('id="reply-attachments-internal-input"');
+    expect(html).not.toContain('type="hidden"');
     expect(html).not.toContain('disabled=""');
   });
 

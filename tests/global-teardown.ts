@@ -2,7 +2,12 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
-import { deleteRunOwnedRows, findRunOrganizationIds } from "./support/cleanup";
+import {
+  deleteRunAttachmentObjects,
+  deleteRunOwnedRows,
+  findRunAttachmentPaths,
+  findRunOrganizationIds,
+} from "./support/cleanup";
 
 const RUN_IDS_DIR = "test-results/run-ids";
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1"];
@@ -106,7 +111,18 @@ export async function teardownRunIds(runIdsDir = RUN_IDS_DIR) {
           runId,
           userIds,
         );
-        await deleteRunOwnedRows(database, { organizationIds, userIds });
+        const owned = { organizationIds, userIds };
+        try {
+          const attachmentPaths = await findRunAttachmentPaths(database, owned);
+          await deleteRunAttachmentObjects(admin, attachmentPaths);
+        } catch (error) {
+          console.warn(
+            `Could not delete e2e attachment objects for run ${runId}: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+        await deleteRunOwnedRows(database, owned);
 
         // Profiles have no FK to auth.users and are gone by now, so the auth
         // users can be removed without leaving orphan rows behind.
