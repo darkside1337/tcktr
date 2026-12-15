@@ -295,25 +295,78 @@ describe("RLS write policies", () => {
     ).toBe("42501");
   });
 
-  it("message_attachments: a member uploads pending in their tenant, a foreign tenant insert is rejected", async () => {
+  it("message_attachments: a member uploads, verifies and binds in their tenant, a foreign tenant insert is rejected", async () => {
+    const attachmentId = "f4e00000-0000-4000-8000-000000000001";
     const inserted = await withUserTransaction(claimsFor(ids.customerA), (tx) =>
       tx.execute<{ id: string }>(
         sql`insert into public.message_attachments
-              (organization_id, uploaded_by, storage_path, original_filename, content_type, size_bytes, status)
-            values (${ids.orgA}, ${ids.customerA}, '/f4/pending-a', 'pending-a.txt', 'text/plain', 10, 'pending')
+              (id, organization_id, uploaded_by, storage_path, original_filename, content_type, size_bytes, status)
+            values (${attachmentId}, ${ids.orgA}, ${ids.customerA}, ${attachmentId}, 'pending-a.txt', 'text/plain', 10, 'pending')
             returning id`,
         "objects",
       ),
     );
-    expect(inserted).toHaveLength(1);
+    expect(inserted.map((row) => row.id)).toEqual([attachmentId]);
 
+    const verified = await withUserTransaction(claimsFor(ids.customerA), (tx) =>
+      tx.execute<{ id: string }>(
+        sql`update public.message_attachments
+               set verified_at = now()
+             where id = ${attachmentId}
+             returning id`,
+        "objects",
+      ),
+    );
+    expect(verified.map((row) => row.id)).toEqual([attachmentId]);
+
+    const reply = await withUserTransaction(claimsFor(ids.customerA), (tx) =>
+      tx.execute<{ id: string }>(
+        sql`insert into public.messages
+              (organization_id, ticket_id, author_user_id, visibility, body)
+            values (${ids.orgA}, ${ids.ticketA}, ${ids.customerA}, 'public', 'Attachment reply')
+            returning id`,
+        "objects",
+      ),
+    );
+    expect(reply).toHaveLength(1);
+
+    const bound = await withUserTransaction(claimsFor(ids.customerA), (tx) =>
+      tx.execute<{ id: string }>(
+        sql`update public.message_attachments
+               set status = 'available', message_id = ${reply[0].id}
+             where id = ${attachmentId}
+             returning id`,
+        "objects",
+      ),
+    );
+    expect(bound.map((row) => row.id)).toEqual([attachmentId]);
+
+    const stored = await postgres.query<{
+      status: string;
+      verified_at: Date | null;
+      message_id: string | null;
+    }>(
+      "select status, verified_at, message_id from public.message_attachments where id = $1",
+      [attachmentId],
+    );
+    expect(stored.rows[0]?.status).toBe("available");
+    expect(stored.rows[0]?.verified_at).not.toBeNull();
+    expect(stored.rows[0]?.message_id).toBe(reply[0].id);
+
+    const quota = await postgres.query<{ storage_used_bytes: string }>(
+      "select storage_used_bytes from public.organizations where id = $1",
+      [ids.orgA],
+    );
+    expect(Number(quota.rows[0].storage_used_bytes)).toBe(10);
+
+    const foreignId = "f4e00000-0000-4000-8000-000000000002";
     expect(
       await sqlStateOf(() =>
         withUserTransaction(claimsFor(ids.customerA), (tx) =>
           tx.execute(
             sql`insert into public.message_attachments
-                  (organization_id, uploaded_by, storage_path, original_filename, content_type, size_bytes, status)
-                values (${ids.orgB}, ${ids.customerA}, '/f4/pending-b', 'pending-b.txt', 'text/plain', 10, 'pending')`,
+                  (id, organization_id, uploaded_by, storage_path, original_filename, content_type, size_bytes, status)
+                values (${foreignId}, ${ids.orgB}, ${ids.customerA}, ${foreignId}, 'pending-b.txt', 'text/plain', 10, 'pending')`,
           ),
         ),
       ),

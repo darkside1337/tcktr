@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  AttachmentRejectedError,
   ForbiddenError,
   RateLimitError,
   UnauthenticatedError,
+  ValidationError,
 } from "../../../lib/observability/errors";
 
 const mocks = vi.hoisted(() => ({
@@ -292,6 +294,91 @@ describe("createTicketAction", () => {
       notice: "You've reached the request limit. Try again in 1 minute.",
     });
   });
+
+  it("reads repeated attachmentIds fields into the create input", async () => {
+    const attachmentA = "f1400000-0000-4000-8000-000000000001";
+    const attachmentB = "f1400000-0000-4000-8000-000000000002";
+    const formData = form();
+    formData.append("attachmentIds", attachmentA);
+    formData.append("attachmentIds", attachmentB);
+
+    await expect(createTicketAction(idle, formData)).rejects.toThrow(
+      "NEXT_REDIRECT",
+    );
+
+    expect(mocks.createTicket).toHaveBeenCalledWith(
+      { sub: user.id, claims: { sub: user.id } },
+      ORGANIZATION_ID,
+      {
+        subject: SUBJECT,
+        description: DESCRIPTION,
+        idempotencyKey: IDEMPOTENCY_KEY,
+        attachmentIds: [attachmentA, attachmentB],
+      },
+    );
+  });
+
+  it("rejects malformed attachmentIds as validation before auth and preserves values", async () => {
+    const malformed = form();
+    malformed.append("attachmentIds", "not-a-uuid");
+    const state = await createTicketAction(idle, malformed);
+    expect(state).toEqual({
+      status: "error",
+      code: "validation",
+      notice: "Check your request and try again.",
+      fieldErrors: {},
+      values: {
+        subject: SUBJECT,
+        description: DESCRIPTION,
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.createTicket).not.toHaveBeenCalled();
+
+    const tooMany = form();
+    for (let index = 0; index < 6; index += 1) {
+      tooMany.append(
+        "attachmentIds",
+        `f1400000-0000-4000-8000-00000000000${index}`,
+      );
+    }
+    const tooManyState = await createTicketAction(idle, tooMany);
+    expect(tooManyState).toMatchObject({
+      status: "error",
+      code: "validation",
+      notice: "Check your request and try again.",
+      fieldErrors: {},
+    });
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    new AttachmentRejectedError("too-many"),
+    new AttachmentRejectedError("total-size"),
+    new ValidationError("bad attachment"),
+  ])(
+    "maps a send-time attachment rejection to the validation state (%s)",
+    async (error) => {
+      mocks.createTicket.mockRejectedValue(error);
+
+      const state = await createTicketAction(idle, form());
+
+      expect(state).toEqual({
+        status: "error",
+        code: "validation",
+        notice: "Check your request and try again.",
+        fieldErrors: {},
+        values: {
+          subject: SUBJECT,
+          description: DESCRIPTION,
+          idempotencyKey: IDEMPOTENCY_KEY,
+        },
+      });
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+      expect(mocks.redirect).not.toHaveBeenCalled();
+    },
+  );
 
   it("maps an unknown failure to the generic notice and writes nothing", async () => {
     mocks.createTicket.mockRejectedValue(new Error("boom"));

@@ -97,6 +97,14 @@ function readRawValues(formData: FormData): RawReplyFormValues {
   };
 }
 
+function readAttachmentIds(formData: FormData): string[] | undefined {
+  const values = formData.getAll("attachmentIds");
+  if (values.length === 0) {
+    return undefined;
+  }
+  return values.map((value) => (typeof value === "string" ? value : ""));
+}
+
 function stateValues(raw: RawReplyFormValues): ReplyFormValues {
   return {
     body: raw.body,
@@ -149,7 +157,11 @@ export async function replyAction(
 
   try {
     const ticketId = stringField(formData, "ticketId");
-    const parsed = replyInputSchema.safeParse(raw);
+    const attachmentIds = readAttachmentIds(formData);
+    const parsed = replyInputSchema.safeParse({
+      ...raw,
+      ...(attachmentIds !== undefined ? { attachmentIds } : {}),
+    });
     if (!z.uuid().safeParse(ticketId).success || !parsed.success) {
       return errorState(
         "validation",

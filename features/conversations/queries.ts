@@ -5,6 +5,7 @@ import {
   type VerifiedClaims,
 } from "../../lib/db/with-user-transaction";
 import type { AttachmentSummary } from "../attachments/schemas";
+import { getMessageAttachmentSummaries } from "../attachments/queries";
 
 export type PublicMessage = {
   id: string;
@@ -61,12 +62,18 @@ export async function listPublicMessages(
       "objects",
     );
 
+    const attachmentsByMessage = await getMessageAttachmentSummaries(
+      tx,
+      organizationId,
+      rows.map((row) => row.id),
+    );
+
     return rows.map((row) => ({
       id: row.id,
       body: row.body,
       createdAt: new Date(row.created_at).toISOString(),
       author: mapAuthor(row.display_name, row.is_deleted),
-      attachments: [],
+      attachments: attachmentsByMessage.get(row.id) ?? [],
     }));
   });
 }
@@ -108,13 +115,19 @@ export async function listThreadMessages(
       "objects",
     );
 
+    const attachmentsByMessage = await getMessageAttachmentSummaries(
+      tx,
+      organizationId,
+      rows.map((row) => row.id),
+    );
+
     return rows.map((row) => ({
       id: row.id,
       body: row.body,
       createdAt: new Date(row.created_at).toISOString(),
       visibility: row.visibility as ThreadMessage["visibility"],
       author: mapAuthor(row.display_name, row.is_deleted),
-      attachments: [],
+      attachments: attachmentsByMessage.get(row.id) ?? [],
     }));
   });
 }
