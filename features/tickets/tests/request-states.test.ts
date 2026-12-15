@@ -148,8 +148,44 @@ describe("P-11 request detail states", () => {
     expect(html).toContain("data-composer-actions");
     expect(html).toContain("max-sm:w-full");
     expect(html).toContain("pointer:coarse");
+    expect(html).toContain("Add files");
+    expect(html).toContain("Up to 5 files, 10 MB each, 25 MB combined.");
+    expect(html).toContain('type="file"');
+    expect(html).toContain("multiple");
+    expect(html).not.toContain('type="hidden"');
     expect(html).not.toContain("Replying arrives in a later release.");
     expect(html).not.toContain('disabled=""');
+  });
+
+  it("renders message attachments below the body as download links", () => {
+    const html = renderToStaticMarkup(
+      createElement(MessageEntry, {
+        message: {
+          id: "22222222-2222-4222-8222-222222222222",
+          body: "Here is the export.",
+          createdAt: "2026-12-01T09:05:00.000Z",
+          author: { displayName: "Ada Lovelace", isDeleted: false },
+          attachments: [
+            {
+              id: "11111111-1111-4111-8111-111111111111",
+              originalFilename: "export.csv",
+              contentType: "text/csv",
+              sizeBytes: 512,
+            },
+          ],
+        },
+      }),
+    );
+
+    expect(html).toContain("Here is the export.");
+    expect(html).toContain("export.csv");
+    expect(html).toContain("512 B");
+    expect(html).toContain(
+      'href="/api/attachments/11111111-1111-4111-8111-111111111111/download"',
+    );
+    expect(html.indexOf("Here is the export.")).toBeLessThan(
+      html.indexOf("Download export.csv (512 B)"),
+    );
   });
 
   it("holds send without changing its label when held", () => {
@@ -234,6 +270,7 @@ describe("P-11 request detail states", () => {
           body: "First line\nSecond line",
           createdAt: "2026-12-01T09:05:00.000Z",
           author: { displayName: "Ada Lovelace", isDeleted: false },
+          attachments: [],
         },
       }),
     );
@@ -259,6 +296,7 @@ describe("P-11 request detail states", () => {
           body: "A past reply",
           createdAt: "2026-12-02T10:00:00.000Z",
           author: { displayName: "Ada Lovelace", isDeleted: true },
+          attachments: [],
         },
       }),
     );

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ATTACHMENT_MAX_FILES_PER_MESSAGE } from "../attachments/schemas";
 
 export type ReplyVisibility = "public" | "internal";
 
@@ -7,6 +8,7 @@ export type ReplyInput = {
   visibility: ReplyVisibility;
   idempotencyKey: string;
   version: number;
+  attachmentIds?: string[];
 };
 
 export type ReplyFieldErrors = { body?: string };
@@ -24,4 +26,8 @@ export const replyInputSchema: z.ZodType<ReplyInput> = z.object({
   visibility: z.enum(["public", "internal"]),
   idempotencyKey: z.uuid(),
   version: z.coerce.number().int().min(1),
+  attachmentIds: z
+    .array(z.uuid())
+    .max(ATTACHMENT_MAX_FILES_PER_MESSAGE)
+    .optional(),
 });

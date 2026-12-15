@@ -1,0 +1,156 @@
+import type { AttachmentSummary } from "../schemas";
+import {
+  ATTACHMENT_REMOVE_FAILED_COPY,
+  ATTACHMENT_UPLOAD_FAILED_COPY,
+  attachmentRejectionNotice,
+  type AttachmentFailureReason,
+} from "./attachment-copy";
+
+export type AttachmentFileStatus = "uploading" | "uploaded" | "rejected";
+
+export type AttachmentFileState = {
+  key: string;
+  name: string;
+  sizeBytes: number;
+  status: AttachmentFileStatus;
+  progress?: number;
+  notice?: string;
+  retryable?: boolean;
+  busy?: boolean;
+  attachmentId?: string;
+};
+
+// Deterministic rejections keep no server id and only offer Remove.
+export function rejectedRow(
+  row: AttachmentFileState,
+  reason: AttachmentFailureReason,
+): AttachmentFileState {
+  return rejectedRowWithNotice(row, attachmentRejectionNotice(reason));
+}
+
+export function rejectedRowWithNotice(
+  row: AttachmentFileState,
+  notice: string,
+): AttachmentFileState {
+  return {
+    ...row,
+    status: "rejected",
+    progress: 0,
+    notice,
+    retryable: false,
+    busy: false,
+    attachmentId: undefined,
+  };
+}
+
+// Transient failures keep a pending server id so Remove or Try again can
+// clean it up before re-uploading.
+export function transientFailureRow(
+  row: AttachmentFileState,
+  attachmentId: string | undefined = row.attachmentId,
+): AttachmentFileState {
+  return {
+    ...row,
+    status: "rejected",
+    progress: 0,
+    notice: ATTACHMENT_UPLOAD_FAILED_COPY,
+    retryable: true,
+    busy: false,
+    attachmentId,
+  };
+}
+
+export function uploadedRow(
+  row: AttachmentFileState,
+  summary: AttachmentSummary,
+): AttachmentFileState {
+  return {
+    ...row,
+    name: summary.originalFilename,
+    sizeBytes: summary.sizeBytes,
+    status: "uploaded",
+    progress: 100,
+    notice: undefined,
+    retryable: false,
+    busy: false,
+    attachmentId: summary.id,
+  };
+}
+
+// A failed removal leaves the row's status, size and server id untouched.
+export function removeFailedRow(row: AttachmentFileState): AttachmentFileState {
+  return {
+    ...row,
+    notice: ATTACHMENT_REMOVE_FAILED_COPY,
+    busy: false,
+  };
+}
+
+// Removing an in-flight upload aborts its XHR, so a failed removal cannot stay
+// uploading; it becomes a retryable failure keeping any pending server id.
+export function removeFailedUploadingRow(
+  row: AttachmentFileState,
+): AttachmentFileState {
+  return {
+    ...row,
+    status: "rejected",
+    progress: 0,
+    notice: ATTACHMENT_REMOVE_FAILED_COPY,
+    retryable: true,
+    busy: false,
+  };
+}
+
+function collectAttachmentIds(
+  rows: readonly AttachmentFileState[],
+  include: (row: AttachmentFileState) => boolean,
+  excludeKey?: string,
+): string[] {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (row.key === excludeKey) continue;
+    if (!include(row) || !row.attachmentId || seen.has(row.attachmentId)) {
+      continue;
+    }
+    seen.add(row.attachmentId);
+    ids.push(row.attachmentId);
+  }
+  return ids;
+}
+
+export function hiddenAttachmentIds(
+  rows: readonly AttachmentFileState[],
+): string[] {
+  return collectAttachmentIds(rows, (row) => row.status === "uploaded");
+}
+
+// The draft's own server rows: uploading or uploaded, never rejected rows.
+export function serverAttachmentIds(
+  rows: readonly AttachmentFileState[],
+  excludeKey?: string,
+): string[] {
+  return collectAttachmentIds(
+    rows,
+    (row) => row.status === "uploading" || row.status === "uploaded",
+    excludeKey,
+  );
+}
+
+export function attachmentDraftSummary(rows: readonly AttachmentFileState[]): {
+  uploading: boolean;
+  uploadingCount: number;
+  hiddenIds: string[];
+} {
+  let uploadingCount = 0;
+  for (const row of rows) {
+    if (row.status === "uploading") {
+      uploadingCount += 1;
+    }
+  }
+  return {
+    uploading: uploadingCount > 0,
+    uploadingCount,
+    hiddenIds: hiddenAttachmentIds(rows),
+  };
+}

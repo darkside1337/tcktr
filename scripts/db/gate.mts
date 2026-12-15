@@ -74,19 +74,26 @@ const expectedPolicies = [
 const expectedFunctions = [
   "accept_invitation",
   "assign_ticket_number",
+  "attachment_orphan_paths",
+  "can_access_attachment",
+  "can_upload_attachment",
   "can_view_ticket",
   "consume_rate_limit",
   "create_organization",
   "current_user_id",
+  "enforce_attachment_lifecycle",
   "enforce_ticket_change_audit",
   "enforce_ticket_membership_roles",
   "enforce_ticket_status_transitions",
   "ensure_profile",
+  "expire_pending_attachments",
   "is_active_admin_or_owner",
   "is_active_customer",
   "is_active_staff",
   "preview_invitation",
+  "protect_organization_storage_used_bytes",
   "protect_single_owner",
+  "reclaim_expired_attachment",
   "record_organization_slug",
   "reject_audit_mutation",
   "set_updated_at",
@@ -96,6 +103,8 @@ const expectedTriggers = [
   "audit_events_append_only",
   "memberships_protect_single_owner",
   "memberships_set_updated_at",
+  "message_attachments_enforce_lifecycle",
+  "organizations_protect_storage_used_bytes",
   "organizations_record_slug",
   "organizations_set_updated_at",
   "profiles_set_updated_at",
@@ -164,6 +173,43 @@ const deniedRoles = [
   "tcktr_login",
   "PUBLIC",
 ];
+const allowedAuthenticatedRoutines = [
+  { schema: "private", name: "can_access_attachment" },
+  { schema: "private", name: "can_upload_attachment" },
+];
+const allowedAuthenticatedRoutineKeys = new Set(
+  allowedAuthenticatedRoutines.map((entry) => `${entry.schema}.${entry.name}`),
+);
+const expectedStorageMimeTypes = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "application/pdf",
+  "text/plain",
+  "text/csv",
+  "text/markdown",
+];
+const expectedStoragePolicies = [
+  {
+    name: "storage_attachments_insert",
+    permissive: "PERMISSIVE",
+    roles: "{authenticated}",
+    cmd: "INSERT",
+    using: null,
+    check:
+      "((bucket_id = 'attachments'::text) AND private.can_upload_attachment(name, CASE WHEN ((metadata ->> 'size'::text) ~ '^[0-9]+$'::text) THEN ((metadata ->> 'size'::text))::bigint ELSE NULL::bigint END, (metadata ->> 'mimetype'::text)))",
+  },
+  {
+    name: "storage_attachments_select",
+    permissive: "PERMISSIVE",
+    roles: "{authenticated}",
+    cmd: "SELECT",
+    using:
+      "((bucket_id = 'attachments'::text) AND private.can_access_attachment(name))",
+    check: null,
+  },
+];
 const relevantGrantees = new Set([
   "tcktr_app",
   "anon",
@@ -181,6 +227,24 @@ const knownRoutineGrantees = new Set([
 
 function normalize(value: string | null) {
   return value == null ? null : value.replace(/\s+/g, " ").trim();
+}
+
+function normalizePolicy(policy: {
+  name: string;
+  permissive: string;
+  roles: string;
+  cmd: string;
+  qual: string | null;
+  with_check: string | null;
+}) {
+  return {
+    name: policy.name,
+    permissive: policy.permissive,
+    roles: policy.roles,
+    cmd: policy.cmd,
+    using: normalize(policy.qual),
+    check: normalize(policy.with_check),
+  };
 }
 
 function sorted(values: unknown[]) {
@@ -371,6 +435,25 @@ async function collect(client: pg.Client) {
     `)
   ).rows;
 
+  const storageBucket = (
+    await client.query(`
+      select id, name, public, file_size_limit::text as file_size_limit,
+             allowed_mime_types
+      from storage.buckets
+      where id = 'attachments'
+    `)
+  ).rows;
+
+  const storagePolicies = (
+    await client.query(`
+      select policyname as name, permissive, roles::text as roles, cmd,
+             qual, with_check
+      from pg_policies
+      where schemaname = 'storage' and tablename = 'objects'
+      order by 1
+    `)
+  ).rows;
+
   return {
     tables,
     roles,
@@ -387,6 +470,8 @@ async function collect(client: pg.Client) {
     privatePolicies,
     privateTableGrants,
     privatePrimaryKeys,
+    storageBucket,
+    storagePolicies,
   };
 }
 
@@ -506,7 +591,22 @@ function assertChecks(
       );
     }
   }
+  const seenAllowedAuthenticatedRoutines = new Set<string>();
   for (const row of data.routineGrants) {
+    if (row.grantee === "authenticated") {
+      const key = `${row.schema}.${row.name}`;
+      if (
+        row.privilege !== "EXECUTE" ||
+        !allowedAuthenticatedRoutineKeys.has(key)
+      ) {
+        failures.push(
+          `grants: authenticated must not have ${row.privilege} on ${row.schema}.${row.name}`,
+        );
+      } else {
+        seenAllowedAuthenticatedRoutines.add(key);
+      }
+      continue;
+    }
     if (deniedRoles.includes(row.grantee)) {
       failures.push(
         `grants: ${row.grantee} must not have ${row.privilege} on ${row.schema}.${row.name}`,
@@ -517,12 +617,25 @@ function assertChecks(
       );
     }
   }
+  for (const entry of allowedAuthenticatedRoutines) {
+    if (
+      !seenAllowedAuthenticatedRoutines.has(`${entry.schema}.${entry.name}`)
+    ) {
+      failures.push(
+        `grants: authenticated must have EXECUTE on ${entry.schema}.${entry.name}`,
+      );
+    }
+  }
 
   // 2. Explicit assertions: schema privileges.
   const schemaPrivilege = (role: string, schema: string) =>
     data.schemaPrivileges.find(
       (row) => row.role === role && row.schema === schema,
     );
+  // P-17 residual trust: tcktr_app has no CREATE on schema public, so only
+  // the P-16 definer trigger can nest an organizations quota update (depth>=2);
+  // claimed direct writes are rejected at depth<=1, and the null-claims path is
+  // the trusted postgres fixture/migration path.
   const appPublic = schemaPrivilege("tcktr_app", "public");
   const appPrivate = schemaPrivilege("tcktr_app", "private");
   if (!appPublic?.usage)
@@ -533,7 +646,18 @@ function assertChecks(
     failures.push("grants: tcktr_app must have USAGE on schema private");
   if (appPrivate?.create)
     failures.push("grants: tcktr_app must not have CREATE on schema private");
-  for (const role of ["anon", "authenticated", "service_role", "tcktr_login"]) {
+  const authenticatedPrivate = schemaPrivilege("authenticated", "private");
+  if (!authenticatedPrivate?.usage) {
+    failures.push(
+      "grants: authenticated must have USAGE on schema private for the attachment storage policy",
+    );
+  }
+  if (authenticatedPrivate?.create) {
+    failures.push(
+      "grants: authenticated must not have CREATE on schema private",
+    );
+  }
+  for (const role of ["anon", "service_role", "tcktr_login"]) {
     const row = schemaPrivilege(role, "private");
     if (row?.usage) {
       failures.push(`grants: ${role} must not have USAGE on schema private`);
@@ -668,6 +792,50 @@ function assertChecks(
     }
   }
 
+  // 4b. Storage bucket row and storage.objects policy inventory.
+  if (data.storageBucket.length !== 1) {
+    failures.push(
+      `storage: expected exactly one attachments bucket row, found ${data.storageBucket.length}`,
+    );
+  } else {
+    const bucket = data.storageBucket[0];
+    if (bucket.name !== "attachments") {
+      failures.push(
+        `storage: bucket id/name is ${bucket.id}/${bucket.name}, expected attachments/attachments`,
+      );
+    }
+    if (bucket.public !== false) {
+      failures.push(
+        "storage: attachments bucket must be private (public=false)",
+      );
+    }
+    if (Number(bucket.file_size_limit) !== 10485760) {
+      failures.push(
+        `storage: attachments bucket file_size_limit is ${bucket.file_size_limit}, expected 10485760`,
+      );
+    }
+    if (
+      JSON.stringify(bucket.allowed_mime_types) !==
+      JSON.stringify(expectedStorageMimeTypes)
+    ) {
+      failures.push(
+        `storage: attachments bucket allowed_mime_types is ${JSON.stringify(bucket.allowed_mime_types)}, expected ${JSON.stringify(expectedStorageMimeTypes)}`,
+      );
+    }
+  }
+
+  const normalizedStoragePolicies = data.storagePolicies.map((policy) =>
+    normalizePolicy(policy),
+  );
+  if (
+    JSON.stringify(sorted(normalizedStoragePolicies)) !==
+    JSON.stringify(sorted(expectedStoragePolicies))
+  ) {
+    failures.push(
+      `storage: storage.objects policies are ${JSON.stringify(normalizedStoragePolicies)}, expected ${JSON.stringify(expectedStoragePolicies)}`,
+    );
+  }
+
   // 5. Normalized snapshot.
   const relevantTableGrants = data.tableGrants.filter((row) =>
     relevantGrantees.has(row.grantee),
@@ -685,12 +853,7 @@ function assertChecks(
     policies: sorted(
       policies.map((policy) => ({
         table: policy.table,
-        name: policy.name,
-        permissive: policy.permissive,
-        roles: policy.roles,
-        cmd: policy.cmd,
-        using: normalize(policy.qual),
-        check: normalize(policy.with_check),
+        ...normalizePolicy(policy),
       })),
     ),
     functions: sorted(
@@ -723,6 +886,16 @@ function assertChecks(
     privatePolicies: sorted(privatePolicies),
     privatePrimaryKeys: sorted(privatePrimaryKeys),
     privateTableGrants: sorted(privateTableGrants),
+    storageBucket: sorted(
+      data.storageBucket.map((bucket) => ({
+        id: bucket.id,
+        name: bucket.name,
+        public: bucket.public,
+        fileSizeLimit: bucket.file_size_limit,
+        allowedMimeTypes: bucket.allowed_mime_types,
+      })),
+    ),
+    storagePolicies: sorted(normalizedStoragePolicies),
   };
   const hash = createHash("sha256")
     .update(JSON.stringify(canonical))
@@ -739,6 +912,7 @@ function assertChecks(
       data.schemaPrivileges.length,
     indexes: data.indexes.length,
     privateTables: privateTables.length,
+    storagePolicies: data.storagePolicies.length,
   };
 
   if (!skipSnapshot) {

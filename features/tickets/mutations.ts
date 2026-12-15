@@ -7,6 +7,7 @@ import {
   type VerifiedClaims,
 } from "../../lib/db/with-user-transaction";
 import {
+  AttachmentRejectedError,
   ConflictError,
   ForbiddenError,
   IneligibleAssigneeError,
@@ -42,6 +43,12 @@ import {
   type TicketUpdateInput,
 } from "./schemas";
 import { canTransitionStatus } from "./domain/transitions";
+import {
+  attachmentRejectionFromFailure,
+  bindAttachmentsInTransaction,
+} from "../attachments/mutations";
+import { getMessageAttachmentSummaries } from "../attachments/queries";
+import type { AttachmentSummary } from "../attachments/schemas";
 
 export type CreatedTicket = {
   id: string;
@@ -49,6 +56,7 @@ export type CreatedTicket = {
   subject: string;
   status: "open";
   createdAt: Date;
+  attachments: AttachmentSummary[];
 };
 
 export type TicketInsertInput = {
@@ -57,9 +65,10 @@ export type TicketInsertInput = {
   subject: string;
   description: string;
   idempotencyKey: string;
+  attachmentIds?: readonly string[];
 };
 
-type PostgresFailure = { code?: string; constraint?: string };
+type PostgresFailure = { code?: string; constraint?: string; message?: string };
 
 // Drizzle wraps driver failures, so the SQLSTATE and constraint live on the
 // cause chain. Local to this feature: the invitations mutation's private
@@ -74,6 +83,7 @@ function postgresFailure(error: unknown): PostgresFailure {
     const record = current as {
       code?: unknown;
       constraint?: unknown;
+      message?: unknown;
       cause?: unknown;
     };
     if (typeof record.code === "string") {
@@ -81,6 +91,8 @@ function postgresFailure(error: unknown): PostgresFailure {
         code: record.code,
         constraint:
           typeof record.constraint === "string" ? record.constraint : undefined,
+        message:
+          typeof record.message === "string" ? record.message : undefined,
       };
     }
     current = record.cause;
@@ -193,15 +205,19 @@ type ReplayRow = {
   subject: string;
   status: string;
   created_at: Date | string;
+  message_id: string | null;
 };
 
-function toCreatedTicket(row: ReplayRow): CreatedTicket {
+function toCreatedTicket(
+  row: ReplayRow & { attachments: AttachmentSummary[] },
+): CreatedTicket {
   return {
     id: row.id,
     number: row.number,
     subject: row.subject,
     status: row.status as "open",
     createdAt: new Date(row.created_at),
+    attachments: row.attachments,
   };
 }
 
@@ -213,17 +229,41 @@ async function findReplay(
   organizationId: string,
   customerUserId: string,
   idempotencyKey: string,
-): Promise<ReplayRow | null> {
+): Promise<(ReplayRow & { attachments: AttachmentSummary[] }) | null> {
   const rows = await tx.execute<ReplayRow>(
-    sql`select id, number, subject, status, created_at
-          from public.tickets
-         where organization_id = ${organizationId}
-           and customer_user_id = ${customerUserId}
-           and idempotency_key = ${idempotencyKey}
+    sql`select t.id, t.number, t.subject, t.status, t.created_at,
+               (
+                 select m.id
+                   from public.messages m
+                  where m.organization_id = t.organization_id
+                    and m.ticket_id = t.id
+                    and m.author_user_id = t.customer_user_id
+                    and m.idempotency_key = t.idempotency_key
+                  order by m.created_at asc, m.id asc
+                  limit 1
+               ) as message_id
+          from public.tickets t
+         where t.organization_id = ${organizationId}
+           and t.customer_user_id = ${customerUserId}
+           and t.idempotency_key = ${idempotencyKey}
          limit 1`,
     "objects",
   );
-  return rows[0] ?? null;
+  const row = rows[0];
+  if (!row) {
+    return null;
+  }
+  const attachmentsByMessage = await getMessageAttachmentSummaries(
+    tx,
+    organizationId,
+    row.message_id ? [row.message_id] : [],
+  );
+  return {
+    ...row,
+    attachments: row.message_id
+      ? (attachmentsByMessage.get(row.message_id) ?? [])
+      : [],
+  };
 }
 
 // One logical insertion: the ticket, its initial public message and exactly one
@@ -259,19 +299,25 @@ export async function insertTicketWithInitialMessage(
     throw new Error("ticket insert returned no row");
   }
 
-  await tx.execute(sql`
-    insert into public.messages
-      (organization_id, ticket_id, author_user_id, visibility, body,
-       idempotency_key)
-    values (
-      ${input.organizationId},
-      ${ticket.id},
-      ${input.customerUserId},
-      'public',
-      ${input.description},
-      ${input.idempotencyKey}
-    )
-  `);
+  const messageInserted = await tx.execute<{ id: string }>(
+    sql`insert into public.messages
+          (organization_id, ticket_id, author_user_id, visibility, body,
+           idempotency_key)
+        values (
+          ${input.organizationId},
+          ${ticket.id},
+          ${input.customerUserId},
+          'public',
+          ${input.description},
+          ${input.idempotencyKey}
+        )
+        returning id`,
+    "objects",
+  );
+  const initialMessage = messageInserted[0];
+  if (!initialMessage) {
+    throw new Error("message insert returned no row");
+  }
 
   await tx.execute(sql`
     insert into public.audit_events
@@ -289,12 +335,28 @@ export async function insertTicketWithInitialMessage(
     )
   `);
 
+  let attachments: AttachmentSummary[] = [];
+  if (input.attachmentIds && input.attachmentIds.length > 0) {
+    await bindAttachmentsInTransaction(tx, {
+      organizationId: input.organizationId,
+      messageId: initialMessage.id,
+      attachmentIds: input.attachmentIds,
+    });
+    const attachmentsByMessage = await getMessageAttachmentSummaries(
+      tx,
+      input.organizationId,
+      [initialMessage.id],
+    );
+    attachments = attachmentsByMessage.get(initialMessage.id) ?? [];
+  }
+
   return {
     id: ticket.id,
     number: ticket.number,
     subject: ticket.subject,
     status: "open",
     createdAt: new Date(ticket.created_at),
+    attachments,
   };
 }
 
@@ -345,12 +407,18 @@ export async function createTicket(
         subject: parsed.subject,
         description: parsed.description,
         idempotencyKey: parsed.idempotencyKey,
+        attachmentIds: parsed.attachmentIds,
       });
     });
   } catch (error) {
     // Only the ticket's idempotency index proves a concurrent winner. A
     // (organisation, number) collision is a bug and is never mapped to replay.
     const failure = postgresFailure(error);
+    if (failure.code === "23514") {
+      throw new AttachmentRejectedError(
+        attachmentRejectionFromFailure(failure),
+      );
+    }
     if (
       failure.code === "23505" &&
       failure.constraint === "tickets_idempotency_idx"

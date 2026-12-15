@@ -20,6 +20,15 @@ export function loadTestEnv() {
   process.env.TZ = "UTC";
 }
 
+// Presence check shared by integration tests: unset or empty fails closed.
+export function requiredEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(`${name} is not set; run \`pnpm db:start && pnpm db:env\``);
+  }
+  return value;
+}
+
 function assertLocalHost(name: string, host: string) {
   // WHATWG keeps IPv6 brackets in hostname, so "[::1]" must match "::1".
   const normalized = host.replace(/^\[|\]$/g, "");

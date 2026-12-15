@@ -275,6 +275,7 @@ describe("listThreadMessages", () => {
         createdAt: "2026-12-05T10:00:05.000Z",
         visibility: "public",
         author: { displayName: "Deleted User", isDeleted: true },
+        attachments: [],
       },
     ]);
   });

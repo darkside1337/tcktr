@@ -352,13 +352,27 @@ beforeAll(async () => {
       ('${ids.messageBPublic}', '${ids.orgB}', '${ids.ticketB}', '${ids.profileCustomerB}', 'public', 'Ticket B body');
 
     insert into public.message_attachments (
-      id, organization_id, message_id, uploaded_by, storage_path, original_filename,
+      id, organization_id, uploaded_by, storage_path, original_filename,
       content_type, size_bytes, status
     ) values
-      ('${ids.attachmentAPending}', '${ids.orgA}', null, '${ids.profileCustomerA}', '/a/pending', 'pending.txt', 'text/plain', 10, 'pending'),
-      ('${ids.attachmentAPublic}', '${ids.orgA}', '${ids.messageAPublic}', '${ids.profileStaffA}', '/a/public', 'public.txt', 'text/plain', 20, 'available'),
-      ('${ids.attachmentAInternal}', '${ids.orgA}', '${ids.messageAInternal}', '${ids.profileStaffA}', '/a/internal', 'internal.txt', 'text/plain', 30, 'available'),
-      ('${ids.attachmentB}', '${ids.orgB}', '${ids.messageBPublic}', '${ids.profileCustomerB}', '/b/public', 'b.txt', 'text/plain', 40, 'available');
+      ('${ids.attachmentAPending}', '${ids.orgA}', '${ids.profileCustomerA}', '${ids.attachmentAPending}', 'pending.txt', 'text/plain', 10, 'pending'),
+      ('${ids.attachmentAPublic}', '${ids.orgA}', '${ids.profileStaffA}', '${ids.attachmentAPublic}', 'public.txt', 'text/plain', 20, 'pending'),
+      ('${ids.attachmentAInternal}', '${ids.orgA}', '${ids.profileStaffA}', '${ids.attachmentAInternal}', 'internal.txt', 'text/plain', 30, 'pending'),
+      ('${ids.attachmentB}', '${ids.orgB}', '${ids.profileCustomerB}', '${ids.attachmentB}', 'b.txt', 'text/plain', 40, 'pending');
+
+    update public.message_attachments
+       set verified_at = now()
+     where id in ('${ids.attachmentAPublic}', '${ids.attachmentAInternal}', '${ids.attachmentB}');
+
+    update public.message_attachments
+       set status = 'available', message_id = '${ids.messageAPublic}'
+     where id = '${ids.attachmentAPublic}';
+    update public.message_attachments
+       set status = 'available', message_id = '${ids.messageAInternal}'
+     where id = '${ids.attachmentAInternal}';
+    update public.message_attachments
+       set status = 'available', message_id = '${ids.messageBPublic}'
+     where id = '${ids.attachmentB}';
 
     insert into public.audit_events (
       id, organization_id, ticket_id, actor_user_id, actor_type, entity_type, entity_id,

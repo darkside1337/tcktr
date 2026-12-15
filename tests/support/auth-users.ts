@@ -13,6 +13,12 @@ export type TestAuthUser = {
   email: string;
 };
 
+export type AuthenticatedTestUser = TestAuthUser & {
+  password: string;
+  accessToken: string;
+  client: SupabaseClient;
+};
+
 function adminClient(): SupabaseClient {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const secretKey = process.env.SUPABASE_SECRET_KEY;
@@ -58,6 +64,53 @@ async function createAuthUser(
   }
 
   return { id: data.user.id, email: data.user.email ?? email };
+}
+
+// Creates a confirmed user with a password and signs in with a fresh
+// publishable-key client, returning the session token and client alongside
+// the identity. The email is `${emailPrefix}-${key}-${random suffix}` with
+// `randomSuffixLength` random characters, so callers keep their existing
+// prefix and uniqueness patterns. `onCreated` runs immediately after the
+// user is created (before sign-in) so callers can track the id for cleanup
+// even if sign-in fails.
+export async function createAuthenticatedAuthUser(input: {
+  emailPrefix: string;
+  key: string;
+  randomSuffixLength: number;
+  makePassword: () => string;
+  supabaseUrl: string;
+  publishableKey: string;
+  onCreated?: (id: string) => void;
+}): Promise<AuthenticatedTestUser> {
+  const email = `${input.emailPrefix}-${input.key}-${randomUUID().slice(0, input.randomSuffixLength)}@example.test`;
+  const password = input.makePassword();
+
+  const created = await adminClient().auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+  });
+  if (created.error || !created.data.user) {
+    throw new Error(`could not create auth user: ${created.error?.message}`);
+  }
+  const user = created.data.user;
+  input.onCreated?.(user.id);
+
+  const client = createClient(input.supabaseUrl, input.publishableKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const signedIn = await client.auth.signInWithPassword({ email, password });
+  if (signedIn.error || !signedIn.data.session) {
+    throw new Error(`could not sign in auth user: ${signedIn.error?.message}`);
+  }
+
+  return {
+    id: user.id,
+    email,
+    password,
+    accessToken: signedIn.data.session.access_token,
+    client,
+  };
 }
 
 export function createConfirmedAuthUser(runId: string, key: string) {

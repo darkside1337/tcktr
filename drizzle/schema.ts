@@ -282,6 +282,7 @@ export const messageAttachments = pgTable(
     contentType: text("content_type").notNull(),
     sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
     status: text("status").notNull(),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -293,6 +294,11 @@ export const messageAttachments = pgTable(
       t.messageId,
     ),
     index("message_attachments_status_idx").on(t.status),
+    foreignKey({
+      name: "message_attachments_organization_id_organizations_id_fkey",
+      columns: [t.organizationId],
+      foreignColumns: [organizations.id],
+    }).onDelete("restrict"),
     foreignKey({
       name: "message_attachments_organization_id_message_id_fkey",
       columns: [t.organizationId, t.messageId],
@@ -315,6 +321,14 @@ export const messageAttachments = pgTable(
     check(
       "message_attachments_size_bytes_check",
       sql`${t.sizeBytes} > 0 and ${t.sizeBytes} <= 10485760`,
+    ),
+    check(
+      "message_attachments_original_filename_check",
+      sql`char_length(btrim(${t.originalFilename})) between 1 and 255`,
+    ),
+    check(
+      "message_attachments_available_verified_check",
+      sql`${t.status} <> 'available' or ${t.verifiedAt} is not null`,
     ),
   ],
 );

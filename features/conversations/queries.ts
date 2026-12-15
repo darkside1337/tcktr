@@ -4,12 +4,15 @@ import {
   withUserTransaction,
   type VerifiedClaims,
 } from "../../lib/db/with-user-transaction";
+import type { AttachmentSummary } from "../attachments/schemas";
+import { getMessageAttachmentSummaries } from "../attachments/queries";
 
 export type PublicMessage = {
   id: string;
   body: string;
   createdAt: string;
   author: { displayName: string; isDeleted: boolean };
+  attachments: AttachmentSummary[];
 };
 
 type PublicMessageRow = {
@@ -36,8 +39,9 @@ function mapAuthor(
 }
 
 // P-11's public thread. Visibility and tenant are explicit as well as enforced
-// by RLS; internal notes and attachment fields are never selected. S-05 extends
-// this module with replies.
+// by RLS; internal notes and storage paths are never selected, while available
+// attachment summaries are joined per message. S-05 extends this module with
+// replies.
 export async function listPublicMessages(
   verifiedClaims: VerifiedClaims | null,
   organizationId: string,
@@ -59,11 +63,18 @@ export async function listPublicMessages(
       "objects",
     );
 
+    const attachmentsByMessage = await getMessageAttachmentSummaries(
+      tx,
+      organizationId,
+      rows.map((row) => row.id),
+    );
+
     return rows.map((row) => ({
       id: row.id,
       body: row.body,
       createdAt: new Date(row.created_at).toISOString(),
       author: mapAuthor(row.display_name, row.is_deleted),
+      attachments: attachmentsByMessage.get(row.id) ?? [],
     }));
   });
 }
@@ -74,6 +85,7 @@ export type ThreadMessage = {
   createdAt: string;
   visibility: "public" | "internal";
   author: { displayName: string; isDeleted: boolean };
+  attachments: AttachmentSummary[];
 };
 
 type ThreadMessageRow = PublicMessageRow & { visibility: string };
@@ -104,12 +116,19 @@ export async function listThreadMessages(
       "objects",
     );
 
+    const attachmentsByMessage = await getMessageAttachmentSummaries(
+      tx,
+      organizationId,
+      rows.map((row) => row.id),
+    );
+
     return rows.map((row) => ({
       id: row.id,
       body: row.body,
       createdAt: new Date(row.created_at).toISOString(),
       visibility: row.visibility as ThreadMessage["visibility"],
       author: mapAuthor(row.display_name, row.is_deleted),
+      attachments: attachmentsByMessage.get(row.id) ?? [],
     }));
   });
 }

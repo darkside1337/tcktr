@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  AttachmentRejectedError,
   ConflictError,
   ForbiddenError,
   NotFoundError,
   RateLimitError,
   UnauthenticatedError,
+  ValidationError,
   VersionConflictError,
 } from "../../../lib/observability/errors";
 
@@ -69,6 +71,14 @@ function form(overrides: Record<string, string> = {}): FormData {
   };
   for (const [key, value] of Object.entries(values)) {
     formData.set(key, value);
+  }
+  return formData;
+}
+
+function formWithAttachmentIds(attachmentIds: string[]): FormData {
+  const formData = form();
+  for (const attachmentId of attachmentIds) {
+    formData.append("attachmentIds", attachmentId);
   }
   return formData;
 }
@@ -164,6 +174,95 @@ describe("replyAction success", () => {
       reopened: false,
     });
   });
+});
+
+describe("replyAction attachmentIds", () => {
+  it("reads repeated attachmentIds fields into the createReply input", async () => {
+    const attachmentA = "a1500000-0000-4000-8000-000000000001";
+    const attachmentB = "a1500000-0000-4000-8000-000000000002";
+    const formData = formWithAttachmentIds([attachmentA, attachmentB]);
+
+    const state = await replyAction(idle, formData);
+
+    expect(state).toEqual({
+      status: "sent",
+      messageId: MESSAGE_ID,
+      visibility: "public",
+      reopened: false,
+    });
+    expect(mocks.createReply).toHaveBeenCalledWith(
+      { sub: user.id, claims: { sub: user.id } },
+      ORGANIZATION_ID,
+      TICKET_ID,
+      {
+        body: BODY,
+        visibility: "public",
+        idempotencyKey: IDEMPOTENCY_KEY,
+        version: 1,
+        attachmentIds: [attachmentA, attachmentB],
+      },
+    );
+  });
+
+  it("rejects malformed attachmentIds before authenticating and preserves values", async () => {
+    const malformed = formWithAttachmentIds(["not-a-uuid"]);
+    const state = await replyAction(idle, malformed);
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      notice: "Check your reply and try again.",
+      fieldErrors: {},
+      values: {
+        body: BODY,
+        visibility: "public",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.createReply).not.toHaveBeenCalled();
+  });
+
+  it("rejects more than five attachmentIds before authenticating", async () => {
+    const tooMany = formWithAttachmentIds(
+      Array.from(
+        { length: 6 },
+        (_, index) => `a1500000-0000-4000-8000-00000000000${index}`,
+      ),
+    );
+    const state = await replyAction(idle, tooMany);
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      notice: "Check your reply and try again.",
+      fieldErrors: {},
+    });
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.createReply).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    new AttachmentRejectedError("too-many"),
+    new AttachmentRejectedError("total-size"),
+    new ValidationError("bad attachment"),
+  ])(
+    "maps a send-time attachment rejection to the validation notice (%s)",
+    async (error) => {
+      mocks.createReply.mockRejectedValue(error);
+      const state = await replyAction(idle, form({ body: "Keep my draft" }));
+      expect(state).toEqual({
+        status: "error",
+        code: "validation",
+        notice: "Check your reply and try again.",
+        fieldErrors: {},
+        values: {
+          body: "Keep my draft",
+          visibility: "public",
+          idempotencyKey: IDEMPOTENCY_KEY,
+        },
+      });
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("replyAction closed notices", () => {

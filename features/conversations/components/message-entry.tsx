@@ -1,6 +1,7 @@
 import { Lock } from "lucide-react";
 import { cn } from "cn";
 import { formatRelativeTime } from "../../../lib/time/relative-time";
+import { AttachmentRow } from "../../attachments/components/attachment-row";
 import type { PublicMessage, ThreadMessage } from "../queries";
 
 type MessageEntryProps = {
@@ -85,6 +86,18 @@ export function MessageEntry({ message }: MessageEntryProps) {
           <p className="mt-2 max-w-[660px] text-base leading-[1.65] whitespace-pre-wrap text-foreground">
             {message.body}
           </p>
+          {message.attachments.length > 0 ? (
+            <ul
+              data-attachment-list
+              className="m-0 mt-3 flex max-w-[660px] list-none flex-col items-start gap-2 p-0"
+            >
+              {message.attachments.map((attachment) => (
+                <li key={attachment.id} className="min-w-0 max-w-full">
+                  <AttachmentRow attachment={attachment} />
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       </div>
     </li>

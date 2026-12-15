@@ -8,6 +8,9 @@ import {
   type KeyboardEvent,
 } from "react";
 import { InlineNotice } from "../../../components/shared/inline-notice";
+import { AttachmentHiddenInputs } from "../../attachments/components/attachment-hidden-inputs";
+import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
+import { useAttachmentUploads } from "../../attachments/components/use-attachment-uploads";
 import {
   replyAction,
   type ReplyActionState,
@@ -37,10 +40,10 @@ type RequestComposerLiveProps = {
   initialIdempotencyKey: string;
 };
 
-// The P-11 client wrapper: it owns the draft and the idempotency key so a
-// failed send keeps both, and it rotates the key only after the server accepts
-// a reply. The pure view stays action-free. A stale conflict holds the action,
-// keeps the draft and offers a full reload.
+// The P-11 client wrapper: it owns the draft, one attachment list and the
+// idempotency key so a failed send keeps both, and it rotates the key only
+// after the server accepts a reply. The pure view stays action-free. A stale
+// conflict holds the action, keeps the draft and offers a full reload.
 export function RequestComposerLive({
   orgSlug,
   ticketId,
@@ -54,34 +57,43 @@ export function RequestComposerLive({
   );
   const [draft, setDraft] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState(initialIdempotencyKey);
+  const [attachmentAnnouncement, setAttachmentAnnouncement] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const handledState = useRef<ReplyActionState | null>(null);
 
+  const uploads = useAttachmentUploads({
+    orgSlug,
+    onAnnounce: setAttachmentAnnouncement,
+  });
+
   const conflict = state.status === "error" && state.code === "conflict";
-  const held = conflict;
+  const held = conflict || uploads.uploading;
 
   // The status renders straight from the action state, so it is announced as
   // soon as the action resolves.
-  const announcement =
+  const sendAnnouncement =
     state.status === "sent"
       ? state.reopened
         ? "Reply sent. Your request is open again."
         : "Reply sent"
       : "";
+  const announcement = sendAnnouncement || attachmentAnnouncement;
 
   useEffect(() => {
     if (state.status !== "sent" || handledState.current === state) {
       return;
     }
     handledState.current = state;
+    uploads.clearLocal();
+    setAttachmentAnnouncement("");
     setDraft("");
     setIdempotencyKey(crypto.randomUUID());
     const entries = document.querySelectorAll<HTMLElement>(
       "[data-message-entry]",
     );
     entries[entries.length - 1]?.focus();
-  }, [state]);
+  }, [state, uploads]);
 
   // The conflict's only exit is a full reload, so focus lands on that link.
   useEffect(() => {
@@ -109,6 +121,26 @@ export function RequestComposerLive({
 
   const expired = state.status === "error" && state.code === "unauthenticated";
 
+  const sendNotice =
+    state.status === "error" ? (
+      <InlineNotice
+        tone={state.code === "closed" ? "warning" : "error"}
+        title={state.notice}
+      >
+        {conflict ? (
+          <>
+            {state.body ? `${state.body} ` : null}
+            <a data-request-review href={reviewHref} className={NOTICE_LINK}>
+              Review the latest
+            </a>
+          </>
+        ) : undefined}
+      </InlineNotice>
+    ) : null;
+
+  const sessionNotice = uploads.sessionExpired ? (
+    <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />
+  ) : null;
   return (
     <div data-request-composer-live>
       <p role="status" aria-live="polite" className="sr-only">
@@ -125,6 +157,7 @@ export function RequestComposerLive({
           name="body"
           value={expired ? state.values.body : draft}
         />
+        <AttachmentHiddenInputs ids={uploads.hiddenIds} />
         {expired ? (
           <ReplyComposerExpired
             draft={state.values.body}
@@ -137,33 +170,23 @@ export function RequestComposerLive({
             draft={draft}
             pending={pending}
             held={held}
+            heldByUploads={uploads.uploading}
             bodyError={
               state.status === "error" ? state.fieldErrors.body : undefined
             }
+            attachmentFiles={uploads.files}
+            attachmentsDisabled={pending}
+            onAddFiles={uploads.addFiles}
+            onRemoveAttachment={(key) => {
+              void uploads.remove(key);
+            }}
+            onRetryAttachment={(key) => {
+              void uploads.retry(key);
+            }}
             onDraftChange={setDraft}
             onKeyDown={handleKeyDown}
             textareaRef={textareaRef}
-            notice={
-              state.status === "error" ? (
-                <InlineNotice
-                  tone={state.code === "closed" ? "warning" : "error"}
-                  title={state.notice}
-                >
-                  {conflict ? (
-                    <>
-                      {state.body ? `${state.body} ` : null}
-                      <a
-                        data-request-review
-                        href={reviewHref}
-                        className={NOTICE_LINK}
-                      >
-                        Review the latest
-                      </a>
-                    </>
-                  ) : undefined}
-                </InlineNotice>
-              ) : null
-            }
+            notice={sendNotice ?? sessionNotice}
           />
         )}
       </form>

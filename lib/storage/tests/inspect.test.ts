@@ -1,0 +1,126 @@
+import { randomUUID } from "node:crypto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  createClient: vi.fn(),
+}));
+
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: mocks.createClient,
+}));
+
+import { inspectStoredObject } from "../index";
+
+const signedUrl =
+  "http://127.0.0.1:54321/storage/v1/object/sign/attachments/probe?token=t";
+
+function mockSignedUrl() {
+  mocks.createClient.mockReturnValue({
+    storage: {
+      from: () => ({
+        createSignedUrl: vi.fn(async () => ({
+          data: { signedUrl },
+          error: null,
+        })),
+        remove: vi.fn(async () => ({ data: [], error: null })),
+      }),
+    },
+  });
+}
+
+function headResponse(headers: Record<string, string>): Response {
+  return {
+    status: 200,
+    ok: true,
+    headers: new Headers(headers),
+  } as Response;
+}
+
+function rangedResponse(bytes: Uint8Array): Response {
+  return {
+    status: 206,
+    ok: true,
+    headers: new Headers(),
+    arrayBuffer: async () => bytes.slice().buffer,
+  } as Response;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockSignedUrl();
+  vi.unstubAllGlobals();
+});
+
+describe("inspectStoredObject content-length validation", () => {
+  it.each([
+    ["missing", null],
+    ["empty", ""],
+    ["whitespace", "  "],
+    ["non-numeric", "abc"],
+    ["mixed", "12abc"],
+    ["negative", "-1"],
+  ])(
+    "rejects a %s Content-Length as transient instead of type-mismatch",
+    async (_label, value) => {
+      const headers: Record<string, string> = { "content-type": "image/png" };
+      if (value !== null) headers["content-length"] = value;
+      const fetchMock = vi.fn(async () => headResponse(headers));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(
+        inspectStoredObject({
+          path: randomUUID(),
+          reservedSizeBytes: 1024,
+          contentType: "image/png",
+        }),
+      ).rejects.toThrow(/valid length/i);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("rejects truncated UTF-8 when HEAD length is wholly inside the probe", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        headResponse({ "content-length": "2", "content-type": "text/plain" }),
+      )
+      .mockResolvedValueOnce(rangedResponse(new Uint8Array([0x61, 0xc3])));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      inspectStoredObject({
+        path: randomUUID(),
+        reservedSizeBytes: 2,
+        contentType: "text/plain",
+      }),
+    ).resolves.toEqual({ status: "type-mismatch" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("accepts a multibyte sequence split at the 4096-byte probe cut when the object is larger", async () => {
+    const probe = new Uint8Array(4096).fill(0x61);
+    probe[4095] = 0xc3;
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        headResponse({
+          "content-length": "4097",
+          "content-type": "text/plain",
+        }),
+      )
+      .mockResolvedValueOnce(rangedResponse(probe));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      inspectStoredObject({
+        path: randomUUID(),
+        reservedSizeBytes: 4097,
+        contentType: "text/plain",
+      }),
+    ).resolves.toEqual({ status: "ok", sizeBytes: 4097 });
+    const rangedCall = fetchMock.mock.calls[1];
+    expect((rangedCall[1] as RequestInit).headers).toEqual({
+      Range: "bytes=0-4095",
+    });
+  });
+});

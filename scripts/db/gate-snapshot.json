@@ -1,14 +1,15 @@
 {
   "version": 1,
-  "hash": "a203d359a4002179d6b9b8fd0ae530879fb90e681f8f162de957d4f9ff7f7c13",
+  "hash": "bb0f1e0e29138db4c22194bc6fe8d6fa66ef5d979065846624977fcbbc6bc7de",
   "counts": {
     "tables": 10,
     "policies": 22,
-    "functions": 18,
-    "triggers": 11,
-    "grants": 50,
+    "functions": 25,
+    "triggers": 13,
+    "grants": 59,
     "indexes": 38,
-    "privateTables": 1
+    "privateTables": 1,
+    "storagePolicies": 2
   },
   "tables": [
     "audit_events",

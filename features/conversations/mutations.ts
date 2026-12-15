@@ -6,6 +6,7 @@ import {
   type VerifiedClaims,
 } from "../../lib/db/with-user-transaction";
 import {
+  AttachmentRejectedError,
   ConflictError,
   ForbiddenError,
   NotFoundError,
@@ -21,6 +22,12 @@ import { nextCustomerReplyStatus } from "../tickets/domain/transitions";
 import type { TicketStatus } from "../tickets/schemas";
 import type { ThreadMessage } from "./queries";
 import { replyInputSchema, type ReplyInput } from "./schemas";
+import {
+  attachmentRejectionFromFailure,
+  bindAttachmentsInTransaction,
+} from "../attachments/mutations";
+import { getMessageAttachmentSummaries } from "../attachments/queries";
+import type { AttachmentSummary } from "../attachments/schemas";
 
 export type PostedReply = { message: ThreadMessage; reopened: boolean };
 
@@ -30,7 +37,7 @@ export type ReplyTransactionInput = {
   input: ReplyInput;
 };
 
-type PostgresFailure = { code?: string; constraint?: string };
+type PostgresFailure = { code?: string; constraint?: string; message?: string };
 
 // Drizzle wraps driver failures, so the SQLSTATE and constraint live on the
 // cause chain. Local to this feature, mirroring the ticket creation guard.
@@ -44,6 +51,7 @@ function postgresFailure(error: unknown): PostgresFailure {
     const record = current as {
       code?: unknown;
       constraint?: unknown;
+      message?: unknown;
       cause?: unknown;
     };
     if (typeof record.code === "string") {
@@ -51,6 +59,8 @@ function postgresFailure(error: unknown): PostgresFailure {
         code: record.code,
         constraint:
           typeof record.constraint === "string" ? record.constraint : undefined,
+        message:
+          typeof record.message === "string" ? record.message : undefined,
       };
     }
     current = record.cause;
@@ -113,7 +123,10 @@ async function readAuthor(tx: DbTransaction): Promise<ReplyAuthor> {
   return { displayName: profile.display_name, isDeleted: false };
 }
 
-function toThreadMessage(row: ReplyMessageRow): ThreadMessage {
+function toThreadMessage(
+  row: ReplyMessageRow,
+  attachments: AttachmentSummary[],
+): ThreadMessage {
   return {
     id: row.id,
     body: row.body,
@@ -123,6 +136,7 @@ function toThreadMessage(row: ReplyMessageRow): ThreadMessage {
       row.is_deleted === true || row.display_name === null
         ? { displayName: DELETED_USER, isDeleted: true }
         : { displayName: row.display_name, isDeleted: false },
+    attachments,
   };
 }
 
@@ -147,7 +161,16 @@ async function findReplay(
          limit 1`,
     "objects",
   );
-  return rows[0] ? toThreadMessage(rows[0]) : null;
+  const row = rows[0];
+  if (!row) {
+    return null;
+  }
+  const attachmentsByMessage = await getMessageAttachmentSummaries(
+    tx,
+    organizationId,
+    [row.id],
+  );
+  return toThreadMessage(row, attachmentsByMessage.get(row.id) ?? []);
 }
 
 // One logical reply: the message, the customer-reply transition with its single
@@ -236,6 +259,14 @@ export async function insertReply(
     throw new Error("message insert returned no row");
   }
 
+  if (input.attachmentIds && input.attachmentIds.length > 0) {
+    await bindAttachmentsInTransaction(tx, {
+      organizationId,
+      messageId: message.id,
+      attachmentIds: input.attachmentIds,
+    });
+  }
+
   let reopened = false;
   if (input.visibility === "public") {
     const nextStatus = isStaff
@@ -283,14 +314,22 @@ export async function insertReply(
     }
   }
 
+  const attachmentsByMessage =
+    input.attachmentIds && input.attachmentIds.length > 0
+      ? await getMessageAttachmentSummaries(tx, organizationId, [message.id])
+      : null;
   return {
-    message: {
-      id: message.id,
-      body: input.body,
-      createdAt: new Date(message.created_at).toISOString(),
-      visibility: input.visibility,
-      author,
-    },
+    message: toThreadMessage(
+      {
+        id: message.id,
+        body: input.body,
+        created_at: message.created_at,
+        visibility: input.visibility,
+        display_name: author.isDeleted ? null : author.displayName,
+        is_deleted: author.isDeleted,
+      },
+      attachmentsByMessage?.get(message.id) ?? [],
+    ),
     reopened,
   };
 }
@@ -326,6 +365,11 @@ export async function createReply(
     // ticket creation; the failed transaction is aborted, so the reread needs
     // a fresh one.
     const failure = postgresFailure(error);
+    if (failure.code === "23514") {
+      throw new AttachmentRejectedError(
+        attachmentRejectionFromFailure(failure),
+      );
+    }
     if (
       failure.code === "23505" &&
       failure.constraint === "messages_idempotency_idx"

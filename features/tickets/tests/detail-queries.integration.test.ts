@@ -192,12 +192,14 @@ describe("getTicketDetail", () => {
         body: "Initial public body",
         createdAt: "2026-12-01T10:00:05.000Z",
         author: { displayName: "Customer A", isDeleted: false },
+        attachments: [],
       },
       {
         id: ids.messageDeletedAuthor,
         body: "Deleted author body",
         createdAt: "2026-12-01T10:00:07.000Z",
         author: { displayName: "Deleted User", isDeleted: true },
+        attachments: [],
       },
     ]);
     expect(messages.map((message) => message.body)).not.toContain(
