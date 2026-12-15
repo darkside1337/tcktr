@@ -66,17 +66,20 @@ function completeUtf8Prefix(bytes: Uint8Array): Uint8Array {
   return bytes.subarray(0, end);
 }
 
-function matchesText(bytes: Uint8Array): boolean {
+function matchesText(
+  bytes: Uint8Array,
+  trailingBytesTruncated: boolean,
+): boolean {
   if (bytes.length === 0) {
     return false;
   }
-  const complete = completeUtf8Prefix(bytes);
-  if (complete.length === 0) {
+  const candidate = trailingBytesTruncated ? completeUtf8Prefix(bytes) : bytes;
+  if (candidate.length === 0) {
     return false;
   }
   let decoded: string;
   try {
-    decoded = new TextDecoder("utf-8", { fatal: true }).decode(complete);
+    decoded = new TextDecoder("utf-8", { fatal: true }).decode(candidate);
   } catch {
     return false;
   }
@@ -94,16 +97,23 @@ function matchesText(bytes: Uint8Array): boolean {
 
 // Declared type must be allowed and the leading probe must match its signature
 // (exact binary signatures) or be valid UTF-8 with only tab/newline/CR controls
-// for text formats.
+// for text formats. `trailingBytesTruncated` is true only when the probe is a
+// bounded range prefix of a larger object, so a multibyte character split at
+// that boundary is allowed; a whole-object probe must end on a boundary.
+export type MagicBytesOptions = {
+  trailingBytesTruncated?: boolean;
+};
+
 export function matchesMagicBytes(
   contentType: string,
   bytes: Uint8Array,
+  options?: MagicBytesOptions,
 ): boolean {
   if (!contentType) {
     return false;
   }
   if (TEXT_TYPES.has(contentType)) {
-    return matchesText(bytes);
+    return matchesText(bytes, options?.trailingBytesTruncated === true);
   }
   const allowedBinary = new Set([
     "image/png",

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
@@ -76,6 +77,17 @@ function errorMessage(error: unknown): string {
     current = record.cause;
   }
   return "";
+}
+
+function errorConstraint(error: unknown): string | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 8 && current; depth += 1) {
+    if (typeof current !== "object" || current === null) return undefined;
+    const record = current as { constraint?: unknown; cause?: unknown };
+    if (typeof record.constraint === "string") return record.constraint;
+    current = record.cause;
+  }
+  return undefined;
 }
 
 async function failureOf(promise: Promise<unknown>): Promise<unknown> {
@@ -254,6 +266,82 @@ async function bindToMessage(
   );
 }
 
+async function raceBindToMessage(
+  firstId: string,
+  secondId: string,
+  messageId: string,
+): Promise<{
+  firstResult: pg.QueryResult | undefined;
+  secondError: unknown;
+}> {
+  const label = randomUUID().slice(0, 8);
+  const first = new pg.Client({
+    connectionString: directDatabaseUrl,
+    application_name: `s08-bind-race-a-${label}`,
+  });
+  const second = new pg.Client({
+    connectionString: directDatabaseUrl,
+    application_name: `s08-bind-race-b-${label}`,
+  });
+  await first.connect();
+  await second.connect();
+  let firstResult: pg.QueryResult | undefined;
+  let secondError: unknown;
+  try {
+    await first.query("begin");
+    firstResult = await first.query(
+      `update public.message_attachments
+          set status = 'available', message_id = $2
+        where id = $1`,
+      [firstId, messageId],
+    );
+
+    await second.query("begin");
+    let settled = false;
+    const secondUpdate = second
+      .query(
+        `update public.message_attachments
+            set status = 'available', message_id = $2
+          where id = $1`,
+        [secondId, messageId],
+      )
+      .then(
+        () => {
+          settled = true;
+          return undefined;
+        },
+        (error: unknown) => {
+          settled = true;
+          return error;
+        },
+      );
+
+    // Wait until the second bind blocks on the message row lock (green path);
+    // if it already settled, the race was not serialized (red path).
+    for (let attempt = 0; attempt < 100 && !settled; attempt += 1) {
+      const waiting = await postgres.query<{ waiting: boolean }>(
+        `select exists (
+           select 1 from pg_stat_activity
+            where application_name = $1
+              and wait_event_type = 'Lock'
+         ) as waiting`,
+        [`s08-bind-race-b-${label}`],
+      );
+      if (waiting.rows[0].waiting) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+
+    await first.query("commit");
+    secondError = await secondUpdate;
+  } finally {
+    await first.query("rollback").catch(() => undefined);
+    await second.query("rollback").catch(() => undefined);
+    await first.end();
+    await second.end();
+  }
+  return { firstResult, secondError };
+}
+
 async function seedBoundAttachment(
   ws: Workspace,
   options: {
@@ -350,6 +438,61 @@ describe("attachment lifecycle and quota invariant", () => {
     );
     expect(await quotaOf(ws.orgId)).toBe(40);
     expect(await heldBytes(ws.orgId)).toBe(40);
+  });
+
+  it("reconciles drifted quota from the fix migration idempotently", async () => {
+    const ws = await seedWorkspace();
+    await insertPending({
+      orgId: ws.orgId,
+      uploadedBy: ws.customerId,
+      sizeBytes: 50,
+    });
+    const expired = await insertPending({
+      orgId: ws.orgId,
+      uploadedBy: ws.customerId,
+      sizeBytes: 30,
+    });
+    await postgres.query(
+      "update public.message_attachments set status = 'expired' where id = $1",
+      [expired],
+    );
+    const reclaimed = await insertPending({
+      orgId: ws.orgId,
+      uploadedBy: ws.customerId,
+      sizeBytes: 10,
+    });
+    await postgres.query(
+      "update public.message_attachments set status = 'expired' where id = $1",
+      [reclaimed],
+    );
+    await postgres.query(
+      "update public.message_attachments set status = 'reclaimed' where id = $1",
+      [reclaimed],
+    );
+    expect(await heldBytes(ws.orgId)).toBe(80);
+
+    // Trusted null-claims path simulates pre-migration quota drift.
+    await postgres.query(
+      "update public.organizations set storage_used_bytes = 1234 where id = $1",
+      [ws.orgId],
+    );
+    expect(await quotaOf(ws.orgId)).toBe(1234);
+
+    const migrationSql = readFileSync(
+      "drizzle/migrations/20261215200000_attachment_lifecycle_fix/migration.sql",
+      "utf8",
+    );
+    const statements = migrationSql
+      .split("--> statement-breakpoint")
+      .map((statement) => statement.trim())
+      .filter((statement) => statement.length > 0);
+    for (let pass = 0; pass < 2; pass += 1) {
+      for (const statement of statements) {
+        await postgres.query(statement);
+      }
+      expect(await quotaOf(ws.orgId)).toBe(80);
+      expect(await quotaOf(ws.orgId)).toBe(await heldBytes(ws.orgId));
+    }
   });
 
   it("rejects an over-cap reservation with SQLSTATE 53000", async () => {
@@ -974,8 +1117,11 @@ describe("reaper and concurrent lifecycle paths", () => {
       reapAttachments({ deleteObject: async () => undefined }),
       reapAttachments({ deleteObject: async () => undefined }),
     ]);
-    expect(first).toEqual({ attempted: 1, reclaimed: 1, failed: 0 });
-    expect(second).toEqual({ attempted: 1, reclaimed: 1, failed: 0 });
+    expect(first.attempted).toBe(1);
+    expect(second.attempted).toBe(1);
+    expect(first.failed).toBe(0);
+    expect(second.failed).toBe(0);
+    expect([first.reclaimed, second.reclaimed].sort()).toEqual([0, 1]);
     expect(await quotaOf(ws.orgId)).toBe(0);
     const row = await postgres.query<{ status: string }>(
       "select status from public.message_attachments where id = $1",
@@ -1028,6 +1174,123 @@ describe("reaper and concurrent lifecycle paths", () => {
       [id],
     );
     expect(row.rows[0].status).toBe("reclaimed");
+  });
+});
+
+describe("per-message bind serialization (P-16 follow-up)", () => {
+  it("serializes concurrent binds at the count boundary so only one of two passes", async () => {
+    const ws = await seedWorkspace();
+    const message = await postgres.query<{ id: string }>(
+      `insert into public.messages (organization_id, ticket_id, author_user_id, visibility, body)
+       values ($1, $2, $3, 'public', 'Count race message') returning id`,
+      [ws.orgId, ws.ticketId, ws.customerId],
+    );
+    const messageId = message.rows[0].id;
+    for (let index = 0; index < 4; index += 1) {
+      await seedBoundAttachment(ws, { sizeBytes: 10, messageId });
+    }
+    const firstId = await insertPending({
+      orgId: ws.orgId,
+      uploadedBy: ws.customerId,
+      sizeBytes: 10,
+    });
+    const secondId = await insertPending({
+      orgId: ws.orgId,
+      uploadedBy: ws.customerId,
+      sizeBytes: 10,
+    });
+    await verifyPending(firstId);
+    await verifyPending(secondId);
+
+    const { firstResult, secondError } = await raceBindToMessage(
+      firstId,
+      secondId,
+      messageId,
+    );
+    expect(firstResult?.rowCount).toBe(1);
+    expect(sqlState(secondError)).toBe("23514");
+    expect(errorConstraint(secondError)).toBe(
+      "message_attachments_count_limit",
+    );
+    expect(errorMessage(secondError)).toMatch(/count limit/i);
+
+    const summary = await postgres.query<{
+      available_count: string;
+      available_total: string;
+      loser_status: string;
+    }>(
+      `select
+         (select count(*)::text from public.message_attachments
+           where organization_id = $1 and message_id = $2 and status = 'available') as available_count,
+         (select coalesce(sum(size_bytes), 0)::text from public.message_attachments
+           where organization_id = $1 and message_id = $2 and status = 'available') as available_total,
+         (select status from public.message_attachments where id = $3) as loser_status`,
+      [ws.orgId, messageId, secondId],
+    );
+    expect(Number(summary.rows[0].available_count)).toBe(5);
+    expect(Number(summary.rows[0].available_total)).toBe(50);
+    expect(summary.rows[0].loser_status).toBe("pending");
+    expect(await quotaOf(ws.orgId)).toBe(await heldBytes(ws.orgId));
+  });
+
+  it("serializes concurrent binds at the total-size boundary so only one of two passes", async () => {
+    const ws = await seedWorkspace();
+    const message = await postgres.query<{ id: string }>(
+      `insert into public.messages (organization_id, ticket_id, author_user_id, visibility, body)
+       values ($1, $2, $3, 'public', 'Size race message') returning id`,
+      [ws.orgId, ws.ticketId, ws.customerId],
+    );
+    const messageId = message.rows[0].id;
+    for (let index = 0; index < 2; index += 1) {
+      await seedBoundAttachment(ws, { sizeBytes: MAX_FILE, messageId });
+    }
+    // Each contender fits alongside the existing 20 MB, but both together
+    // exceed the 25 MB per-message limit.
+    const contenderSize = 3 * 1024 * 1024;
+    const firstId = await insertPending({
+      orgId: ws.orgId,
+      uploadedBy: ws.customerId,
+      sizeBytes: contenderSize,
+    });
+    const secondId = await insertPending({
+      orgId: ws.orgId,
+      uploadedBy: ws.customerId,
+      sizeBytes: contenderSize,
+    });
+    await verifyPending(firstId);
+    await verifyPending(secondId);
+
+    const { firstResult, secondError } = await raceBindToMessage(
+      firstId,
+      secondId,
+      messageId,
+    );
+    expect(firstResult?.rowCount).toBe(1);
+    expect(sqlState(secondError)).toBe("23514");
+    expect(errorConstraint(secondError)).toBe(
+      "message_attachments_total_size_limit",
+    );
+    expect(errorMessage(secondError)).toMatch(/total size/i);
+
+    const summary = await postgres.query<{
+      available_count: string;
+      available_total: string;
+      loser_status: string;
+    }>(
+      `select
+         (select count(*)::text from public.message_attachments
+           where organization_id = $1 and message_id = $2 and status = 'available') as available_count,
+         (select coalesce(sum(size_bytes), 0)::text from public.message_attachments
+           where organization_id = $1 and message_id = $2 and status = 'available') as available_total,
+         (select status from public.message_attachments where id = $3) as loser_status`,
+      [ws.orgId, messageId, secondId],
+    );
+    expect(Number(summary.rows[0].available_total)).toBe(
+      MAX_FILE * 2 + contenderSize,
+    );
+    expect(Number(summary.rows[0].available_count)).toBe(3);
+    expect(summary.rows[0].loser_status).toBe("pending");
+    expect(await quotaOf(ws.orgId)).toBe(await heldBytes(ws.orgId));
   });
 });
 

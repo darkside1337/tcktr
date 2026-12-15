@@ -92,8 +92,12 @@ export async function inspectStoredObject(input: {
   if (!head.ok) {
     throw new Error(`Stored object HEAD failed with HTTP ${head.status}`);
   }
-  const actualSizeBytes = Number(head.headers.get("content-length"));
-  if (!Number.isFinite(actualSizeBytes) || actualSizeBytes < 0) {
+  const contentLength = head.headers.get("content-length")?.trim();
+  if (!contentLength || !/^\d+$/.test(contentLength)) {
+    throw new Error("Stored object HEAD did not report a valid length");
+  }
+  const actualSizeBytes = Number(contentLength);
+  if (!Number.isSafeInteger(actualSizeBytes)) {
     throw new Error("Stored object HEAD did not report a valid length");
   }
 
@@ -130,7 +134,11 @@ export async function inspectStoredObject(input: {
     leadingBytes = new Uint8Array(await ranged.arrayBuffer()).subarray(0, 4096);
   }
 
-  if (!matchesMagicBytes(input.contentType, leadingBytes)) {
+  if (
+    !matchesMagicBytes(input.contentType, leadingBytes, {
+      trailingBytesTruncated: actualSizeBytes > leadingBytes.length,
+    })
+  ) {
     return { status: "type-mismatch" };
   }
   return { status: "ok", sizeBytes: actualSizeBytes };

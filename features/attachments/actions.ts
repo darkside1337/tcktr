@@ -26,6 +26,7 @@ import {
 } from "./mutations";
 import {
   attachmentIntentInputSchema,
+  isExistingAttachmentIdsTooMany,
   type AttachmentRemoveActionResult,
   type AttachmentUploadActionResult,
   type AttachmentUploadIntentInput,
@@ -213,6 +214,19 @@ export async function requestAttachmentUploadAction(input: {
     }
     const parsedFile = attachmentIntentInputSchema.safeParse(file);
     if (!parsedFile.success) {
+      if (
+        isExistingAttachmentIdsTooMany(
+          parsedFile.error,
+          file.existingAttachmentIds,
+        )
+      ) {
+        return {
+          status: "error",
+          code: "rejected",
+          reason: "too-many",
+          notice: TOO_MANY_NOTICE,
+        };
+      }
       return uploadFailure();
     }
 

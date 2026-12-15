@@ -61,11 +61,37 @@ describe("matchesMagicBytes", () => {
     );
   });
 
-  it("accepts a valid multibyte sequence split at the prefix boundary", () => {
-    // "é" is 0xc3 0xa9; cut off the continuation byte.
-    expect(matchesMagicBytes("text/plain", bytes(0x61, 0xc3))).toBe(true);
-    // "✓" is 3 bytes; keep only the first two.
-    expect(matchesMagicBytes("text/plain", bytes(0x61, 0xe2, 0x9c))).toBe(true);
+  it("rejects truncated UTF-8 at EOF when the probe covers the whole object", () => {
+    // "é" is 0xc3 0xa9; the object ends after the lead byte.
+    expect(matchesMagicBytes("text/plain", bytes(0x61, 0xc3))).toBe(false);
+    // "✓" is 3 bytes; the object ends after two bytes.
+    expect(matchesMagicBytes("text/plain", bytes(0x61, 0xe2, 0x9c))).toBe(
+      false,
+    );
+    expect(
+      matchesMagicBytes("text/plain", bytes(0x61, 0xc3), {
+        trailingBytesTruncated: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("accepts a valid multibyte sequence split at a truncated probe boundary", () => {
+    // Only a ranged prefix cut at the probe limit may end mid-character.
+    expect(
+      matchesMagicBytes("text/plain", bytes(0x61, 0xc3), {
+        trailingBytesTruncated: true,
+      }),
+    ).toBe(true);
+    expect(
+      matchesMagicBytes("text/plain", bytes(0x61, 0xe2, 0x9c), {
+        trailingBytesTruncated: true,
+      }),
+    ).toBe(true);
+    expect(
+      matchesMagicBytes("text/plain", textBytes("complete ✓"), {
+        trailingBytesTruncated: true,
+      }),
+    ).toBe(true);
   });
 
   it("rejects empty text", () => {

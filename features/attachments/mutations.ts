@@ -28,6 +28,7 @@ import {
 } from "./domain/validation";
 import {
   attachmentIntentInputSchema,
+  isExistingAttachmentIdsTooMany,
   type AttachmentContentType,
   type AttachmentSummary,
   type AttachmentUploadIntentInput,
@@ -232,6 +233,11 @@ export async function createAttachmentUpload(
   }
   const parsed = attachmentIntentInputSchema.safeParse(input);
   if (!parsed.success) {
+    if (
+      isExistingAttachmentIdsTooMany(parsed.error, raw.existingAttachmentIds)
+    ) {
+      throw new AttachmentRejectedError("too-many");
+    }
     throw new ValidationError(
       parsed.error.issues[0]?.message ?? "Invalid attachment input",
     );
@@ -377,9 +383,6 @@ export async function verifyAttachmentUpload(
   if (row.status === "available") {
     return summaryOf(row);
   }
-  if (row.status === "pending" && row.verified_at !== null) {
-    return summaryOf(row);
-  }
   if (row.status !== "pending") {
     throw new NotFoundError();
   }
@@ -416,6 +419,9 @@ export async function verifyAttachmentUpload(
 
   if (isStale(row.created_at)) {
     await discardAndThrow(new NotFoundError("Attachment upload expired"));
+  }
+  if (row.verified_at !== null) {
+    return summaryOf(row);
   }
 
   const inspection = await inspectObject({
@@ -552,12 +558,18 @@ export async function reapAttachments(
     attempted += 1;
     try {
       await deleteObject(row.storage_path);
-      await withUserTransaction(null, async (tx) => {
-        await tx.execute(
-          sql`select private.reclaim_expired_attachment(${row.storage_path})`,
+      const reclaimedNow = await withUserTransaction(null, async (tx) => {
+        const result = await tx.execute<{ reclaimed: boolean }>(
+          sql`select private.reclaim_expired_attachment(${row.storage_path}) as reclaimed`,
+          "objects",
         );
+        return result[0]?.reclaimed === true;
       });
-      reclaimed += 1;
+      // A concurrent reaper may have already reclaimed the row after its
+      // object delete; that false result is idempotent success, not a count.
+      if (reclaimedNow) {
+        reclaimed += 1;
+      }
     } catch {
       failed += 1;
     }

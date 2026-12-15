@@ -418,6 +418,49 @@ describe("createAttachmentUpload", () => {
     expect(exact.upload.bucket).toBe("attachments");
   });
 
+  it("maps more than five existing attachment ids to too-many before minting", async () => {
+    const ws = await seedWorkspace();
+    const six = Array.from({ length: 6 }, () => randomUUID());
+    const mint = mockMint();
+    await expect(
+      createAttachmentUpload(
+        claimsFor(ws.customerAId),
+        ws.orgId,
+        {
+          originalFilename: "sixth.txt",
+          contentType: "text/plain",
+          sizeBytes: 10,
+          existingAttachmentIds: six,
+        },
+        { mintUpload: mint, deleteObject: vi.fn(async () => undefined) },
+      ),
+    ).rejects.toMatchObject({
+      name: "AttachmentRejectedError",
+      reason: "too-many",
+    });
+    expect(mint).not.toHaveBeenCalled();
+
+    const malformedMint = mockMint();
+    await expect(
+      createAttachmentUpload(
+        claimsFor(ws.customerAId),
+        ws.orgId,
+        {
+          originalFilename: "malformed.txt",
+          contentType: "text/plain",
+          sizeBytes: 10,
+          existingAttachmentIds: [...six.slice(0, 5), "not-a-uuid"],
+        },
+        {
+          mintUpload: malformedMint,
+          deleteObject: vi.fn(async () => undefined),
+        },
+      ),
+    ).rejects.toBeInstanceOf(ValidationError);
+    expect(malformedMint).not.toHaveBeenCalled();
+    expect(await quotaOf(ws.orgId)).toBe(0);
+  });
+
   it("rejects invalid, other-user and non-pending existing attachment ids as ValidationError", async () => {
     const ws = await seedWorkspace();
     const mine = await createIntent(ws, ws.customerAId);
@@ -921,6 +964,81 @@ describe("verifyAttachmentUpload", () => {
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
+  it("discards stale verified pending rows instead of returning uploaded", async () => {
+    const ws = await seedWorkspace();
+    const staleId = randomUUID();
+    await postgres.query(
+      `insert into public.message_attachments
+         (id, organization_id, uploaded_by, storage_path, original_filename,
+          content_type, size_bytes, status, created_at)
+       values ($1, $2, $3, $4, 'stale-verified.txt', 'text/plain', 10, 'pending',
+               now() - interval '25 hours')`,
+      [staleId, ws.orgId, ws.customerAId, staleId],
+    );
+    await postgres.query(
+      "update public.message_attachments set verified_at = now() where id = $1",
+      [staleId],
+    );
+    expect(await quotaOf(ws.orgId)).toBe(10);
+
+    const inspect = vi.fn(async () => ({
+      status: "ok" as const,
+      sizeBytes: 10,
+    }));
+    const deleteObject = vi.fn(async () => undefined);
+    await expect(
+      verifyAttachmentUpload(claimsFor(ws.customerAId), ws.orgId, staleId, {
+        inspectObject: inspect,
+        deleteObject,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(inspect).not.toHaveBeenCalled();
+    expect(deleteObject).toHaveBeenCalledWith(staleId);
+    expect((await attachmentRow(staleId))?.status).toBe("reclaimed");
+    expect(await quotaOf(ws.orgId)).toBe(0);
+
+    const staleDeleteFails = randomUUID();
+    await postgres.query(
+      `insert into public.message_attachments
+         (id, organization_id, uploaded_by, storage_path, original_filename,
+          content_type, size_bytes, status, created_at)
+       values ($1, $2, $3, $4, 'stale-verified-del.txt', 'text/plain', 20, 'pending',
+               now() - interval '25 hours')`,
+      [staleDeleteFails, ws.orgId, ws.customerAId, staleDeleteFails],
+    );
+    await postgres.query(
+      "update public.message_attachments set verified_at = now() where id = $1",
+      [staleDeleteFails],
+    );
+    const failingInspect = vi.fn(async () => ({
+      status: "ok" as const,
+      sizeBytes: 20,
+    }));
+    await expect(
+      verifyAttachmentUpload(
+        claimsFor(ws.customerAId),
+        ws.orgId,
+        staleDeleteFails,
+        {
+          inspectObject: failingInspect,
+          deleteObject: vi.fn(async () => {
+            throw new Error("delete failed");
+          }),
+        },
+      ),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(failingInspect).not.toHaveBeenCalled();
+    expect((await attachmentRow(staleDeleteFails))?.status).toBe("expired");
+    expect(await quotaOf(ws.orgId)).toBe(20);
+
+    const reaped = await reapAttachments({
+      deleteObject: vi.fn(async () => undefined),
+    });
+    expect(reaped).toEqual({ attempted: 1, reclaimed: 1, failed: 0 });
+    expect((await attachmentRow(staleDeleteFails))?.status).toBe("reclaimed");
+    expect(await quotaOf(ws.orgId)).toBe(0);
+  });
+
   it("returns NotFound when another user or tenant tries to verify, and requires auth", async () => {
     const ws = await seedWorkspace();
     const created = await createIntent(ws, ws.customerAId);
@@ -1070,8 +1188,11 @@ describe("reapAttachments", () => {
       reapAttachments({ deleteObject: deleting }),
       reapAttachments({ deleteObject: deleting }),
     ]);
-    expect(first).toEqual({ attempted: 1, reclaimed: 1, failed: 0 });
-    expect(second).toEqual({ attempted: 1, reclaimed: 1, failed: 0 });
+    expect(first.attempted).toBe(1);
+    expect(second.attempted).toBe(1);
+    expect(first.failed).toBe(0);
+    expect(second.failed).toBe(0);
+    expect([first.reclaimed, second.reclaimed].sort()).toEqual([0, 1]);
     expect((await attachmentRow(oldId))?.status).toBe("reclaimed");
     expect(await quotaOf(ws.orgId)).toBe(0);
   });

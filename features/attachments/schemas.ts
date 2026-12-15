@@ -51,6 +51,27 @@ export const attachmentIntentInputSchema: z.ZodType<AttachmentUploadIntentInput>
       .max(ATTACHMENT_MAX_FILES_PER_MESSAGE),
   });
 
+export function isExistingAttachmentIdsTooMany(
+  error: {
+    issues: readonly { code: string; path: readonly PropertyKey[] }[];
+  },
+  existingAttachmentIds: unknown,
+): boolean {
+  return (
+    Array.isArray(existingAttachmentIds) &&
+    existingAttachmentIds.every(
+      (id) => typeof id === "string" && z.uuid().safeParse(id).success,
+    ) &&
+    error.issues.length > 0 &&
+    error.issues.every(
+      (issue) =>
+        issue.code === "too_big" &&
+        issue.path.length === 1 &&
+        issue.path[0] === "existingAttachmentIds",
+    )
+  );
+}
+
 export type AttachmentUploadTarget = {
   bucket: string;
   path: string;

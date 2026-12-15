@@ -216,6 +216,25 @@ describe("replyAction attachmentIds", () => {
     expect(mocks.createReply).not.toHaveBeenCalled();
   });
 
+  it("rejects more than five attachmentIds before authenticating", async () => {
+    const tooMany = form();
+    for (let index = 0; index < 6; index += 1) {
+      tooMany.append(
+        "attachmentIds",
+        `a1500000-0000-4000-8000-00000000000${index}`,
+      );
+    }
+    const state = await replyAction(idle, tooMany);
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      notice: "Check your reply and try again.",
+      fieldErrors: {},
+    });
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.createReply).not.toHaveBeenCalled();
+  });
+
   it("maps a send-time attachment rejection to the validation notice", async () => {
     mocks.createReply.mockRejectedValue(
       new AttachmentRejectedError("signature"),

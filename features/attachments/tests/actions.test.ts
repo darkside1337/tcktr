@@ -188,6 +188,40 @@ describe("requestAttachmentUploadAction", () => {
     expect(mocks.mintUploadTarget).not.toHaveBeenCalled();
   });
 
+  it("maps more than five existing attachment ids to too-many before auth", async () => {
+    const six = Array.from(
+      { length: 6 },
+      (_, index) => `a9300000-0000-4000-8000-00000000000${index + 1}`,
+    );
+    const state = await requestAttachmentUploadAction({
+      orgSlug: "northwind",
+      file: validFile({ existingAttachmentIds: six }),
+    });
+    expect(state).toEqual({
+      status: "error",
+      code: "rejected",
+      reason: "too-many",
+      notice: NOTICES["too-many"],
+    });
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.createAttachmentUpload).not.toHaveBeenCalled();
+    expect(mocks.mintUploadTarget).not.toHaveBeenCalled();
+
+    const malformed = await requestAttachmentUploadAction({
+      orgSlug: "northwind",
+      file: validFile({
+        existingAttachmentIds: [...six.slice(0, 5), "not-a-uuid"],
+      }),
+    });
+    expect(malformed).toEqual({
+      status: "error",
+      code: "failed",
+      notice: NOTICES.upload,
+    });
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.createAttachmentUpload).not.toHaveBeenCalled();
+  });
+
   it("maps every copy-contract notice and code", async () => {
     const reasons = [
       "type",

@@ -39,8 +39,9 @@ function mapAuthor(
 }
 
 // P-11's public thread. Visibility and tenant are explicit as well as enforced
-// by RLS; internal notes and attachment fields are never selected. S-05 extends
-// this module with replies.
+// by RLS; internal notes and storage paths are never selected, while available
+// attachment summaries are joined per message. S-05 extends this module with
+// replies.
 export async function listPublicMessages(
   verifiedClaims: VerifiedClaims | null,
   organizationId: string,
