@@ -302,7 +302,7 @@ flowchart TD
   B -->|"No"| C["Row rejected with reason; Remove"] --> A
   B -->|"Yes"| Q{"Quota available?"}
   Q -->|"No"| R["Quota notice; Remove"] --> A
-  Q -->|"Yes"| D["Reserve quota; mint signed upload; upload bytes"]
+  Q -->|"Yes"| D["Reserve quota; upload bytes with user session"]
   D --> E{"Signature valid?"}
   E -->|"No"| C
   E -->|"Yes"| F{"Message visibility"}
