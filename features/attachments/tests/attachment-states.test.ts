@@ -521,6 +521,7 @@ describe("AttachmentRow", () => {
     );
     expect(html).toContain("quarterly report.pdf");
     expect(html).toContain("1.5 KB");
+    expect(html).toContain(">(1.5 KB)</span>");
     expect(html).not.toContain("secret/path.pdf");
     expect(html).not.toContain("storagePath");
     expect(html).not.toContain("storage_path");

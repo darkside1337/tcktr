@@ -21,8 +21,8 @@ export function AttachmentRow({
     >
       <span className="min-w-0 break-all font-medium">
         {attachment.originalFilename}
-      </span>
-      <span className="shrink-0 text-muted-foreground">{size}</span>
+      </span>{" "}
+      <span className="shrink-0 text-muted-foreground">({size})</span>
     </a>
   );
 }
