@@ -11,6 +11,7 @@ import {
   IneligibleAssigneeError,
   RateLimitError,
   UnauthenticatedError,
+  ValidationError,
   VersionConflictError,
 } from "../../lib/observability/errors";
 import { formatRetryAfterMinutes } from "../../lib/rate-limit";
@@ -95,6 +96,14 @@ function readValues(formData: FormData): TicketFormValues {
   };
 }
 
+function readAttachmentIds(formData: FormData): string[] | undefined {
+  const values = formData.getAll("attachmentIds");
+  if (values.length === 0) {
+    return undefined;
+  }
+  return values.map((value) => (typeof value === "string" ? value : ""));
+}
+
 function fieldErrorsFromIssues(
   issues: { path: PropertyKey[]; message: string }[],
 ): TicketFieldErrors {
@@ -127,6 +136,7 @@ export async function createTicketAction(
   formData: FormData,
 ): Promise<CreateTicketActionState> {
   const values = readValues(formData);
+  const attachmentIds = readAttachmentIds(formData);
   let created!: Awaited<ReturnType<typeof createTicket>>;
   let organizationSlug!: string;
 
@@ -135,6 +145,7 @@ export async function createTicketAction(
       subject: values.subject,
       description: values.description,
       idempotencyKey: values.idempotencyKey,
+      ...(attachmentIds !== undefined ? { attachmentIds } : {}),
     });
     if (!parsed.success) {
       return errorState(
@@ -180,6 +191,9 @@ export async function createTicketAction(
     }
     if (error instanceof ForbiddenError) {
       return errorState("forbidden", values, CREATE_FAILURE_NOTICE);
+    }
+    if (error instanceof ValidationError) {
+      return errorState("validation", values, VALIDATION_SUMMARY_NOTICE);
     }
 
     return errorState("unknown", values, CREATE_FAILURE_NOTICE);

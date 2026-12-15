@@ -1,0 +1,128 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b067f4ff-e501-469b-a59c-f5adbfd4a588",
+  "prevIds": ["c303de4c-0140-4f46-9753-a31110f0f171"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "message_attachments",
+        "verified_at"
+      ],
+      "writes": [
+        "s|col|public.message_attachments.verified_at",
+        "n|col|public.message_attachments.verified_at",
+        "e|col|public.message_attachments.verified_at"
+      ],
+      "reads": ["n|tbl|public.message_attachments", "n|sch|public"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "message_attachments"],
+      "writes": [
+        "s|fk|public.message_attachments.message_attachments_organization_id_organizations_id_fkey",
+        "n|fk|public.message_attachments.message_attachments_organization_id_organizations_id_fkey",
+        "e|fk|public.message_attachments.message_attachments_organization_id_organizations_id_fkey",
+        "n|con|public.message_attachments.message_attachments_organization_id_organizations_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.message_attachments",
+        "n|sch|public",
+        "n|tbl|public.organizations",
+        "n|sch|public",
+        "n|col|public.message_attachments.organization_id",
+        "n|col|public.organizations.id",
+        "e|uniqueness|public.organizations.id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "message_attachments"],
+      "writes": [
+        "s|ck|public.message_attachments.message_attachments_original_filename_check",
+        "n|ck|public.message_attachments.message_attachments_original_filename_check",
+        "e|ck|public.message_attachments.message_attachments_original_filename_check",
+        "n|con|public.message_attachments.message_attachments_original_filename_check"
+      ],
+      "reads": [
+        "n|tbl|public.message_attachments",
+        "n|sch|public",
+        "n|col|public.message_attachments.original_filename"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "message_attachments"],
+      "writes": [
+        "s|ck|public.message_attachments.message_attachments_available_verified_check",
+        "n|ck|public.message_attachments.message_attachments_available_verified_check",
+        "e|ck|public.message_attachments.message_attachments_available_verified_check",
+        "n|con|public.message_attachments.message_attachments_available_verified_check"
+      ],
+      "reads": [
+        "n|tbl|public.message_attachments",
+        "n|sch|public",
+        "n|col|public.message_attachments.status",
+        "n|col|public.message_attachments.verified_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "message_attachments",
+        "name": "verified_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "message_attachments",
+        "name": "message_attachments_organization_id_organizations_id_fkey",
+        "nameExplicit": true,
+        "columns": ["organization_id"],
+        "schemaTo": "public",
+        "tableTo": "organizations",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "message_attachments",
+        "name": "message_attachments_original_filename_check",
+        "value": "char_length(btrim(\"original_filename\")) between 1 and 255",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "message_attachments",
+        "name": "message_attachments_available_verified_check",
+        "value": "\"status\" <> 'available' or \"verified_at\" is not null",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

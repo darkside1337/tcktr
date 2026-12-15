@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  AttachmentRejectedError,
   ConflictError,
   ForbiddenError,
   NotFoundError,
@@ -163,6 +164,75 @@ describe("replyAction success", () => {
       visibility: "internal",
       reopened: false,
     });
+  });
+});
+
+describe("replyAction attachmentIds", () => {
+  it("reads repeated attachmentIds fields into the createReply input", async () => {
+    const attachmentA = "a1500000-0000-4000-8000-000000000001";
+    const attachmentB = "a1500000-0000-4000-8000-000000000002";
+    const formData = form();
+    formData.append("attachmentIds", attachmentA);
+    formData.append("attachmentIds", attachmentB);
+
+    const state = await replyAction(idle, formData);
+
+    expect(state).toEqual({
+      status: "sent",
+      messageId: MESSAGE_ID,
+      visibility: "public",
+      reopened: false,
+    });
+    expect(mocks.createReply).toHaveBeenCalledWith(
+      { sub: user.id, claims: { sub: user.id } },
+      ORGANIZATION_ID,
+      TICKET_ID,
+      {
+        body: BODY,
+        visibility: "public",
+        idempotencyKey: IDEMPOTENCY_KEY,
+        version: 1,
+        attachmentIds: [attachmentA, attachmentB],
+      },
+    );
+  });
+
+  it("rejects malformed attachmentIds before authenticating and preserves values", async () => {
+    const malformed = form();
+    malformed.append("attachmentIds", "not-a-uuid");
+    const state = await replyAction(idle, malformed);
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      notice: "Check your reply and try again.",
+      fieldErrors: {},
+      values: {
+        body: BODY,
+        visibility: "public",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.createReply).not.toHaveBeenCalled();
+  });
+
+  it("maps a send-time attachment rejection to the validation notice", async () => {
+    mocks.createReply.mockRejectedValue(
+      new AttachmentRejectedError("signature"),
+    );
+    const state = await replyAction(idle, form({ body: "Keep my draft" }));
+    expect(state).toEqual({
+      status: "error",
+      code: "validation",
+      notice: "Check your reply and try again.",
+      fieldErrors: {},
+      values: {
+        body: "Keep my draft",
+        visibility: "public",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 });
 

@@ -288,6 +288,8 @@ describe("createTicket", () => {
       subject: "Original subject",
       status: "open",
       createdAt: first.createdAt,
+      messageId: first.messageId,
+      attachments: [],
     });
 
     expect(await ticketRowsFor(first.id)).toHaveLength(1);

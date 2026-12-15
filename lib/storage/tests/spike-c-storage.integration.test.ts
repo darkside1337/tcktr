@@ -384,7 +384,12 @@ describe("Spike C local storage", () => {
       }>(
         `select policyname, cmd, roles from pg_policies
           where schemaname = 'storage' and tablename = 'objects'
+            and (
+              coalesce(qual, '') like '%' || $1 || '%'
+              or coalesce(with_check, '') like '%' || $1 || '%'
+            )
           order by policyname`,
+        [tempBucket],
       );
       evidence.storageObjectPoliciesBefore = policiesBefore.rows;
       const insertPoliciesBefore = policiesBefore.rows.filter(
