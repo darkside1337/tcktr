@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { InlineNotice } from "../../../components/shared/inline-notice";
+import { buttonVariants } from "../../../components/ui/button";
 import { AttachmentHiddenInputs } from "../../attachments/components/attachment-hidden-inputs";
 import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
 import {
@@ -22,9 +23,6 @@ import { ReplyComposer } from "./reply-composer";
 import { ReplyComposerExpired } from "./reply-composer-saved";
 
 const INITIAL_STATE: ReplyActionState = { status: "idle" };
-
-const NOTICE_LINK =
-  "font-medium text-foreground underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 function signInHrefForCurrentUrl(): string {
   const next = `${window.location.pathname}${window.location.search}`;
@@ -64,7 +62,8 @@ export function ReplyComposerLive({
   });
   const [idempotencyKey, setIdempotencyKey] = useState(initialIdempotencyKey);
   const [attachmentAnnouncement, setAttachmentAnnouncement] = useState("");
-  const [cancelling, setCancelling] = useState(false);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [expiredSeen, setExpiredSeen] = useState(false);
   const publicRef = useRef<HTMLTextAreaElement>(null);
   const internalRef = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -141,22 +140,6 @@ export function ReplyComposerLive({
     setDrafts((current) => ({ ...current, [visibility]: value }));
   }
 
-  async function handleCancel() {
-    if (cancelling) return;
-    const panel = active;
-    const uploads = uploadsByVisibility[panel];
-    setCancelling(true);
-    uploads.abortAll();
-    try {
-      await uploads.removeAllServerRows();
-    } finally {
-      setCancelling(false);
-    }
-    setDrafts((current) => ({ ...current, [panel]: "" }));
-    uploads.clearLocal();
-    refs[panel].current?.focus();
-  }
-
   // Enter sends the active panel's draft through the same form as the button;
   // Shift+Enter falls through to the textarea's newline. While held, Enter is
   // swallowed so the draft stays byte-identical.
@@ -173,21 +156,40 @@ export function ReplyComposerLive({
 
   const expired = state.status === "error" && state.code === "unauthenticated";
 
+  // Capture the save time at the unauthenticated transition (adjusted
+  // during render, per React's guidance) so the saved reply card shows
+  // when the draft was kept; cleared once no longer expired.
+  if (expired !== expiredSeen) {
+    setExpiredSeen(expired);
+    setSavedAt(expired ? new Date().toISOString() : null);
+  }
+
+  // Conflict is a warning panel above the composer whose solid primary is
+  // the screen's only primary while Send reply is held. Other send errors
+  // keep the plain notice in the same slot. Status/priority conflict
+  // notices stay in their controls, not here.
+  const conflictNotice =
+    state.status === "error" && state.code === "conflict" ? (
+      <InlineNotice
+        tone="error"
+        panel
+        title={state.notice}
+        action={
+          <a data-reply-review href={reviewHref} className={buttonVariants()}>
+            Review the latest
+          </a>
+        }
+      >
+        {state.body}
+      </InlineNotice>
+    ) : null;
+
   const sendNotice =
-    state.status === "error" ? (
+    state.status === "error" && state.code !== "conflict" ? (
       <InlineNotice
         tone={state.code === "closed" ? "warning" : "error"}
         title={state.notice}
-      >
-        {conflict ? (
-          <>
-            {state.body ? `${state.body} ` : null}
-            <a data-reply-review href={reviewHref} className={NOTICE_LINK}>
-              Review the latest
-            </a>
-          </>
-        ) : undefined}
-      </InlineNotice>
+      />
     ) : null;
 
   const sessionNotice = attachmentSessionExpired ? (
@@ -214,6 +216,7 @@ export function ReplyComposerLive({
         {expired ? (
           <ReplyComposerExpired
             draft={state.values.body}
+            savedAt={savedAt ?? undefined}
             signInHref={signInHrefForCurrentUrl()}
             destinationHref={`/o/${orgSlug}/tickets`}
             destinationLabel="Go to the queue"
@@ -225,7 +228,6 @@ export function ReplyComposerLive({
             pending={pending}
             held={held}
             heldByUploads={activePanelUploading}
-            cancelDisabled={conflict || cancelling}
             bodyError={
               state.status === "error" ? state.fieldErrors.body : undefined
             }
@@ -233,22 +235,21 @@ export function ReplyComposerLive({
               public: publicUploads.files,
               internal: internalUploads.files,
             }}
-            attachmentsDisabled={pending || cancelling}
+            attachmentsDisabled={pending || conflict}
             onAddFiles={(visibility, files) => {
               uploadsByVisibility[visibility].addFiles(files);
             }}
-            onRemoveAttachment={(visibility, key) => {
-              void uploadsByVisibility[visibility].remove(key);
-            }}
+            onRemoveAttachment={(visibility, key) =>
+              uploadsByVisibility[visibility].remove(key)
+            }
             onRetryAttachment={(visibility, key) => {
               void uploadsByVisibility[visibility].retry(key);
             }}
             onActiveChange={handleActiveChange}
             onDraftChange={handleDraftChange}
-            onCancel={handleCancel}
             onKeyDown={handleKeyDown}
             textareaRefs={refs}
-            notice={sendNotice ?? sessionNotice}
+            notice={conflictNotice ?? sendNotice ?? sessionNotice}
           />
         )}
       </form>

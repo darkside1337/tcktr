@@ -1,6 +1,7 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../db/client";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { ensureProfile, type ProfileUser } from "../ensure-profile";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -11,11 +12,17 @@ if (!directDatabaseUrl) {
   );
 }
 
+const run = createIntegrationRun("ensure-profile");
+
 const ids = {
-  fullName: "90000000-0000-4000-8000-000000000011",
-  emailOnly: "90000000-0000-4000-8000-000000000012",
-  noName: "90000000-0000-4000-8000-000000000013",
+  fullName: run.uuid(),
+  emailOnly: run.uuid(),
+  noName: run.uuid(),
 } as const;
+
+for (const id of Object.values(ids)) {
+  run.trackProfile(id);
+}
 
 let postgres: pg.Client;
 
@@ -28,21 +35,13 @@ function profileUser(overrides: Partial<ProfileUser>): ProfileUser {
   };
 }
 
-async function cleanProfiles() {
-  await postgres.query(
-    `delete from public.profiles where id = any($1::uuid[])`,
-    [[ids.fullName, ids.emailOnly, ids.noName]],
-  );
-}
-
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  await cleanProfiles();
 });
 
 afterAll(async () => {
-  await cleanProfiles();
+  await run.cleanup({ db: postgres });
   await postgres?.end();
   await getPool().end();
 });

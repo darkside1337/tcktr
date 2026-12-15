@@ -1,5 +1,4 @@
-import { randomUUID } from "node:crypto";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { type SupabaseClient } from "@supabase/supabase-js";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -8,28 +7,20 @@ import {
   inspectStoredObject,
   mintDownloadUrl,
 } from "../index";
+import { insertPendingAttachment } from "../../../tests/support/attachments";
 import {
-  insertPendingAttachment,
-  makeRunId,
-} from "../../../tests/support/attachments";
-import {
-  deleteRunAttachmentObjects,
-  deleteRunOwnedRows,
-  findRunAttachmentPaths,
-} from "../../../tests/support/cleanup";
-import { createAuthenticatedAuthUser } from "../../../tests/support/auth-users";
+  createIntegrationAdminClient,
+  createIntegrationRun,
+} from "../../../tests/support/integration-run";
 import { requiredEnv } from "../../../tests/support/env";
 
 const supabaseUrl = requiredEnv("NEXT_PUBLIC_SUPABASE_URL").replace(/\/+$/, "");
 const publishableKey = requiredEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
-const secretKey = requiredEnv("SUPABASE_SECRET_KEY");
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 const storageUrl = `${new URL(supabaseUrl).origin}/storage/v1`;
-const RUN_ID = makeRunId();
+const run = createIntegrationRun("s08-storage");
 
-const admin = createClient(supabaseUrl, secretKey, {
-  auth: { autoRefreshToken: false, persistSession: false },
-});
+const admin = createIntegrationAdminClient();
 
 let postgres: pg.Client;
 
@@ -41,8 +32,6 @@ type TestUser = {
   client: SupabaseClient;
 };
 
-const createdPaths: string[] = [];
-const createdUserIds: string[] = [];
 let organizationId = "";
 let userA: TestUser;
 let userB: TestUser;
@@ -99,15 +88,7 @@ async function uploadAuthenticated(input: {
 }
 
 async function createTestUser(key: string): Promise<TestUser> {
-  return createAuthenticatedAuthUser({
-    emailPrefix: `s08-storage-${RUN_ID}`,
-    key,
-    randomSuffixLength: 8,
-    makePassword: () => `S08Storage!${randomUUID()}`,
-    supabaseUrl,
-    publishableKey,
-    onCreated: (id) => createdUserIds.push(id),
-  });
+  return run.createAuthenticatedUser({ key });
 }
 
 async function insertPending(input: {
@@ -126,7 +107,10 @@ async function insertPending(input: {
     contentType: input.contentType ?? "image/png",
     sizeBytes: input.sizeBytes ?? 1024,
     createdAt: input.createdAt ?? new Date(),
-    onInserted: (id) => createdPaths.push(id),
+    onInserted: (id) => {
+      run.trackAttachmentPath(id);
+      run.track("message_attachments", id);
+    },
   });
 }
 
@@ -158,7 +142,8 @@ async function storedRowExists(path: string): Promise<boolean> {
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  organizationId = randomUUID();
+  organizationId = run.uuid();
+  run.trackOrganization(organizationId);
   userA = await createTestUser("a");
   userB = await createTestUser("b");
 
@@ -166,13 +151,17 @@ beforeAll(async () => {
     "insert into public.profiles (id, display_name) values ($1, 'Storage A'), ($2, 'Storage B')",
     [userA.id, userB.id],
   );
+  run.trackProfile(userA.id);
+  run.trackProfile(userB.id);
+  const organizationSlug = run.slug("org");
+  run.track("organization_slugs", organizationSlug);
   await postgres.query(
     "insert into public.organizations (id, name, slug) values ($1, $2, $3)",
-    [organizationId, `s08-storage-${RUN_ID}`, `s08-storage-${RUN_ID}`],
+    [organizationId, organizationSlug, organizationSlug],
   );
   await postgres.query(
     "insert into public.organization_slugs (slug, organization_id) values ($1, $2)",
-    [`s08-storage-${RUN_ID}`, organizationId],
+    [organizationSlug, organizationId],
   );
   await postgres.query(
     `insert into public.memberships (organization_id, user_id, role, status) values
@@ -184,24 +173,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
-    const owned = {
-      organizationIds: organizationId ? [organizationId] : [],
-      userIds: createdUserIds,
-    };
-    const dbPaths = postgres
-      ? await findRunAttachmentPaths(postgres, owned).catch(() => [])
-      : [];
-    // Best-effort, as before: storage removal errors do not skip row cleanup.
-    await deleteRunAttachmentObjects(admin, [
-      ...dbPaths,
-      ...createdPaths,
-    ]).catch(() => undefined);
-    if (organizationId) {
-      await deleteRunOwnedRows(postgres, owned);
-    }
-    for (const userId of createdUserIds) {
-      await admin.auth.admin.deleteUser(userId);
-    }
+    await run.cleanup({ db: postgres, admin });
   } finally {
     await postgres?.end();
   }
@@ -229,7 +201,7 @@ describe("attachment bucket", () => {
 
 describe("authenticated direct upload policy", () => {
   it("uploads directly with the user's session JWT and no signed URL", async () => {
-    const path = randomUUID();
+    const path = run.trackAttachmentPath();
     await insertPending({ path, uploadedBy: userA.id, sizeBytes: 1024 });
 
     const uploaded = await uploadAuthenticated({
@@ -258,7 +230,7 @@ describe("authenticated direct upload policy", () => {
   });
 
   it("rejects upload after the reservation is rejected or deleted", async () => {
-    const expiredPath = randomUUID();
+    const expiredPath = run.trackAttachmentPath();
     await insertPending({
       path: expiredPath,
       uploadedBy: userA.id,
@@ -279,7 +251,7 @@ describe("authenticated direct upload policy", () => {
     expect(expired.body).toContain("row-level security policy");
     expect(await storedRowExists(expiredPath)).toBe(false);
 
-    const reclaimedPath = randomUUID();
+    const reclaimedPath = run.trackAttachmentPath();
     await insertPending({
       path: reclaimedPath,
       uploadedBy: userA.id,
@@ -303,7 +275,7 @@ describe("authenticated direct upload policy", () => {
     expect(reclaimed.ok).toBe(false);
     expect(reclaimed.body).toContain("row-level security policy");
 
-    const deletedPath = randomUUID();
+    const deletedPath = run.trackAttachmentPath();
     await insertPending({
       path: deletedPath,
       uploadedBy: userA.id,
@@ -326,7 +298,7 @@ describe("authenticated direct upload policy", () => {
   });
 
   it("enforces the reserved size in the INSERT policy and the 10 MB bucket cap", async () => {
-    const path = randomUUID();
+    const path = run.trackAttachmentPath();
     await insertPending({
       path,
       uploadedBy: userA.id,
@@ -355,7 +327,7 @@ describe("authenticated direct upload policy", () => {
     });
     expect(fits.ok, fits.body).toBe(true);
 
-    const bucketCapPath = randomUUID();
+    const bucketCapPath = run.trackAttachmentPath();
     await insertPending({
       path: bucketCapPath,
       uploadedBy: userA.id,
@@ -374,7 +346,7 @@ describe("authenticated direct upload policy", () => {
   });
 
   it("rejects uploading to another user's reservation path", async () => {
-    const path = randomUUID();
+    const path = run.trackAttachmentPath();
     await insertPending({ path, uploadedBy: userB.id, sizeBytes: 1024 });
     const result = await uploadAuthenticated({
       path,
@@ -389,7 +361,7 @@ describe("authenticated direct upload policy", () => {
   });
 
   it("does not overwrite an existing object with upsert false or true (no UPDATE policy)", async () => {
-    const path = randomUUID();
+    const path = run.trackAttachmentPath();
     await insertPending({ path, uploadedBy: userA.id, sizeBytes: 1024 });
     const first = await uploadAuthenticated({
       path,
@@ -426,7 +398,7 @@ describe("authenticated direct upload policy", () => {
   });
 
   it("rejects a MIME mismatch in the policy before the server verification", async () => {
-    const path = randomUUID();
+    const path = run.trackAttachmentPath();
     await insertPending({
       path,
       uploadedBy: userA.id,
@@ -458,7 +430,7 @@ describe("direct unsigned PUT matrix", () => {
         body: bytes,
       });
 
-    const unreserved = randomUUID();
+    const unreserved = run.trackAttachmentPath();
     const unreservedPut = await barePut(
       unreserved,
       PNG_BYTES as Uint8Array<ArrayBuffer>,
@@ -466,7 +438,7 @@ describe("direct unsigned PUT matrix", () => {
     expect(unreservedPut.ok).toBe(false);
     expect(unreservedPut.body).toContain("row-level security policy");
 
-    const otherPath = randomUUID();
+    const otherPath = run.trackAttachmentPath();
     await insertPending({ path: otherPath, uploadedBy: userB.id });
     const otherPut = await barePut(
       otherPath,
@@ -475,7 +447,7 @@ describe("direct unsigned PUT matrix", () => {
     expect(otherPut.ok).toBe(false);
     expect(otherPut.body).toContain("row-level security policy");
 
-    const oldPath = randomUUID();
+    const oldPath = run.trackAttachmentPath();
     await insertPending({
       path: oldPath,
       uploadedBy: userA.id,
@@ -493,7 +465,7 @@ describe("direct unsigned PUT matrix", () => {
 
 describe("signed download and inspection", () => {
   it("downloads through an absolute 60 s URL with attachment disposition", async () => {
-    const path = randomUUID();
+    const path = run.trackAttachmentPath();
     await insertPending({
       path,
       uploadedBy: userA.id,
@@ -536,7 +508,7 @@ describe("signed download and inspection", () => {
       filename?: string;
       bypassPolicy?: boolean;
     }) => {
-      const path = randomUUID();
+      const path = run.trackAttachmentPath();
       await insertPending({
         path,
         uploadedBy: userA.id,
@@ -658,7 +630,7 @@ describe("signed download and inspection", () => {
 
     await expect(
       inspectStoredObject({
-        path: randomUUID(),
+        path: run.trackAttachmentPath(),
         reservedSizeBytes: 1024,
         contentType: "image/png",
       }),
@@ -666,7 +638,7 @@ describe("signed download and inspection", () => {
   });
 
   it("deletes an object and treats a missing object as confirmed deleted", async () => {
-    const path = randomUUID();
+    const path = run.trackAttachmentPath();
     await insertPending({ path, uploadedBy: userA.id });
     expect(
       (

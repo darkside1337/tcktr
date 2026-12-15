@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
+import { canChangeAssignee } from "../../../lib/permissions/matrix";
 import type { StaffRole } from "../../../lib/permissions/roles";
 import {
   QUEUE_PRIORITY,
@@ -10,14 +12,18 @@ import {
 } from "../../tickets/components/queue-labels";
 import type { AssigneeOption } from "../../tickets/schemas";
 import type { StaffTicketDetail } from "../../tickets/queries";
+import type { AttachmentSummary } from "../../attachments/schemas";
 import { AssigneeControlLive } from "./assignee-control-live";
 import { PriorityControlLive } from "./priority-control-live";
+import { RailCloseTicketAction } from "./status-action-live";
 import { StatusControlLive } from "./status-control-live";
 import {
-  CAPTION,
   TicketDetailsBody,
   assigneeName,
+  initials,
 } from "./ticket-details-body";
+
+export { TicketSummary } from "./ticket-details-body";
 
 // Everything P-10's rail controls need from the page. The rail and the sheet
 // each mount their own instances, so each converges from these props.
@@ -29,6 +35,11 @@ export type AssignmentProps = {
   role: StaffRole;
   reviewHref: string;
 };
+
+const CHANGE_ACTION =
+  "inline-flex min-h-6 shrink-0 items-center rounded-md text-[13px] leading-5 font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:text-disabled [@media(pointer:coarse)]:min-h-11";
+
+type RailSection = "assignee" | "priority" | "status";
 
 function assigneeControl(
   ticket: StaffTicketDetail,
@@ -86,112 +97,268 @@ function priorityControl(
   );
 }
 
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
+// The desktop rail's read-only fact values, mirroring the frame rows: the
+// assignee PersonRow (initials avatar plus name), the priority glyph plus
+// word, and the status dot plus word.
+function RailAssigneeValue({ ticket }: { ticket: StaffTicketDetail }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      {ticket.assignee ? (
+        <span
+          aria-hidden="true"
+          className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-container text-[13px] leading-5 font-medium text-foreground"
+        >
+          {initials(ticket.assignee.displayName)}
+        </span>
+      ) : null}
+      <span className="truncate text-[13px] leading-5 font-medium text-foreground">
+        {assigneeName(ticket)}
+      </span>
+    </span>
+  );
+}
+
+function RailPriorityValue({ ticket }: { ticket: StaffTicketDetail }) {
+  const priority = QUEUE_PRIORITY[ticket.priority];
+  const PriorityIcon = priority.icon;
+
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 text-[13px] leading-5 font-medium whitespace-nowrap",
+        priority.className,
+      )}
+    >
+      <PriorityIcon aria-hidden="true" className="size-3 shrink-0" />
+      {priority.label}
+    </span>
+  );
+}
+
+function RailStatusValue({ ticket }: { ticket: StaffTicketDetail }) {
+  const status = QUEUE_STATUS[ticket.status];
+
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-2 text-[13px] leading-5 font-medium whitespace-nowrap",
+        status.className,
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className="size-1.5 shrink-0 rounded-full bg-current"
+      />
+      {status.label}
+    </span>
+  );
 }
 
 // The desktop rail, 280px in the page grid. It is a surface panel, not an
-// inset: sections are separated by the same hairline the page uses.
+// inset: sections are separated by the same hairline the page uses. Sections
+// rest read-only behind a quiet Change; Change expands that section's
+// radiogroup editor in place (focus moves to the checked tile, Escape or
+// Cancel collapses it and returns focus to the Change button). A closed
+// ticket's rail is fully read-only: no Change, no visible Close ticket, and
+// reopening happens only through the closed notice. The rail Close ticket
+// action stays mounted in every status (its form renders only while
+// resolved) so the resolved-to-closed flip can still announce and move
+// focus after the form leaves the tree.
 export function TicketRail({
   ticket,
   assignment,
+  attachments,
 }: {
   ticket: StaffTicketDetail;
   assignment: AssignmentProps;
+  attachments?: readonly AttachmentSummary[];
 }) {
+  const [editing, setEditing] = useState<RailSection | null>(null);
+  const railRef = useRef<HTMLElement>(null);
+  const previousEditing = useRef<RailSection | null>(null);
+  const closed = ticket.status === "closed";
+  const previousClosed = useRef(closed);
+  const [previousClosedState, setPreviousClosedState] = useState(closed);
+
+  // A close landing while an editor is open — the Status tile itself, or the
+  // rail Close ticket used from another section — collapses it during the
+  // same render: a closed rail is fully read-only, so no live tiles and no
+  // Change button to return focus to. Adjusting during render (rather than
+  // in an effect) keeps the closed rail from ever painting the editor.
+  if (closed !== previousClosedState) {
+    setPreviousClosedState(closed);
+    if (closed) {
+      setEditing(null);
+    }
+  }
+  const canChangeAssigneeHere =
+    !closed &&
+    !assignment.staffListFailed &&
+    canChangeAssignee({
+      actor: {
+        userId: assignment.currentUserId,
+        role: assignment.role,
+        status: "active",
+      },
+      currentAssigneeUserId: ticket.assignee?.userId ?? null,
+      targetAssigneeUserId: null,
+    });
+
+  // Expansion focuses the editor's checked tile; collapsing returns focus to
+  // the section's Change button. The head's Change status trigger clicks the
+  // same button, so both entry points share this behaviour.
+  useEffect(() => {
+    const rail = railRef.current;
+    if (rail) {
+      if (editing) {
+        const tile =
+          rail.querySelector<HTMLInputElement>(
+            `[data-rail-editor="${editing}"] input[type="radio"]:checked:not(:disabled)`,
+          ) ??
+          rail.querySelector<HTMLInputElement>(
+            `[data-rail-editor="${editing}"] input[type="radio"]:not(:disabled)`,
+          );
+        tile?.focus();
+      } else if (previousEditing.current) {
+        rail
+          .querySelector<HTMLButtonElement>(
+            `[data-rail-change="${previousEditing.current}"]`,
+          )
+          ?.focus();
+      }
+    }
+    previousEditing.current = editing;
+  }, [editing]);
+
+  // On the close flip focus moves to the closed notice, mirroring the rail
+  // and phone close actions (whose own announcement/focus effect targets the
+  // same heading when they initiated the close). A ticket that loads already
+  // closed never runs this: previousClosed seeds from the first render.
+  useEffect(() => {
+    const wasClosed = previousClosed.current;
+    previousClosed.current = closed;
+    if (!wasClosed && closed) {
+      document.getElementById("staff-closed-title")?.focus();
+    }
+  }, [closed]);
+
+  function railSection(
+    name: RailSection,
+    label: string,
+    readOnly: ReactNode,
+    editor: ReactNode,
+    editable: boolean,
+    afterReadOnly?: ReactNode,
+  ) {
+    if (editing === name && !closed) {
+      return (
+        <div data-rail-editor={name}>
+          {editor}
+          <div className="mt-2">
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className={CHANGE_ACTION}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <>
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">{readOnly}</div>
+          {editable ? (
+            <button
+              type="button"
+              data-rail-change={name}
+              {...(name === "status"
+                ? { "data-change-status-edit": true }
+                : {})}
+              aria-label={`Change ${label}`}
+              onClick={() => setEditing(name)}
+              className={CHANGE_ACTION}
+            >
+              Change
+            </button>
+          ) : null}
+        </div>
+        {afterReadOnly}
+      </>
+    );
+  }
+
   return (
     <aside
+      ref={railRef}
       aria-label="Ticket context"
       data-ticket-rail
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && editing) {
+          setEditing(null);
+        }
+      }}
       className="hidden self-start overflow-hidden rounded-xl border border-border bg-card xl:block"
     >
       <TicketDetailsBody
         ticket={ticket}
         idPrefix="rail"
-        assigneeControl={assigneeControl(ticket, assignment, "rail")}
-        statusControl={statusControl(ticket, assignment, "rail")}
-        priorityControl={priorityControl(ticket, assignment, "rail")}
+        variant="rail"
+        attachments={attachments}
+        assigneeControl={railSection(
+          "assignee",
+          "Assignee",
+          <RailAssigneeValue ticket={ticket} />,
+          assigneeControl(ticket, assignment, "rail"),
+          canChangeAssigneeHere,
+        )}
+        priorityControl={railSection(
+          "priority",
+          "Priority",
+          <RailPriorityValue ticket={ticket} />,
+          priorityControl(ticket, assignment, "rail"),
+          !closed,
+        )}
+        statusControl={railSection(
+          "status",
+          "Status",
+          <RailStatusValue ticket={ticket} />,
+          statusControl(ticket, assignment, "rail"),
+          !closed,
+          // Always mounted (same wrapper in every status) so the component
+          // survives the resolved-to-closed flip and its announcement/focus
+          // effect runs; it renders the Close form only while resolved.
+          <div className={ticket.status === "resolved" ? "mt-1" : undefined}>
+            <RailCloseTicketAction
+              status={ticket.status}
+              orgSlug={assignment.orgSlug}
+              ticketId={ticket.id}
+              version={ticket.version}
+              reviewHref={assignment.reviewHref}
+            />
+          </div>,
+        )}
       />
     </aside>
-  );
-}
-
-// Below xl the rail becomes the frame's 66px full-bleed summary band: three
-// captioned fields on a surface, between the head and the conversation.
-export function TicketSummary({ ticket }: { ticket: StaffTicketDetail }) {
-  const status = QUEUE_STATUS[ticket.status];
-  const priority = QUEUE_PRIORITY[ticket.priority];
-  const PriorityIcon = priority.icon;
-
-  return (
-    <section
-      aria-label="Ticket summary"
-      data-ticket-summary
-      className="grid shrink-0 grid-cols-[minmax(max-content,1.15fr)_minmax(0,0.8fr)_minmax(0,1.2fr)] gap-4 border-y border-border bg-card px-4 py-2 md:mb-6 md:px-8 xl:hidden"
-    >
-      <div className="flex min-w-0 flex-col gap-1">
-        <span className={CAPTION}>Assignee</span>
-        <span className="flex h-6 min-w-0 items-center gap-2">
-          {ticket.assignee ? (
-            <span
-              aria-hidden="true"
-              className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-container text-[13px] leading-5 font-medium text-foreground"
-            >
-              {initials(ticket.assignee.displayName)}
-            </span>
-          ) : null}
-          <span className="truncate text-base leading-6 text-foreground">
-            {assigneeName(ticket)}
-          </span>
-        </span>
-      </div>
-
-      <div className="flex min-w-0 flex-col gap-1">
-        <span className={CAPTION}>Priority</span>
-        <span
-          className={cn(
-            "inline-flex h-6 min-w-0 items-center gap-1 font-medium whitespace-nowrap",
-            priority.className,
-          )}
-        >
-          <PriorityIcon aria-hidden="true" className="size-3 shrink-0" />
-          <span className="truncate">{priority.label}</span>
-        </span>
-      </div>
-
-      <div className="flex min-w-0 flex-col gap-1">
-        <span className={CAPTION}>Status</span>
-        <span
-          className={cn(
-            "inline-flex h-6 min-w-0 items-center gap-2 font-medium whitespace-nowrap",
-            status.className,
-          )}
-        >
-          <span
-            aria-hidden="true"
-            className="size-1.5 shrink-0 rounded-full bg-current"
-          />
-          <span className="truncate">{status.label}</span>
-        </span>
-      </div>
-    </section>
   );
 }
 
 // The phone and tablet entry to the rail. It is the head's quiet action and
 // opens the frame's details surface: a 480px right drawer from 720px and a
 // full-screen panel below it. The accessible name stays "Ticket details".
+// The sheet and panel carry the radiogroup editors in Status, Priority,
+// Assignee order.
 export function TicketDetailsAction({
   ticket,
   assignment,
+  attachments,
 }: {
   ticket: StaffTicketDetail;
   assignment: AssignmentProps;
+  attachments?: readonly AttachmentSummary[];
 }) {
   return (
     <Dialog.Root>
@@ -219,6 +386,8 @@ export function TicketDetailsAction({
             <TicketDetailsBody
               ticket={ticket}
               idPrefix="sheet"
+              variant="sheet"
+              attachments={attachments}
               assigneeControl={assigneeControl(ticket, assignment, "sheet")}
               statusControl={statusControl(ticket, assignment, "sheet")}
               priorityControl={priorityControl(ticket, assignment, "sheet")}

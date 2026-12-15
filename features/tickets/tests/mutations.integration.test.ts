@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import {
@@ -23,7 +22,7 @@ import {
   UnauthenticatedError,
   ValidationError,
 } from "../../../lib/observability/errors";
-import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { createTicket, insertTicketWithInitialMessage } from "../mutations";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -35,12 +34,10 @@ if (!databaseUrl || !directDatabaseUrl) {
   );
 }
 
-const RUN_ID = randomUUID().replace(/-/g, "").slice(0, 10);
+const run = createIntegrationRun("mut");
 
 let postgres: pg.Client;
 let slugCounter = 0;
-const organizationIds = new Set<string>();
-const profileIds = new Set<string>();
 
 function claimsFor(sub: string): VerifiedClaims {
   return { sub, claims: { sub, role: "authenticated" } };
@@ -55,16 +52,17 @@ type Workspace = {
 
 async function seedWorkspace(counter = 1): Promise<Workspace> {
   slugCounter += 1;
-  const organizationId = randomUUID();
-  const customerId = randomUUID();
-  const staffId = randomUUID();
-  const otherCustomerId = randomUUID();
-  const slug = `s3-mut-${RUN_ID}-${slugCounter}`;
+  const organizationId = run.uuid();
+  const customerId = run.uuid();
+  const staffId = run.uuid();
+  const otherCustomerId = run.uuid();
+  const slug = run.slug(`mut-${slugCounter}`);
 
-  organizationIds.add(organizationId);
-  profileIds.add(customerId);
-  profileIds.add(staffId);
-  profileIds.add(otherCustomerId);
+  run.trackOrganization(organizationId);
+  run.trackProfile(customerId);
+  run.trackProfile(staffId);
+  run.trackProfile(otherCustomerId);
+  run.track("organization_slugs", slug);
 
   await postgres.query(
     `insert into public.profiles (id, display_name) values
@@ -184,27 +182,26 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await clearRateLimitCounters([...profileIds]);
+  await clearRateLimitCounters(run.ownedIds().userIds);
 });
 
 afterEach(async () => {
-  await clearRateLimitCounters([...profileIds]);
+  await clearRateLimitCounters(run.ownedIds().userIds);
 });
 
 afterAll(async () => {
-  await clearRateLimitCounters([...profileIds]);
-  await deleteRunOwnedRows(postgres, {
-    organizationIds: [...organizationIds],
-    userIds: [...profileIds],
-  });
-  await postgres?.end();
-  await getPool().end();
+  try {
+    await run.cleanup({ db: postgres });
+  } finally {
+    await postgres?.end();
+    await getPool().end();
+  }
 });
 
 describe("createTicket", () => {
   it("creates one ticket, one public message, one ticket.created and advances the counter", async () => {
     const { organizationId, customerId } = await seedWorkspace(5);
-    const idempotencyKey = randomUUID();
+    const idempotencyKey = run.uuid();
 
     const created = await createTicket(claimsFor(customerId), organizationId, {
       subject: "  The invoice is wrong  ",
@@ -212,6 +209,7 @@ describe("createTicket", () => {
       idempotencyKey,
     });
 
+    run.track("tickets", created.id);
     expect(created).toMatchObject({
       number: 5,
       subject: "The invoice is wrong",
@@ -263,7 +261,7 @@ describe("createTicket", () => {
 
   it("replays one idempotency key without writing a second row or moving the counter", async () => {
     const { organizationId, customerId } = await seedWorkspace(11);
-    const idempotencyKey = randomUUID();
+    const idempotencyKey = run.uuid();
 
     const first = await createTicket(claimsFor(customerId), organizationId, {
       subject: "Original subject",
@@ -305,17 +303,17 @@ describe("createTicket", () => {
 
   it("rejects the eleventh create in one hour and still replays an earlier key", async () => {
     const { organizationId, customerId } = await seedWorkspace(1);
-    const keys = Array.from({ length: 10 }, () => randomUUID());
+    const keys = Array.from({ length: 10 }, () => run.uuid());
     const created: Awaited<ReturnType<typeof createTicket>>[] = [];
 
     for (const [index, idempotencyKey] of keys.entries()) {
-      created.push(
-        await createTicket(claimsFor(customerId), organizationId, {
-          subject: `Request ${index + 1}`,
-          description: `Description ${index + 1}`,
-          idempotencyKey,
-        }),
-      );
+      const ticket = await createTicket(claimsFor(customerId), organizationId, {
+        subject: `Request ${index + 1}`,
+        description: `Description ${index + 1}`,
+        idempotencyKey,
+      });
+      run.track("tickets", ticket.id);
+      created.push(ticket);
     }
 
     expect(await counterFor(organizationId)).toBe(11);
@@ -323,7 +321,7 @@ describe("createTicket", () => {
     const error = await createTicket(claimsFor(customerId), organizationId, {
       subject: "Request eleven",
       description: "Description eleven",
-      idempotencyKey: randomUUID(),
+      idempotencyKey: run.uuid(),
     }).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(RateLimitError);
@@ -362,7 +360,7 @@ describe("createTicket", () => {
 
   it("rolls the ticket, message, audit and counter back when the message insert fails", async () => {
     const { organizationId, customerId } = await seedWorkspace(31);
-    const idempotencyKey = randomUUID();
+    const idempotencyKey = run.uuid();
     const before = await counterFor(organizationId);
     let executeCalls = 0;
 
@@ -423,15 +421,17 @@ describe("createTicket", () => {
       createTicket(claimsFor(customerId), organizationId, {
         subject: "Serialized first",
         description: "First body",
-        idempotencyKey: randomUUID(),
+        idempotencyKey: run.uuid(),
       }),
       createTicket(claimsFor(customerId), organizationId, {
         subject: "Serialized second",
         description: "Second body",
-        idempotencyKey: randomUUID(),
+        idempotencyKey: run.uuid(),
       }),
     ]);
 
+    run.track("tickets", first.id);
+    run.track("tickets", second.id);
     expect([first.number, second.number]).toEqual([40, 41]);
     expect(await counterFor(organizationId)).toBe(42);
   });
@@ -482,12 +482,14 @@ describe("createTicket", () => {
 
   it("rethrows a number collision instead of mapping it to replay", async () => {
     const { organizationId, customerId } = await seedWorkspace(1);
-    await postgres.query(
+    const seeded = await postgres.query<{ id: string }>(
       `insert into public.tickets
          (organization_id, number, customer_user_id, subject, status)
-       values ($1, 1, $2, 'Seeded number one', 'open')`,
+       values ($1, 1, $2, 'Seeded number one', 'open')
+       returning id`,
       [organizationId, customerId],
     );
+    run.track("tickets", seeded.rows[0].id);
     await postgres.query(
       "update public.organizations set next_ticket_number = 1 where id = $1",
       [organizationId],
@@ -496,7 +498,7 @@ describe("createTicket", () => {
     const error = await createTicket(claimsFor(customerId), organizationId, {
       subject: "Collision",
       description: "Collision body",
-      idempotencyKey: randomUUID(),
+      idempotencyKey: run.uuid(),
     }).catch((caught: unknown) => caught);
 
     const cause =
@@ -525,7 +527,7 @@ describe("createTicket", () => {
     const valid = {
       subject: "Valid subject",
       description: "Valid description",
-      idempotencyKey: randomUUID(),
+      idempotencyKey: run.uuid(),
     };
 
     await expect(
@@ -560,7 +562,7 @@ describe("createTicket", () => {
     const valid = {
       subject: "Forbidden subject",
       description: "Forbidden body",
-      idempotencyKey: randomUUID(),
+      idempotencyKey: run.uuid(),
     };
 
     await expect(
@@ -568,7 +570,7 @@ describe("createTicket", () => {
     ).rejects.toBeInstanceOf(ForbiddenError);
 
     await expect(
-      createTicket(claimsFor(randomUUID()), organizationId, valid),
+      createTicket(claimsFor(run.uuid()), organizationId, valid),
     ).rejects.toBeInstanceOf(ForbiddenError);
 
     await postgres.query(

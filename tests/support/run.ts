@@ -27,7 +27,7 @@ import {
 } from "./cleanup";
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1"];
-const RUN_IDS_DIR = "test-results/run-ids";
+const RUN_IDS_DIR = ".test-runs";
 
 export type E2eUser = {
   id: string;
@@ -301,6 +301,7 @@ export class Run {
     expect(response.ok()).toBeTruthy();
 
     const state = await request.storageState();
+    await context.clearCookies();
     await context.addCookies(state.cookies);
   }
 

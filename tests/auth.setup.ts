@@ -24,7 +24,7 @@ const runId =
   process.env.E2E_RUN_ID ?? randomUUID().replace(/-/g, "").slice(0, 10);
 const email = `e2e+${runId}@example.test`;
 const password = `E2e-${randomUUID()}-aA1!`;
-const runIdsDir = "test-results/run-ids";
+const runIdsDir = ".test-runs";
 
 // Record the run id before creating anything: if user creation or sign-in
 // fails, teardown can still find and remove the user by this id.

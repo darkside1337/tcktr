@@ -263,7 +263,14 @@ export type StaffTicketDetail = {
   version: number;
   createdAt: string;
   updatedAt: string;
-  requester: { displayName: string; isDeleted: boolean };
+  // requestCount is always populated by getStaffTicketDetail; the field is
+  // optional only so static fixtures in downstream suites keep compiling
+  // until they are updated to the new shape.
+  requester: {
+    displayName: string;
+    isDeleted: boolean;
+    requestCount?: number;
+  };
   assignee: { userId: string; displayName: string } | null;
 };
 
@@ -281,6 +288,7 @@ type StaffTicketDetailRow = {
   requester_is_deleted: boolean;
   assignee_display_name: string | null;
   assignee_is_deleted: boolean | null;
+  requester_request_count: string;
 };
 
 const DELETED_USER = "Deleted User";
@@ -303,7 +311,11 @@ export async function getStaffTicketDetail(
                  requester.display_name as requester_display_name,
                  requester.is_deleted as requester_is_deleted,
                  assignee.display_name as assignee_display_name,
-                 assignee.is_deleted as assignee_is_deleted
+                 assignee.is_deleted as assignee_is_deleted,
+                 (select count(*)::text from public.tickets existing
+                   where existing.organization_id = t.organization_id
+                     and existing.customer_user_id = t.customer_user_id)
+                   as requester_request_count
             from public.tickets t
             join public.profiles requester on requester.id = t.customer_user_id
             left join public.profiles assignee on assignee.id = t.assignee_user_id
@@ -337,6 +349,7 @@ export async function getStaffTicketDetail(
           ? DELETED_USER
           : row.requester_display_name,
         isDeleted: row.requester_is_deleted,
+        requestCount: Number(row.requester_request_count ?? 0),
       },
       assignee:
         row.assignee_user_id === null

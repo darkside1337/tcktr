@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { getPool } from "../client";
 import { withUserTransaction } from "../with-user-transaction";
 
@@ -13,54 +14,28 @@ if (!databaseUrl || !directDatabaseUrl) {
   );
 }
 
+const run = createIntegrationRun("with-user-transaction");
+
 const ids = {
-  owner: "90000000-0000-4000-8000-000000000001",
-  staff: "90000000-0000-4000-8000-000000000002",
-  customer: "90000000-0000-4000-8000-000000000003",
-  rollback: "90000000-0000-4000-8000-000000000004",
-  rollbackProfile: "90000000-0000-4000-8000-000000000005",
-  orgA: "9a000000-0000-4000-8000-000000000001",
-  orgB: "9a000000-0000-4000-8000-000000000002",
+  owner: run.uuid(),
+  staff: run.uuid(),
+  customer: run.uuid(),
+  rollback: run.uuid(),
+  rollbackProfile: run.uuid(),
+  orgA: run.uuid(),
+  orgB: run.uuid(),
 } as const;
 
 const profileIds = [ids.owner, ids.staff, ids.customer, ids.rollback];
-const cleanupProfileIds = [...profileIds, ids.rollbackProfile];
+
+const orgASlug = run.slug("org-a");
+const orgBSlug = run.slug("org-b");
+const rollbackSlug = run.slug("rollback-org");
 
 let postgres: pg.Client;
 
 function claimsFor(sub: string) {
   return { sub, claims: { sub, role: "authenticated" } };
-}
-
-async function cleanFixtures() {
-  await postgres.query(
-    `delete from public.audit_events
-       where organization_id = any($1::uuid[])
-          or payload->>'slug' = 'rollback-org'`,
-    [[ids.orgA, ids.orgB]],
-  );
-  await postgres.query(
-    `delete from public.memberships
-       where organization_id = any($1::uuid[])
-          or user_id = any($2::uuid[])`,
-    [[ids.orgA, ids.orgB], cleanupProfileIds],
-  );
-  await postgres.query(
-    `delete from public.organization_slugs
-       where organization_id = any($1::uuid[])
-          or slug = 'rollback-org'`,
-    [[ids.orgA, ids.orgB]],
-  );
-  await postgres.query(
-    `delete from public.organizations
-       where id = any($1::uuid[])
-          or slug = 'rollback-org'`,
-    [[ids.orgA, ids.orgB]],
-  );
-  await postgres.query(
-    `delete from public.profiles where id = any($1::uuid[])`,
-    [cleanupProfileIds],
-  );
 }
 
 async function currentUserIdFor(sub: string) {
@@ -80,7 +55,14 @@ async function currentUserId() {
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  await cleanFixtures();
+
+  for (const id of [...profileIds, ids.rollbackProfile]) {
+    run.trackProfile(id);
+  }
+  run.trackOrganization(ids.orgA);
+  run.trackOrganization(ids.orgB);
+  run.track("organization_slugs", orgASlug);
+  run.track("organization_slugs", orgBSlug);
 
   await postgres.query(
     `insert into public.profiles (id, display_name) values
@@ -92,27 +74,31 @@ beforeAll(async () => {
   );
   await postgres.query(
     `insert into public.organizations (id, name, slug) values
-       ($1, 'Org A', 'db-org-a'),
-       ($2, 'Org B', 'db-org-b')`,
-    [ids.orgA, ids.orgB],
+       ($1, 'Org A', $3),
+       ($2, 'Org B', $4)`,
+    [ids.orgA, ids.orgB, orgASlug, orgBSlug],
   );
   await postgres.query(
     `insert into public.organization_slugs (slug, organization_id) values
-       ('db-org-a', $1),
-       ('db-org-b', $2)`,
-    [ids.orgA, ids.orgB],
+       ($3, $1),
+       ($4, $2)`,
+    [ids.orgA, ids.orgB, orgASlug, orgBSlug],
   );
-  await postgres.query(
+  const memberships = await postgres.query<{ id: string }>(
     `insert into public.memberships (organization_id, user_id, role, status) values
        ($1, $2, 'owner', 'active'),
        ($1, $3, 'agent', 'active'),
-       ($1, $4, 'customer', 'active')`,
+       ($1, $4, 'customer', 'active')
+     returning id`,
     [ids.orgA, ids.owner, ids.staff, ids.customer],
   );
+  for (const row of memberships.rows) {
+    run.track("memberships", row.id);
+  }
 });
 
 afterAll(async () => {
-  await cleanFixtures();
+  await run.cleanup({ db: postgres });
   await postgres?.end();
   await getPool().end();
 });
@@ -231,7 +217,7 @@ describe("request-scoped transaction", () => {
           sql`select private.ensure_profile(${"Rollback User"})`,
         );
         await tx.execute(
-          sql`select private.create_organization(${"Rollback Org"}, ${"rollback-org"})`,
+          sql`select private.create_organization(${"Rollback Org"}, ${rollbackSlug})`,
         );
         throw new Error("forced rollback");
       }),
@@ -243,16 +229,19 @@ describe("request-scoped transaction", () => {
       memberships: number;
       audits: number;
       profiles: number;
-    }>(`
+    }>(
+      `
       select
-        (select count(*)::int from public.organizations where slug = 'rollback-org') as organizations,
-        (select count(*)::int from public.organization_slugs where slug = 'rollback-org') as slugs,
-        (select count(*)::int from public.memberships where user_id = '${ids.rollbackProfile}') as memberships,
+        (select count(*)::int from public.organizations where slug = $1) as organizations,
+        (select count(*)::int from public.organization_slugs where slug = $1) as slugs,
+        (select count(*)::int from public.memberships where user_id = $2) as memberships,
         (select count(*)::int from public.audit_events
           where event_type = 'organization.created'
-            and payload->>'slug' = 'rollback-org') as audits,
-        (select count(*)::int from public.profiles where id = '${ids.rollbackProfile}') as profiles
-    `);
+            and payload->>'slug' = $1) as audits,
+        (select count(*)::int from public.profiles where id = $2) as profiles
+    `,
+      [rollbackSlug, ids.rollbackProfile],
+    );
 
     expect(counts.rows[0]).toEqual({
       organizations: 0,

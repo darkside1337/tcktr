@@ -56,7 +56,7 @@ test.describe("P-12 and P-11 attachments at 390 on a coarse pointer", () => {
     const createAdd = page.locator("[data-attachment-add]");
     await expectTouchTarget(createAdd);
 
-    const createInput = page.getByLabel("Add files");
+    const createInput = page.locator("#ticket-attachments-input");
     await selectFiles(createInput, [
       textPayload("mobile-note.txt", "Mobile attachment note.\n"),
     ]);
@@ -69,8 +69,12 @@ test.describe("P-12 and P-11 attachments at 390 on a coarse pointer", () => {
       page.getByRole("button", { name: "Remove mobile-note.txt" }),
     );
 
-    await page.getByLabel("Subject").fill("Mobile attachment request");
-    await page.getByLabel("Description").fill("Uploaded from a phone width.");
+    await page
+      .getByLabel("Subject (required)")
+      .fill("Mobile attachment request");
+    await page
+      .getByLabel("Description (required)")
+      .fill("Uploaded from a phone width.");
     await page.getByRole("button", { name: "Submit request" }).click();
     await page.waitForURL(`**/o/${orgSlug}/tickets/1`);
 
@@ -89,7 +93,7 @@ test.describe("P-12 and P-11 attachments at 390 on a coarse pointer", () => {
 
     const replyAdd = page.locator("[data-attachment-add]");
     await expectTouchTarget(replyAdd);
-    const replyInput = page.getByLabel("Add files");
+    const replyInput = page.locator("#request-attachments-input");
     await selectFiles(replyInput, [
       textPayload("mobile-reply.txt", "Mobile reply attachment.\n"),
     ]);
@@ -102,7 +106,9 @@ test.describe("P-12 and P-11 attachments at 390 on a coarse pointer", () => {
       page.getByRole("button", { name: "Remove mobile-reply.txt" }),
     );
 
-    await page.getByLabel("Write a reply").fill("Reply with a mobile file.");
+    await page
+      .getByRole("textbox", { name: "Reply" })
+      .fill("Reply with a mobile file.");
     await page.getByRole("button", { name: "Send reply" }).click();
     await expect(
       page
@@ -125,6 +131,31 @@ test.describe("P-12 and P-11 attachments at 390 on a coarse pointer", () => {
       .context()
       .request.get(`/o/${orgSlug}/tickets/1`);
     expect(publicResponse.status()).toBe(200);
+    await expectNoBlockingAxe(page);
+  });
+
+  test("a long filename truncates on one line instead of breaking mid-word", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/o/${orgSlug}/tickets/new`);
+
+    const longName =
+      "a-very-long-attachment-filename-for-the-wrapping-check-2026.txt";
+    await selectFiles(page.locator("#ticket-attachments-input"), [
+      textPayload(longName, "Long name file.\n"),
+    ]);
+    const row = attachmentRow(page, longName);
+    await expect(row).toContainText("Uploaded");
+    // The name cell truncates (scrollable overflow, one line) rather than
+    // wrapping mid-word, and the page never gains a horizontal scrollbar.
+    const nameTruncates = await row
+      .locator(`p[title="${longName}"]`)
+      .evaluate((name) => name.scrollWidth > name.clientWidth);
+    expect(nameTruncates).toBe(true);
+    await expectNoHorizontalOverflow(page, 390);
     await expectNoBlockingAxe(page);
   });
 });

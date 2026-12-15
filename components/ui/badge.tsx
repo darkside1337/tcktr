@@ -17,6 +17,10 @@ const badgeVariants = cva(
           "border-border bg-transparent text-foreground [a]:hover:bg-muted",
         ghost:
           "border-transparent bg-transparent text-foreground [a]:hover:bg-muted",
+        // Status dot+word pill: no border or fill; the consumer supplies the
+        // status-colour text class and a 6px `bg-current` dot as a child.
+        status:
+          "gap-1.5 border-transparent bg-transparent text-foreground [a]:hover:bg-transparent",
         link: "border-transparent bg-transparent text-primary underline-offset-4 hover:underline",
       },
     },

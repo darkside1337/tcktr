@@ -1,6 +1,7 @@
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { Button } from "../../../components/ui/button";
 import { Textarea } from "../../../components/ui/textarea";
+import { ATTACHMENT_ADD_ATTACHMENT_LABEL } from "../../attachments/components/attachment-copy";
 import {
   AttachmentField,
   HeldHelper,
@@ -19,7 +20,7 @@ export type RequestComposerProps = {
   attachmentFiles?: readonly AttachmentFileState[];
   attachmentsDisabled?: boolean;
   onAddFiles?: (files: File[]) => void;
-  onRemoveAttachment?: (key: string) => void;
+  onRemoveAttachment?: (key: string) => void | Promise<void>;
   onRetryAttachment?: (key: string) => void;
   onDraftChange?: (value: string) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
@@ -30,7 +31,10 @@ export type RequestComposerProps = {
 // a card: a top border and the frame's padding around the bare field, the
 // attachment control and the single action row. The client wrapper owns the
 // draft, the idempotency key and the action state; this view is static so it
-// can be rendered without a browser.
+// can be rendered without a browser. The notice slot sits above the field so
+// the conflict warning panel leads the composer (frame parity); the footer
+// keeps limits + Add attachment on one line left and Send reply right on
+// desktop, stacked with a full-width Send on phones.
 export function RequestComposer({
   draft = "",
   pending = false,
@@ -53,6 +57,13 @@ export function RequestComposer({
       aria-label="Reply"
       className="border-t border-border p-4 md:p-6"
     >
+      {notice ? <div className="mb-3">{notice}</div> : null}
+      <label
+        htmlFor="reply-body"
+        className="mb-2 flex items-center gap-2 text-[13px] leading-5 font-medium text-foreground select-none"
+      >
+        Reply
+      </label>
       <Textarea
         ref={textareaRef}
         id="reply-body"
@@ -60,10 +71,9 @@ export function RequestComposer({
         value={draft}
         onChange={(event) => onDraftChange?.(event.target.value)}
         onKeyDown={onKeyDown}
-        aria-label="Write a reply"
         aria-invalid={bodyError ? true : undefined}
         aria-describedby={bodyError ? "request-reply-body-error" : undefined}
-        placeholder="Write a reply…"
+        placeholder="Write your message"
         className="min-h-24 text-base"
       />
       {bodyError ? (
@@ -75,32 +85,34 @@ export function RequestComposer({
           {bodyError}
         </p>
       ) : null}
-      <div className="mt-3">
-        <AttachmentField
-          idPrefix="request-attachments"
-          showLimits
-          files={attachmentFiles}
-          disabled={attachmentsDisabled}
-          onAddFiles={onAddFiles}
-          onRemove={onRemoveAttachment}
-          onRetry={onRetryAttachment}
-        />
-      </div>
-      {notice ? <div className="mt-3">{notice}</div> : null}
-      {heldByUploads ? (
-        <div className="mt-3">
-          <HeldHelper id={HELD_HELPER_ID} />
-        </div>
-      ) : null}
       <div
         data-composer-actions
-        className="mt-3 flex flex-wrap items-center justify-end gap-2"
+        className="mt-3 flex flex-col gap-3 md:flex-row md:items-start md:justify-between"
       >
+        <div className="min-w-0 flex-1 [&_[data-attachment-field]]:flex-row [&_[data-attachment-field]]:flex-wrap [&_[data-attachment-field]]:items-center [&_[data-attachment-list]]:basis-full [&_[data-attachment-rejection]]:basis-full [&_[data-attachment-summary]]:basis-full">
+          <AttachmentField
+            idPrefix="request-attachments"
+            variant="composer"
+            addLabel={ATTACHMENT_ADD_ATTACHMENT_LABEL}
+            showLimits
+            files={attachmentFiles}
+            disabled={attachmentsDisabled}
+            onAddFiles={onAddFiles}
+            onRemove={onRemoveAttachment}
+            onRetry={onRetryAttachment}
+          />
+        </div>
+        {heldByUploads ? (
+          <div className="md:pt-2">
+            <HeldHelper id={HELD_HELPER_ID} />
+          </div>
+        ) : null}
         <Button
           type="submit"
+          variant={held ? "held" : "default"}
           disabled={pending || held}
           aria-describedby={heldByUploads ? HELD_HELPER_ID : undefined}
-          className="[@media(pointer:coarse)]:h-11 max-sm:w-full"
+          className="shrink-0 [@media(pointer:coarse)]:h-11 max-sm:w-full"
         >
           {pending && !held ? "Sending reply" : "Send reply"}
         </Button>

@@ -34,10 +34,10 @@ export type PriorityControlLiveProps = {
   reviewHref: string;
 };
 
-// The P-10 priority client half. The rail and the sheet each mount one
-// instance; both start from the server's priority and converge whenever the
-// version, ticket status or priority changes. A closed ticket disables the
-// select with the visible reason.
+// The P-10 priority client half. The rail editor and the sheet each mount
+// one instance; both start from the server's priority and converge whenever
+// the version, ticket status or priority changes. A closed ticket disables
+// every tile with the visible reason.
 export function PriorityControlLive({
   idPrefix,
   orgSlug,
@@ -57,9 +57,6 @@ export function PriorityControlLive({
     signInHref,
     handleChange,
     handleKeyDown,
-    handleBlur,
-    handlePointerDownCapture,
-    handleKeyDownCapture,
   } = useTicketSelectLive({
     field: "priority",
     accepted: priority,
@@ -76,8 +73,6 @@ export function PriorityControlLive({
       action={formAction}
       ref={formRef}
       onSubmit={(event) => event.preventDefault()}
-      onPointerDownCapture={handlePointerDownCapture}
-      onKeyDownCapture={handleKeyDownCapture}
     >
       <input type="hidden" name="orgSlug" value={orgSlug} />
       <input type="hidden" name="ticketId" value={ticketId} />
@@ -96,7 +91,6 @@ export function PriorityControlLive({
         signInHref={signInHref}
         announcement={announcement}
         onChange={handleChange}
-        onBlur={handleBlur}
         onKeyDown={handleKeyDown}
       />
     </form>

@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -7,16 +6,10 @@ import { withUserTransaction } from "../../../lib/db/with-user-transaction";
 import {
   claimsFor,
   insertPendingAttachment,
-  makeRunId,
   PNG_BYTES,
 } from "../../../tests/support/attachments";
-import {
-  deleteRunAttachmentObjects,
-  deleteRunOwnedRows,
-  findRunAttachmentPaths,
-} from "../../../tests/support/cleanup";
-import { createAuthenticatedAuthUser } from "../../../tests/support/auth-users";
 import { requiredEnv } from "../../../tests/support/env";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 
 requiredEnv("DATABASE_URL");
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
@@ -24,7 +17,7 @@ const supabaseUrl = requiredEnv("NEXT_PUBLIC_SUPABASE_URL");
 const publishableKey = requiredEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
 const secretKey = requiredEnv("SUPABASE_SECRET_KEY");
 
-const RUN_ID = makeRunId();
+const run = createIntegrationRun("rls");
 const storageUrl = `${new URL(supabaseUrl).origin}/storage/v1`;
 const admin = createClient(supabaseUrl, secretKey, {
   auth: { autoRefreshToken: false, persistSession: false },
@@ -38,42 +31,44 @@ type AuthUser = {
 };
 
 let postgres: pg.Client;
-const organizationIds: string[] = [];
-const profileIds: string[] = [];
-const uploadedPaths: string[] = [];
 
 const ids: Record<string, string> = {
-  staff: randomUUID(),
-  customerA: randomUUID(),
-  customerB: randomUUID(),
-  otherOrgCustomer: randomUUID(),
-  orgA: randomUUID(),
-  orgB: randomUUID(),
-  ticketA: randomUUID(),
-  messagePublic: randomUUID(),
-  messageInternal: randomUUID(),
-  pendingA: randomUUID(),
-  pendingB: randomUUID(),
-  expiredA: randomUUID(),
-  reclaimedA: randomUUID(),
-  publicA: randomUUID(),
-  internalA: randomUUID(),
-  unreserved: randomUUID(),
+  staff: run.uuid(),
+  customerA: run.uuid(),
+  customerB: run.uuid(),
+  otherOrgCustomer: run.uuid(),
+  orgA: run.uuid(),
+  orgB: run.uuid(),
+  ticketA: run.uuid(),
+  messagePublic: run.uuid(),
+  messageInternal: run.uuid(),
+  pendingA: run.uuid(),
+  pendingB: run.uuid(),
+  expiredA: run.uuid(),
+  reclaimedA: run.uuid(),
+  publicA: run.uuid(),
+  internalA: run.uuid(),
+  unreserved: run.uuid(),
 };
+
+run.trackOrganization(ids.orgA);
+run.trackOrganization(ids.orgB);
+run.track("tickets", ids.ticketA);
+run.track("messages", ids.messagePublic);
+run.track("messages", ids.messageInternal);
+run.trackAttachmentPath(ids.unreserved);
 
 let users: Record<"staff" | "customerA" | "customerB" | "other", AuthUser>;
 
 async function createAuthUser(
   key: string,
 ): Promise<AuthUser & { client: SupabaseClient }> {
-  return createAuthenticatedAuthUser({
-    emailPrefix: `s08-rls-${RUN_ID}`,
+  return run.createAuthenticatedUser({
     key,
     randomSuffixLength: 6,
-    makePassword: () => `S08Rls!${randomUUID()}`,
+    makePassword: () => `S08Rls!${run.uuid()}`,
     supabaseUrl,
     publishableKey,
-    onCreated: (id) => profileIds.push(id),
   });
 }
 
@@ -84,6 +79,8 @@ async function insertAttachment(input: {
   messageId?: string;
   createdAt?: Date;
 }) {
+  run.track("message_attachments", input.id);
+  run.trackAttachmentPath(input.id);
   await insertPendingAttachment(postgres, {
     id: input.id,
     organizationId: ids.orgA,
@@ -130,7 +127,7 @@ async function uploadFixtureObject(path: string) {
       `could not upload fixture object ${path}: ${result.error.message}`,
     );
   }
-  uploadedPaths.push(path);
+  run.trackAttachmentPath(path);
 }
 
 async function storageGet(path: string, accessToken: string) {
@@ -205,7 +202,8 @@ beforeAll(async () => {
   ids.customerA = users.customerA.id;
   ids.customerB = users.customerB.id;
   ids.otherOrgCustomer = users.other.id;
-  organizationIds.push(ids.orgA, ids.orgB);
+  const orgASlug = run.slug("org-a");
+  const orgBSlug = run.slug("org-b");
 
   await postgres.query(
     `insert into public.profiles (id, display_name) values
@@ -215,12 +213,12 @@ beforeAll(async () => {
   await postgres.query(
     `insert into public.organizations (id, name, slug) values
        ($1, 'RLS Org A', $3), ($2, 'RLS Org B', $4)`,
-    [ids.orgA, ids.orgB, `s08-rls-${RUN_ID}-a`, `s08-rls-${RUN_ID}-b`],
+    [ids.orgA, ids.orgB, orgASlug, orgBSlug],
   );
   await postgres.query(
     `insert into public.organization_slugs (slug, organization_id) values
        ($1, $3), ($2, $4)`,
-    [`s08-rls-${RUN_ID}-a`, `s08-rls-${RUN_ID}-b`, ids.orgA, ids.orgB],
+    [orgASlug, orgBSlug, ids.orgA, ids.orgB],
   );
   await postgres.query(
     `insert into public.memberships (organization_id, user_id, role, status) values
@@ -297,24 +295,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
-    const owned = { organizationIds, userIds: profileIds };
-    const dbPaths = postgres
-      ? await findRunAttachmentPaths(postgres, owned).catch(() => [])
-      : [];
-    // Best-effort, as before: storage removal errors do not skip row cleanup.
-    await deleteRunAttachmentObjects(admin, [
-      ...dbPaths,
-      ...uploadedPaths,
-    ]).catch(() => undefined);
-    if (postgres) {
-      await deleteRunOwnedRows(postgres, {
-        organizationIds,
-        userIds: profileIds,
-      });
-    }
-    for (const user of Object.values(users ?? {})) {
-      await admin.auth.admin.deleteUser(user.id);
-    }
+    await run.cleanup(postgres ? { db: postgres, admin } : { admin });
   } finally {
     await getPool().end();
     await postgres?.end();
@@ -419,14 +400,13 @@ describe("storage objects RLS", () => {
       "new row violates row-level security policy",
     );
 
-    const expiredPath = randomUUID();
+    const expiredPath = run.uuid();
     await insertAttachment({
       id: expiredPath,
       uploadedBy: ids.customerA,
       status: "pending",
       createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
     });
-    uploadedPaths.push(expiredPath);
     const expiredPut = await rawPut(expiredPath, users.customerA.accessToken);
     expect(expiredPut.ok).toBe(false);
     expect(expiredPut.body).toContain(
@@ -435,7 +415,7 @@ describe("storage objects RLS", () => {
   });
 
   it("allows standard authenticated upload only for the caller's own pending path and denies delete/overwrite", async () => {
-    const uploadPath = randomUUID();
+    const uploadPath = run.uuid();
     await insertAttachment({
       id: uploadPath,
       uploadedBy: ids.customerA,
@@ -443,7 +423,6 @@ describe("storage objects RLS", () => {
     });
     const own = await uploadStandard(uploadPath, users.customerA.accessToken);
     expect(own.ok, own.body).toBe(true);
-    uploadedPaths.push(uploadPath);
 
     const otherUser = await uploadStandard(
       ids.pendingB,
@@ -452,7 +431,7 @@ describe("storage objects RLS", () => {
     expect(otherUser.ok).toBe(false);
     expect(otherUser.body).toContain("row-level security policy");
 
-    const expiredPath = randomUUID();
+    const expiredPath = run.uuid();
     await insertAttachment({
       id: expiredPath,
       uploadedBy: ids.customerA,
@@ -488,7 +467,7 @@ describe("storage objects RLS", () => {
       .download(uploadPath);
     expect(stillThere.error).toBeNull();
 
-    const rejectedPath = randomUUID();
+    const rejectedPath = run.uuid();
     await insertAttachment({
       id: rejectedPath,
       uploadedBy: ids.customerA,

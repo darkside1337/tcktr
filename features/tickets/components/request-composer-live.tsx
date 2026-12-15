@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { InlineNotice } from "../../../components/shared/inline-notice";
+import { buttonVariants } from "../../../components/ui/button";
 import { AttachmentHiddenInputs } from "../../attachments/components/attachment-hidden-inputs";
 import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
 import { useAttachmentUploads } from "../../attachments/components/use-attachment-uploads";
@@ -20,9 +21,6 @@ import { ReplyComposerExpired } from "../../conversations/components/reply-compo
 import { RequestComposer } from "./request-composer";
 
 const INITIAL_STATE: ReplyActionState = { status: "idle" };
-
-const NOTICE_LINK =
-  "font-medium text-foreground underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 function signInHrefForCurrentUrl(): string {
   const next = `${window.location.pathname}${window.location.search}`;
@@ -58,6 +56,8 @@ export function RequestComposerLive({
   const [draft, setDraft] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState(initialIdempotencyKey);
   const [attachmentAnnouncement, setAttachmentAnnouncement] = useState("");
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [expiredSeen, setExpiredSeen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const handledState = useRef<ReplyActionState | null>(null);
@@ -121,21 +121,39 @@ export function RequestComposerLive({
 
   const expired = state.status === "error" && state.code === "unauthenticated";
 
+  // Capture the save time at the unauthenticated transition (adjusted
+  // during render, per React's guidance) so the saved reply card shows
+  // when the draft was kept; cleared once no longer expired.
+  if (expired !== expiredSeen) {
+    setExpiredSeen(expired);
+    setSavedAt(expired ? new Date().toISOString() : null);
+  }
+
+  // Conflict is a warning panel above the composer whose solid primary is
+  // the screen's only primary while Send reply is held. Other send errors
+  // keep the plain notice in the same slot.
+  const conflictNotice =
+    state.status === "error" && state.code === "conflict" ? (
+      <InlineNotice
+        tone="error"
+        panel
+        title={state.notice}
+        action={
+          <a data-request-review href={reviewHref} className={buttonVariants()}>
+            Review the latest
+          </a>
+        }
+      >
+        {state.body}
+      </InlineNotice>
+    ) : null;
+
   const sendNotice =
-    state.status === "error" ? (
+    state.status === "error" && state.code !== "conflict" ? (
       <InlineNotice
         tone={state.code === "closed" ? "warning" : "error"}
         title={state.notice}
-      >
-        {conflict ? (
-          <>
-            {state.body ? `${state.body} ` : null}
-            <a data-request-review href={reviewHref} className={NOTICE_LINK}>
-              Review the latest
-            </a>
-          </>
-        ) : undefined}
-      </InlineNotice>
+      />
     ) : null;
 
   const sessionNotice = uploads.sessionExpired ? (
@@ -161,6 +179,7 @@ export function RequestComposerLive({
         {expired ? (
           <ReplyComposerExpired
             draft={state.values.body}
+            savedAt={savedAt ?? undefined}
             signInHref={signInHrefForCurrentUrl()}
             destinationHref={`/o/${orgSlug}/tickets`}
             destinationLabel="Go to your requests"
@@ -175,18 +194,16 @@ export function RequestComposerLive({
               state.status === "error" ? state.fieldErrors.body : undefined
             }
             attachmentFiles={uploads.files}
-            attachmentsDisabled={pending}
+            attachmentsDisabled={pending || conflict}
             onAddFiles={uploads.addFiles}
-            onRemoveAttachment={(key) => {
-              void uploads.remove(key);
-            }}
+            onRemoveAttachment={(key) => uploads.remove(key)}
             onRetryAttachment={(key) => {
               void uploads.retry(key);
             }}
             onDraftChange={setDraft}
             onKeyDown={handleKeyDown}
             textareaRef={textareaRef}
-            notice={sendNotice ?? sessionNotice}
+            notice={conflictNotice ?? sendNotice ?? sessionNotice}
           />
         )}
       </form>

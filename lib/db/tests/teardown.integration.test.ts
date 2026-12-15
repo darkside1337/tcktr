@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +5,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { teardownRunIds } from "../../../tests/global-teardown";
-import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const secretKey = process.env.SUPABASE_SECRET_KEY;
@@ -18,11 +17,14 @@ if (!supabaseUrl || !secretKey || !directDatabaseUrl) {
   );
 }
 
+const run = createIntegrationRun("teardown");
+
 // A run id and address shaped exactly like the e2e fixture's, so the real
-// teardown finds this simulated crashed worker and nothing else.
-const runId = randomUUID().replace(/-/g, "").slice(0, 12);
-const email = `e2e+${runId}-teardown@example.test`;
-const slug = `e2e-${runId}-teardown`;
+// teardown finds this simulated crashed worker and nothing else. The custom
+// temp dir stays: it holds the crashed worker's run-id file that
+// `teardownRunIds` (the unit under test) reads, separate from the harness
+// crash marker.
+const slug = run.slug("teardown");
 const runIdsDir = mkdtempSync(join(tmpdir(), "tcktr-teardown-"));
 
 let postgres: pg.Client;
@@ -45,7 +47,7 @@ async function usersForRun() {
     expect(error).toBeNull();
     const users = data?.users ?? [];
     for (const user of users) {
-      if (user.email?.includes(runId)) {
+      if (user.email?.includes(run.id)) {
         found.push(user.id);
       }
     }
@@ -63,17 +65,9 @@ beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
 
-  const password = `E2e-${randomUUID()}-aA1!`;
-  const { data, error } = await admin.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-    user_metadata: { full_name: "Crashed Worker Owner" },
-  });
-  if (error || !data.user) {
-    throw new Error(`Could not create the teardown user: ${error?.message}`);
-  }
-  userId = data.user.id;
+  const user = await run.createConfirmedUser("teardown");
+  userId = user.id;
+  run.trackProfile(userId);
 
   await postgres.query(
     "insert into public.profiles (id, display_name) values ($1, $2)",
@@ -82,53 +76,46 @@ beforeAll(async () => {
 
   const inserted = await postgres.query<{ id: string }>(
     "insert into public.organizations (name, slug) values ($1, $2) returning id",
-    [`E2E ${runId} Teardown`, slug],
+    [`E2E ${run.id} Teardown`, slug],
   );
   organizationId = inserted.rows[0]?.id;
   if (!organizationId) {
     throw new Error("Could not create the teardown organisation");
   }
+  run.trackOrganization(organizationId);
+  run.track("organization_slugs", slug);
 
   await postgres.query(
     "insert into public.organization_slugs (slug, organization_id) values ($1, $2)",
     [slug, organizationId],
   );
-  await postgres.query(
+  const membership = await postgres.query<{ id: string }>(
     `insert into public.memberships (organization_id, user_id, role, status)
-     values ($1, $2, 'owner', 'active')`,
+     values ($1, $2, 'owner', 'active') returning id`,
     [organizationId, userId],
   );
+  if (membership.rows[0]) {
+    run.track("memberships", membership.rows[0].id);
+  }
 
   // The crashed worker's last act: its run-id file, which is what the global
   // teardown reads.
   writeFileSync(
-    join(runIdsDir, `${runId}.json`),
-    `${JSON.stringify({ runId }, null, 2)}\n`,
+    join(runIdsDir, `${run.id}.json`),
+    `${JSON.stringify({ runId: run.id }, null, 2)}\n`,
   );
 });
 
 afterAll(async () => {
   // Backstop: if an assertion failed before teardown ran, leave no fixtures.
-  if (postgres && userId) {
-    try {
-      await deleteRunOwnedRows(postgres, {
-        organizationIds: organizationId ? [organizationId] : [],
-        userIds: [userId],
-      });
-    } catch (error) {
-      console.warn(`Could not remove teardown fixtures: ${String(error)}`);
-    }
+  // `run.cleanup` is idempotent for the auth user `teardownRunIds` already
+  // deleted in the passing case; failures propagate instead of being swallowed.
+  try {
+    await run.cleanup({ db: postgres });
+  } finally {
+    await postgres?.end();
+    rmSync(runIdsDir, { recursive: true, force: true });
   }
-
-  if (admin && userId) {
-    const { data } = await admin.auth.admin.getUserById(userId);
-    if (data?.user) {
-      await admin.auth.admin.deleteUser(userId);
-    }
-  }
-
-  await postgres?.end();
-  rmSync(runIdsDir, { recursive: true, force: true });
 });
 
 describe("global teardown backstop", () => {
@@ -182,7 +169,7 @@ describe("global teardown backstop", () => {
     expect(
       await count(
         "select count(*)::int as count from public.organizations where slug like $1",
-        [`e2e-${runId}-%`],
+        [`e2e-${run.id}-%`],
       ),
     ).toBe(0);
     expect(
@@ -191,6 +178,6 @@ describe("global teardown backstop", () => {
         [slug],
       ),
     ).toBe(0);
-    expect(existsSync(join(runIdsDir, `${runId}.json`))).toBe(false);
+    expect(existsSync(join(runIdsDir, `${run.id}.json`))).toBe(false);
   });
 });

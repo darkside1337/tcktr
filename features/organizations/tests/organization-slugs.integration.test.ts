@@ -6,6 +6,7 @@ import {
   withUserTransaction,
   type VerifiedClaims,
 } from "../../../lib/db/with-user-transaction";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -15,24 +16,26 @@ if (!directDatabaseUrl) {
   );
 }
 
+const run = createIntegrationRun("org-slugs");
+
 const ids = {
-  owner: "95000000-0000-4000-8000-000000000001",
-  admin: "95000000-0000-4000-8000-000000000002",
-  agent: "95000000-0000-4000-8000-000000000003",
-  customer: "95000000-0000-4000-8000-000000000004",
-  suspended: "95000000-0000-4000-8000-000000000005",
-  nonmember: "95000000-0000-4000-8000-000000000006",
-  orgA: "9a500000-0000-4000-8000-000000000001",
-  orgB: "9a500000-0000-4000-8000-000000000002",
+  owner: run.uuid(),
+  admin: run.uuid(),
+  agent: run.uuid(),
+  customer: run.uuid(),
+  suspended: run.uuid(),
+  nonmember: run.uuid(),
+  orgA: run.uuid(),
+  orgB: run.uuid(),
 } as const;
 
 const slugs = {
-  orgA: "p5-org-a",
-  orgAOld: "p5-org-a-old",
-  orgARenamed: "p5-org-a-renamed",
-  orgAAdmin: "p5-org-a-admin",
-  orgB: "p5-org-b",
-  orgBOld: "p5-org-b-old",
+  orgA: run.slug("org-a"),
+  orgAOld: run.slug("org-a-old"),
+  orgARenamed: run.slug("org-a-renamed"),
+  orgAAdmin: run.slug("org-a-admin"),
+  orgB: run.slug("org-b"),
+  orgBOld: run.slug("org-b-old"),
 } as const;
 
 const userProfileIds = [
@@ -45,6 +48,13 @@ const userProfileIds = [
 ];
 
 const organizationIds = [ids.orgA, ids.orgB];
+
+for (const profileId of userProfileIds) {
+  run.trackProfile(profileId);
+}
+for (const organizationId of organizationIds) {
+  run.trackOrganization(organizationId);
+}
 
 let postgres: pg.Client;
 
@@ -112,25 +122,6 @@ async function organizationRow(organizationId: string) {
   return result.rows[0];
 }
 
-async function cleanFixtures() {
-  await postgres.query(
-    "delete from public.memberships where organization_id = any($1::uuid[]) or user_id = any($2::uuid[])",
-    [organizationIds, userProfileIds],
-  );
-  await postgres.query(
-    "delete from public.organization_slugs where organization_id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from public.organizations where id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from public.profiles where id = any($1::uuid[])",
-    [userProfileIds],
-  );
-}
-
 // Restore the baseline the cases start from: org A renamed back, org B's
 // current and historical slugs, and the active membership fixtures.
 async function resetFixtures() {
@@ -172,7 +163,6 @@ async function resetFixtures() {
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  await cleanFixtures();
 
   await postgres.query(
     `insert into public.profiles (id, display_name) values
@@ -204,9 +194,12 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
-  await cleanFixtures();
-  await postgres?.end();
-  await getPool().end();
+  try {
+    await run.cleanup({ db: postgres });
+  } finally {
+    await postgres?.end();
+    await getPool().end();
+  }
 });
 
 describe("organisation slug history trigger", () => {

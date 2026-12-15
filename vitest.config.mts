@@ -52,6 +52,9 @@ export default defineConfig({
         test: {
           name: "integration",
           allowOnly: false,
+          // Named setup/teardown exports sweep crashed runs' markers
+          // (`.test-runs/integration/`) before and after the project runs.
+          globalSetup: ["tests/support/integration-global-setup.ts"],
           setupFiles: integrationSetupFiles,
           include: [
             "features/**/*.integration.test.ts",

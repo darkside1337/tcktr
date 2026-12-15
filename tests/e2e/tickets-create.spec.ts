@@ -1,5 +1,6 @@
 import { expectNoBlockingAxe } from "../support/axe";
 import { expect, test, type E2eUser, type Run } from "../support/run";
+import { ATTACHMENT_LIMITS_WITH_TYPES_COPY } from "../../features/attachments/components/attachment-copy";
 
 const P21_HEADING = "This page does not exist";
 
@@ -59,13 +60,21 @@ test.describe("P-12 create and P-11 detail journey", () => {
       page.getByRole("heading", { level: 1, name: "New request" }),
     ).toBeVisible();
     await expect(
-      page.getByText("Up to 5 files, 10 MB each, 25 MB combined."),
+      page.getByText("Tell us what is happening and we will reply here."),
     ).toBeVisible();
-    const subject = page.getByLabel("Subject");
-    const description = page.getByLabel("Description");
+    await expect(
+      page.getByText(ATTACHMENT_LIMITS_WITH_TYPES_COPY),
+    ).toBeVisible();
+    const subject = page.getByLabel("Subject (required)");
+    const description = page.getByLabel("Description (required)");
     await expect(subject).toBeVisible();
     await expect(description).toBeVisible();
-    const addFiles = page.getByLabel("Add files");
+    await expect(page.getByText("Attachments (optional)")).toBeVisible();
+    const dropzone = page.locator("[data-attachment-dropzone]");
+    await expect(dropzone).toBeVisible();
+    await expect(dropzone).toContainText("Drop files here or choose files");
+    await expect(dropzone).toContainText("Choose files");
+    const addFiles = page.getByLabel("Choose files");
     await expect(addFiles).toBeAttached();
     await expect(addFiles).toBeEnabled();
     await expect(addFiles).toHaveAttribute("multiple", "");
@@ -82,18 +91,25 @@ test.describe("P-12 create and P-11 detail journey", () => {
       `/o/${orgSlug}/tickets`,
     );
 
-    // An empty submit shows the focused summary and both field errors.
+    // An empty submit shows the focused dynamic summary and both field
+    // errors; the summary links carry field names, not messages.
     await page.getByRole("button", { name: "Submit request" }).click();
     await expect(
-      page.getByText("Check your request and try again."),
+      page.getByText("Check 2 fields before you submit."),
     ).toBeVisible();
     await expect(page.locator("#ticket-subject-error")).toBeVisible();
+    await expect(page.locator("#ticket-subject-error")).toContainText(
+      "Enter a subject.",
+    );
     await expect(page.locator("#ticket-description-error")).toBeVisible();
+    await expect(page.locator("#ticket-description-error")).toContainText(
+      "Enter a description.",
+    );
     await expect(
-      page.getByRole("link", { name: "Enter a subject." }),
+      page.getByRole("link", { name: "Subject", exact: true }),
     ).toHaveAttribute("href", "#ticket-subject");
     await expect(
-      page.getByRole("link", { name: "Enter a description." }),
+      page.getByRole("link", { name: "Description", exact: true }),
     ).toHaveAttribute("href", "#ticket-description");
     await expect(subject).toHaveAttribute("aria-invalid", "true");
     await expect(description).toHaveAttribute("aria-invalid", "true");
@@ -113,7 +129,14 @@ test.describe("P-12 create and P-11 detail journey", () => {
     await expect(page.getByText("TCK-1", { exact: true })).toBeVisible();
     await expect(page.getByText("Open", { exact: true })).toBeVisible();
     await expect(page.locator("[data-message-entry]")).toContainText(firstBody);
-    await expect(page.getByLabel("Write a reply")).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Reply" })).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "Reply" })).toHaveAttribute(
+      "placeholder",
+      "Write your message",
+    );
+    await expect(
+      page.getByText("Up to 5 files, 10 MB each, 25 MB in total."),
+    ).toBeVisible();
     await expect(page.locator("[data-request-composer]")).toBeVisible();
     await expect(
       page.getByText("Replying arrives in a later release."),
@@ -125,8 +148,13 @@ test.describe("P-12 create and P-11 detail journey", () => {
     await expect(page.locator("[data-message-entry]")).toHaveCount(1);
     await expect(page.locator("[data-message-entry]")).toContainText(firstBody);
 
-    // Back to the list, where the row itself opens the request.
-    await page.getByRole("link", { name: "Back to your requests" }).click();
+    // Back to the list, where the row itself opens the request. The head
+    // link reads "My requests" now; scope to main so the customer shell's
+    // own My requests navigation never collides with it.
+    await page
+      .locator("main")
+      .getByRole("link", { name: "My requests", exact: true })
+      .click();
     await page.waitForURL(`**/o/${orgSlug}/tickets`);
     const firstRow = page.locator("[data-request-row]", {
       hasText: firstSubject,
@@ -141,8 +169,10 @@ test.describe("P-12 create and P-11 detail journey", () => {
     // A second real create gets the next number.
     await page.getByRole("link", { name: "New request" }).click();
     await page.waitForURL(`**/o/${orgSlug}/tickets/new`);
-    await page.getByLabel("Subject").fill("Second request");
-    await page.getByLabel("Description").fill("A second request body.");
+    await page.getByLabel("Subject (required)").fill("Second request");
+    await page
+      .getByLabel("Description (required)")
+      .fill("A second request body.");
     await page.getByRole("button", { name: "Submit request" }).click();
     await page.waitForURL(`**/o/${orgSlug}/tickets/2`);
     await expect(
@@ -222,8 +252,14 @@ test.describe("P-12 create and P-11 detail journey", () => {
       status: "closed",
     });
     await page.goto(`/o/${orgSlug}/tickets/${closedNumber}`);
-    await expect(page.getByText("This request is closed")).toBeVisible();
-    await expect(page.getByText("Staff can reopen it.")).toBeVisible();
+    await expect(
+      page.getByText(
+        `This request is closed. A member of the E2E ${run.id} Ticket Create team can reopen it for you if you need more help.`,
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Start a new request" }),
+    ).toHaveAttribute("href", `/o/${orgSlug}/tickets/new`);
     await expect(
       page.getByText("Replies arrive in a later release."),
     ).toHaveCount(0);

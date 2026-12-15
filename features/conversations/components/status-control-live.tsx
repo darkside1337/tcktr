@@ -2,19 +2,23 @@
 
 import { QUEUE_STATUS } from "../../tickets/components/queue-labels";
 import { nextStatusesForStaff } from "../../tickets/domain/transitions";
-import type { TicketStatus } from "../../tickets/schemas";
+import { TICKET_STATUSES, type TicketStatus } from "../../tickets/schemas";
 import { StatusControl, type StatusOption } from "./status-control";
 import {
   useTicketSelectLive,
   type UpdatedTicketState,
 } from "./use-ticket-select-live";
 
-// The current status is always present; the rest follow the seeded transition
-// table's staff rows in table order.
-function statusOptions(status: TicketStatus): StatusOption[] {
-  return [status, ...nextStatusesForStaff(status)].map((value) => ({
+// All five statuses render as tiles in table order. Only the current status
+// and the staff transitions the SPEC table allows from it stay enabled;
+// every other tile is disabled, so an illegal transition (for example
+// open to closed) can never be submitted or silently bounce off the server.
+export function staffStatusTileOptions(status: TicketStatus): StatusOption[] {
+  const allowed = new Set([status, ...nextStatusesForStaff(status)]);
+  return TICKET_STATUSES.map((value) => ({
     value,
     label: QUEUE_STATUS[value].label,
+    disabled: !allowed.has(value),
   }));
 }
 
@@ -35,10 +39,10 @@ export type StatusControlLiveProps = {
   reviewHref: string;
 };
 
-// The P-10 status client half. The rail and the sheet each mount one instance;
-// both start from the server's status and converge whenever the version or the
-// status changes, so a change in either surface reaches the other on
-// revalidation.
+// The P-10 status client half. The rail editor and the sheet each mount one
+// instance; both start from the server's status and converge whenever the
+// version or the status changes, so a change in either surface reaches the
+// other on revalidation.
 export function StatusControlLive({
   idPrefix,
   orgSlug,
@@ -57,9 +61,6 @@ export function StatusControlLive({
     signInHref,
     handleChange,
     handleKeyDown,
-    handleBlur,
-    handlePointerDownCapture,
-    handleKeyDownCapture,
   } = useTicketSelectLive({
     field: "status",
     accepted: status,
@@ -75,8 +76,6 @@ export function StatusControlLive({
       action={formAction}
       ref={formRef}
       onSubmit={(event) => event.preventDefault()}
-      onPointerDownCapture={handlePointerDownCapture}
-      onKeyDownCapture={handleKeyDownCapture}
     >
       <input type="hidden" name="orgSlug" value={orgSlug} />
       <input type="hidden" name="ticketId" value={ticketId} />
@@ -85,14 +84,13 @@ export function StatusControlLive({
       <StatusControl
         idPrefix={idPrefix}
         value={value}
-        options={statusOptions(status)}
+        options={staffStatusTileOptions(status)}
         pending={pending}
         error={notice}
         reviewHref={reviewHref}
         signInHref={signInHref}
         announcement={announcement}
         onChange={handleChange}
-        onBlur={handleBlur}
         onKeyDown={handleKeyDown}
       />
     </form>

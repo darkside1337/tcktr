@@ -2,6 +2,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
 import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { countTickets, listAssignableStaff, listTickets } from "../queries";
 import { parseQueueSearchParams } from "../schemas";
 
@@ -13,29 +14,31 @@ if (!directDatabaseUrl) {
   );
 }
 
+const run = createIntegrationRun("list");
+
 const ids = {
-  staffA: "a7000000-0000-4000-8000-000000000001",
-  customerA: "a7000000-0000-4000-8000-000000000002",
-  staffB: "a7000000-0000-4000-8000-000000000003",
-  customerB: "a7000000-0000-4000-8000-000000000004",
-  ownerC: "a7000000-0000-4000-8000-000000000005",
-  ownerD: "a7000000-0000-4000-8000-000000000006",
-  customerD: "a7000000-0000-4000-8000-000000000007",
-  adminB: "a7000000-0000-4000-8000-000000000008",
-  agentB: "a7000000-0000-4000-8000-000000000009",
-  suspendedB: "a7000000-0000-4000-8000-000000000010",
-  customerB2: "a7000000-0000-4000-8000-000000000011",
-  orgA: "a7100000-0000-4000-8000-000000000001",
-  orgB: "a7100000-0000-4000-8000-000000000002",
-  orgC: "a7100000-0000-4000-8000-000000000003",
-  orgD: "a7100000-0000-4000-8000-000000000004",
-  ticketA1: "a7200000-0000-4000-8000-000000000001",
-  ticketA2: "a7200000-0000-4000-8000-000000000002",
-  ticketB1: "a7200000-0000-4000-8000-000000000003",
-  ticketB2: "a7200000-0000-4000-8000-000000000004",
-  ticketB3: "a7200000-0000-4000-8000-000000000005",
-  ticketB4: "a7200000-0000-4000-8000-000000000006",
-  ticketB5: "a7200000-0000-4000-8000-000000000007",
+  staffA: run.uuid(),
+  customerA: run.uuid(),
+  staffB: run.uuid(),
+  customerB: run.uuid(),
+  ownerC: run.uuid(),
+  ownerD: run.uuid(),
+  customerD: run.uuid(),
+  adminB: run.uuid(),
+  agentB: run.uuid(),
+  suspendedB: run.uuid(),
+  customerB2: run.uuid(),
+  orgA: run.uuid(),
+  orgB: run.uuid(),
+  orgC: run.uuid(),
+  orgD: run.uuid(),
+  ticketA1: run.uuid(),
+  ticketA2: run.uuid(),
+  ticketB1: run.uuid(),
+  ticketB2: run.uuid(),
+  ticketB3: run.uuid(),
+  ticketB4: run.uuid(),
+  ticketB5: run.uuid(),
 } as const;
 
 const profileIds = [
@@ -52,7 +55,34 @@ const profileIds = [
   ids.customerB2,
 ];
 const organizationIds = [ids.orgA, ids.orgB, ids.orgC, ids.orgD];
-const slugs = ["p5b-a", "p5b-b", "p5b-c", "p5b-d"] as const;
+const slugs = [
+  run.slug("a"),
+  run.slug("b"),
+  run.slug("c"),
+  run.slug("d"),
+] as const;
+const ticketIds = [
+  ids.ticketA1,
+  ids.ticketA2,
+  ids.ticketB1,
+  ids.ticketB2,
+  ids.ticketB3,
+  ids.ticketB4,
+  ids.ticketB5,
+];
+
+for (const profileId of profileIds) {
+  run.trackProfile(profileId);
+}
+for (const organizationId of organizationIds) {
+  run.trackOrganization(organizationId);
+}
+for (const slug of slugs) {
+  run.track("organization_slugs", slug);
+}
+for (const ticketId of ticketIds) {
+  run.track("tickets", ticketId);
+}
 
 let postgres: pg.Client;
 
@@ -60,33 +90,9 @@ function claimsFor(sub: string): VerifiedClaims {
   return { sub, claims: { sub, role: "authenticated" } };
 }
 
-async function cleanFixtures() {
-  await postgres.query(
-    "delete from public.tickets where organization_id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from public.memberships where organization_id = any($1::uuid[]) or user_id = any($2::uuid[])",
-    [organizationIds, profileIds],
-  );
-  await postgres.query(
-    "delete from public.organization_slugs where organization_id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from public.organizations where id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from public.profiles where id = any($1::uuid[])",
-    [profileIds],
-  );
-}
-
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  await cleanFixtures();
 
   await postgres.query(
     `insert into public.profiles (id, display_name) values
@@ -185,20 +191,27 @@ beforeAll(async () => {
       ids.agentB,
     ],
   );
-  await postgres.query(
+  const bulk = await postgres.query<{ id: string }>(
     `insert into public.tickets
        (organization_id, number, customer_user_id, subject, status, priority, updated_at)
      select $1, g, $2, 'Bulk ticket ' || g, 'open', 'normal',
             now() - (g || ' minutes')::interval
-       from generate_series(1, 21) as g`,
+       from generate_series(1, 21) as g
+     returning id`,
     [ids.orgD, ids.customerD],
   );
+  for (const row of bulk.rows) {
+    run.track("tickets", row.id);
+  }
 });
 
 afterAll(async () => {
-  await cleanFixtures();
-  await postgres?.end();
-  await getPool().end();
+  try {
+    await run.cleanup({ db: postgres });
+  } finally {
+    await postgres?.end();
+    await getPool().end();
+  }
 });
 
 function filters(overrides: Record<string, string> = {}) {

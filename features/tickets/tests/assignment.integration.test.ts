@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { SQL, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { PgDialect } from "drizzle-orm/pg-core";
@@ -22,7 +21,7 @@ import {
   isEligibleAssignee,
   type MembershipFacts,
 } from "../../../lib/permissions/matrix";
-import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { assignTicket, assignTicketInTransaction } from "../mutations";
 import { listAssignableStaff } from "../queries";
 
@@ -35,50 +34,50 @@ if (!databaseUrl || !directDatabaseUrl) {
   );
 }
 
-const RUN_ID = randomUUID().replace(/-/g, "").slice(0, 10);
+const run = createIntegrationRun("ticket-assignment");
 const SEEDED_UPDATED_AT = "2026-12-01T11:00:00.000Z";
 
 let postgres: pg.Client;
 
 const ids = {
-  ownerA: "b6000000-0000-4000-8000-000000000001",
-  adminA: "b6000000-0000-4000-8000-000000000002",
-  agentA: "b6000000-0000-4000-8000-000000000003",
-  agentB: "b6000000-0000-4000-8000-000000000004",
-  suspendedA: "b6000000-0000-4000-8000-000000000005",
-  removedA: "b6000000-0000-4000-8000-000000000006",
-  deletedA: "b6000000-0000-4000-8000-000000000007",
-  customerA: "b6000000-0000-4000-8000-000000000008",
-  customerB: "b6000000-0000-4000-8000-000000000009",
-  nonMember: "b6000000-0000-4000-8000-000000000010",
-  orgBOwner: "b6000000-0000-4000-8000-000000000011",
-  orgBCustomer: "b6000000-0000-4000-8000-000000000012",
-  ghostAgent: "b6000000-0000-4000-8000-000000000013",
-  orgA: "b6100000-0000-4000-8000-000000000001",
-  orgB: "b6100000-0000-4000-8000-000000000002",
-  ticketAssignOwner: "b6200000-0000-4000-8000-000000000001",
-  ticketAssignAdmin: "b6200000-0000-4000-8000-000000000002",
-  ticketAssignAgent: "b6200000-0000-4000-8000-000000000003",
-  ticketReassign: "b6200000-0000-4000-8000-000000000004",
-  ticketUnassign: "b6200000-0000-4000-8000-000000000005",
-  ticketClosed: "b6200000-0000-4000-8000-000000000006",
-  ticketAgentSelf: "b6200000-0000-4000-8000-000000000007",
-  ticketAgentUnassignSelf: "b6200000-0000-4000-8000-000000000008",
-  ticketAgentAssignB: "b6200000-0000-4000-8000-000000000009",
-  ticketAgentUnassignB: "b6200000-0000-4000-8000-00000000000a",
-  ticketAgentStealB: "b6200000-0000-4000-8000-00000000000b",
-  ticketCustomerOwn: "b6200000-0000-4000-8000-00000000000c",
-  ticketCustomerB: "b6200000-0000-4000-8000-00000000000d",
-  ticketEligibility: "b6200000-0000-4000-8000-00000000000e",
-  ticketStale: "b6200000-0000-4000-8000-00000000000f",
-  ticketStaleAfter: "b6200000-0000-4000-8000-000000000010",
-  ticketStaleSuspended: "b6200000-0000-4000-8000-000000000011",
-  ticketNoop: "b6200000-0000-4000-8000-000000000012",
-  ticketInactiveNoop: "b6200000-0000-4000-8000-000000000013",
-  ticketRace: "b6200000-0000-4000-8000-000000000014",
-  ticketAtomic: "b6200000-0000-4000-8000-000000000015",
-  ticketProfileDeleted: "b6200000-0000-4000-8000-000000000016",
-  ticketOrgB: "b6200000-0000-4000-8000-000000000017",
+  ownerA: run.uuid(),
+  adminA: run.uuid(),
+  agentA: run.uuid(),
+  agentB: run.uuid(),
+  suspendedA: run.uuid(),
+  removedA: run.uuid(),
+  deletedA: run.uuid(),
+  customerA: run.uuid(),
+  customerB: run.uuid(),
+  nonMember: run.uuid(),
+  orgBOwner: run.uuid(),
+  orgBCustomer: run.uuid(),
+  ghostAgent: run.uuid(),
+  orgA: run.uuid(),
+  orgB: run.uuid(),
+  ticketAssignOwner: run.uuid(),
+  ticketAssignAdmin: run.uuid(),
+  ticketAssignAgent: run.uuid(),
+  ticketReassign: run.uuid(),
+  ticketUnassign: run.uuid(),
+  ticketClosed: run.uuid(),
+  ticketAgentSelf: run.uuid(),
+  ticketAgentUnassignSelf: run.uuid(),
+  ticketAgentAssignB: run.uuid(),
+  ticketAgentUnassignB: run.uuid(),
+  ticketAgentStealB: run.uuid(),
+  ticketCustomerOwn: run.uuid(),
+  ticketCustomerB: run.uuid(),
+  ticketEligibility: run.uuid(),
+  ticketStale: run.uuid(),
+  ticketStaleAfter: run.uuid(),
+  ticketStaleSuspended: run.uuid(),
+  ticketNoop: run.uuid(),
+  ticketInactiveNoop: run.uuid(),
+  ticketRace: run.uuid(),
+  ticketAtomic: run.uuid(),
+  ticketProfileDeleted: run.uuid(),
+  ticketOrgB: run.uuid(),
 } as const;
 
 const profileIds = [
@@ -98,19 +97,19 @@ const profileIds = [
 ];
 const organizationIds = [ids.orgA, ids.orgB];
 
+for (const profileId of profileIds) {
+  run.trackProfile(profileId);
+}
+for (const organizationId of organizationIds) {
+  run.trackOrganization(organizationId);
+}
+
 function claimsFor(sub: string): VerifiedClaims {
   return { sub, claims: { sub, role: "authenticated" } };
 }
 
 function assignmentInput(assigneeUserId: string, version: number) {
   return { assigneeUserId, version };
-}
-
-async function cleanFixtures() {
-  await deleteRunOwnedRows(postgres, {
-    organizationIds,
-    userIds: profileIds,
-  });
 }
 
 type TicketSeed = {
@@ -155,7 +154,9 @@ function ticket(
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  await cleanFixtures();
+
+  const orgASlug = run.slug("assignment-a");
+  const orgBSlug = run.slug("assignment-b");
 
   await postgres.query(
     `insert into public.profiles (id, display_name, is_deleted) values
@@ -178,13 +179,13 @@ beforeAll(async () => {
     `insert into public.organizations (id, name, slug, next_ticket_number) values
        ($1, 'Assignment A', $3, 50),
        ($2, 'Assignment B', $4, 10)`,
-    [ids.orgA, ids.orgB, `s6-assign-${RUN_ID}-a`, `s6-assign-${RUN_ID}-b`],
+    [ids.orgA, ids.orgB, orgASlug, orgBSlug],
   );
   await postgres.query(
     `insert into public.organization_slugs (slug, organization_id) values
        ($1, $3),
        ($2, $4)`,
-    [`s6-assign-${RUN_ID}-a`, `s6-assign-${RUN_ID}-b`, ids.orgA, ids.orgB],
+    [orgASlug, orgBSlug, ids.orgA, ids.orgB],
   );
   await postgres.query(
     `insert into public.memberships (organization_id, user_id, role, status) values
@@ -255,6 +256,10 @@ beforeAll(async () => {
     }),
   ];
 
+  for (const seededTicket of tickets) {
+    run.track("tickets", seededTicket.id);
+  }
+
   await postgres.query(
     `insert into public.tickets
        (id, organization_id, number, customer_user_id, subject, status,
@@ -281,7 +286,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await cleanFixtures();
+  await run.cleanup({ db: postgres });
   await postgres?.end();
   await getPool().end();
 });

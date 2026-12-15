@@ -1,10 +1,5 @@
-import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  Minus,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, Minus } from "lucide-react";
+import { createElement, type ComponentType, type SVGProps } from "react";
 import type { TicketPriority, TicketStatus } from "../schemas";
 
 // The staff queue's one vocabulary for status and priority: the row renders
@@ -24,9 +19,35 @@ export const QUEUE_STATUS: Record<
   closed: { label: "Closed", className: "text-status-closed" },
 };
 
+// A priority glyph is any component accepting SVG props, so the Lucide
+// chevrons/dash and the custom filled urgent circle share one render shape:
+// callers pass only `aria-hidden` and `className` (sized by the caller).
+export type PriorityIconProps = SVGProps<SVGSVGElement>;
+export type PriorityIcon = ComponentType<PriorityIconProps>;
+
+// Urgent is a filled circle in the priority colour (inherited `currentColor`
+// from the caller's `text-priority-urgent`), not an outlined triangle. This
+// module is `.ts`, so the glyph is built without JSX.
+function UrgentPriorityGlyph(props: PriorityIconProps) {
+  return createElement(
+    "svg",
+    {
+      ...props,
+      viewBox: "0 0 16 16",
+      width: 16,
+      height: 16,
+      fill: "currentColor",
+      stroke: "none",
+      "aria-hidden": props["aria-hidden"] ?? true,
+      "data-priority-glyph": "urgent-filled-circle",
+    },
+    createElement("circle", { cx: 8, cy: 8, r: 5 }),
+  );
+}
+
 export const QUEUE_PRIORITY: Record<
   TicketPriority,
-  { label: string; icon: LucideIcon; className: string }
+  { label: string; icon: PriorityIcon; className: string }
 > = {
   low: {
     label: "Low",
@@ -45,7 +66,7 @@ export const QUEUE_PRIORITY: Record<
   },
   urgent: {
     label: "Urgent",
-    icon: AlertTriangle,
+    icon: UrgentPriorityGlyph,
     className: "text-priority-urgent",
   },
 };

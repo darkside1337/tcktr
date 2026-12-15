@@ -325,6 +325,7 @@ async function collect(client: pg.Client) {
       select t.tgname as name,
              c.relname as table,
              p.proname as function,
+             t.tgenabled as enabled,
              pg_get_triggerdef(t.oid, true) as definition
       from pg_trigger t
       join pg_class c on c.oid = t.tgrelid
@@ -735,6 +736,13 @@ function assertChecks(
       `triggers: triggers are [${triggerNames.join(", ")}], expected [${expectedTriggers.join(", ")}]`,
     );
   }
+  for (const trigger of triggers) {
+    if (trigger.enabled !== "O") {
+      failures.push(
+        `triggers: ${trigger.table}.${trigger.name} is not enabled (tgenabled=${trigger.enabled}), expected O`,
+      );
+    }
+  }
 
   // 3. Explicit assertions: indexes.
   for (const index of expectedIndexes) {
@@ -877,6 +885,7 @@ function assertChecks(
         name: trigger.name,
         table: trigger.table,
         function: trigger.function,
+        enabled: trigger.enabled,
         definition: normalize(trigger.definition),
       })),
     ),
@@ -964,6 +973,12 @@ try {
     process.exit(1);
   }
 
+  if (selftest) {
+    await client.query(
+      "drop table if exists public.__gate_selftest_unprotected",
+    );
+  }
+
   const baseline = await run(client, {
     skipSnapshot: writeSnapshot && !selftest,
   });
@@ -975,52 +990,69 @@ try {
       process.exit(1);
     }
 
-    await client.query(
-      "create table public.__gate_selftest_unprotected (id integer primary key)",
-    );
-    await client.query(
-      "grant select on public.__gate_selftest_unprotected to tcktr_login",
-    );
+    let mutated!: Awaited<ReturnType<typeof run>>;
+    let coverageFailure = false;
+    let grantFailure = false;
+    try {
+      await client.query(
+        "create table public.__gate_selftest_unprotected (id integer primary key)",
+      );
+      await client.query(
+        "grant select on public.__gate_selftest_unprotected to tcktr_login",
+      );
 
-    const mutated = await run(client, { skipSnapshot: true });
-    const coverageFailure = mutated.failures.some(
-      (failure) =>
-        failure.includes("__gate_selftest_unprotected") &&
-        failure.includes("row level security"),
-    );
-    const grantFailure = mutated.failures.some(
-      (failure) =>
-        failure.includes("__gate_selftest_unprotected") &&
-        failure.includes("tcktr_login"),
-    );
+      mutated = await run(client, { skipSnapshot: true });
+      coverageFailure = mutated.failures.some(
+        (failure) =>
+          failure.includes("__gate_selftest_unprotected") &&
+          failure.includes("row level security"),
+      );
+      grantFailure = mutated.failures.some(
+        (failure) =>
+          failure.includes("__gate_selftest_unprotected") &&
+          failure.includes("tcktr_login"),
+      );
+    } finally {
+      await client.query(
+        "drop table if exists public.__gate_selftest_unprotected",
+      );
+    }
 
-    await client.query("drop table public.__gate_selftest_unprotected");
+    let definerMutated!: Awaited<ReturnType<typeof run>>;
+    let definerFailure = false;
+    try {
+      await client.query(
+        "alter function private.preview_invitation(text) security invoker",
+      );
+      definerMutated = await run(client, { skipSnapshot: true });
+      definerFailure = definerMutated.failures.some(
+        (failure) =>
+          failure.includes("private.preview_invitation") &&
+          failure.includes("SECURITY DEFINER"),
+      );
+    } finally {
+      await client.query(
+        "alter function private.preview_invitation(text) security definer",
+      );
+    }
 
-    await client.query(
-      "alter function private.preview_invitation(text) security invoker",
-    );
-    const definerMutated = await run(client, { skipSnapshot: true });
-    const definerFailure = definerMutated.failures.some(
-      (failure) =>
-        failure.includes("private.preview_invitation") &&
-        failure.includes("SECURITY DEFINER"),
-    );
-    await client.query(
-      "alter function private.preview_invitation(text) security definer",
-    );
-
-    await client.query(
-      "grant select on private.rate_limit_counters to tcktr_login",
-    );
-    const privateGrantMutated = await run(client, { skipSnapshot: true });
-    const privateGrantFailure = privateGrantMutated.failures.some(
-      (failure) =>
-        failure.includes("rate_limit_counters") &&
-        failure.includes("tcktr_login"),
-    );
-    await client.query(
-      "revoke select on private.rate_limit_counters from tcktr_login",
-    );
+    let privateGrantMutated!: Awaited<ReturnType<typeof run>>;
+    let privateGrantFailure = false;
+    try {
+      await client.query(
+        "grant select on private.rate_limit_counters to tcktr_login",
+      );
+      privateGrantMutated = await run(client, { skipSnapshot: true });
+      privateGrantFailure = privateGrantMutated.failures.some(
+        (failure) =>
+          failure.includes("rate_limit_counters") &&
+          failure.includes("tcktr_login"),
+      );
+    } finally {
+      await client.query(
+        "revoke select on private.rate_limit_counters from tcktr_login",
+      );
+    }
 
     report(mutated.failures);
     report(definerMutated.failures);

@@ -33,6 +33,9 @@ beforeEach(() => {
   mocks.redirect.mockImplementation((url: string) => {
     throw new Error(`redirect:${url}`);
   });
+  mocks.notFound.mockImplementation(() => {
+    throw new Error("notFound");
+  });
   mocks.getVerifiedClaims.mockResolvedValue({ sub: "user-1" });
   mocks.resolveOrganizationForClaims.mockResolvedValue(canonicalOrganization);
 });
@@ -65,5 +68,113 @@ describe("requireTicketPage canonical slug redirect", () => {
     expect(new URL(target, "http://localhost").pathname).toBe(
       "/o/canonical/tickets/12",
     );
+  });
+});
+
+describe("requireTicketPage guards", () => {
+  it("redirects to login with an encoded next and never resolves when unauthenticated", async () => {
+    mocks.getVerifiedClaims.mockResolvedValue(null);
+
+    await expect(requireTicketPage("my-org", "/12")).rejects.toThrow(
+      /^redirect:/,
+    );
+
+    expect(mocks.redirect).toHaveBeenCalledWith(
+      "/login?next=%2Fo%2Fmy-org%2Ftickets",
+    );
+    expect(mocks.resolveOrganizationForClaims).not.toHaveBeenCalled();
+    expect(mocks.notFound).not.toHaveBeenCalled();
+  });
+
+  it("calls notFound without redirecting when unresolved", async () => {
+    mocks.resolveOrganizationForClaims.mockResolvedValue(null);
+
+    await expect(requireTicketPage("missing-org")).rejects.toThrow(/^notFound/);
+
+    expect(mocks.notFound).toHaveBeenCalledTimes(1);
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("returns claims, organization and role on the canonical slug", async () => {
+    mocks.resolveOrganizationForClaims.mockResolvedValue({
+      ...canonicalOrganization,
+      requestedSlug: "canonical",
+    });
+
+    const result = await requireTicketPage("canonical", "/12");
+
+    expect(result).toEqual({
+      claims: { sub: "user-1" },
+      organization: canonicalOrganization.organization,
+      role: "agent",
+    });
+    expect(mocks.resolveOrganizationForClaims).toHaveBeenCalledWith(
+      { sub: "user-1" },
+      "canonical",
+    );
+    expect(mocks.redirect).not.toHaveBeenCalled();
+    expect(mocks.notFound).not.toHaveBeenCalled();
+  });
+
+  it("lets a customer through on the canonical slug", async () => {
+    mocks.resolveOrganizationForClaims.mockResolvedValue({
+      organization: canonicalOrganization.organization,
+      membership: { role: "customer", status: "active" },
+      requestedSlug: "canonical",
+    });
+
+    const result = await requireTicketPage("canonical");
+
+    expect(result.role).toBe("customer");
+    expect(mocks.notFound).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("calls notFound for a non-staff, non-customer role", async () => {
+    mocks.resolveOrganizationForClaims.mockResolvedValue({
+      organization: canonicalOrganization.organization,
+      membership: { role: "viewer", status: "active" },
+      requestedSlug: "canonical",
+    });
+
+    await expect(requireTicketPage("canonical")).rejects.toThrow(/^notFound/);
+
+    expect(mocks.notFound).toHaveBeenCalledTimes(1);
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("redirects an old slug before the role check runs", async () => {
+    mocks.resolveOrganizationForClaims.mockResolvedValue({
+      organization: canonicalOrganization.organization,
+      membership: { role: "viewer", status: "active" },
+      requestedSlug: "old-slug",
+    });
+
+    await expect(requireTicketPage("old-slug", "/12")).rejects.toThrow(
+      /^redirect:/,
+    );
+
+    expect(mocks.redirect).toHaveBeenCalledWith("/o/canonical/tickets/12");
+    expect(mocks.notFound).not.toHaveBeenCalled();
+  });
+
+  it("forwards array search params and drops undefined entries", async () => {
+    await expect(
+      requireTicketPage("old-slug", "/12", {
+        tag: ["a", "b"],
+        status: "open",
+        query: undefined,
+        empty: [],
+      }),
+    ).rejects.toThrow(/^redirect:/);
+
+    const target = mocks.redirect.mock.calls[0]?.[0] as string;
+    const address = new URL(target, "http://localhost");
+
+    expect(address.pathname).toBe("/o/canonical/tickets/12");
+    expect(address.searchParams.getAll("tag")).toEqual(["a", "b"]);
+    expect(address.searchParams.get("status")).toBe("open");
+    expect(address.searchParams.has("query")).toBe(false);
+    expect(address.searchParams.has("empty")).toBe(false);
   });
 });

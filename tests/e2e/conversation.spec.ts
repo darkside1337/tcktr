@@ -88,8 +88,9 @@ test.describe("S-05 conversation journey", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/o/${orgSlug}/tickets/1`);
 
-    const composer = page.getByLabel("Write a reply");
+    const composer = page.getByRole("textbox", { name: "Reply" });
     await expect(composer).toBeEnabled();
+    await expect(composer).toHaveAttribute("placeholder", "Write your message");
     await composer.fill("Here is a screenshot of the error.");
     await page.getByRole("button", { name: "Send reply" }).click();
     await expect(politeStatus(page)).toHaveText("Reply sent");
@@ -201,13 +202,29 @@ test.describe("S-05 conversation journey", () => {
     await page.getByRole("button", { name: "Send reply" }).click();
 
     await expect(
-      page.getByRole("heading", { level: 2, name: "Your session has expired" }),
+      page.getByRole("heading", { level: 2, name: "Your session ended" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "Sign in to send your reply. You will come back to this ticket.",
+      ),
     ).toBeVisible();
     await expect(page.locator("#reply-body")).toHaveCount(0);
     await expect(page.getByText(draft)).toBeVisible();
     await expect(
       page.getByRole("heading", { level: 3, name: "Saved reply" }),
     ).toBeVisible();
+    // The desktop saved-reply card carries the Not-sent strip and the
+    // saved-at line captured when the session was lost.
+    await expect(page.locator("[data-saved-reply-not-sent]")).toContainText(
+      "Not sent",
+    );
+    await expect(page.locator("[data-saved-reply-not-sent]")).toContainText(
+      "This reply was saved when your session ended.",
+    );
+    await expect(page.locator("[data-saved-reply] time")).toHaveText(
+      /^Saved \d{1,2} \w{3} at \d{2}:\d{2}$/,
+    );
 
     const next = encodeURIComponent(`/o/${orgSlug}/tickets/1`);
     await expect(
@@ -232,10 +249,14 @@ test.describe("S-05 conversation journey", () => {
     await page.getByRole("button", { name: "Send reply" }).click();
 
     await expect(
-      page.getByRole("heading", { level: 2, name: "Your session has expired" }),
+      page.getByRole("heading", { level: 2, name: "Your session ended" }),
     ).toBeVisible();
     await expect(page.locator("#reply-body-public")).toHaveCount(0);
     await expect(page.getByText("Staff draft after expiry.")).toBeVisible();
+    await expect(page.locator("[data-saved-reply-not-sent]")).toContainText(
+      "Not sent",
+    );
+    await expect(page.locator("[data-saved-reply] time")).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Go to the queue" }),
     ).toHaveAttribute("href", `/o/${orgSlug}/tickets`);
@@ -250,10 +271,18 @@ test.describe("S-05 conversation journey", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/o/${orgSlug}/tickets/2`);
 
-    await expect(page.getByText("Replying reopens this request")).toBeVisible();
     await expect(
-      page.getByText("Your reply moves it back to Open."),
+      page.getByText(
+        `Sending a reply reopens this request. E2E ${run.id} Conversation will see it as open again.`,
+      ),
     ).toBeVisible();
+    // The warning sits in flow above the composer: it never paints over
+    // the last (here only) thread message.
+    const warningBox = await box(page.locator("[data-resolved-warning]"));
+    const lastEntryBox = await box(page.locator("[data-message-entry]").last());
+    expect(warningBox.y).toBeGreaterThanOrEqual(
+      lastEntryBox.y + lastEntryBox.height,
+    );
     await expectNoBlockingAxe(page);
 
     await page.locator("#reply-body").fill("Here is the copy you asked for.");
@@ -274,9 +303,10 @@ test.describe("S-05 conversation journey", () => {
     await page.goto(`/o/${orgSlug}/tickets/3`);
     const closedNotice = page.locator("[data-staff-closed-notice-live]");
     await expect(closedNotice.getByText("This ticket is closed")).toBeVisible();
-    await expect(
-      closedNotice.getByText("Reopen the ticket to reply."),
-    ).toBeVisible();
+    // At desktop width the long responsive body is the visible one.
+    await expect(closedNotice.locator("span.max-md\\:hidden")).toContainText(
+      "Customers and staff cannot reply until the ticket is reopened. Reopening returns it to the queue with its history intact.",
+    );
     await expect(page.locator("#reply-body-public")).toHaveCount(0);
   });
 
@@ -294,7 +324,13 @@ test.describe("S-05 conversation journey", () => {
     await row.click();
     await page.waitForURL((url) => url.pathname === `/o/${orgSlug}/tickets/1`);
 
-    const back = page.getByRole("link", { name: "Back to queue" });
+    // The head's back link reads "Queue" now; scope to the ticket head so the
+    // staff navigation's own Queue link never collides with it.
+    const back = page
+      .locator("header", {
+        has: page.getByRole("heading", { level: 1, name: OPEN_SUBJECT }),
+      })
+      .getByRole("link", { name: "Queue", exact: true });
     await expect(back).toHaveAttribute(
       "href",
       `/o/${orgSlug}/tickets?status=open`,
@@ -316,6 +352,18 @@ test.describe("S-05 conversation journey", () => {
     await page.setViewportSize({ width: 834, height: 900 });
     await expect(page.locator("[data-ticket-rail]")).toBeHidden();
     await expect(page.locator("[data-ticket-summary]")).toBeVisible();
+    // The bounded staff column pins the composer inside the first viewport
+    // on a tablet, and the thread list keeps its md padding so timestamps
+    // never sit flush with the card edge.
+    const composerBox = await box(page.locator("[data-reply-composer]"));
+    expect(composerBox.y + composerBox.height).toBeLessThanOrEqual(900);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight),
+    ).toBeLessThanOrEqual(900);
+    const threadPadding = await page
+      .locator("ul[data-staff-thread]")
+      .evaluate((list) => getComputedStyle(list).paddingLeft);
+    expect(threadPadding).toBe("24px");
     const details = page.getByRole("button", { name: "Ticket details" });
     await details.click();
     const sheet = page.getByRole("dialog", { name: "Ticket details" });
@@ -323,15 +371,21 @@ test.describe("S-05 conversation journey", () => {
     for (const label of ["Assignee", "Priority", "Status", "Requester"]) {
       await expect(sheet.getByText(label, { exact: true })).toBeVisible();
     }
-    const assignee = sheet.getByRole("combobox", { name: "Assignee" });
-    await expect(assignee).toBeEnabled();
-    await expect(assignee.locator("option:checked")).toHaveText("Unassigned");
-    const priority = sheet.getByRole("combobox", { name: "Priority" });
-    await expect(priority).toBeEnabled();
-    await expect(priority.locator("option:checked")).toHaveText("Normal");
-    const status = sheet.getByRole("combobox", { name: "Status" });
-    await expect(status).toBeEnabled();
-    await expect(status.locator("option:checked")).toHaveText("Open");
+    // The sheet orders Status, Priority, Assignee radiogroups, then the
+    // requester fact with its request count.
+    const groupOrder = await sheet
+      .locator("[data-detail-radiogroup]")
+      .evaluateAll((groups) =>
+        groups.map((group) => group.getAttribute("data-detail-radiogroup")),
+      );
+    expect(groupOrder).toEqual(["status", "priority", "assigneeUserId"]);
+    await expect(
+      sheet.getByRole("radio", { name: "Unassigned" }),
+    ).toBeChecked();
+    await expect(sheet.getByRole("radio", { name: "Normal" })).toBeChecked();
+    await expect(sheet.getByRole("radio", { name: "Open" })).toBeChecked();
+    // Cara Customer owns all three seeded tickets in this organisation.
+    await expect(sheet.getByText("3 requests", { exact: true })).toBeVisible();
     await expect(
       sheet.getByText("Changing the priority arrives in a later release."),
     ).toHaveCount(0);
@@ -341,5 +395,57 @@ test.describe("S-05 conversation journey", () => {
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
     await expect(details).toBeFocused();
+  });
+
+  test("the head Change status expands the rail editor and a tile submits", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), agent);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+
+    const railScope = page.locator("[data-ticket-rail]");
+    // The rail rests read-only behind quiet Change actions, one per fact.
+    for (const section of ["Assignee", "Priority", "Status"]) {
+      await expect(
+        railScope.getByRole("button", { name: `Change ${section}` }),
+      ).toBeVisible();
+    }
+    // Scoped by its data hook: the rail's "Change Status" section button
+    // would otherwise collide with the head trigger's accessible name.
+    const changeStatus = page.locator("[data-change-status]");
+    await expect(changeStatus).toBeVisible();
+
+    await changeStatus.click();
+    const editor = page.locator('[data-rail-editor="status"]');
+    await expect(editor).toBeVisible();
+    const openTile = editor.getByRole("radio", { name: "Open" });
+    await expect(openTile).toBeChecked();
+    await expect(openTile).toBeFocused();
+    // SPEC-illegal tiles from open stay disabled and can never submit.
+    await expect(editor.getByRole("radio", { name: "Closed" })).toBeDisabled();
+    await expect(
+      editor.getByRole("radio", { name: "In progress" }),
+    ).toBeEnabled();
+
+    await editor
+      .locator("label[data-detail-choice]", { hasText: "In progress" })
+      .click();
+    await expect(
+      politeStatus(page.locator("[data-status-control]")),
+    ).toHaveText("Status changed to In progress");
+    await expect(
+      page.locator("header").getByText("In progress", { exact: true }),
+    ).toBeVisible();
+
+    // Escape collapses the editor without another write and returns focus
+    // to the section's Change button.
+    await openTile.focus();
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
+    await expect(
+      railScope.getByRole("button", { name: "Change Status" }),
+    ).toBeFocused();
   });
 });

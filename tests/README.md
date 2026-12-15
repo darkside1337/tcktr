@@ -24,7 +24,7 @@ Put a test at the lowest seam that can catch its bug. A rule or schema goes next
 
 `tests/support/run.ts` exports `test` and `expect`. Importing Playwright's `test` directly skips the fixture, so e2e specs use this module instead.
 
-Each test gets a fresh `Run`; the fixture starts it before the test and always calls `cleanup()` afterwards, including on failure or retry. A run writes `test-results/run-ids/<run.id>.json` so global teardown can find its leftovers, and `run.id` is embedded in every email and slug it creates. The fixture refuses a Supabase URL or direct database URL outside `localhost`, `127.0.0.1` and `::1`.
+Each test gets a fresh `Run`; the fixture starts it before the test and always calls `cleanup()` afterwards, including on failure or retry. A run writes `.test-runs/<run.id>.json` so global teardown can find its leftovers, and `run.id` is embedded in every email and slug it creates. The fixture refuses a Supabase URL or direct database URL outside `localhost`, `127.0.0.1` and `::1`.
 
 - `createUser(key, displayName)` creates a confirmed auth user through the Admin API, inserts its `profiles` row and returns `{ id, email, password }`. `key` must be unique within the test.
 - `seedOrganization({ name, slug, members })` inserts the organisation, its `organization_slugs` row and one membership per entry (`role`, optional `status`), and returns the organisation id. Name slugs `e2e-${run.id}-...` so cleanup can find anything the helpers did not insert.
@@ -55,6 +55,18 @@ test("an owner reaches the empty queue", async ({ page, request, run }) => {
   ).toBeVisible();
 });
 ```
+
+## Integration harness
+
+Integration tests use `createIntegrationRun(prefix?)` from `tests/support/integration-run.ts` instead of hand-rolled ids and cleanup lists. A run gives every test random material that cleanup can find again:
+
+- `run.id` is a short random id; `run.emailPrefix` is `e2e+<id>`, `run.uuid()` is a fresh `randomUUID()`, and `run.slug(name)` returns a unique sanitized `e2e-<id>-…` slug.
+- `run.track(table, id)`, `run.trackOrganization(id)`, `run.trackProfile(id)` / `run.trackUser(id)`, `run.trackAuthUser(id)` and `run.trackAttachmentPath(path?)` register everything the test creates; `run.ownedIds()` snapshots the `RunOwnedIds` shape (organizations, user/profile ids, tracked ids per table).
+- `run.createConfirmedUser(key)` / `run.createUnconfirmedUser(key)` wrap the auth-users helpers and `run.createAuthenticatedUser({ key, … })` wraps the signed-in helper with this run's email prefix; all register the auth user for cleanup. Insert a `profiles` row with the same id where the test needs one.
+
+Creating a run immediately writes `.test-runs/integration/<id>.json` (run id, organizations, user/profile ids, tracked ids, auth user ids, attachment paths), rewritten synchronously on every tracking change. Call `await run.cleanup()` in `afterAll` (optionally passing a connected `db`/`admin` client to reuse): it deletes attachment objects, owned rows and auth users, and removes the marker only when all of that succeeds; failures throw and keep the marker. The integration project's Vitest global teardown (`tests/support/integration-global-setup.ts`) sweeps any markers a crashed or failed run left behind, attempts every marker, and fails the run if any remain dirty.
+
+Migration expectation: migrated integration tests create one run per file/scope, build ids/slugs/emails from it, track every row, user and object they create (directly or via the `create*User` helpers), and end with `run.cleanup()` instead of open-coded delete loops.
 
 ## Determinism
 

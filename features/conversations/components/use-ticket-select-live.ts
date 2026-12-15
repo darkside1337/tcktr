@@ -30,29 +30,13 @@ type UseTicketSelectLiveOptions<T extends string> = {
   accepted: T;
   version: number;
   // Priority also converges when the ticket's status changes (for example a
-  // closed ticket disables the select), so it passes ticketStatus here.
+  // closed ticket disables the tiles), so it passes ticketStatus here.
   serverKey?: string;
   successValue: (state: UpdatedTicketState) => T;
   announcement: (value: T) => string;
   reviewSelector: string;
   reviewHref: string;
 };
-
-// A letter, an arrow or Home/End moves the native select's value without
-// committing it; Enter or blur is the commit. PageUp/PageDown too.
-function navigates(event: KeyboardEvent<HTMLSelectElement>): boolean {
-  return (
-    event.key.startsWith("Arrow") ||
-    event.key === "Home" ||
-    event.key === "End" ||
-    event.key === "PageUp" ||
-    event.key === "PageDown" ||
-    (event.key.length === 1 &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      !event.altKey)
-  );
-}
 
 function successAnnouncement<T extends string>(
   state: UpdateTicketActionState,
@@ -75,6 +59,15 @@ function successAnnouncement<T extends string>(
   return announcement(value);
 }
 
+// The radiogroup live half shared by the status and priority tiles. Radio
+// semantics replace the old native-select ones: a change event (pointer
+// click, arrow-key or space selection, which all check the tile) commits
+// immediately, and there is no unsubmitted navigated selection to commit on
+// Enter or blur. Escape resets the checked tile to the last server-accepted
+// value without submitting. Pending keeps `aria-busy` and ignores changes
+// without disabling the tiles or losing focus; the CAS payload is built from
+// the hidden fields plus the value we were given, never from DOM state, and
+// a target equal to the last server-accepted value is never submitted.
 export function useTicketSelectLive<T extends string>({
   field,
   accepted,
@@ -92,8 +85,6 @@ export function useTicketSelectLive<T extends string>({
   const [value, setValue] = useState(accepted);
   const [notice, setNotice] = useState<TicketMutationNotice | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const navigating = useRef(false);
-  const pointerSelecting = useRef(false);
   const handledState = useRef<UpdateTicketActionState | null>(null);
   const lastServer = useRef({ version, serverKey, accepted });
 
@@ -114,9 +105,10 @@ export function useTicketSelectLive<T extends string>({
   }, [version, serverKey, accepted]);
 
   // One action result is handled once. A success adopts the server-accepted
-  // value, so the control shows it before the page's props catch up; any
-  // error resets the control to the last server-accepted value instead, so
-  // the same choice can be retried.
+  // value, so the tiles show it before the page's props catch up; any error
+  // resets the checked tile to the last server-accepted value instead, so
+  // the same choice can be retried (a conflict keeps the attempted tile
+  // checked while the group is held for the reload link).
   useEffect(() => {
     if (state.status === "idle" || handledState.current === state) {
       return;
@@ -134,17 +126,18 @@ export function useTicketSelectLive<T extends string>({
     setNotice(state.status === "error" ? state.notice : null);
   }, [state, accepted, successValue]);
 
-  // React resets a form when its action is dispatched, and a native reset puts
-  // a select back on its mount-time default without any value-prop change, so
-  // the checked option could silently disagree with the state above. Re-assert
-  // the controlled value after every commit that can follow a submit.
+  // React resets a form when its action is dispatched, and a native reset
+  // puts the radios back on their mount-time checked defaults without any
+  // value-prop change, so the checked tile would silently disagree with the
+  // state above. Re-assert the controlled checked tile after every commit
+  // that can follow a submit.
   useLayoutEffect(() => {
-    const select = formRef.current?.querySelector<HTMLSelectElement>(
-      `select[name="${field}"]`,
+    const inputs = formRef.current?.querySelectorAll<HTMLInputElement>(
+      `input[type="radio"][name="${field}"]`,
     );
-    if (select && select.value !== value) {
-      select.value = value;
-    }
+    inputs?.forEach((input) => {
+      input.checked = input.value === value;
+    });
   }, [value, state, pending, field]);
 
   // The conflict's only exit is a full reload, so focus lands on that link.
@@ -163,9 +156,9 @@ export function useTicketSelectLive<T extends string>({
       : accepted;
 
   // Submitting builds the payload from the form's hidden fields and the
-  // selected value we were given, never from the select's DOM state. A target
+  // selected value we were given, never from the radios' DOM state. A target
   // equal to the last server-accepted value is never submitted, so a no-op
-  // self-transition cannot leave the control.
+  // self-selection cannot leave the control.
   function submit(next: T) {
     if (pending || next === lastAccepted) {
       return;
@@ -179,57 +172,22 @@ export function useTicketSelectLive<T extends string>({
     startTransition(() => formAction(data));
   }
 
-  function handleChange(event: ChangeEvent<HTMLSelectElement>) {
+  function handleChange(event: ChangeEvent<HTMLInputElement>) {
     if (pending) {
       return;
     }
     const selected = event.target.value as T;
     setValue(selected);
-    if (navigating.current && !pointerSelecting.current) {
-      return;
-    }
-    navigating.current = false;
-    pointerSelecting.current = false;
     submit(selected);
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLSelectElement>) {
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (pending) {
       return;
     }
-    if (navigates(event)) {
-      navigating.current = true;
-      return;
-    }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      navigating.current = false;
-      submit(value);
-      return;
-    }
     if (event.key === "Escape") {
-      if (navigating.current) {
-        navigating.current = false;
-        setValue(lastAccepted);
-      }
-      return;
+      setValue(lastAccepted);
     }
-  }
-
-  function handleBlur() {
-    if (pending || !navigating.current) {
-      return;
-    }
-    navigating.current = false;
-    submit(value);
-  }
-
-  function handlePointerDownCapture() {
-    pointerSelecting.current = true;
-  }
-
-  function handleKeyDownCapture() {
-    pointerSelecting.current = false;
   }
 
   const liveAnnouncement = notice
@@ -257,8 +215,5 @@ export function useTicketSelectLive<T extends string>({
     signInHref,
     handleChange,
     handleKeyDown,
-    handleBlur,
-    handlePointerDownCapture,
-    handleKeyDownCapture,
   };
 }

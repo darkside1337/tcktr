@@ -17,6 +17,9 @@ const buttonVariants = cva(
           "border-transparent text-foreground hover:bg-muted aria-expanded:bg-muted aria-expanded:text-foreground",
         destructive:
           "border-destructive bg-transparent text-destructive hover:bg-destructive/10",
+        // Held (conflict/upload): a muted outline that stays muted even when
+        // disabled, instead of the base disabled surface fill.
+        held: "border-input bg-transparent text-muted-foreground hover:bg-transparent aria-expanded:bg-transparent aria-expanded:text-muted-foreground disabled:border-input disabled:bg-transparent disabled:text-muted-foreground disabled:hover:bg-transparent",
         link: "border-transparent text-primary underline-offset-4 hover:underline",
       },
       size: {

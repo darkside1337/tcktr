@@ -1,5 +1,4 @@
 import type { ChangeEvent, FocusEvent, KeyboardEvent } from "react";
-import { ChevronDown } from "lucide-react";
 import { InlineNotice } from "../../../components/shared/inline-notice";
 import { canChangeAssignee } from "../../../lib/permissions/matrix";
 import type { StaffRole } from "../../../lib/permissions/roles";
@@ -8,13 +7,12 @@ import {
   type AssigneeOption,
   type AssignmentNotice,
 } from "../../tickets/schemas";
+import { DetailChoice, DetailChoiceGroup } from "./detail-choice";
 
-// P-10's assignee select. It is the pure half: options, the agent hold, the
-// notices and the polite status, with no hooks, no state and no server action.
-// AssigneeControlLive supplies the controlled value and the submission rules.
-const CONTROL =
-  "h-9 w-full min-w-0 appearance-none rounded-md border border-control bg-card px-2 pr-8 text-[13px] leading-5 font-medium text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:text-disabled [@media(pointer:coarse)]:h-11";
-
+// P-10's assignee radiogroup. It is the pure half: tiles, the agent hold, the
+// notices and the polite status, with no hooks, no state and no server
+// action. AssigneeControlLive supplies the controlled value and the
+// submission rules.
 const NOTICE_LINK =
   "font-medium text-foreground underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
@@ -36,13 +34,13 @@ export type AssigneeControlProps = {
   reviewHref: string;
   signInHref: string;
   announcement?: string;
-  onChange?: (event: ChangeEvent<HTMLSelectElement>) => void;
-  onBlur?: (event: FocusEvent<HTMLSelectElement>) => void;
-  onKeyDown?: (event: KeyboardEvent<HTMLSelectElement>) => void;
+  onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
+  onBlur?: (event: FocusEvent<HTMLInputElement>) => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
 };
 
 // The eligible list is the active staff the page already loaded. An assignee
-// who is not on it can only stay as a disabled selected option, and a failed
+// who is not on it can only stay as a disabled checked tile, and a failed
 // list keeps the current value rather than calling the person ineligible.
 function choicesFor({
   role,
@@ -137,6 +135,7 @@ export function AssigneeControl({
   const showReason = !canAssign && currentAssignee !== null;
   const conflict = error?.action === "review-latest";
   const held = staffListFailed || !canAssign || conflict;
+  const reasonId = `${idPrefix}-assignee-reason`;
   const choices = choicesFor({
     role,
     currentUserId,
@@ -148,40 +147,31 @@ export function AssigneeControl({
 
   return (
     <div data-assignee-control>
-      <div className="relative flex w-full items-center">
-        <select
-          name="assigneeUserId"
-          aria-labelledby={labelId}
-          aria-describedby={
-            showReason ? `${idPrefix}-assignee-reason` : undefined
-          }
-          aria-busy={pending || undefined}
-          disabled={held || undefined}
-          value={value}
-          onChange={onChange}
-          onBlur={onBlur}
-          onKeyDown={onKeyDown}
-          className={CONTROL}
-        >
-          {choices.map((choice) => (
-            <option
-              key={choice.value}
-              value={choice.value}
-              disabled={choice.disabled || undefined}
-            >
-              {choice.label}
-            </option>
-          ))}
-        </select>
-        <ChevronDown
-          aria-hidden="true"
-          className="pointer-events-none absolute right-3 size-3 text-muted-foreground"
-        />
-      </div>
+      <DetailChoiceGroup
+        field="assigneeUserId"
+        labelledBy={labelId}
+        describedBy={showReason ? reasonId : undefined}
+        pending={pending}
+      >
+        {choices.map((choice) => (
+          <DetailChoice
+            key={choice.value}
+            name="assigneeUserId"
+            value={choice.value}
+            label={choice.label}
+            checked={choice.value === value}
+            disabled={held || choice.disabled}
+            describedBy={showReason ? reasonId : undefined}
+            onChange={onChange}
+            onBlur={onBlur}
+            onKeyDown={onKeyDown}
+          />
+        ))}
+      </DetailChoiceGroup>
 
       {showReason ? (
         <p
-          id={`${idPrefix}-assignee-reason`}
+          id={reasonId}
           className="mt-1 text-[13px] leading-5 text-muted-foreground"
         >
           {AGENT_REASON}

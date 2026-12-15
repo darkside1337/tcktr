@@ -1,5 +1,6 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -10,13 +11,15 @@ if (!databaseUrl || !directDatabaseUrl) {
   );
 }
 
+const run = createIntegrationRun("audit-append-only");
+
 const ids = {
-  owner: "94000000-0000-4000-8000-000000000001",
-  org: "9a400000-0000-4000-8000-000000000001",
-  audit: "94000000-0000-4000-8000-000000000002",
+  owner: run.uuid(),
+  org: run.uuid(),
+  audit: run.uuid(),
 } as const;
 
-const slug = "p4-audit-append-only";
+const slug = run.slug("audit-append-only");
 
 let postgres: pg.Client;
 
@@ -49,39 +52,14 @@ async function queryAs(
   }
 }
 
-async function cleanFixtures() {
-  await postgres.query(
-    "alter table public.audit_events disable trigger audit_events_append_only",
-  );
-  try {
-    await postgres.query("delete from public.audit_events where id = $1", [
-      ids.audit,
-    ]);
-  } finally {
-    await postgres.query(
-      "alter table public.audit_events enable trigger audit_events_append_only",
-    );
-  }
-  await postgres.query(
-    "delete from public.memberships where organization_id = $1 or user_id = $2",
-    [ids.org, ids.owner],
-  );
-  await postgres.query(
-    "delete from public.organization_slugs where organization_id = $1",
-    [ids.org],
-  );
-  await postgres.query("delete from public.organizations where id = $1", [
-    ids.org,
-  ]);
-  await postgres.query("delete from public.profiles where id = $1", [
-    ids.owner,
-  ]);
-}
-
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  await cleanFixtures();
+
+  run.trackProfile(ids.owner);
+  run.trackOrganization(ids.org);
+  run.track("organization_slugs", slug);
+  run.track("audit_events", ids.audit);
 
   await postgres.query(
     "insert into public.profiles (id, display_name) values ($1, 'Audit Owner')",
@@ -95,10 +73,13 @@ beforeAll(async () => {
     "insert into public.organization_slugs (slug, organization_id) values ($1, $2)",
     [slug, ids.org],
   );
-  await postgres.query(
-    "insert into public.memberships (organization_id, user_id, role, status) values ($1, $2, 'owner', 'active')",
+  const membership = await postgres.query<{ id: string }>(
+    "insert into public.memberships (organization_id, user_id, role, status) values ($1, $2, 'owner', 'active') returning id",
     [ids.org, ids.owner],
   );
+  if (membership.rows[0]) {
+    run.track("memberships", membership.rows[0].id);
+  }
   await postgres.query(
     `insert into public.audit_events
        (id, organization_id, actor_user_id, actor_type, entity_type, entity_id, event_type, payload)
@@ -108,7 +89,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await cleanFixtures();
+  await run.cleanup({ db: postgres });
   await postgres?.end();
 });
 

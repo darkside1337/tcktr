@@ -2,7 +2,13 @@ import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
 import { expect, test, type E2eUser, type Run } from "../support/run";
 
-const EXPIRED_AT = "2026-12-02T09:00:00Z";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function isoInDays(days: number): string {
+  return new Date(Date.now() + days * DAY_MS).toISOString();
+}
+
+const EXPIRED_AT = isoInDays(-1);
 
 test.describe("P-14 invitations", () => {
   let run: Run;
@@ -266,7 +272,7 @@ test.describe("P-14 invitations", () => {
       email: "pending.person@northwind.co",
       role: "customer",
       invitedBy: owner.id,
-      expiresAt: "2026-12-20T09:00:00Z",
+      expiresAt: isoInDays(7),
     });
     const expired = await run.seedInvitation({
       organizationId,
@@ -280,14 +286,14 @@ test.describe("P-14 invitations", () => {
       email: "accepted.person@northwind.co",
       role: "admin",
       invitedBy: owner.id,
-      acceptedAt: "2026-12-05T09:00:00Z",
+      acceptedAt: isoInDays(-2),
     });
     const revoked = await run.seedInvitation({
       organizationId,
       email: "revoked.person@northwind.co",
       role: "customer",
       invitedBy: owner.id,
-      revokedAt: "2026-12-06T09:00:00Z",
+      revokedAt: isoInDays(-1),
     });
 
     await run.signIn(request, page.context(), owner);
@@ -423,7 +429,7 @@ test.describe("P-14 invitations", () => {
       email: "phone.person@northwind.co",
       role: "customer",
       invitedBy: owner.id,
-      expiresAt: "2027-12-01T09:00:00Z",
+      expiresAt: isoInDays(7),
     });
 
     await run.signIn(request, page.context(), owner);
@@ -470,7 +476,7 @@ test.describe("P-14 invitations", () => {
       email: "breakpoint.person@northwind.co",
       role: "customer",
       invitedBy: owner.id,
-      expiresAt: "2027-12-01T09:00:00Z",
+      expiresAt: isoInDays(7),
     });
 
     await run.signIn(request, page.context(), owner);
@@ -526,7 +532,7 @@ test.describe("P-14 invitations", () => {
       email: "focus.person@northwind.co",
       role: "customer",
       invitedBy: owner.id,
-      expiresAt: "2027-12-01T09:00:00Z",
+      expiresAt: isoInDays(7),
     });
 
     await run.signIn(request, page.context(), owner);

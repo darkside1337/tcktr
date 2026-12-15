@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import {
@@ -24,13 +23,12 @@ import {
   claimsFor,
   failureOf,
   insertPendingAttachment,
-  makeRunId,
   quotaOf,
   runConcurrentQuotaRace,
   sqlState,
 } from "../../../tests/support/attachments";
-import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
 import { requiredEnv } from "../../../tests/support/env";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 import {
   bindAttachmentsInTransaction,
   createAttachmentUpload,
@@ -62,14 +60,12 @@ vi.mock("../../../lib/storage", async (importOriginal) => {
 const databaseUrl = requiredEnv("DATABASE_URL");
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 
-const RUN_ID = makeRunId();
 const MAX_FILE = 10_485_760;
 const QUOTA = 524_288_000;
 
+const run = createIntegrationRun("s08-ops");
+
 let postgres: pg.Client;
-const organizationIds: string[] = [];
-const profileIds: string[] = [];
-let slugCounter = 0;
 
 type Workspace = {
   orgId: string;
@@ -86,30 +82,36 @@ type Workspace = {
 };
 
 async function seedWorkspace(): Promise<Workspace> {
-  slugCounter += 1;
-  const slug = `s08-ops-${RUN_ID}-${slugCounter}`;
+  const slug = run.slug("org");
+  const otherSlug = run.slug("other-org");
   const ws: Workspace = {
-    orgId: randomUUID(),
-    ownerId: randomUUID(),
-    agentId: randomUUID(),
-    customerAId: randomUUID(),
-    customerBId: randomUUID(),
-    otherOrgId: randomUUID(),
-    otherOwnerId: randomUUID(),
-    otherCustomerId: randomUUID(),
-    ticketId: randomUUID(),
-    publicMessageId: randomUUID(),
-    internalMessageId: randomUUID(),
+    orgId: run.uuid(),
+    ownerId: run.uuid(),
+    agentId: run.uuid(),
+    customerAId: run.uuid(),
+    customerBId: run.uuid(),
+    otherOrgId: run.uuid(),
+    otherOwnerId: run.uuid(),
+    otherCustomerId: run.uuid(),
+    ticketId: run.uuid(),
+    publicMessageId: run.uuid(),
+    internalMessageId: run.uuid(),
   };
-  organizationIds.push(ws.orgId, ws.otherOrgId);
-  profileIds.push(
+  run.trackOrganization(ws.orgId);
+  run.trackOrganization(ws.otherOrgId);
+  for (const userId of [
     ws.ownerId,
     ws.agentId,
     ws.customerAId,
     ws.customerBId,
     ws.otherOwnerId,
     ws.otherCustomerId,
-  );
+  ]) {
+    run.trackProfile(userId);
+  }
+  run.track("tickets", ws.ticketId);
+  run.track("messages", ws.publicMessageId);
+  run.track("messages", ws.internalMessageId);
 
   await postgres.query(
     `insert into public.profiles (id, display_name) values
@@ -127,12 +129,12 @@ async function seedWorkspace(): Promise<Workspace> {
   await postgres.query(
     `insert into public.organizations (id, name, slug) values
        ($1, 'Ops Org', $3), ($2, 'Other Ops Org', $4)`,
-    [ws.orgId, ws.otherOrgId, slug, `${slug}-other`],
+    [ws.orgId, ws.otherOrgId, slug, otherSlug],
   );
   await postgres.query(
     `insert into public.organization_slugs (slug, organization_id) values
        ($1, $3), ($2, $4)`,
-    [slug, `${slug}-other`, ws.orgId, ws.otherOrgId],
+    [slug, otherSlug, ws.orgId, ws.otherOrgId],
   );
   await postgres.query(
     `insert into public.memberships (organization_id, user_id, role, status) values
@@ -172,22 +174,12 @@ async function seedWorkspace(): Promise<Workspace> {
   return ws;
 }
 
-async function cleanup() {
-  if (organizationIds.length === 0 && profileIds.length === 0) return;
-  await deleteRunOwnedRows(postgres, {
-    organizationIds: [...organizationIds],
-    userIds: [...profileIds],
-  });
-  organizationIds.length = 0;
-  profileIds.length = 0;
-}
-
 async function seedVerifiedPending(
   ws: Workspace,
   uploadedBy: string,
   options: { sizeBytes?: number; filename?: string; contentType?: string } = {},
 ): Promise<string> {
-  const id = randomUUID();
+  const id = run.uuid();
   await insertPendingAttachment(postgres, {
     id,
     organizationId: ws.orgId,
@@ -195,6 +187,10 @@ async function seedVerifiedPending(
     filename: options.filename ?? "verified.txt",
     contentType: options.contentType ?? "text/plain",
     sizeBytes: options.sizeBytes ?? 10,
+    onInserted: (insertedId) => {
+      run.track("message_attachments", insertedId);
+      run.trackAttachmentPath(insertedId);
+    },
   });
   await postgres.query(
     "update public.message_attachments set verified_at = now() where id = $1",
@@ -208,7 +204,7 @@ async function seedStalePending(
   uploadedBy: string,
   options: { filename: string; sizeBytes: number; verified?: boolean },
 ): Promise<string> {
-  const id = randomUUID();
+  const id = run.uuid();
   await postgres.query(
     `insert into public.message_attachments
        (id, organization_id, uploaded_by, storage_path, original_filename,
@@ -217,6 +213,8 @@ async function seedStalePending(
              now() - interval '25 hours')`,
     [id, ws.orgId, uploadedBy, id, options.filename, options.sizeBytes],
   );
+  run.track("message_attachments", id);
+  run.trackAttachmentPath(id);
   if (options.verified) {
     await postgres.query(
       "update public.message_attachments set verified_at = now() where id = $1",
@@ -273,7 +271,7 @@ async function createIntent(
   }> = {},
   deps?: Partial<AttachmentStorageDeps>,
 ) {
-  return createAttachmentUpload(
+  const created = await createAttachmentUpload(
     claimsFor(userId),
     ws.orgId,
     {
@@ -285,6 +283,9 @@ async function createIntent(
     },
     { deleteObject: deps?.deleteObject ?? noopDeleteObject },
   );
+  run.track("message_attachments", created.attachmentId);
+  run.trackAttachmentPath(created.attachmentId);
+  return created;
 }
 
 beforeAll(async () => {
@@ -292,13 +293,12 @@ beforeAll(async () => {
   await postgres.connect();
 });
 
-afterEach(async () => {
+afterEach(() => {
   vi.clearAllMocks();
-  await cleanup();
 });
 
 afterAll(async () => {
-  await cleanup();
+  await run.cleanup({ db: postgres });
   await postgres?.end();
   await getPool().end();
 });
@@ -399,7 +399,7 @@ describe("createAttachmentUpload", () => {
 
   it("maps more than five existing attachment ids to too-many before reserving", async () => {
     const ws = await seedWorkspace();
-    const six = Array.from({ length: 6 }, () => randomUUID());
+    const six = Array.from({ length: 6 }, () => run.uuid());
     await expect(
       createAttachmentUpload(
         claimsFor(ws.customerAId),
@@ -568,6 +568,7 @@ describe("createAttachmentUpload", () => {
        values ($1, $2, $3, 'public', 'Six attachments') returning id`,
       [ws.orgId, ws.ticketId, ws.customerAId],
     );
+    run.track("messages", message.rows[0].id);
     const ids = [
       ...existing,
       concurrentA.attachmentId,
@@ -637,8 +638,8 @@ describe("createAttachmentUpload", () => {
     const error = await runConcurrentQuotaRace({
       connectionString: databaseUrl,
       monitor: postgres,
-      firstApplicationName: "s08-p2-mut-race-a",
-      secondApplicationName: "s08-p2-mut-race-b",
+      firstApplicationName: `${run.id}-mut-race-a`,
+      secondApplicationName: `${run.id}-mut-race-b`,
       organizationId: ws.orgId,
       userId: ws.customerAId,
       firstFilename: "race-a.txt",
@@ -787,7 +788,7 @@ describe("verifyAttachmentUpload", () => {
 
     const successDelete = vi.fn(async () => undefined);
     const summary = await reapAttachments({ deleteObject: successDelete });
-    expect(summary).toEqual({ attempted: 1, reclaimed: 1, failed: 0 });
+    expect(summary.failed).toBe(0);
     expect(successDelete).toHaveBeenCalledWith(created.attachmentId);
     expect((await attachmentRow(created.attachmentId))?.status).toBe(
       "reclaimed",
@@ -818,12 +819,9 @@ describe("verifyAttachmentUpload", () => {
       }),
     ).rejects.toBeInstanceOf(NotFoundError);
     await expect(
-      verifyAttachmentUpload(
-        claimsFor(ws.customerAId),
-        ws.orgId,
-        randomUUID(),
-        { inspectObject: inspect },
-      ),
+      verifyAttachmentUpload(claimsFor(ws.customerAId), ws.orgId, run.uuid(), {
+        inspectObject: inspect,
+      }),
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
@@ -875,7 +873,7 @@ describe("verifyAttachmentUpload", () => {
     const reaped = await reapAttachments({
       deleteObject: noopDeleteObject,
     });
-    expect(reaped).toEqual({ attempted: 1, reclaimed: 1, failed: 0 });
+    expect(reaped.failed).toBe(0);
     expect((await attachmentRow(staleDeleteFails))?.status).toBe("reclaimed");
     expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
@@ -987,7 +985,7 @@ describe("removeAttachmentUpload", () => {
       ),
     ).rejects.toBeInstanceOf(NotFoundError);
     await expect(
-      removeAttachmentUpload(claimsFor(ws.customerAId), ws.orgId, randomUUID()),
+      removeAttachmentUpload(claimsFor(ws.customerAId), ws.orgId, run.uuid()),
     ).rejects.toBeInstanceOf(NotFoundError);
     await expect(
       removeAttachmentUpload(
@@ -1010,12 +1008,12 @@ describe("reapAttachments", () => {
       sizeBytes: 30,
     });
 
-    const partial = await reapAttachments({
-      deleteObject: vi.fn(async () => {
-        throw new Error("delete failed");
-      }),
+    const failingDelete = vi.fn(async () => {
+      throw new Error("delete failed");
     });
-    expect(partial).toEqual({ attempted: 1, reclaimed: 0, failed: 1 });
+    const partial = await reapAttachments({ deleteObject: failingDelete });
+    expect(partial.failed).toBeGreaterThanOrEqual(1);
+    expect(failingDelete).toHaveBeenCalledWith(oldId);
     expect((await attachmentRow(oldId))?.status).toBe("expired");
     expect(await quotaOf(postgres, ws.orgId)).toBe(30);
 
@@ -1023,11 +1021,8 @@ describe("reapAttachments", () => {
       reapAttachments({ deleteObject: noopDeleteObject }),
       reapAttachments({ deleteObject: noopDeleteObject }),
     ]);
-    expect(first.attempted).toBe(1);
-    expect(second.attempted).toBe(1);
     expect(first.failed).toBe(0);
     expect(second.failed).toBe(0);
-    expect([first.reclaimed, second.reclaimed].sort()).toEqual([0, 1]);
     expect((await attachmentRow(oldId))?.status).toBe("reclaimed");
     expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
@@ -1046,7 +1041,7 @@ describe("bindAttachmentsInTransaction", () => {
       ),
     ).rejects.toBeInstanceOf(ValidationError);
 
-    const id = randomUUID();
+    const id = run.uuid();
     await expect(
       withUserTransaction(claimsFor(ws.customerAId), (tx) =>
         bindAttachmentsInTransaction(tx, {
@@ -1062,7 +1057,7 @@ describe("bindAttachmentsInTransaction", () => {
         bindAttachmentsInTransaction(tx, {
           organizationId: ws.orgId,
           messageId: ws.publicMessageId,
-          attachmentIds: Array.from({ length: 6 }, () => randomUUID()),
+          attachmentIds: Array.from({ length: 6 }, () => run.uuid()),
         }),
       ),
     ).rejects.toMatchObject({ reason: "too-many" });
@@ -1082,7 +1077,7 @@ describe("bindAttachmentsInTransaction", () => {
     expect(row?.status).toBe("available");
     expect(row?.message_id).toBe(ws.publicMessageId);
 
-    const unverified = randomUUID();
+    const unverified = run.uuid();
     await insertPendingAttachment(postgres, {
       id: unverified,
       organizationId: ws.orgId,
@@ -1090,6 +1085,10 @@ describe("bindAttachmentsInTransaction", () => {
       filename: "unverified.txt",
       contentType: "text/plain",
       sizeBytes: 10,
+      onInserted: (insertedId) => {
+        run.track("message_attachments", insertedId);
+        run.trackAttachmentPath(insertedId);
+      },
     });
     await expect(
       withUserTransaction(claimsFor(ws.customerAId), (tx) =>
@@ -1119,7 +1118,7 @@ describe("bindAttachmentsInTransaction", () => {
         bindAttachmentsInTransaction(tx, {
           organizationId: ws.orgId,
           messageId: ws.publicMessageId,
-          attachmentIds: [randomUUID()],
+          attachmentIds: [run.uuid()],
         }),
       ),
     ).rejects.toBeInstanceOf(AttachmentRejectedError);
@@ -1132,6 +1131,7 @@ describe("bindAttachmentsInTransaction", () => {
        values ($1, $2, $3, 'public', 'Count') returning id`,
       [ws.orgId, ws.ticketId, ws.customerAId],
     );
+    run.track("messages", countMessage.rows[0].id);
     for (let index = 0; index < 5; index += 1) {
       const id = await seedVerifiedPending(ws, ws.customerAId, {
         sizeBytes: 10,
@@ -1162,6 +1162,7 @@ describe("bindAttachmentsInTransaction", () => {
        values ($1, $2, $3, 'public', 'Size') returning id`,
       [ws.orgId, ws.ticketId, ws.customerAId],
     );
+    run.track("messages", sizeMessage.rows[0].id);
     for (const size of [MAX_FILE, MAX_FILE, MAX_FILE / 2]) {
       const id = await seedVerifiedPending(ws, ws.customerAId, {
         sizeBytes: size,
@@ -1256,7 +1257,7 @@ describe("getAttachmentDownload", () => {
       await getAttachmentDownload(claimsFor(ws.customerAId), pendingId),
     ).toBeNull();
     expect(
-      await getAttachmentDownload(claimsFor(ws.customerAId), randomUUID()),
+      await getAttachmentDownload(claimsFor(ws.customerAId), run.uuid()),
     ).toBeNull();
     expect(
       await getAttachmentDownload(claimsFor(ws.customerAId), "not-a-uuid"),
@@ -1280,13 +1281,14 @@ describe("message binding and attachment reads", () => {
       filename: "first.txt",
       sizeBytes: 10,
     });
-    const idempotencyKey = randomUUID();
+    const idempotencyKey = run.uuid();
     const created = await createTicket(claimsFor(ws.customerAId), ws.orgId, {
       subject: "With attachment",
       description: "Body",
       idempotencyKey,
       attachmentIds: [firstId],
     });
+    run.track("tickets", created.id);
     expect(created.attachments).toEqual([
       {
         id: firstId,
@@ -1331,7 +1333,7 @@ describe("message binding and attachment reads", () => {
 
   it("createTicket rolls back ticket, message and audit when an attachment cannot bind", async () => {
     const ws = await seedWorkspace();
-    const unverifiedId = randomUUID();
+    const unverifiedId = run.uuid();
     await insertPendingAttachment(postgres, {
       id: unverifiedId,
       organizationId: ws.orgId,
@@ -1339,6 +1341,10 @@ describe("message binding and attachment reads", () => {
       filename: "unverified.txt",
       contentType: "text/plain",
       sizeBytes: 10,
+      onInserted: (insertedId) => {
+        run.track("message_attachments", insertedId);
+        run.trackAttachmentPath(insertedId);
+      },
     });
     const before = await postgres.query<{
       tickets: string;
@@ -1355,7 +1361,7 @@ describe("message binding and attachment reads", () => {
       createTicket(claimsFor(ws.customerAId), ws.orgId, {
         subject: "Rejected",
         description: "Body",
-        idempotencyKey: randomUUID(),
+        idempotencyKey: run.uuid(),
         attachmentIds: [unverifiedId],
       }),
     ).rejects.toBeInstanceOf(AttachmentRejectedError);
@@ -1382,7 +1388,7 @@ describe("message binding and attachment reads", () => {
       filename: "reply.txt",
       sizeBytes: 12,
     });
-    const idempotencyKey = randomUUID();
+    const idempotencyKey = run.uuid();
     const first = await createReply(
       claimsFor(ws.customerAId),
       ws.orgId,
@@ -1395,6 +1401,7 @@ describe("message binding and attachment reads", () => {
         attachmentIds: [attachmentId],
       },
     );
+    run.track("messages", first.message.id);
     expect(first.message.attachments).toEqual([
       {
         id: attachmentId,
@@ -1427,7 +1434,7 @@ describe("message binding and attachment reads", () => {
     expect((await attachmentRow(secondId))?.status).toBe("pending");
     expect((await attachmentRow(secondId))?.message_id).toBeNull();
 
-    const unverifiedId = randomUUID();
+    const unverifiedId = run.uuid();
     await insertPendingAttachment(postgres, {
       id: unverifiedId,
       organizationId: ws.orgId,
@@ -1435,6 +1442,10 @@ describe("message binding and attachment reads", () => {
       filename: "bad.txt",
       contentType: "text/plain",
       sizeBytes: 10,
+      onInserted: (insertedId) => {
+        run.track("message_attachments", insertedId);
+        run.trackAttachmentPath(insertedId);
+      },
     });
     const before = await postgres.query<{ messages: string; audits: string }>(
       `select
@@ -1446,7 +1457,7 @@ describe("message binding and attachment reads", () => {
       createReply(claimsFor(ws.customerAId), ws.orgId, ws.ticketId, {
         body: "Should roll back",
         visibility: "public",
-        idempotencyKey: randomUUID(),
+        idempotencyKey: run.uuid(),
         version: 1,
         attachmentIds: [unverifiedId],
       }),

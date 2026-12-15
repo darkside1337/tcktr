@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -7,7 +6,7 @@ import {
   withUserTransaction,
   type VerifiedClaims,
 } from "../../../lib/db/with-user-transaction";
-import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -18,7 +17,7 @@ if (!databaseUrl || !directDatabaseUrl) {
   );
 }
 
-const RUN_ID = randomUUID().replace(/-/g, "").slice(0, 10);
+const run = createIntegrationRun("numbering");
 const INSERT_TICKET = `
   insert into public.tickets (organization_id, customer_user_id, subject, status)
   values ($1, $2, $3, 'open')
@@ -27,8 +26,6 @@ const INSERT_TICKET = `
 
 let postgres: pg.Client;
 let slugCounter = 0;
-const organizationIds = new Set<string>();
-const profileIds = new Set<string>();
 
 function claimsFor(sub: string): VerifiedClaims {
   return { sub, claims: { sub, role: "authenticated" } };
@@ -41,12 +38,13 @@ type SeededOrganization = {
 
 async function seedOrganization(): Promise<SeededOrganization> {
   slugCounter += 1;
-  const organizationId = randomUUID();
-  const customerId = randomUUID();
-  const slug = `p2-numbering-${RUN_ID}-${slugCounter}`;
+  const organizationId = run.uuid();
+  const customerId = run.uuid();
+  const slug = run.slug(`numbering-${slugCounter}`);
 
-  organizationIds.add(organizationId);
-  profileIds.add(customerId);
+  run.trackOrganization(organizationId);
+  run.trackProfile(customerId);
+  run.track("organization_slugs", slug);
 
   await postgres.query(
     "insert into public.profiles (id, display_name) values ($1, $2)",
@@ -131,16 +129,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await deleteRunOwnedRows(postgres, {
-    organizationIds: [...organizationIds],
-    userIds: [...profileIds],
-  });
-  await postgres.query(
-    "delete from private.rate_limit_counters where user_id = any($1::uuid[])",
-    [[...profileIds]],
-  );
-  await postgres?.end();
-  await getPool().end();
+  try {
+    await run.cleanup({ db: postgres });
+  } finally {
+    await postgres?.end();
+    await getPool().end();
+  }
 });
 
 describe("ticket number allocation", () => {

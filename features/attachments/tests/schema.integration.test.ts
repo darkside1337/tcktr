@@ -1,22 +1,31 @@
-import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
 import {
   claimsFor,
   errorConstraint,
   errorMessage,
   failureOf,
   insertPendingAttachment,
-  makeRunId,
   quotaOf,
   runConcurrentQuotaRace,
   setClaims,
   sqlState,
   waitForApplicationLock,
 } from "../../../tests/support/attachments";
-import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
 import { requiredEnv } from "../../../tests/support/env";
+import {
+  createIntegrationRun,
+  type IntegrationRun,
+} from "../../../tests/support/integration-run";
 import {
   reapAttachments,
   removeAttachmentUpload,
@@ -26,14 +35,14 @@ import {
 const databaseUrl = requiredEnv("DATABASE_URL");
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 
-const RUN_ID = makeRunId();
 const MAX_FILE = 10_485_760;
 const MAX_MESSAGE = 26_214_400;
 const QUOTA = 524_288_000;
 
+// One run per test: each test seeds its own workspace(s) and afterEach
+// deletes exactly that run's rows, auth-free profiles and storage objects.
+let run: IntegrationRun;
 let postgres: pg.Client;
-const organizationIds: string[] = [];
-const profileIds: string[] = [];
 
 type Workspace = {
   orgId: string;
@@ -44,11 +53,6 @@ type Workspace = {
   publicMessageId: string;
   internalMessageId: string;
 };
-
-async function clearClaims(client: pg.Client) {
-  await client.query("select set_config('request.jwt.claims', '', true)");
-  await client.query("select set_config('request.jwt.claim.sub', '', true)");
-}
 
 // Runs statements with JWT claims bound, so RLS does not mask the trigger's
 // own actor checks. In app mode the tcktr_app role is set before the claims.
@@ -116,13 +120,16 @@ async function callAttachmentHelper(
 }
 
 async function seedWorkspace(): Promise<Workspace> {
-  const orgId = randomUUID();
-  const customerId = randomUUID();
-  const otherCustomerId = randomUUID();
-  const staffId = randomUUID();
-  const slug = `s08-schema-${RUN_ID}-${organizationIds.length + 1}`;
-  organizationIds.push(orgId);
-  profileIds.push(customerId, otherCustomerId, staffId);
+  const orgId = run.uuid();
+  const customerId = run.uuid();
+  const otherCustomerId = run.uuid();
+  const staffId = run.uuid();
+  const slug = run.slug("workspace");
+  run.trackOrganization(orgId);
+  run.trackProfile(customerId);
+  run.trackProfile(otherCustomerId);
+  run.trackProfile(staffId);
+  run.track("organization_slugs", slug);
 
   await postgres.query(
     `insert into public.profiles (id, display_name) values ($1, 'Customer'), ($2, 'Other Customer'), ($3, 'Staff')`,
@@ -136,12 +143,24 @@ async function seedWorkspace(): Promise<Workspace> {
     "insert into public.organization_slugs (slug, organization_id) values ($1, $2)",
     [slug, orgId],
   );
+  const membershipIds = [run.uuid(), run.uuid(), run.uuid()];
+  for (const membershipId of membershipIds) {
+    run.track("memberships", membershipId);
+  }
   await postgres.query(
-    `insert into public.memberships (organization_id, user_id, role, status) values
-       ($1, $2, 'customer', 'active'),
-       ($1, $3, 'customer', 'active'),
-       ($1, $4, 'owner', 'active')`,
-    [orgId, customerId, otherCustomerId, staffId],
+    `insert into public.memberships (id, organization_id, user_id, role, status) values
+       ($5, $1, $2, 'customer', 'active'),
+       ($6, $1, $3, 'customer', 'active'),
+       ($7, $1, $4, 'owner', 'active')`,
+    [
+      orgId,
+      customerId,
+      otherCustomerId,
+      staffId,
+      membershipIds[0],
+      membershipIds[1],
+      membershipIds[2],
+    ],
   );
   const ticket = await postgres.query<{ id: string }>(
     `insert into public.tickets (organization_id, number, customer_user_id, subject, status)
@@ -159,6 +178,9 @@ async function seedWorkspace(): Promise<Workspace> {
      values ($1, $2, $3, 'internal', 'Internal note') returning id`,
     [orgId, ticketId, staffId],
   );
+  run.track("tickets", ticketId);
+  run.track("messages", publicMessage.rows[0].id);
+  run.track("messages", internalMessage.rows[0].id);
   return {
     orgId,
     customerId,
@@ -182,8 +204,8 @@ async function insertPending(
   },
   client: pg.Client = postgres,
 ): Promise<string> {
-  return insertPendingAttachment(client, {
-    id: input.id ?? randomUUID(),
+  const insertedId = await insertPendingAttachment(client, {
+    id: input.id ?? run.uuid(),
     organizationId: input.orgId,
     uploadedBy: input.uploadedBy,
     filename: input.filename ?? "file.txt",
@@ -191,6 +213,11 @@ async function insertPending(
     sizeBytes: input.sizeBytes ?? 100,
     createdAt: input.createdAt ?? new Date(),
   });
+  // storage_path equals the row id by schema invariant, so the same value
+  // covers both the tracked row and its storage object at cleanup.
+  run.track("message_attachments", insertedId);
+  run.trackAttachmentPath(insertedId);
+  return insertedId;
 }
 
 async function heldBytes(orgId: string): Promise<number> {
@@ -231,7 +258,7 @@ async function raceBindToMessage(
   firstResult: pg.QueryResult | undefined;
   secondError: unknown;
 }> {
-  const label = randomUUID().slice(0, 8);
+  const label = run.uuid().slice(0, 8);
   const first = new pg.Client({
     connectionString: directDatabaseUrl,
     application_name: `s08-bind-race-a-${label}`,
@@ -310,32 +337,17 @@ async function seedBoundAttachment(
   return id;
 }
 
-async function cleanFixtures() {
-  if (organizationIds.length === 0 && profileIds.length === 0) return;
-  // Restore the trusted fixture path for quota changes during cleanup.
-  const client = new pg.Client({ connectionString: directDatabaseUrl });
-  await client.connect();
-  try {
-    await clearClaims(client);
-  } finally {
-    await client.end();
-  }
-  await deleteRunOwnedRows(postgres, {
-    organizationIds: [...organizationIds],
-    userIds: [...profileIds],
-  });
-  organizationIds.length = 0;
-  profileIds.length = 0;
-}
-
-async function applyMigrationFile(path: string): Promise<void> {
+async function applyMigrationFile(
+  path: string,
+  client: pg.Client = postgres,
+): Promise<void> {
   const migrationSql = readFileSync(path, "utf8");
   const statements = migrationSql
     .split("--> statement-breakpoint")
     .map((statement) => statement.trim())
     .filter((statement) => statement.length > 0);
   for (const statement of statements) {
-    await postgres.query(statement);
+    await client.query(statement);
   }
 }
 
@@ -344,12 +356,15 @@ beforeAll(async () => {
   await postgres.connect();
 });
 
+beforeEach(() => {
+  run = createIntegrationRun("s08-schema");
+});
+
 afterEach(async () => {
-  await cleanFixtures();
+  await run.cleanup({ db: postgres });
 });
 
 afterAll(async () => {
-  await cleanFixtures();
   await postgres?.end();
 });
 
@@ -432,17 +447,24 @@ describe("attachment lifecycle and quota invariant", () => {
     );
     expect(await heldBytes(ws.orgId)).toBe(80);
 
-    // Trusted null-claims path simulates pre-migration quota drift.
-    await postgres.query(
-      "update public.organizations set storage_used_bytes = 1234 where id = $1",
-      [ws.orgId],
-    );
-    expect(await quotaOf(postgres, ws.orgId)).toBe(1234);
-
+    // Replay inside one transaction on this client: the drift, the fix
+    // migration's CREATE OR REPLACE and its global quota UPDATE are all
+    // rolled back together, so the shared schema other workers see never
+    // changes and no restore migration is needed afterwards. Assertions
+    // read through the same client, so they see the uncommitted state.
+    await postgres.query("begin");
     try {
+      // Trusted null-claims path simulates pre-migration quota drift.
+      await postgres.query(
+        "update public.organizations set storage_used_bytes = 1234 where id = $1",
+        [ws.orgId],
+      );
+      expect(await quotaOf(postgres, ws.orgId)).toBe(1234);
+
       for (let pass = 0; pass < 2; pass += 1) {
         await applyMigrationFile(
           "drizzle/migrations/20261215200000_attachment_lifecycle_fix/migration.sql",
+          postgres,
         );
         expect(await quotaOf(postgres, ws.orgId)).toBe(80);
         expect(await quotaOf(postgres, ws.orgId)).toBe(
@@ -450,11 +472,7 @@ describe("attachment lifecycle and quota invariant", () => {
         );
       }
     } finally {
-      // The replay above restores the superseded function body; put the
-      // latest migration's body back so the live schema matches db:gate.
-      await applyMigrationFile(
-        "drizzle/migrations/20261215230000_attachment_lifecycle_simplify/migration.sql",
-      );
+      await postgres.query("rollback").catch(() => undefined);
     }
   });
 
@@ -529,7 +547,7 @@ describe("attachment lifecycle and quota invariant", () => {
   it("enforces structural INSERT invariants", async () => {
     const ws = await seedWorkspace();
     const base = {
-      id: randomUUID(),
+      id: run.uuid(),
       orgId: ws.orgId,
       uploadedBy: ws.customerId,
     };
@@ -609,11 +627,11 @@ describe("attachment lifecycle and quota invariant", () => {
     const immutableCases: [string, unknown[]][] = [
       [
         "update public.message_attachments set id = $2 where id = $1",
-        [id, randomUUID()],
+        [id, run.uuid()],
       ],
       [
         "update public.message_attachments set organization_id = $2 where id = $1",
-        [id, randomUUID()],
+        [id, run.uuid()],
       ],
       [
         "update public.message_attachments set uploaded_by = $2 where id = $1",
@@ -786,6 +804,7 @@ describe("attachment lifecycle and quota invariant", () => {
        values ($1, $2, $3, 'public', 'Other org message') returning id`,
       [otherOrg.orgId, otherOrg.ticketId, otherOrg.customerId],
     );
+    run.track("messages", otherMessage.rows[0].id);
     const crossOrg = await insertPending({
       orgId: ws.orgId,
       uploadedBy: ws.customerId,
@@ -807,6 +826,7 @@ describe("attachment lifecycle and quota invariant", () => {
       [ws.orgId, ws.ticketId, ws.customerId],
     );
     const countMessageId = countMessage.rows[0].id;
+    run.track("messages", countMessageId);
     for (let index = 0; index < 5; index += 1) {
       await seedBoundAttachment(ws, {
         sizeBytes: 10,
@@ -835,6 +855,7 @@ describe("attachment lifecycle and quota invariant", () => {
       [ws.orgId, ws.ticketId, ws.customerId],
     );
     const sizeMessageId = sizeMessage.rows[0].id;
+    run.track("messages", sizeMessageId);
     for (const size of [MAX_FILE, MAX_FILE, MAX_FILE / 2]) {
       await seedBoundAttachment(ws, {
         sizeBytes: size,
@@ -870,6 +891,7 @@ describe("attachment lifecycle and quota invariant", () => {
        values ($1, $2, $3, 'public', 'Fits message') returning id`,
       [ws.orgId, ws.ticketId, ws.customerId],
     );
+    run.track("messages", fitsMessage.rows[0].id);
     await bindToMessage(fits, fitsMessage.rows[0].id);
   });
 
@@ -972,7 +994,7 @@ describe("attachment lifecycle and quota invariant", () => {
 describe("reaper and concurrent lifecycle paths", () => {
   it("holds quota on a simulated delete failure and releases once on later success", async () => {
     const ws = await seedWorkspace();
-    const oldId = randomUUID();
+    const oldId = run.uuid();
     await postgres.query(
       `insert into public.message_attachments
          (id, organization_id, uploaded_by, storage_path, original_filename,
@@ -981,13 +1003,22 @@ describe("reaper and concurrent lifecycle paths", () => {
                now() - interval '25 hours')`,
       [oldId, ws.orgId, ws.customerId, oldId],
     );
+    run.track("message_attachments", oldId);
+    run.trackAttachmentPath(oldId);
 
+    // The reaper is global, so assert per-path/per-org instead of totals:
+    // this row's path was attempted, its status and org quota moved.
+    const failedPaths: string[] = [];
     const failed = await reapAttachments({
-      deleteObject: async () => {
+      deleteObject: async (path) => {
+        failedPaths.push(path);
         throw new Error("simulated delete failure");
       },
     });
-    expect(failed).toEqual({ attempted: 1, reclaimed: 0, failed: 1 });
+    expect(failedPaths).toContain(oldId);
+    expect(failed.reclaimed).toBe(0);
+    expect(failed.failed).toBeGreaterThanOrEqual(1);
+    expect(failed.attempted).toBe(failed.failed);
     const statusAfterFailure = await postgres.query<{ status: string }>(
       "select status from public.message_attachments where id = $1",
       [oldId],
@@ -995,10 +1026,15 @@ describe("reaper and concurrent lifecycle paths", () => {
     expect(statusAfterFailure.rows[0].status).toBe("expired");
     expect(await quotaOf(postgres, ws.orgId)).toBe(30);
 
+    const succeededPaths: string[] = [];
     const succeeded = await reapAttachments({
-      deleteObject: async () => undefined,
+      deleteObject: async (path) => {
+        succeededPaths.push(path);
+      },
     });
-    expect(succeeded).toEqual({ attempted: 1, reclaimed: 1, failed: 0 });
+    expect(succeededPaths).toContain(oldId);
+    expect(succeeded.failed).toBe(0);
+    expect(succeeded.reclaimed).toBeGreaterThanOrEqual(1);
     const statusAfterSuccess = await postgres.query<{ status: string }>(
       "select status from public.message_attachments where id = $1",
       [oldId],
@@ -1009,7 +1045,7 @@ describe("reaper and concurrent lifecycle paths", () => {
 
   it("handles concurrent reapers idempotently without double release", async () => {
     const ws = await seedWorkspace();
-    const oldId = randomUUID();
+    const oldId = run.uuid();
     await postgres.query(
       `insert into public.message_attachments
          (id, organization_id, uploaded_by, storage_path, original_filename,
@@ -1018,16 +1054,24 @@ describe("reaper and concurrent lifecycle paths", () => {
                now() - interval '25 hours')`,
       [oldId, ws.orgId, ws.customerId, oldId],
     );
+    run.track("message_attachments", oldId);
+    run.trackAttachmentPath(oldId);
 
+    // Per-path/per-org form of the old exact totals: both reapers ran
+    // this path without failure, and the org quota below proves the
+    // single release was not doubled.
+    const attemptedPaths: string[] = [];
+    const recordDelete = async (path: string) => {
+      attemptedPaths.push(path);
+    };
     const [first, second] = await Promise.all([
-      reapAttachments({ deleteObject: async () => undefined }),
-      reapAttachments({ deleteObject: async () => undefined }),
+      reapAttachments({ deleteObject: recordDelete }),
+      reapAttachments({ deleteObject: recordDelete }),
     ]);
-    expect(first.attempted).toBe(1);
-    expect(second.attempted).toBe(1);
+    expect(attemptedPaths).toContain(oldId);
     expect(first.failed).toBe(0);
     expect(second.failed).toBe(0);
-    expect([first.reclaimed, second.reclaimed].sort()).toEqual([0, 1]);
+    expect(first.reclaimed + second.reclaimed).toBeGreaterThanOrEqual(1);
     expect(await quotaOf(postgres, ws.orgId)).toBe(0);
     const row = await postgres.query<{ status: string }>(
       "select status from public.message_attachments where id = $1",
@@ -1092,6 +1136,7 @@ describe("per-message bind serialization (P-16 follow-up)", () => {
       [ws.orgId, ws.ticketId, ws.customerId],
     );
     const messageId = message.rows[0].id;
+    run.track("messages", messageId);
     for (let index = 0; index < 4; index += 1) {
       await seedBoundAttachment(ws, { sizeBytes: 10, messageId });
     }
@@ -1147,6 +1192,7 @@ describe("per-message bind serialization (P-16 follow-up)", () => {
       [ws.orgId, ws.ticketId, ws.customerId],
     );
     const messageId = message.rows[0].id;
+    run.track("messages", messageId);
     for (let index = 0; index < 2; index += 1) {
       await seedBoundAttachment(ws, { sizeBytes: MAX_FILE, messageId });
     }
@@ -1244,7 +1290,7 @@ describe("organization quota guard (P-17)", () => {
     // Nested update from P-16 insertion works under non-null claims (depth >= 2).
     let attachmentId = "";
     await withClaims(ws.customerId, async (client) => {
-      const nestedId = randomUUID();
+      const nestedId = run.uuid();
       const inserted = await client.query<{ id: string }>(
         `insert into public.message_attachments
            (id, organization_id, uploaded_by, storage_path, original_filename,
@@ -1254,6 +1300,8 @@ describe("organization quota guard (P-17)", () => {
         [nestedId, ws.orgId, ws.customerId, nestedId],
       );
       attachmentId = inserted.rows[0].id;
+      run.track("message_attachments", attachmentId);
+      run.trackAttachmentPath(attachmentId);
     });
     expect(attachmentId).not.toBe("");
     expect(await quotaOf(postgres, ws.orgId)).toBe(42);
@@ -1309,7 +1357,7 @@ describe("attachment helper functions", () => {
     expect(await check(ws.customerId, expiredId)).toBe(false);
     expect(await check(ws.customerId, otherOrgPublicId)).toBe(false);
     expect(await check(ws.staffId, otherOrgPublicId)).toBe(false);
-    expect(await check(ws.customerId, randomUUID())).toBe(false);
+    expect(await check(ws.customerId, run.uuid())).toBe(false);
     expect(await check(ws.customerId, "not-a-uuid")).toBe(false);
     expect(await check(null, "not-a-uuid")).toBe(false);
   });
@@ -1362,7 +1410,7 @@ describe("attachment helper functions", () => {
     expect(await check(ws.customerId, available)).toBe(false);
     expect(await check(ws.customerId, expired)).toBe(false);
     expect(await check(ws.customerId, "not-a-uuid")).toBe(false);
-    expect(await check(ws.customerId, randomUUID())).toBe(false);
+    expect(await check(ws.customerId, run.uuid())).toBe(false);
 
     await postgres.query(
       "update public.memberships set status = 'suspended' where organization_id = $1 and user_id = $2",
@@ -1397,9 +1445,12 @@ describe("attachment helper functions", () => {
     }>(
       "select storage_path, size_bytes from private.expire_pending_attachments()",
     );
-    expect(expired.rows.map((row) => row.storage_path).sort()).toEqual(
-      [staleA, staleB].sort(),
-    );
+    // expire_pending_attachments is global, so assert per-path: both
+    // stale paths expired, this org's fresh path did not (status and
+    // quota for the org are asserted below).
+    const expiredPaths = expired.rows.map((row) => row.storage_path);
+    expect(expiredPaths).toEqual(expect.arrayContaining([staleA, staleB]));
+    expect(expiredPaths).not.toContain(fresh);
     expect(await quotaOf(postgres, ws.orgId)).toBe(32);
 
     const statuses = await postgres.query<{ id: string; status: string }>(
@@ -1427,7 +1478,7 @@ describe("attachment helper functions", () => {
 
     const missing = await postgres.query<{ reclaimed: boolean }>(
       "select private.reclaim_expired_attachment($1) as reclaimed",
-      [randomUUID()],
+      [run.uuid()],
     );
     expect(missing.rows[0].reclaimed).toBe(false);
   });
@@ -1460,8 +1511,8 @@ describe("attachment helper functions", () => {
     const loserError = await runConcurrentQuotaRace({
       connectionString: databaseUrl,
       monitor: postgres,
-      firstApplicationName: "s08-p2-race-winner",
-      secondApplicationName: "s08-p2-race-loser",
+      firstApplicationName: `s08-${run.id}-p2-race-winner`,
+      secondApplicationName: `s08-${run.id}-p2-race-loser`,
       organizationId: ws.orgId,
       userId: ws.customerId,
       firstFilename: "race-a.txt",

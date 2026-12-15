@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -8,12 +8,9 @@ import {
   type VerifiedClaims,
 } from "../../../lib/db/with-user-transaction";
 import {
-  createConfirmedAuthUser,
-  createUnconfirmedAuthUser,
-  deleteAuthUser,
+  createIntegrationRun,
   type TestAuthUser,
-} from "../../../tests/support/auth-users";
-import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
+} from "../../../tests/support/integration-run";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -23,9 +20,9 @@ if (!directDatabaseUrl) {
   );
 }
 
-const RUN_ID = randomUUID().replace(/-/g, "").slice(0, 10);
-const INVITER_ID = "96000000-0000-4000-8000-000000000001";
-const CUSTOMER_ID = "96000000-0000-4000-8000-000000000002";
+const run = createIntegrationRun("inv-acceptance");
+const INVITER_ID = run.uuid();
+const CUSTOMER_ID = run.uuid();
 
 type InvitationRole = "admin" | "agent" | "customer";
 
@@ -72,10 +69,6 @@ type PreviewRow = {
 };
 
 let postgres: pg.Client;
-let slugCounter = 0;
-const organizationIds = new Set<string>();
-const profileIds = new Set<string>();
-const authUserIds = new Set<string>();
 
 function sha256Hex(value: string): string {
   return createHash("sha256").update(value).digest("hex");
@@ -110,15 +103,14 @@ function postgresError(error: unknown): { code?: string; message: string } {
 }
 
 async function seedOrganization(label: string) {
-  slugCounter += 1;
-  const slug = `e2e-${RUN_ID}-${slugCounter}-${label}`;
-  const name = `Org ${RUN_ID} ${slugCounter}`;
-  const inserted = await postgres.query<{ id: string }>(
-    "insert into public.organizations (name, slug) values ($1, $2) returning id",
-    [name, slug],
+  const slug = run.slug(label);
+  const name = `Org ${run.id} ${label}`;
+  const id = run.uuid();
+  run.trackOrganization(id);
+  await postgres.query(
+    "insert into public.organizations (id, name, slug) values ($1, $2, $3)",
+    [id, name, slug],
   );
-  const id = inserted.rows[0].id;
-  organizationIds.add(id);
   await postgres.query(
     "insert into public.organization_slugs (slug, organization_id) values ($1, $2)",
     [slug, id],
@@ -129,10 +121,9 @@ async function seedOrganization(label: string) {
 async function seedInvitation(seed: InvitationSeed): Promise<SeededInvitation> {
   const user =
     seed.confirmed === false
-      ? await createUnconfirmedAuthUser(RUN_ID, seed.key)
-      : await createConfirmedAuthUser(RUN_ID, seed.key);
-  authUserIds.add(user.id);
-  profileIds.add(user.id);
+      ? await run.createUnconfirmedUser(seed.key)
+      : await run.createConfirmedUser(seed.key);
+  run.trackProfile(user.id);
 
   // P-3 reads the verified address from Auth and the membership FK needs the
   // profile. A missing profile is a fixture bug (23503), not the intended red.
@@ -163,13 +154,15 @@ async function seedInvitation(seed: InvitationSeed): Promise<SeededInvitation> {
       INVITER_ID,
     ],
   );
+  run.track("invitations", inserted.rows[0].id);
 
   if (seed.membership) {
-    await postgres.query(
+    const membership = await postgres.query<{ id: string }>(
       `insert into public.memberships (organization_id, user_id, role, status)
-       values ($1, $2, $3, $4)`,
+       values ($1, $2, $3, $4) returning id`,
       [organization.id, user.id, seed.membership.role, seed.membership.status],
     );
+    run.track("memberships", membership.rows[0].id);
   }
 
   return {
@@ -262,17 +255,19 @@ async function seedAssignedTicket(
   assigneeUserId: string,
   status: "open" | "closed",
 ) {
-  await postgres.query(
+  const membership = await postgres.query<{ id: string }>(
     `insert into public.memberships (organization_id, user_id, role, status)
-     values ($1, $2, 'customer', 'active')`,
+     values ($1, $2, 'customer', 'active') returning id`,
     [organizationId, CUSTOMER_ID],
   );
-  await postgres.query(
+  run.track("memberships", membership.rows[0].id);
+  const ticket = await postgres.query<{ id: string }>(
     `insert into public.tickets
        (organization_id, number, customer_user_id, assignee_user_id, subject, status, priority)
-     values ($1, 1, $2, $3, 'Assigned ticket', $4, 'normal')`,
+     values ($1, 1, $2, $3, 'Assigned ticket', $4, 'normal') returning id`,
     [organizationId, CUSTOMER_ID, assigneeUserId, status],
   );
+  run.track("tickets", ticket.rows[0].id);
 }
 
 async function membershipRows(organizationId: string, userId: string) {
@@ -301,8 +296,8 @@ async function invitationRow(invitationId: string) {
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  profileIds.add(INVITER_ID);
-  profileIds.add(CUSTOMER_ID);
+  run.trackProfile(INVITER_ID);
+  run.trackProfile(CUSTOMER_ID);
   await postgres.query(
     `insert into public.profiles (id, display_name) values
        ($1, 'Inviter'),
@@ -312,14 +307,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await deleteRunOwnedRows(postgres, {
-    organizationIds: [...organizationIds],
-    userIds: [...profileIds],
-  });
-
-  for (const id of authUserIds) {
-    await deleteAuthUser(id);
-  }
+  await run.cleanup({ db: postgres });
 
   await postgres?.end();
   await getPool().end();
@@ -462,7 +450,7 @@ describe("private.accept_invitation rejections", () => {
   it("rejects an unknown token with P0002 before reading identity", async () => {
     const error = await callAccept(
       sha256Hex("unknown-token"),
-      randomUUID(),
+      run.uuid(),
     ).catch((caught: unknown) => caught);
 
     expect(postgresError(error).code).toBe("P0002");

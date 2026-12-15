@@ -5,6 +5,7 @@ import { ReplyComposerLive } from "../../../../../features/conversations/compone
 import { StaffClosedNoticeLive } from "../../../../../features/conversations/components/staff-closed-notice-live";
 import { StaffTicketFailure } from "../../../../../features/conversations/components/staff-ticket-failure";
 import { StatusActionLive } from "../../../../../features/conversations/components/status-action-live";
+import { StaffChangeStatusTrigger } from "../../../../../features/conversations/components/staff-change-status-trigger";
 import { StaffTicketHead } from "../../../../../features/conversations/components/staff-ticket-head";
 import {
   TicketDetailsAction,
@@ -19,6 +20,7 @@ import {
   type ThreadMessage,
 } from "../../../../../features/conversations/queries";
 import { BackToRequests } from "../../../../../features/tickets/components/back-to-requests";
+import { CustomerThread } from "../../../../../features/tickets/components/customer-thread";
 import { RequestClosedNotice } from "../../../../../features/tickets/components/request-closed-notice";
 import { RequestComposerLive } from "../../../../../features/tickets/components/request-composer-live";
 import { RequestDetailFailure } from "../../../../../features/tickets/components/request-detail-failure";
@@ -60,19 +62,29 @@ function queueBackHref(
 
 function CustomerTicketDetail({
   organizationSlug,
+  organizationName,
   detail,
   messages,
   initialIdempotencyKey,
   reviewHref,
 }: {
   organizationSlug: string;
+  organizationName: string;
   detail: TicketDetail;
   messages: PublicMessage[];
   initialIdempotencyKey: string;
   reviewHref: string;
 }) {
+  // Bounded-height column, scoped to this route so the shared shell keeps
+  // its page scroll for every other screen. Both shells use a fixed
+  // h-14 (3.5rem) header, so the column is exactly the first viewport:
+  // on phones it is fixed and the thread is the scroller with the footer
+  // pinned; from md up it is content-sized up to the same cap, so short
+  // threads keep the composer in flow under the last message and long
+  // threads cap with the thread scrolling internally instead of the
+  // footer painting over the last entry.
   return (
-    <div className="flex min-h-0 flex-1 flex-col md:py-8">
+    <div className="flex h-[calc(100svh-3.5rem)] min-h-0 flex-col md:h-auto md:max-h-[calc(100svh-3.5rem)] md:py-8">
       <TicketHead
         ticket={detail}
         back={<BackToRequests organizationSlug={organizationSlug} />}
@@ -82,23 +94,22 @@ function CustomerTicketDetail({
         aria-label="Conversation"
         className="flex min-h-0 flex-1 flex-col px-4 pt-2 md:px-0 md:pt-3"
       >
-        <ul className="m-0 flex list-none flex-col gap-3 p-0 md:gap-6">
-          {messages.map((message) => (
-            <MessageEntry key={message.id} message={message} />
-          ))}
-        </ul>
+        <CustomerThread messages={messages} />
       </section>
 
-      <div className="sticky bottom-0 z-10 mt-auto bg-background pt-3">
+      <div className="shrink-0 bg-background pt-3">
         {detail.status === "closed" ? (
           <div className="px-4 pb-4 md:px-0 md:pb-0">
-            <RequestClosedNotice />
+            <RequestClosedNotice
+              organizationName={organizationName}
+              newRequestHref={`/o/${organizationSlug}/tickets/new`}
+            />
           </div>
         ) : (
           <>
             {detail.status === "resolved" ? (
               <div className="mx-4 mb-4 md:mx-6">
-                <ResolvedWarning />
+                <ResolvedWarning organizationName={organizationName} />
               </div>
             ) : null}
             <RequestComposerLive
@@ -132,13 +143,36 @@ function StaffTicketDetailView({
   reviewHref: string;
   assignment: AssignmentProps;
 }) {
+  // The rail and sheet Attachments sections list every available message
+  // attachment in thread order. Staff-only surface: internal-note files
+  // are included here and never reach the customer page, which receives
+  // only its public messages. Ticket history stays absent until S-10.
+  const ticketAttachments = messages.flatMap((message) => message.attachments);
+
+  // Bounded-height column scoped to this route (see CustomerTicketDetail):
+  // fixed at the first viewport below xl so the thread scrolls internally
+  // and the composer or closed notice stays pinned in view; content-sized
+  // up to the same cap at xl so short threads leave no dead void in the
+  // card and long threads cap instead of pushing the composer below the
+  // fold. The :has treatments are the desktop session-expired state: when
+  // the composer swaps to its expired surface, the thread is replaced by
+  // the centred state block and the head and rail lose their Change and
+  // Close controls, reading as the frame's read-only rail. Below xl the
+  // phone frame keeps its thread and summary strip, so nothing applies.
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex h-[calc(100svh-3.5rem)] min-h-0 flex-col xl:h-auto xl:max-h-[calc(100svh-3.5rem)] [&:has([data-reply-expired])_[data-change-status]]:xl:hidden [&:has([data-reply-expired])_[data-rail-change]]:xl:hidden [&:has([data-reply-expired])_[data-rail-close-ticket]]:xl:hidden [&:has([data-reply-expired])_[data-rail-editor]]:xl:hidden [&:has([data-reply-expired])_[data-staff-thread]]:xl:hidden [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:flex [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:min-h-0 [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:flex-1 [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:flex-col [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:justify-center [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:overflow-y-auto [&:has([data-reply-expired])_[data-reply-expired]]:xl:border-t-0">
       <StaffTicketHead
         ticket={detail}
         backHref={backHref}
+        changeStatusAction={
+          detail.status === "closed" ? undefined : <StaffChangeStatusTrigger />
+        }
         detailsAction={
-          <TicketDetailsAction ticket={detail} assignment={assignment} />
+          <TicketDetailsAction
+            ticket={detail}
+            assignment={assignment}
+            attachments={ticketAttachments}
+          />
         }
       />
 
@@ -164,7 +198,10 @@ function StaffTicketDetailView({
               </h2>
             </div>
 
-            <ul className="m-0 flex min-h-0 flex-1 list-none flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3 md:gap-6 md:px-0 md:py-4 xl:px-6">
+            <ul
+              data-staff-thread
+              className="m-0 flex min-h-0 flex-1 list-none flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3 md:gap-6 md:px-6 md:py-4"
+            >
               {messages.map((message) => (
                 <MessageEntry key={message.id} message={message} />
               ))}
@@ -187,7 +224,11 @@ function StaffTicketDetailView({
             </StaffClosedNoticeLive>
           </section>
 
-          <TicketRail ticket={detail} assignment={assignment} />
+          <TicketRail
+            ticket={detail}
+            assignment={assignment}
+            attachments={ticketAttachments}
+          />
         </div>
       </div>
     </div>
@@ -245,6 +286,7 @@ export default async function TicketDetailPage({
     return (
       <CustomerTicketDetail
         organizationSlug={organization.slug}
+        organizationName={organization.name}
         detail={detail}
         messages={messages}
         initialIdempotencyKey={replyIdempotencyKey}

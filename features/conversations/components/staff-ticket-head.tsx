@@ -1,31 +1,29 @@
 import type { ReactNode } from "react";
+import { cn } from "cn";
+import { badgeVariants } from "../../../components/ui/badge";
 import { QUEUE_STATUS } from "../../tickets/components/queue-labels";
 import type { StaffTicketDetail } from "../../tickets/queries";
 import { BackToQueue } from "./back-to-queue";
 
-function formatDateTime(value: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: "UTC",
-  }).format(new Date(value));
-}
-
-// P-10's staff head: the key line carries the back link and the absolute
-// dates, and the subject shares its line with the staff status pill. The
-// priority lives in the summary band and the rail, not in a meta row.
+// P-10's compact staff head: the key line carries the back link, the ticket
+// key and the top-right actions, and the subject shares its line with the
+// staff status dot+word pill. The priority lives in the summary band and the
+// rail, not in a meta row, and the head carries no Opened/Updated timestamps.
+//
+// `changeStatusAction` is the secondary "Change status" trigger slot at the
+// top right on the wide layout. The controls wave supplies it as a client
+// trigger (see the wave notes); below xl the head's `detailsAction` (the
+// Ticket details sheet entry) is the top-right action instead.
 export function StaffTicketHead({
   ticket,
   backHref,
   detailsAction,
+  changeStatusAction,
 }: {
   ticket: StaffTicketDetail;
   backHref?: string;
   detailsAction?: ReactNode;
+  changeStatusAction?: ReactNode;
 }) {
   const status = QUEUE_STATUS[ticket.status];
 
@@ -41,22 +39,17 @@ export function StaffTicketHead({
         <span className="text-[13px] leading-5 font-variant-numeric tabular-nums text-muted-foreground">
           TCK-{ticket.number}
         </span>
-        <div className="ml-4 hidden min-w-0 items-center gap-4 text-[13px] leading-5 text-muted-foreground xl:flex">
-          <span className="whitespace-nowrap">
-            Opened{" "}
-            <time dateTime={ticket.createdAt} className="tabular-nums">
-              {formatDateTime(ticket.createdAt)}
-            </time>
-          </span>
-          <span className="whitespace-nowrap">
-            Updated{" "}
-            <time dateTime={ticket.updatedAt} className="tabular-nums">
-              {formatDateTime(ticket.updatedAt)}
-            </time>
-          </span>
-        </div>
-        {detailsAction ? (
-          <div className="ml-auto flex shrink-0 xl:hidden">{detailsAction}</div>
+        {changeStatusAction || detailsAction ? (
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {changeStatusAction ? (
+              <div className="hidden shrink-0 xl:block">
+                {changeStatusAction}
+              </div>
+            ) : null}
+            {detailsAction ? (
+              <div className="flex shrink-0 xl:hidden">{detailsAction}</div>
+            ) : null}
+          </div>
         ) : null}
       </div>
       <div className="mt-1 flex min-w-0 items-center gap-4 xl:mt-2 xl:min-h-9">
@@ -64,7 +57,11 @@ export function StaffTicketHead({
           {ticket.subject}
         </h1>
         <span
-          className={`hidden shrink-0 items-center gap-2 text-[13px] leading-5 font-medium whitespace-nowrap xl:inline-flex ${status.className}`}
+          className={cn(
+            badgeVariants({ variant: "status" }),
+            "hidden shrink-0 xl:inline-flex",
+            status.className,
+          )}
         >
           <span
             aria-hidden="true"

@@ -22,22 +22,6 @@ import { AssigneeControl } from "./assignee-control";
 
 const INITIAL_STATE: AssignTicketActionState = { status: "idle" };
 
-// A letter, an arrow or Home/End moves the native select's value without
-// committing it; Enter or blur is the commit. PageUp/PageDown too.
-function navigates(event: KeyboardEvent<HTMLSelectElement>): boolean {
-  return (
-    event.key.startsWith("Arrow") ||
-    event.key === "Home" ||
-    event.key === "End" ||
-    event.key === "PageUp" ||
-    event.key === "PageDown" ||
-    (event.key.length === 1 &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      !event.altKey)
-  );
-}
-
 // A success announces only when it belongs to this ticket, is at least as new
 // as the props on screen, and either is newer or shows the accepted assignee.
 // A notice takes the status slot instead, so it is checked at the call site.
@@ -77,10 +61,13 @@ export type AssigneeControlLiveProps = {
   reviewHref: string;
 };
 
-// The P-10 client half. The rail and the sheet each mount one instance; both
-// start from the server's assignee and converge whenever the version or the
-// assignee changes, so a change in either surface reaches the other on
-// revalidation. Local state only bridges the gap until the props catch up.
+// The P-10 client half. The rail editor and the sheet each mount one
+// instance; both start from the server's assignee and converge whenever the
+// version or the assignee changes, so a change in either surface reaches the
+// other on revalidation. Local state only bridges the gap until the props
+// catch up. Radio semantics: a change event (pointer or keyboard selection)
+// commits immediately, and Escape resets the checked tile to the accepted
+// assignee without submitting.
 export function AssigneeControlLive({
   idPrefix,
   orgSlug,
@@ -101,8 +88,6 @@ export function AssigneeControlLive({
   const [value, setValue] = useState(accepted);
   const [notice, setNotice] = useState<AssignmentNotice | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const navigating = useRef(false);
-  const pointerSelecting = useRef(false);
   const handledState = useRef<AssignTicketActionState | null>(null);
   const lastServer = useRef({ version, assignee: accepted });
 
@@ -122,9 +107,9 @@ export function AssigneeControlLive({
   }, [version, accepted]);
 
   // One action result is handled once. A success adopts the server-accepted
-  // assignee, so the control shows it before the page's props catch up; any
-  // error resets the control to the last server-accepted assignee instead, so
-  // the same choice can be retried.
+  // assignee, so the tiles show it before the page's props catch up; any
+  // error resets the checked tile to the last server-accepted assignee
+  // instead, so the same choice can be retried.
   useEffect(() => {
     if (state.status === "idle" || handledState.current === state) {
       return;
@@ -138,17 +123,18 @@ export function AssigneeControlLive({
     setNotice(state.status === "error" ? state.notice : null);
   }, [state, accepted]);
 
-  // React resets a form when its action is dispatched, and a native reset puts
-  // a select back on its mount-time default without any value-prop change, so
-  // the checked option would silently disagree with the state above. Re-assert
-  // the controlled value after every commit that can follow a submit.
+  // React resets a form when its action is dispatched, and a native reset
+  // puts the radios back on their mount-time checked defaults without any
+  // value-prop change, so the checked tile would silently disagree with the
+  // state above. Re-assert the controlled checked tile after every commit
+  // that can follow a submit.
   useLayoutEffect(() => {
-    const select = formRef.current?.querySelector<HTMLSelectElement>(
-      'select[name="assigneeUserId"]',
+    const inputs = formRef.current?.querySelectorAll<HTMLInputElement>(
+      'input[type="radio"][name="assigneeUserId"]',
     );
-    if (select && select.value !== value) {
-      select.value = value;
-    }
+    inputs?.forEach((input) => {
+      input.checked = input.value === value;
+    });
   }, [value, state, pending]);
 
   // The conflict's only exit is a full reload, so focus lands on that link.
@@ -162,8 +148,8 @@ export function AssigneeControlLive({
   }, [notice]);
 
   // Submitting builds the payload from the form's hidden fields and the
-  // selected value we were given, never from the select's DOM state: a
-  // controlled select can be restored or reset around submission, so reading
+  // selected value we were given, never from the radios' DOM state: a
+  // controlled group can be restored or reset around submission, so reading
   // it back at submit time can deliver the pre-change value. Calling the
   // action inside a transition keeps pending and the returned state intact.
   function submit(assigneeUserId: string) {
@@ -179,49 +165,22 @@ export function AssigneeControlLive({
     startTransition(() => formAction(data));
   }
 
-  function handleChange(event: ChangeEvent<HTMLSelectElement>) {
+  function handleChange(event: ChangeEvent<HTMLInputElement>) {
     if (pending) {
       return;
     }
     const selected = event.target.value;
     setValue(selected);
-    if (navigating.current && !pointerSelecting.current) {
-      return;
-    }
-    navigating.current = false;
-    pointerSelecting.current = false;
     submit(selected);
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLSelectElement>) {
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (pending) {
       return;
     }
-    if (navigates(event)) {
-      navigating.current = true;
-      return;
-    }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      navigating.current = false;
-      submit(value);
-      return;
-    }
     if (event.key === "Escape") {
-      if (navigating.current) {
-        navigating.current = false;
-        setValue(accepted);
-      }
-      return;
+      setValue(accepted);
     }
-  }
-
-  function handleBlur() {
-    if (pending || !navigating.current) {
-      return;
-    }
-    navigating.current = false;
-    submit(value);
   }
 
   const announcement = notice
@@ -233,16 +192,7 @@ export function AssigneeControlLive({
   )}`;
 
   return (
-    <form
-      action={formAction}
-      ref={formRef}
-      onPointerDownCapture={() => {
-        pointerSelecting.current = true;
-      }}
-      onKeyDownCapture={() => {
-        pointerSelecting.current = false;
-      }}
-    >
+    <form action={formAction} ref={formRef}>
       <input type="hidden" name="orgSlug" value={orgSlug} />
       <input type="hidden" name="ticketId" value={ticketId} />
       <input type="hidden" name="version" value={version} />
@@ -260,7 +210,6 @@ export function AssigneeControlLive({
         signInHref={signInHref}
         announcement={announcement}
         onChange={handleChange}
-        onBlur={handleBlur}
         onKeyDown={handleKeyDown}
       />
     </form>

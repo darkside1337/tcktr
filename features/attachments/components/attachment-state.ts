@@ -14,6 +14,8 @@ export type AttachmentFileState = {
   sizeBytes: number;
   status: AttachmentFileStatus;
   progress?: number;
+  loadedBytes?: number;
+  reason?: AttachmentFailureReason;
   notice?: string;
   retryable?: boolean;
   busy?: boolean;
@@ -25,17 +27,20 @@ export function rejectedRow(
   row: AttachmentFileState,
   reason: AttachmentFailureReason,
 ): AttachmentFileState {
-  return rejectedRowWithNotice(row, attachmentRejectionNotice(reason));
+  return rejectedRowWithNotice(row, attachmentRejectionNotice(reason), reason);
 }
 
 export function rejectedRowWithNotice(
   row: AttachmentFileState,
   notice: string,
+  reason?: AttachmentFailureReason,
 ): AttachmentFileState {
   return {
     ...row,
     status: "rejected",
     progress: 0,
+    loadedBytes: 0,
+    reason,
     notice,
     retryable: false,
     busy: false,
@@ -53,6 +58,8 @@ export function transientFailureRow(
     ...row,
     status: "rejected",
     progress: 0,
+    loadedBytes: 0,
+    reason: undefined,
     notice: ATTACHMENT_UPLOAD_FAILED_COPY,
     retryable: true,
     busy: false,
@@ -70,6 +77,8 @@ export function uploadedRow(
     sizeBytes: summary.sizeBytes,
     status: "uploaded",
     progress: 100,
+    loadedBytes: summary.sizeBytes,
+    reason: undefined,
     notice: undefined,
     retryable: false,
     busy: false,
@@ -81,6 +90,7 @@ export function uploadedRow(
 export function removeFailedRow(row: AttachmentFileState): AttachmentFileState {
   return {
     ...row,
+    reason: undefined,
     notice: ATTACHMENT_REMOVE_FAILED_COPY,
     busy: false,
   };
@@ -95,6 +105,8 @@ export function removeFailedUploadingRow(
     ...row,
     status: "rejected",
     progress: 0,
+    loadedBytes: 0,
+    reason: undefined,
     notice: ATTACHMENT_REMOVE_FAILED_COPY,
     retryable: true,
     busy: false,

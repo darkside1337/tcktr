@@ -2,11 +2,23 @@ import { cn } from "cn";
 
 export type InlineNoticeTone = "error" | "warning" | "success";
 
-type InlineNoticeProps = {
+export type InlineNoticeProps = {
   tone?: InlineNoticeTone;
   title: string;
   children?: React.ReactNode;
   className?: string;
+  /**
+   * Warning-panel treatment (surface fill, 12px radius) regardless of tone.
+   * Tones and roles are unchanged: `error` still reads `role="alert"`,
+   * `warning`/`success` still read `role="status"`.
+   */
+  panel?: boolean;
+  /**
+   * Action rendered below the body copy inside the notice (for a panel, the
+   * conflict surface's solid primary, e.g. a `buttonVariants()` link or a
+   * primary `Button`). Omit for the plain run-in/panel notice.
+   */
+  action?: React.ReactNode;
 };
 
 export function AlertGlyph({ className }: { className?: string }) {
@@ -62,16 +74,22 @@ export function InlineNotice({
   title,
   children,
   className,
+  panel = false,
+  action,
 }: InlineNoticeProps) {
   const isError = tone === "error";
+  // A panel/action can carry block layout and an interactive action, so it
+  // renders a div; the plain notice keeps its existing <p> element.
+  const Root = panel || action ? "div" : "p";
 
   return (
-    <p
+    <Root
       role={isError ? "alert" : "status"}
       data-tone={tone}
       className={cn(
         "flex w-full items-start gap-2 text-base leading-[1.65] text-muted-foreground",
         !isError && "rounded-lg bg-muted px-4 py-2",
+        panel && "rounded-xl bg-muted px-4 py-3",
         className,
       )}
     >
@@ -86,7 +104,7 @@ export function InlineNotice({
       >
         {tone === "success" ? <CheckGlyph /> : <AlertGlyph />}
       </span>
-      <span className="min-w-0">
+      <span className="min-w-0 flex-1">
         <span
           className={cn(
             "block font-medium",
@@ -98,7 +116,8 @@ export function InlineNotice({
           {title}
         </span>
         {children ? <span>{children}</span> : null}
+        {action ? <span className="mt-3 flex flex-wrap">{action}</span> : null}
       </span>
-    </p>
+    </Root>
   );
 }

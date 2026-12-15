@@ -9,7 +9,13 @@ import {
   type Run,
 } from "../support/run";
 
-const EXPIRED_AT = "2026-12-02T09:00:00Z";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function isoInDays(days: number): string {
+  return new Date(Date.now() + days * DAY_MS).toISOString();
+}
+
+const EXPIRED_AT = isoInDays(-1);
 
 function cookiePath(value: string | undefined): string {
   if (!value) return "";
@@ -500,7 +506,7 @@ test.describe("P-06 invitation acceptance", () => {
     ).toHaveCount(0);
 
     const revoked = await seedInvite({
-      revokedAt: "2026-12-06T09:00:00Z",
+      revokedAt: isoInDays(-1),
     });
     await openInvitation(page, `/invite/${revoked.token}`);
     await expect(
@@ -516,7 +522,7 @@ test.describe("P-06 invitation acceptance", () => {
     ).toBeVisible();
 
     const accepted = await seedInvite({
-      acceptedAt: "2026-12-05T09:00:00Z",
+      acceptedAt: isoInDays(-2),
     });
     await openInvitation(page, `/invite/${accepted.token}`);
     await expect(

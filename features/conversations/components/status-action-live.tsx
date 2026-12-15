@@ -87,3 +87,73 @@ export function StatusActionLive({
     </div>
   );
 }
+
+// The desktop rail's quiet Close ticket beneath the read-only Status fact.
+// Same resolved-only SPEC rule and shared hook lifecycle as the phone
+// action above (only resolved to closed is a legal staff transition), minus
+// the phone wrapper: the rail mounts it in every status (the form renders
+// only while resolved), so on close the announcement and closed-notice
+// focus wait for the server prop to flip instead of unmounting with the
+// form. The review selector is scoped to this component's root.
+export function RailCloseTicketAction({
+  status,
+  orgSlug,
+  ticketId,
+  version,
+  reviewHref,
+}: StatusActionLiveProps) {
+  const {
+    rootRef,
+    formRef,
+    notice,
+    pending,
+    announcement,
+    held,
+    signInHref,
+    handleSubmit,
+  } = useTicketStatusAction({
+    closed: status === "closed",
+    targetStatus: "closed",
+    successAnnouncement: "Status changed to Closed",
+    focusTargetId: "staff-closed-title",
+    reviewHref,
+    reviewSelector: "[data-status-action-review]",
+  });
+
+  return (
+    <div data-rail-close-ticket ref={rootRef}>
+      {status === "resolved" ? (
+        <form ref={formRef} onSubmit={handleSubmit}>
+          <input type="hidden" name="orgSlug" value={orgSlug} />
+          <input type="hidden" name="ticketId" value={ticketId} />
+          <input type="hidden" name="field" value="status" />
+          <input type="hidden" name="version" value={version} />
+          <input type="hidden" name="status" value="closed" />
+          <button
+            type="submit"
+            disabled={held || undefined}
+            aria-busy={pending || undefined}
+            className={QUIET_ACTION}
+          >
+            Close ticket
+          </button>
+        </form>
+      ) : null}
+
+      {notice ? (
+        <div className="mt-2 w-full">
+          <MutationNotice
+            notice={notice}
+            reviewHref={reviewHref}
+            signInHref={signInHref}
+            reviewAttribute="data-status-action-review"
+          />
+        </div>
+      ) : null}
+
+      <p role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
+    </div>
+  );
+}

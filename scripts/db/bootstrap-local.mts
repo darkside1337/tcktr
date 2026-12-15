@@ -3,6 +3,8 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import pg from "pg";
 
+import { assertLocalValue } from "../../lib/db/local-url.ts";
+
 // Local-only bootstrap:
 //   - creates/updates tcktr_login with a generated password (never committed);
 //   - grants tcktr_app with INHERIT FALSE so the login role keeps zero direct
@@ -38,6 +40,9 @@ for (const key of ["DB_URL", "API_URL", "PUBLISHABLE_KEY", "SECRET_KEY"]) {
     process.exit(1);
   }
 }
+
+assertLocalValue("DB_URL", status.DB_URL);
+assertLocalValue("API_URL", status.API_URL);
 
 const password = randomBytes(24).toString("base64url");
 const client = new pg.Client({ connectionString: status.DB_URL });

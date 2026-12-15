@@ -9,6 +9,8 @@ import {
   ValidationError,
 } from "../../../lib/observability/errors";
 import { resolveOrganizationForClaims } from "../../../lib/tenant/resolve-organization";
+import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { listOrganizationsForClaims } from "../queries";
 import { createOrganization, updateOrganization } from "../mutations";
 
@@ -20,17 +22,19 @@ if (!directDatabaseUrl) {
   );
 }
 
+const run = createIntegrationRun("org-mutations");
+
 const ids = {
-  creator: "91000000-0000-4000-8000-000000000001",
-  otherOwner: "91000000-0000-4000-8000-000000000002",
-  suspended: "91000000-0000-4000-8000-000000000003",
-  admin: "91000000-0000-4000-8000-000000000004",
-  agent: "91000000-0000-4000-8000-000000000005",
-  customer: "91000000-0000-4000-8000-000000000006",
-  nonmember: "91000000-0000-4000-8000-000000000007",
-  seededOrg: "9a100000-0000-4000-8000-000000000001",
-  updateOrg: "9a100000-0000-4000-8000-000000000002",
-  otherOrg: "9a100000-0000-4000-8000-000000000003",
+  creator: run.uuid(),
+  otherOwner: run.uuid(),
+  suspended: run.uuid(),
+  admin: run.uuid(),
+  agent: run.uuid(),
+  customer: run.uuid(),
+  nonmember: run.uuid(),
+  seededOrg: run.uuid(),
+  updateOrg: run.uuid(),
+  otherOrg: run.uuid(),
 } as const;
 
 const profileIds = [
@@ -43,90 +47,34 @@ const profileIds = [
   ids.nonmember,
 ] as const;
 
+for (const profileId of profileIds) {
+  run.trackProfile(profileId);
+}
+for (const organizationId of [ids.seededOrg, ids.updateOrg, ids.otherOrg]) {
+  run.trackOrganization(organizationId);
+}
+
 const slugs = {
-  created: "p3-created-org",
-  historical: "p3-historical-org",
-  seeded: "p3-seeded-org",
-  duplicate: "p3-duplicate-org",
-  invalid: "p3-invalid-org",
-  update: "p3-update-org",
-  updateRenamedOwner: "p3-update-renamed-owner",
-  updateRenamedAdmin: "p3-update-renamed-admin",
-  updateMid: "p3-update-mid",
-  other: "p3-update-other",
-  otherHistorical: "p3-update-other-old",
+  created: run.slug("created-org"),
+  historical: run.slug("historical-org"),
+  seeded: run.slug("seeded-org"),
+  duplicate: run.slug("duplicate-org"),
+  invalid: run.slug("invalid-org"),
+  update: run.slug("update-org"),
+  updateRenamedOwner: run.slug("update-renamed-owner"),
+  updateRenamedAdmin: run.slug("update-renamed-admin"),
+  updateMid: run.slug("update-mid"),
+  other: run.slug("update-other"),
+  otherHistorical: run.slug("update-other-old"),
+  hijack: run.slug("hijack"),
+  noSession: run.slug("no-session"),
+  malformed: run.slug("malformed"),
 } as const;
-
-const createdSlugs = [
-  slugs.created,
-  slugs.historical,
-  slugs.duplicate,
-  slugs.invalid,
-] as const;
-
-// Organisations created through createOrganization get a generated id, so
-// cleanup tracks the ids: a renamed organisation is found by neither its
-// original slug nor its old history rows.
-const trackedOrganizationIds = new Set<string>();
 
 let postgres: pg.Client;
 
 function claimsFor(sub: string): VerifiedClaims {
   return { sub, claims: { sub, role: "authenticated" } };
-}
-
-// Audit rows are append-only and the trigger fires for the migration role too,
-// so fixture cleanup has to suspend it around the delete and restore it.
-async function deleteAuditEvents(text: string, values: unknown[]) {
-  await postgres.query(
-    "alter table public.audit_events disable trigger audit_events_append_only",
-  );
-  try {
-    await postgres.query(text, values);
-  } finally {
-    await postgres.query(
-      "alter table public.audit_events enable trigger audit_events_append_only",
-    );
-  }
-}
-
-async function deleteOrganizations(organizationIds: readonly string[]) {
-  if (organizationIds.length === 0) {
-    return;
-  }
-
-  await deleteAuditEvents(
-    `delete from public.audit_events
-       where organization_id = any($1::uuid[])`,
-    [organizationIds],
-  );
-  await postgres.query(
-    `delete from public.memberships
-       where organization_id = any($1::uuid[])`,
-    [organizationIds],
-  );
-  await postgres.query(
-    `delete from public.organization_slugs
-       where organization_id = any($1::uuid[])`,
-    [organizationIds],
-  );
-  await postgres.query(
-    `delete from public.organizations where id = any($1::uuid[])`,
-    [organizationIds],
-  );
-}
-
-async function cleanKnownFixtures() {
-  await deleteOrganizations([
-    ...trackedOrganizationIds,
-    ids.seededOrg,
-    ids.updateOrg,
-    ids.otherOrg,
-  ]);
-  await postgres.query(
-    `delete from public.profiles where id = any($1::uuid[])`,
-    [[...profileIds]],
-  );
 }
 
 async function seedUpdateFixtures() {
@@ -170,6 +118,18 @@ async function seedUpdateFixtures() {
   );
 }
 
+// Organisations created through createOrganization get a generated id and are
+// tracked on the run as soon as they exist, so this reset deletes them (and
+// the update fixtures) through the run's scoped rows while keeping the seeded
+// organisation the collision case depends on.
+async function resetUpdateFixtures() {
+  const organizationIds = run
+    .ownedIds()
+    .organizationIds.filter((id) => id !== ids.seededOrg);
+  await deleteRunOwnedRows(postgres, { organizationIds, userIds: [] });
+  await seedUpdateFixtures();
+}
+
 async function stateFor(organizationId: string) {
   const organization = await postgres.query<{ name: string; slug: string }>(
     "select name, slug from public.organizations where id = $1",
@@ -210,7 +170,6 @@ async function countsFor(slug: string) {
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  await cleanKnownFixtures();
 
   await postgres.query(
     `insert into public.profiles (id, display_name) values
@@ -224,7 +183,7 @@ beforeAll(async () => {
     [...profileIds],
   );
 
-  // Another organisation already holds `p3-historical-org` in its slug
+  // Another organisation already holds the historical slug in its slug
   // history. Its current slug is different, so only the history row can
   // collide after the organisation insert has succeeded.
   await postgres.query(
@@ -246,19 +205,16 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await deleteOrganizations([
-    ...trackedOrganizationIds,
-    ids.updateOrg,
-    ids.otherOrg,
-  ]);
-  trackedOrganizationIds.clear();
-  await seedUpdateFixtures();
+  await resetUpdateFixtures();
 });
 
 afterAll(async () => {
-  await cleanKnownFixtures();
-  await postgres?.end();
-  await getPool().end();
+  try {
+    await run.cleanup({ db: postgres });
+  } finally {
+    await postgres?.end();
+    await getPool().end();
+  }
 });
 
 describe("createOrganization", () => {
@@ -267,7 +223,7 @@ describe("createOrganization", () => {
       name: "  Northwind Support  ",
       slug: slugs.created,
     });
-    trackedOrganizationIds.add(result.organizationId);
+    run.trackOrganization(result.organizationId);
 
     expect(result.slug).toBe(slugs.created);
 
@@ -370,7 +326,7 @@ describe("createOrganization", () => {
       name: "First",
       slug: slugs.duplicate,
     });
-    trackedOrganizationIds.add(first.organizationId);
+    run.trackOrganization(first.organizationId);
 
     await expect(
       createOrganization(claimsFor(ids.creator), {
@@ -635,7 +591,7 @@ describe("updateOrganization", () => {
       await expect(
         updateOrganization(claimsFor(sub), ids.updateOrg, {
           name: "Hijack",
-          slug: "p3-hijack",
+          slug: slugs.hijack,
         }),
         sub,
       ).rejects.toBeInstanceOf(ForbiddenError);
@@ -651,7 +607,7 @@ describe("updateOrganization", () => {
     await expect(
       updateOrganization(null, ids.updateOrg, {
         name: "No Session",
-        slug: "p3-no-session",
+        slug: slugs.noSession,
       }),
     ).rejects.toBeInstanceOf(UnauthenticatedError);
 
@@ -666,7 +622,7 @@ describe("updateOrganization", () => {
       await expect(
         updateOrganization({ sub, claims: { sub } }, ids.updateOrg, {
           name: "Malformed Subject",
-          slug: "p3-malformed",
+          slug: slugs.malformed,
         }),
         `sub ${JSON.stringify(sub)}`,
       ).rejects.toBeInstanceOf(UnauthenticatedError);

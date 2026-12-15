@@ -100,46 +100,64 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
     const sheet = page.getByRole("dialog", { name: "Ticket details" });
     await expect(sheet).toBeVisible();
 
-    for (const [label, value] of [
-      ["Assignee", "Unassigned"],
-      ["Priority", "High"],
-      ["Status", "In progress"],
-      ["Requester", "Cara Customer"],
-    ] as const) {
+    // The sheet orders Status, Priority, Assignee radiogroups, then the
+    // requester fact. Tiles render in table order; from in_progress the
+    // Closed tile is SPEC-illegal and stays disabled.
+    const groupOrder = await sheet
+      .locator("[data-detail-radiogroup]")
+      .evaluateAll((groups) =>
+        groups.map((group) => group.getAttribute("data-detail-radiogroup")),
+      );
+    expect(groupOrder).toEqual(["status", "priority", "assigneeUserId"]);
+    const tile = (group: string, label: string) =>
+      sheet.locator(
+        `[data-detail-radiogroup="${group}"] label[data-detail-choice]`,
+        { hasText: label },
+      );
+    const radio = (group: string, label: string) =>
+      sheet
+        .locator(`[data-detail-radiogroup="${group}"]`)
+        .getByRole("radio", { name: label });
+    const statusLabels = await sheet
+      .locator('[data-detail-radiogroup="status"] [data-detail-choice-label]')
+      .allTextContents();
+    expect(statusLabels).toEqual([
+      "Open",
+      "In progress",
+      "Waiting for customer",
+      "Resolved",
+      "Closed",
+    ]);
+    await expect(radio("status", "In progress")).toBeChecked();
+    await expect(radio("status", "Closed")).toBeDisabled();
+    await expect(radio("status", "Open")).toBeEnabled();
+    await expect(radio("priority", "High")).toBeChecked();
+    await expect(radio("assigneeUserId", "Unassigned")).toBeChecked();
+    for (const label of ["Assignee", "Priority", "Status", "Requester"]) {
       await expect(sheet.getByText(label, { exact: true })).toBeVisible();
-      if (label === "Requester") {
-        await expect(sheet.getByText(value, { exact: true })).toBeVisible();
-      } else {
-        // The native option is never "visible" to Playwright; the visible truth
-        // is the value the select shows.
-        await expect(
-          sheet
-            .getByRole("combobox", { name: label })
-            .locator("option:checked"),
-        ).toHaveText(value);
-      }
     }
-    for (const label of ["Priority", "Status"]) {
-      const control = sheet.getByRole("combobox", { name: label });
-      await expect(control).toBeEnabled();
-      await expect(control).not.toHaveAttribute("aria-describedby");
-      await expectTouchTarget(control);
+    await expect(
+      sheet.getByText("Cara Customer", { exact: true }),
+    ).toBeVisible();
+    // Cara Customer owns all three seeded tickets in this organisation.
+    await expect(sheet.getByText("3 requests", { exact: true })).toBeVisible();
+    for (const [group, label] of [
+      ["status", "In progress"],
+      ["priority", "High"],
+      ["assigneeUserId", "Ada Agent"],
+    ] as const) {
+      await expect(radio(group, label)).toBeEnabled();
+      await expectTouchTarget(tile(group, label));
     }
+    await expect(
+      sheet.locator('[data-detail-radiogroup="status"]'),
+    ).not.toHaveAttribute("aria-describedby");
     await expect(
       sheet.getByText("Changing the priority arrives in a later release."),
     ).toHaveCount(0);
     await expect(
       sheet.getByText("Changing the status arrives in a later release."),
     ).toHaveCount(0);
-
-    // Assignee is live from S-06 on, so it is an enabled control with the
-    // active staff as choices and a 44px target at a coarse pointer.
-    const assignee = sheet.getByRole("combobox", { name: "Assignee" });
-    await expect(assignee).toBeEnabled();
-    await expect(
-      assignee.locator("option", { hasText: "Ada Agent" }),
-    ).toHaveCount(1);
-    await expectTouchTarget(assignee);
     await expectNoBlockingAxe(page);
 
     await page.keyboard.press("Escape");
@@ -150,8 +168,20 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
     await expect(composer).toBeEnabled();
     await expectTouchTarget(composer);
     await expectTouchTarget(page.getByRole("button", { name: "Send reply" }));
-    await expectTouchTarget(page.getByRole("tab", { name: "Public reply" }));
-    await expectTouchTarget(page.getByRole("tab", { name: "Internal note" }));
+    // Tabs are text-sized: at a coarse pointer their target is the 44px
+    // height (DESIGN §214); the width follows the label, and the framed
+    // "Reply" label is legitimately narrower than 44px.
+    for (const tabName of ["Reply", "Internal note"] as const) {
+      const tabBox = await box(page.getByRole("tab", { name: tabName }));
+      expect(tabBox.height).toBeGreaterThanOrEqual(44);
+    }
+    // The bounded phone column pins the composer inside the first viewport
+    // and the document never grows past it.
+    const composerBox = await box(page.locator("[data-reply-composer]"));
+    expect(composerBox.y + composerBox.height).toBeLessThanOrEqual(844);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight),
+    ).toBeLessThanOrEqual(844);
 
     await expect(
       page.getByRole("button", { name: "Close ticket" }),
@@ -178,10 +208,13 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
     await page.getByRole("button", { name: "Send reply" }).click();
 
     await expect(
-      page.getByRole("heading", { level: 2, name: "Your session has expired" }),
+      page.getByRole("heading", { level: 2, name: "Your session ended" }),
     ).toBeVisible();
     await expect(page.locator("#reply-body-public")).toHaveCount(0);
     await expect(page.getByText("Saved reply")).toBeVisible();
+    // The Not-sent strip is desktop-only; the saved-at line still shows.
+    await expect(page.locator("[data-saved-reply-not-sent]")).toBeHidden();
+    await expect(page.locator("[data-saved-reply] time")).toBeVisible();
     await expect(
       page.getByText("Mobile draft kept after the session was lost."),
     ).toBeVisible();
@@ -206,12 +239,24 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
 
     const closedNotice = page.locator("[data-staff-closed-notice-live]");
     await expect(closedNotice.getByText("This ticket is closed")).toBeVisible();
+    // The phone body drops the "until the ticket is reopened" clause, and
+    // the notice stays pinned inside the first viewport.
     await expect(
-      closedNotice.getByText("Reopen the ticket to reply."),
+      closedNotice.getByText(
+        /Customers and staff cannot reply\. Reopening returns it to the queue with its history intact\./,
+      ),
     ).toBeVisible();
+    const noticeBox = await box(closedNotice);
+    expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(844);
+    const reopen = closedNotice.getByRole("button", { name: "Reopen ticket" });
+    await expectTouchTarget(reopen);
+    const reopenBox = await box(reopen);
+    expect(reopenBox.width).toBeGreaterThanOrEqual(300);
     await expect(page.locator("#reply-body-public")).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "Close ticket" }),
+      page.locator("[data-status-action-live]").getByRole("button", {
+        name: "Close ticket",
+      }),
     ).toHaveCount(0);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
@@ -226,9 +271,7 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
     await run.signIn(request, page.context(), staff);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/o/${orgSlug}/tickets/3`);
-    await waitForHydration(
-      page.locator('[data-ticket-rail] select[name="status"]'),
-    );
+    await waitForHydration(page.locator("#reply-body-public"));
 
     const close = page.getByRole("button", { name: "Close ticket" });
     await expect(close).toBeVisible();
@@ -241,7 +284,9 @@ test.describe("P-10 at 390 on a coarse pointer", () => {
     const closedNotice = page.locator("[data-staff-closed-notice-live]");
     await expect(closedNotice.getByText("This ticket is closed")).toBeVisible();
     await expect(
-      closedNotice.getByText("Reopen the ticket to reply."),
+      closedNotice.getByText(
+        /Customers and staff cannot reply\. Reopening returns it to the queue with its history intact\./,
+      ),
     ).toBeVisible();
     await expect(page.locator("#reply-body-public")).toHaveCount(0);
     await expect(page.locator("#staff-closed-title")).toBeFocused();

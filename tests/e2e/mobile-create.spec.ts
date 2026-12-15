@@ -13,6 +13,7 @@ test.describe("P-12 and P-11 at 390 on a coarse pointer", () => {
   let run: Run;
   let customer: E2eUser;
   let orgSlug: string;
+  let organizationId: string;
 
   test.beforeEach(async ({ run: fixture }) => {
     run = fixture;
@@ -22,7 +23,7 @@ test.describe("P-12 and P-11 at 390 on a coarse pointer", () => {
     );
 
     orgSlug = `e2e-${run.id}-mobile-create`;
-    await run.seedOrganization({
+    organizationId = await run.seedOrganization({
       name: `E2E ${run.id} Mobile Create`,
       slug: orgSlug,
       members: [{ userId: customer.id, role: "customer" }],
@@ -47,18 +48,19 @@ test.describe("P-12 and P-11 at 390 on a coarse pointer", () => {
     ).toBe(390);
 
     await expectTouchTarget(
-      page.getByRole("link", { name: "Back to your requests" }),
+      page.locator("main").getByRole("link", { name: "My requests" }),
     );
-    await expectTouchTarget(page.getByLabel("Subject"));
-    await expectTouchTarget(page.getByLabel("Description"));
+    await expectTouchTarget(page.getByLabel("Subject (required)"));
+    await expectTouchTarget(page.getByLabel("Description (required)"));
+    await expectTouchTarget(page.locator("[data-attachment-dropzone]"));
     await expectTouchTarget(page.getByRole("link", { name: "Cancel" }));
     await expectTouchTarget(
       page.getByRole("button", { name: "Submit request" }),
     );
     await expectNoBlockingAxe(page);
 
-    await page.getByLabel("Subject").fill("Mobile request");
-    await page.getByLabel("Description").fill("Created at 390.");
+    await page.getByLabel("Subject (required)").fill("Mobile request");
+    await page.getByLabel("Description (required)").fill("Created at 390.");
     await page.getByRole("button", { name: "Submit request" }).click();
     await page.waitForURL(`**/o/${orgSlug}/tickets/1`);
 
@@ -71,9 +73,9 @@ test.describe("P-12 and P-11 at 390 on a coarse pointer", () => {
     ).toBe(390);
 
     await expectTouchTarget(
-      page.getByRole("link", { name: "Back to your requests" }),
+      page.locator("main").getByRole("link", { name: "My requests" }),
     );
-    const composer = page.getByLabel("Write a reply");
+    const composer = page.getByRole("textbox", { name: "Reply" });
     await expect(composer).toBeEnabled();
     await expectTouchTarget(composer);
     await expectTouchTarget(page.getByRole("button", { name: "Send reply" }));
@@ -88,6 +90,57 @@ test.describe("P-12 and P-11 at 390 on a coarse pointer", () => {
     await expect(
       page.locator("[data-message-entry]", { hasText: "A reply from 390." }),
     ).toHaveCount(1);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(390);
+    await expectNoBlockingAxe(page);
+  });
+
+  test("the phone thread windows older replies behind Load earlier replies", async ({
+    page,
+    request,
+  }) => {
+    const ticketId = await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject: "Long phone thread",
+      status: "open",
+    });
+    for (let index = 1; index <= 7; index += 1) {
+      await run.seedMessage({
+        ticketId,
+        authorUserId: customer.id,
+        visibility: "public",
+        body: `Reply number ${index}.`,
+      });
+    }
+
+    await run.signIn(request, page.context(), customer);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+    // Desktop always shows the full thread with no truncation control.
+    await expect(page.getByText("Reply number 1.")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Load earlier replies" }),
+    ).toHaveCount(0);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const loadEarlier = page.getByRole("button", {
+      name: "Load earlier replies",
+    });
+    await expect(loadEarlier).toBeVisible();
+    await expectTouchTarget(loadEarlier);
+    const oldest = page.locator("[data-message-entry]", {
+      hasText: "Reply number 1.",
+    });
+    await expect(oldest).toBeHidden();
+    await expect(page.getByText("Reply number 7.")).toBeVisible();
+
+    await loadEarlier.click();
+    await expect(oldest).toBeVisible();
+    await expect(loadEarlier).toHaveCount(0);
+    await expect(oldest).toBeFocused();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(390);

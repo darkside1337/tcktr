@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import {
   attachmentRow,
   downloadLink,
@@ -41,6 +42,48 @@ const VALID_PDF: UploadPayload = {
   mimeType: "application/pdf",
   buffer: PDF_BYTES,
 };
+
+// The rail status editor used by the closed-attachments journey below:
+// hydration proxy, Change expansion, and one tile click.
+async function chooseRailStatus(page: Page, label: string) {
+  await expect
+    .poll(
+      () =>
+        page.locator("main").evaluate((root) => {
+          const hasHandler = (element: Element) =>
+            Object.entries(element).some(([key, value]) => {
+              if (
+                !key.startsWith("__reactProps$") ||
+                value === null ||
+                typeof value !== "object"
+              ) {
+                return false;
+              }
+              const props = value as Record<string, unknown>;
+              return (
+                typeof props.onClick === "function" ||
+                typeof props.onChange === "function" ||
+                typeof props.onSubmit === "function"
+              );
+            });
+          return (
+            hasHandler(root) ||
+            Array.from(root.querySelectorAll("*")).some(hasHandler)
+          );
+        }),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+  await page
+    .locator("[data-ticket-rail]")
+    .getByRole("button", { name: "Change Status" })
+    .click();
+  await page
+    .locator('[data-detail-radiogroup="status"] label[data-detail-choice]', {
+      hasText: label,
+    })
+    .click();
+}
 
 test.describe("S-08 attachment journeys", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -86,16 +129,16 @@ test.describe("S-08 attachment journeys", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "New request" }),
     ).toBeVisible();
-    const fileInput = page.getByLabel("Add files");
+    const fileInput = page.getByLabel("Choose files");
     await selectFiles(fileInput, [VALID_NOTE, VALID_PNG]);
 
     await expect(attachmentRow(page, "note.txt")).toContainText("Uploaded");
     await expect(attachmentRow(page, "pixel.png")).toContainText("Uploaded");
     await expect(page.getByText("Uploading", { exact: false })).toHaveCount(0);
 
-    await page.getByLabel("Subject").fill("Two files attached");
+    await page.getByLabel("Subject (required)").fill("Two files attached");
     await page
-      .getByLabel("Description")
+      .getByLabel("Description (required)")
       .fill("Both files belong on the initial request.");
     await page.getByRole("button", { name: "Submit request" }).click();
     await page.waitForURL(`**/o/${orgSlug}/tickets/1`);
@@ -149,12 +192,10 @@ test.describe("S-08 attachment journeys", () => {
       page.getByRole("heading", { level: 1, name: "Two files attached" }),
     ).toBeVisible();
     await page.getByRole("tab", { name: "Internal note" }).click();
-    const internalInput = page
-      .locator("#reply-panel-internal")
-      .getByLabel("Add files");
+    const internalInput = page.locator("#reply-attachments-internal-input");
     await selectFiles(internalInput, [VALID_PDF]);
     await expect(
-      attachmentRow(page.locator("#reply-panel-internal"), "triage.pdf"),
+      attachmentRow(page.locator("[data-reply-composer]"), "triage.pdf"),
     ).toContainText("Uploaded");
 
     await page
@@ -174,6 +215,22 @@ test.describe("S-08 attachment journeys", () => {
     await expect(internalEntry).toContainText("Only staff can see this");
     const internalLink = downloadLink(internalEntry, "triage.pdf");
     await expect(internalLink).toBeVisible();
+
+    // The staff rail lists every ticket attachment (public and internal)
+    // and the requester's count in this organisation.
+    const railAttachments = page.locator(
+      "[data-ticket-rail] [data-ticket-attachments]",
+    );
+    await expect(
+      page.locator("[data-ticket-rail]").getByText("Attachments", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(downloadLink(railAttachments, "triage.pdf")).toBeVisible();
+    await expect(downloadLink(railAttachments, "note.txt")).toBeVisible();
+    await expect(downloadLink(railAttachments, "pixel.png")).toBeVisible();
+    await expect(page.locator("[data-ticket-rail]")).toContainText("1 request");
+
     const internalHref = await internalLink.getAttribute("href");
     expectAttachmentHref(internalHref);
     const internalResponse = await page
@@ -191,6 +248,10 @@ test.describe("S-08 attachment journeys", () => {
       page.getByRole("link", { name: /^Download triage\.pdf/ }),
     ).toHaveCount(0);
     await expect(page.locator(`a[href="${internalHref}"]`)).toHaveCount(0);
+    // The internal filename itself and any storage path stay out of the
+    // customer's P-11 DOM entirely.
+    await expect(page.getByText("triage.pdf")).toHaveCount(0);
+    expect(await page.content()).not.toContain("/object/attachments/");
     await expect(downloadLink(page, "note.txt")).toBeVisible();
     await expect(downloadLink(page, "pixel.png")).toBeVisible();
 
@@ -223,7 +284,7 @@ test.describe("S-08 attachment journeys", () => {
     await run.signIn(request, page.context(), customer);
     await page.goto(`/o/${orgSlug}/tickets/new`);
 
-    const fileInput = page.getByLabel("Add files");
+    const fileInput = page.getByLabel("Choose files");
     await selectFiles(fileInput, [
       {
         name: "malware.exe",
@@ -233,7 +294,14 @@ test.describe("S-08 attachment journeys", () => {
     ]);
 
     const rejected = attachmentRow(page, "malware.exe");
-    await expect(rejected).toContainText(TYPE_REJECTION_NOTICE);
+    // Reasoned rejections render as an error line above the list, not as
+    // inline text inside the row.
+    await expect(
+      page.locator("[data-attachment-rejection]", {
+        hasText: TYPE_REJECTION_NOTICE,
+      }),
+    ).toBeVisible();
+    await expect(rejected).not.toContainText(TYPE_REJECTION_NOTICE);
     await expect(
       rejected.getByRole("button", { name: "Try again malware.exe" }),
     ).toHaveCount(0);
@@ -244,9 +312,9 @@ test.describe("S-08 attachment journeys", () => {
     await expect(fileInput).toBeFocused();
     await expect(page.locator('input[name="attachmentIds"]')).toHaveCount(0);
 
-    await page.getByLabel("Subject").fill("No attachment needed");
+    await page.getByLabel("Subject (required)").fill("No attachment needed");
     await page
-      .getByLabel("Description")
+      .getByLabel("Description (required)")
       .fill("Submitted after removing a file.");
     await page.getByRole("button", { name: "Submit request" }).click();
     await page.waitForURL(`**/o/${orgSlug}/tickets/1`);
@@ -280,7 +348,7 @@ test.describe("S-08 attachment journeys", () => {
       await route.continue();
     });
 
-    const fileInput = page.getByLabel("Add files");
+    const fileInput = page.getByLabel("Choose files");
     await selectFiles(fileInput, [VALID_NOTE]);
 
     const row = attachmentRow(page, "note.txt");
@@ -319,24 +387,22 @@ test.describe("S-08 attachment journeys", () => {
     await page.goto(`/o/${orgSlug}/tickets/1`);
 
     await page.getByRole("tab", { name: "Internal note" }).click();
-    const internalInput = page
-      .locator("#reply-panel-internal")
-      .getByLabel("Add files");
+    const internalInput = page.locator("#reply-attachments-internal-input");
     await selectFiles(internalInput, [
       textPayload("triage.txt", "Internal triage file.\n"),
     ]);
     const internalRow = attachmentRow(
-      page.locator("#reply-panel-internal"),
+      page.locator("[data-reply-composer]"),
       "triage.txt",
     );
     await expect(internalRow).toContainText("Uploaded");
     await expect(page.locator('input[name="attachmentIds"]')).toHaveCount(1);
 
-    await page.getByRole("tab", { name: "Public reply" }).click();
+    await page.getByRole("tab", { name: "Reply" }).click();
     await expect(page.locator('input[name="attachmentIds"]')).toHaveCount(0);
     await page
       .locator("#reply-body-public")
-      .fill("Public reply with no file attached.");
+      .fill("Reply with no file attached.");
     await page.getByRole("button", { name: "Send reply" }).click();
     await expect(
       page
@@ -346,14 +412,14 @@ test.describe("S-08 attachment journeys", () => {
 
     const publicEntry = page.locator(
       '[data-message-entry][data-visibility="public"]',
-      { hasText: "Public reply with no file attached." },
+      { hasText: "Reply with no file attached." },
     );
     await expect(publicEntry).toBeVisible();
     await expect(publicEntry.locator("[data-attachment-row]")).toHaveCount(0);
 
     await page.getByRole("tab", { name: "Internal note" }).click();
     await expect(
-      attachmentRow(page.locator("#reply-panel-internal"), "triage.txt"),
+      attachmentRow(page.locator("[data-reply-composer]"), "triage.txt"),
     ).toContainText("Uploaded");
     await expect(page.locator('input[name="attachmentIds"]')).toHaveCount(1);
     await page
@@ -375,9 +441,7 @@ test.describe("S-08 attachment journeys", () => {
 
     await run.signIn(request, page.context(), customer);
     await page.goto(`/o/${orgSlug}/tickets/1`);
-    await expect(
-      page.getByText("Public reply with no file attached."),
-    ).toBeVisible();
+    await expect(page.getByText("Reply with no file attached.")).toBeVisible();
     await expect(page.locator("[data-attachment-row]")).toHaveCount(0);
     await expect(
       page.getByText("Internal note with the kept file."),
@@ -400,48 +464,200 @@ test.describe("S-08 attachment journeys", () => {
     await run.signIn(request, page.context(), customer);
     await page.goto(`/o/${orgSlug}/tickets/new`);
 
-    const createInput = page.getByLabel("Add files");
+    const createInput = page.getByLabel("Choose files");
     await selectFiles(createInput, [VALID_NOTE, rejectedFile]);
     await expect(attachmentRow(page, "note.txt")).toContainText("Uploaded");
-    await expect(attachmentRow(page, "archive.zip")).toContainText(
-      TYPE_REJECTION_NOTICE,
-    );
+    await expect(
+      page.locator("[data-attachment-rejection]", {
+        hasText: TYPE_REJECTION_NOTICE,
+      }),
+    ).toBeVisible();
     await expectNoBlockingAxe(page);
 
-    await page.getByLabel("Subject").fill("Accessible attachments");
-    await page.getByLabel("Description").fill("Created with a rejected row.");
+    await page.getByLabel("Subject (required)").fill("Accessible attachments");
+    await page
+      .getByLabel("Description (required)")
+      .fill("Created with a rejected row.");
     await page.getByRole("button", { name: "Submit request" }).click();
     await page.waitForURL(`**/o/${orgSlug}/tickets/1`);
 
-    const replyInput = page.getByLabel("Add files");
+    const replyInput = page.locator("#request-attachments-input");
     await selectFiles(replyInput, [
       textPayload("reply.txt", "A reply file.\n"),
       { ...rejectedFile, name: "reply.zip" },
     ]);
     await expect(attachmentRow(page, "reply.txt")).toContainText("Uploaded");
-    await expect(attachmentRow(page, "reply.zip")).toContainText(
-      TYPE_REJECTION_NOTICE,
-    );
+    await expect(
+      page.locator("[data-attachment-rejection]", {
+        hasText: TYPE_REJECTION_NOTICE,
+      }),
+    ).toBeVisible();
     await expect(downloadLink(page, "note.txt")).toBeVisible();
     await expectNoBlockingAxe(page);
 
     await run.signIn(request, page.context(), agent);
     await page.goto(`/o/${orgSlug}/tickets/1`);
     await page.getByRole("tab", { name: "Internal note" }).click();
-    const internalInput = page
-      .locator("#reply-panel-internal")
-      .getByLabel("Add files");
+    const internalInput = page.locator("#reply-attachments-internal-input");
     await selectFiles(internalInput, [
       textPayload("internal.txt", "An internal file.\n"),
       { ...rejectedFile, name: "internal.zip" },
     ]);
-    const internalPanel = page.locator("#reply-panel-internal");
+    const internalPanel = page.locator("[data-reply-composer]");
     await expect(attachmentRow(internalPanel, "internal.txt")).toContainText(
       "Uploaded",
     );
-    await expect(attachmentRow(internalPanel, "internal.zip")).toContainText(
-      TYPE_REJECTION_NOTICE,
-    );
+    await expect(
+      page.locator("[data-attachment-rejection]", {
+        hasText: TYPE_REJECTION_NOTICE,
+      }),
+    ).toBeVisible();
     await expectNoBlockingAxe(page);
+  });
+
+  test("an oversize file shows the Too large row, rejection line and counted summary", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await page.goto(`/o/${orgSlug}/tickets/new`);
+
+    await selectFiles(page.getByLabel("Choose files"), [
+      {
+        name: "big.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.alloc(11 * 1024 * 1024, 0x61),
+      },
+    ]);
+
+    // The frame error state: named rejection line above the list, the
+    // row tagged Too large, and the dropzone in its error treatment.
+    await expect(
+      page.locator("[data-attachment-rejection]", {
+        hasText: "big.txt is 11 MB. Each file must be 10 MB or less.",
+      }),
+    ).toBeVisible();
+    await expect(attachmentRow(page, "big.txt")).toContainText("Too large");
+    await expect(page.locator("[data-attachment-dropzone]")).toHaveClass(
+      /border-error/,
+    );
+
+    // A failed submit counts the rejected row as the Attachments field
+    // alongside the empty subject: Check 2 fields, with field links.
+    await page
+      .getByLabel("Description (required)")
+      .fill("Submitted with an oversize file still attached.");
+    await page.getByRole("button", { name: "Submit request" }).click();
+    await expect(
+      page.getByText("Check 2 fields before you submit."),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Subject", exact: true }),
+    ).toHaveAttribute("href", "#ticket-subject");
+    await expect(
+      page.getByRole("link", { name: "Attachments", exact: true }),
+    ).toHaveAttribute("href", "#ticket-attachments-input");
+    await expectNoBlockingAxe(page);
+  });
+
+  test("P-12 uploading replaces the dropzone with the progress summary", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await page.goto(`/o/${orgSlug}/tickets/new`);
+
+    const uploadRoute = /\/storage\/v1\/object\/attachments\//;
+    await page.route(uploadRoute, async (route) => {
+      if (route.request().method() === "POST") {
+        await new Promise((resolve) => setTimeout(resolve, 2_500));
+      }
+      await route.continue();
+    });
+
+    await selectFiles(page.getByLabel("Choose files"), [VALID_NOTE]);
+    await expect(page.locator("[data-attachment-summary]")).toContainText(
+      "Uploading 1 file",
+    );
+    await expect(page.locator("[data-attachment-dropzone]")).toHaveCount(0);
+    await expect(attachmentRow(page, "note.txt")).toHaveAttribute(
+      "data-status",
+      "uploading",
+    );
+
+    await expect(attachmentRow(page, "note.txt")).toContainText("Uploaded");
+    await page.unroute(uploadRoute);
+  });
+
+  test("the staff rail and sheet list attachments, and the rail keeps them when closed", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await page.goto(`/o/${orgSlug}/tickets/new`);
+    await selectFiles(page.getByLabel("Choose files"), [VALID_NOTE]);
+    await expect(attachmentRow(page, "note.txt")).toContainText("Uploaded");
+    await page.getByLabel("Subject (required)").fill("Rail attachments");
+    await page
+      .getByLabel("Description (required)")
+      .fill("Created to exercise the rail list.");
+    await page.getByRole("button", { name: "Submit request" }).click();
+    await page.waitForURL(`**/o/${orgSlug}/tickets/1`);
+
+    await run.signIn(request, page.context(), agent);
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+    const railAttachments = page.locator(
+      "[data-ticket-rail] [data-ticket-attachments]",
+    );
+    await expect(downloadLink(railAttachments, "note.txt")).toBeVisible();
+    await expect(page.locator("[data-ticket-rail]")).toContainText("1 request");
+
+    // The phone/tablet sheet carries the same section.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Ticket details" }).click();
+    const sheet = page.getByRole("dialog", { name: "Ticket details" });
+    await expect(sheet).toBeVisible();
+    await expect(
+      downloadLink(sheet.locator("[data-ticket-attachments]"), "note.txt"),
+    ).toBeVisible();
+    await expect(sheet).toContainText("1 request");
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+
+    // Close it resolved -> closed through the rail; after a reload the
+    // rail is read-only and the attachments section remains listed.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await chooseRailStatus(page, "Resolved");
+    await expect(
+      page
+        .locator('[data-rail-editor="status"]')
+        .locator('[role="status"][aria-live="polite"]'),
+    ).toHaveText("Status changed to Resolved");
+    await page
+      .locator('[data-rail-editor="status"]')
+      .getByRole("button", { name: "Cancel" })
+      .click();
+    await page
+      .locator("[data-rail-close-ticket]")
+      .getByRole("button", { name: "Close ticket" })
+      .click();
+    // Wait for the close to land before reloading over it.
+    await expect(
+      page
+        .locator("[data-staff-closed-notice-live]")
+        .getByText("This ticket is closed"),
+    ).toBeVisible();
+    await page.reload();
+    await expect(downloadLink(railAttachments, "note.txt")).toBeVisible();
+    await expect(
+      page
+        .locator("[data-ticket-rail]")
+        .getByRole("button", { name: "Change Status" }),
+    ).toHaveCount(0);
+    await expect(
+      page
+        .locator("[data-staff-closed-notice-live]")
+        .getByText("This ticket is closed"),
+    ).toBeVisible();
   });
 });

@@ -1,19 +1,13 @@
-import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   insertPendingAttachment,
-  makeRunId,
   PNG_BYTES,
   quotaOf,
 } from "../../../tests/support/attachments";
-import {
-  deleteRunAttachmentObjects,
-  deleteRunOwnedRows,
-  findRunAttachmentPaths,
-} from "../../../tests/support/cleanup";
 import { requiredEnv } from "../../../tests/support/env";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { runAttachmentCleanup } from "../maintenance";
 
 const supabaseUrl = requiredEnv("NEXT_PUBLIC_SUPABASE_URL").replace(/\/+$/, "");
@@ -23,22 +17,20 @@ const admin = createClient(supabaseUrl, secretKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
-const RUN_ID = makeRunId();
+const run = createIntegrationRun("cleanup");
 
 let postgres: pg.Client;
 let orgId = "";
 let userId = "";
-let authUserId = "";
 let ticketId = "";
 let messageId = "";
-const uploadedPaths: string[] = [];
 
 async function uploadObject(path: string) {
   const result = await admin.storage
     .from("attachments")
     .upload(path, PNG_BYTES, { contentType: "image/png", upsert: true });
   expect(result.error).toBeNull();
-  uploadedPaths.push(path);
+  run.trackAttachmentPath(path);
 }
 
 async function objectBytes(path: string): Promise<Uint8Array | null> {
@@ -53,6 +45,8 @@ async function insertAttachment(input: {
   sizeBytes: number;
   createdAt?: Date;
 }) {
+  run.track("message_attachments", input.path);
+  run.trackAttachmentPath(input.path);
   await insertPendingAttachment(postgres, {
     id: input.path,
     organizationId: orgId,
@@ -86,32 +80,26 @@ async function insertAttachment(input: {
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  orgId = randomUUID();
-  ticketId = randomUUID();
-  messageId = randomUUID();
-  const email = `s08-cleanup-${RUN_ID}@example.test`;
-  const password = `Cleanup!${randomUUID()}`;
-  const created = await admin.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-  });
-  if (created.error || !created.data.user) {
-    throw new Error(created.error?.message ?? "could not create auth user");
-  }
-  authUserId = created.data.user.id;
+  orgId = run.uuid();
+  run.trackOrganization(orgId);
+  ticketId = run.uuid();
+  run.track("tickets", ticketId);
+  messageId = run.uuid();
+  run.track("messages", messageId);
+  const orgSlug = run.slug("org");
+  const created = await run.createConfirmedUser("cleanup");
+  userId = created.id;
   await postgres.query(
     "insert into public.profiles (id, display_name) values ($1, 'Cleanup User')",
-    [authUserId],
+    [userId],
   );
-  userId = authUserId;
   await postgres.query(
     "insert into public.organizations (id, name, slug) values ($1, $2, $3)",
-    [orgId, `cleanup-${RUN_ID}`, `cleanup-${RUN_ID}`],
+    [orgId, orgSlug, orgSlug],
   );
   await postgres.query(
     "insert into public.organization_slugs (slug, organization_id) values ($1, $2)",
-    [`cleanup-${RUN_ID}`, orgId],
+    [orgSlug, orgId],
   );
   await postgres.query(
     "insert into public.memberships (organization_id, user_id, role, status) values ($1, $2, 'customer', 'active')",
@@ -131,25 +119,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
-    const owned = {
-      organizationIds: orgId ? [orgId] : [],
-      userIds: userId ? [userId] : [],
-    };
-    const dbPaths = postgres
-      ? await findRunAttachmentPaths(postgres, owned).catch(() => [])
-      : [];
-    // Best-effort, as before: storage removal errors do not skip row cleanup.
-    await deleteRunAttachmentObjects(admin, [
-      ...dbPaths,
-      ...uploadedPaths,
-    ]).catch(() => undefined);
-    if (orgId) {
-      await deleteRunOwnedRows(postgres, {
-        organizationIds: [orgId],
-        userIds: [userId],
-      });
-    }
-    if (authUserId) await admin.auth.admin.deleteUser(authUserId);
+    await run.cleanup(postgres ? { db: postgres, admin } : { admin });
   } finally {
     await postgres?.end();
   }
@@ -157,11 +127,11 @@ afterAll(async () => {
 
 describe("attachment cleanup job", () => {
   it("removes orphan storage objects, expires stale pending reservations, and leaves live objects untouched", async () => {
-    const pendingPath = randomUUID();
-    const availablePath = randomUUID();
-    const stalePath = randomUUID();
-    const reclaimedPath = randomUUID();
-    const orphanPath = randomUUID();
+    const pendingPath = run.uuid();
+    const availablePath = run.uuid();
+    const stalePath = run.uuid();
+    const reclaimedPath = run.uuid();
+    const orphanPath = run.uuid();
 
     await insertAttachment({
       path: pendingPath,
@@ -214,11 +184,19 @@ describe("attachment cleanup job", () => {
     expect(await objectBytes(pendingPath)).toEqual(PNG_BYTES);
     expect(await objectBytes(availablePath)).toEqual(PNG_BYTES);
 
-    // Second run is idempotent.
+    // Second run is idempotent for this run's rows/objects. Global reaper
+    // totals are shared with other runs, so assert per-path/per-org state.
     const second = await runAttachmentCleanup();
-    expect(second.reaped.attempted).toBe(0);
-    expect(second.orphansRemoved).toBe(0);
     expect(second.orphanDeleteFailed).toBe(0);
+    expect(await objectBytes(orphanPath)).toBeNull();
+    expect(await objectBytes(reclaimedPath)).toBeNull();
+    expect(await objectBytes(stalePath)).toBeNull();
+    const staleRowAfterSecond = await postgres.query<{ status: string }>(
+      "select status from public.message_attachments where id = $1",
+      [stalePath],
+    );
+    expect(staleRowAfterSecond.rows[0]?.status).toBe("reclaimed");
+    expect(await quotaOf(postgres, orgId)).toBe(20);
     expect(await objectBytes(pendingPath)).toEqual(PNG_BYTES);
     expect(await objectBytes(availablePath)).toEqual(PNG_BYTES);
   });

@@ -17,7 +17,7 @@ export function attachmentRow(scope: Page | Locator, name: string): Locator {
 export function downloadLink(scope: Page | Locator, name: string): Locator {
   return scope.getByRole("link", {
     name: new RegExp(
-      `^Download ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\(`,
+      `^Download ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} `,
     ),
   });
 }

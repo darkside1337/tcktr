@@ -6,17 +6,82 @@ import { expect, test, type E2eUser, type Run } from "../support/run";
 const UNASSIGNED_SUBJECT = "Printer is offline";
 const TEAMMATE_SUBJECT = "Renewal receipt";
 
-// The rail is the only mounted control at desktop width; the sheet's control
-// exists only while its dialog is open, so the desktop helper is unambiguous.
-function assigneeSelect(page: Page): Locator {
-  return page.getByRole("combobox", { name: "Assignee" });
-}
-
 function assigneeStatus(scope: Page | Locator): Locator {
   return scope.locator("[data-assignee-control]").getByRole("status");
 }
 
-const RAIL_SELECT = '[data-ticket-rail] select[name="assigneeUserId"]';
+// The rail rests read-only behind its quiet Change; the sheet carries the
+// assignee radiogroup directly. Tiles are the visible labels wrapping the
+// sr-only radios named assigneeUserId.
+function assigneeTile(scope: Page | Locator, label: string): Locator {
+  return scope.locator(
+    '[data-detail-radiogroup="assigneeUserId"] label[data-detail-choice]',
+    { hasText: label },
+  );
+}
+
+function assigneeRadio(scope: Page | Locator, label: string): Locator {
+  return scope
+    .locator('[data-detail-radiogroup="assigneeUserId"]')
+    .getByRole("radio", { name: label });
+}
+
+async function chooseAssignee(scope: Page | Locator, label: string) {
+  await assigneeTile(scope, label).click();
+}
+
+// Hydration proxy: a handler-bearing element inside main (the composer
+// textarea on an open ticket, the closed-notice form otherwise).
+async function waitForPageHydration(page: Page) {
+  await expect
+    .poll(
+      () =>
+        page.locator("main").evaluate((root) => {
+          const hasHandler = (element: Element) =>
+            Object.entries(element).some(([key, value]) => {
+              if (
+                !key.startsWith("__reactProps$") ||
+                value === null ||
+                typeof value !== "object"
+              ) {
+                return false;
+              }
+              const props = value as Record<string, unknown>;
+              return (
+                typeof props.onClick === "function" ||
+                typeof props.onChange === "function" ||
+                typeof props.onSubmit === "function"
+              );
+            });
+          return (
+            hasHandler(root) ||
+            Array.from(root.querySelectorAll("*")).some(hasHandler)
+          );
+        }),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+}
+
+// Escape must not commit, so there is no action response to await when the
+// behaviour is correct. Wait instead for any in-flight request to complete
+// (network idle): a stray server-action POST would keep the network busy and
+// be recorded in the caller's writes before its exact count assertion runs.
+// (The same settle the status-transitions spec uses for this assertion.)
+async function awaitWritesSettled(page: Page) {
+  await page.waitForLoadState("networkidle");
+}
+
+// The rail mounts its editor only while expanded; opening it also moves
+// focus to the checked tile.
+async function openRailAssignee(page: Page) {
+  await waitForPageHydration(page);
+  await page
+    .locator("[data-ticket-rail]")
+    .getByRole("button", { name: "Change Assignee" })
+    .click();
+  await expect(page.locator('[data-rail-editor="assignee"]')).toBeVisible();
+}
 
 test.describe("S-06 assignment journey", () => {
   let run: Run;
@@ -92,26 +157,30 @@ test.describe("S-06 assignment journey", () => {
     await row.click();
     await page.waitForURL((url) => url.pathname === `/o/${orgSlug}/tickets/1`);
 
-    const select = assigneeSelect(page);
-    await expect(select).toBeEnabled();
+    await openRailAssignee(page);
+    const editor = page.locator('[data-rail-editor="assignee"]');
 
     // Only active staff are choices: the suspended agent and the customer are
     // not offered at all.
-    await expect(
-      select.locator("option", { hasText: "Sasha Suspended" }),
-    ).toHaveCount(0);
-    await expect(
-      select.locator("option", { hasText: "Cara Customer" }),
-    ).toHaveCount(0);
+    await expect(assigneeRadio(editor, "Sasha Suspended")).toHaveCount(0);
+    await expect(assigneeRadio(editor, "Cara Customer")).toHaveCount(0);
+    await expect(assigneeRadio(editor, "Unassigned")).toBeChecked();
 
-    await waitForHydration(select);
-    await select.selectOption({ label: "Ada Agent" });
+    await chooseAssignee(editor, "Ada Agent");
     await expect(assigneeStatus(page)).toHaveText("Assigned to Ada Agent");
     await expectNoBlockingAxe(page);
 
     // A reload proves the assignment persisted; the announcement does not.
     await page.reload();
-    await expect(select.locator("option:checked")).toHaveText("Ada Agent");
+    await expect(
+      page.locator("[data-ticket-rail]").getByText("Ada Agent", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await openRailAssignee(page);
+    await expect(
+      assigneeRadio(page.locator('[data-rail-editor="assignee"]'), "Ada Agent"),
+    ).toBeChecked();
     await expect(assigneeStatus(page)).toHaveText("");
 
     // The assignee finds it in their assignment filter; the other ticket stays
@@ -134,17 +203,17 @@ test.describe("S-06 assignment journey", () => {
     await run.signIn(request, page.context(), agent);
     await page.goto(`/o/${orgSlug}/tickets/1`);
 
-    const select = assigneeSelect(page);
-    await waitForHydration(select);
-    await expect(select).toBeEnabled();
+    await openRailAssignee(page);
+    const editor = page.locator('[data-rail-editor="assignee"]');
 
-    await select.selectOption({ label: "Ada Agent" });
+    await chooseAssignee(editor, "Ada Agent");
     await expect(assigneeStatus(page)).toHaveText("Assigned to Ada Agent");
-    await expect(select.locator("option:checked")).toHaveText("Ada Agent");
+    await expect(assigneeRadio(editor, "Ada Agent")).toBeChecked();
 
-    await select.selectOption({ label: "Unassigned" });
+    // The editor stays open after a success, so the unassign tile is next.
+    await chooseAssignee(editor, "Unassigned");
     await expect(assigneeStatus(page)).toHaveText("Ticket unassigned");
-    await expect(select.locator("option:checked")).toHaveText("Unassigned");
+    await expect(assigneeRadio(editor, "Unassigned")).toBeChecked();
   });
 
   test("an agent sees a teammate's ticket held with the reason", async ({
@@ -155,21 +224,33 @@ test.describe("S-06 assignment journey", () => {
     await run.signIn(request, page.context(), agent);
     await page.goto(`/o/${orgSlug}/tickets/2`);
 
-    const select = assigneeSelect(page);
-    await expect(select).toBeDisabled();
-    await expect(select.locator("option:checked")).toHaveText("Amir Admin");
-    await expect(select).toHaveAttribute(
-      "aria-describedby",
-      "rail-assignee-reason",
-    );
+    // The rail offers no Change for a ticket the agent cannot reassign; the
+    // read-only fact still names the current assignee.
     await expect(
-      page.getByText(
+      page
+        .locator("[data-ticket-rail]")
+        .getByRole("button", { name: "Change Assignee" }),
+    ).toHaveCount(0);
+    await expect(
+      page.locator("[data-ticket-rail]").getByText("Amir Admin"),
+    ).toBeVisible();
+
+    // The sheet holds the tiles disabled with the reason named.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await waitForHydration(page.locator("#reply-body-public"));
+    await page.getByRole("button", { name: "Ticket details" }).click();
+    const sheet = page.getByRole("dialog", { name: "Ticket details" });
+    await expect(sheet).toBeVisible();
+    await expect(assigneeRadio(sheet, "Amir Admin")).toBeChecked();
+    await expect(assigneeRadio(sheet, "Amir Admin")).toBeDisabled();
+    await expect(
+      sheet.getByText(
         "Only owners and admins can reassign another teammate's ticket.",
       ),
     ).toBeVisible();
   });
 
-  test("keyboard navigation commits once, on Enter", async ({
+  test("keyboard arrow selection commits once, Escape collapses without a write", async ({
     page,
     request,
   }) => {
@@ -184,18 +265,23 @@ test.describe("S-06 assignment journey", () => {
       }
     });
 
-    const select = assigneeSelect(page);
-    await waitForHydration(select);
-    await select.focus();
-    await select.press("ArrowDown");
+    await openRailAssignee(page);
+    const editor = page.locator('[data-rail-editor="assignee"]');
+    const unassigned = assigneeRadio(editor, "Unassigned");
+    // Expanding the editor focuses the checked tile; one arrow selection
+    // checks the next tile and commits it exactly once.
+    await expect(unassigned).toBeFocused();
+    await unassigned.press("ArrowDown");
 
-    // The value moved locally, but nothing was written yet.
-    await expect(select.locator("option:checked")).toHaveText("Ada Agent");
-    await expect(assigneeStatus(page)).toHaveText("");
-
-    await select.press("Enter");
     await expect(assigneeStatus(page)).toHaveText("Assigned to Ada Agent");
-    expect(writes).toHaveLength(1);
+    await expect(assigneeRadio(editor, "Ada Agent")).toBeChecked();
+    await expect.poll(() => writes.length).toBe(1);
+
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
+    const beforeEscape = writes.length;
+    await awaitWritesSettled(page);
+    expect(writes).toHaveLength(beforeEscape);
   });
 
   test("a stale assignment shows the conflict, reloads, then succeeds", async ({
@@ -208,9 +294,8 @@ test.describe("S-06 assignment journey", () => {
     const fromQuery = `?from=${encodeURIComponent(fromPath)}`;
     await page.goto(`/o/${orgSlug}/tickets/1${fromQuery}`);
 
-    const select = assigneeSelect(page);
-    await waitForHydration(select);
-    await expect(select).toBeEnabled();
+    await openRailAssignee(page);
+    const editor = page.locator('[data-rail-editor="assignee"]');
 
     // A teammate changes the ticket after this page was rendered.
     await run.pg.query(
@@ -218,14 +303,14 @@ test.describe("S-06 assignment journey", () => {
       [unassignedTicketId],
     );
 
-    await select.selectOption({ label: "Ada Agent" });
+    await chooseAssignee(editor, "Ada Agent");
     await expect(
       page.getByText("This ticket changed while you were working"),
     ).toBeVisible();
     await expect(
       page.getByText("Review the latest before changing the assignee."),
     ).toBeVisible();
-    await expect(select).toBeDisabled();
+    await expect(assigneeRadio(editor, "Ada Agent")).toBeDisabled();
 
     const review = page.getByRole("link", { name: "Review the latest" });
     await expect(review).toBeFocused();
@@ -237,13 +322,12 @@ test.describe("S-06 assignment journey", () => {
     // The link is a plain anchor: a full document reload clears the conflict.
     await review.click();
     await page.waitForLoadState("load");
-    await expect(assigneeSelect(page)).toBeEnabled();
     await expect(
       page.getByText("This ticket changed while you were working"),
     ).toHaveCount(0);
 
-    await waitForHydration(assigneeSelect(page));
-    await assigneeSelect(page).selectOption({ label: "Ada Agent" });
+    await openRailAssignee(page);
+    await chooseAssignee(editor, "Ada Agent");
     await expect(assigneeStatus(page)).toHaveText("Assigned to Ada Agent");
   });
 
@@ -254,19 +338,25 @@ test.describe("S-06 assignment journey", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await run.signIn(request, page.context(), admin);
     await page.goto(`/o/${orgSlug}/tickets/1`);
-    await waitForHydration(page.locator(RAIL_SELECT));
+    await waitForHydration(page.locator("#reply-body-public"));
 
     await page.getByRole("button", { name: "Ticket details" }).click();
     const sheet = page.getByRole("dialog", { name: "Ticket details" });
     await expect(sheet).toBeVisible();
-
-    const select = sheet.getByRole("combobox", { name: "Assignee" });
-    await expect(select).toBeEnabled();
+    await expect(assigneeRadio(sheet, "Ada Agent")).toBeEnabled();
     await expectNoBlockingAxe(page);
 
-    await select.selectOption({ label: "Ada Agent" });
+    await chooseAssignee(sheet, "Ada Agent");
     await expect(assigneeStatus(sheet)).toHaveText("Assigned to Ada Agent");
-    await expect(select.locator("option:checked")).toHaveText("Ada Agent");
-    await expect(page.locator(RAIL_SELECT)).toHaveValue(agent.id);
+    await expect(assigneeRadio(sheet, "Ada Agent")).toBeChecked();
+
+    // The rail converged with the sheet on the same assignment.
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openRailAssignee(page);
+    await expect(
+      assigneeRadio(page.locator('[data-rail-editor="assignee"]'), "Ada Agent"),
+    ).toBeChecked();
   });
 });

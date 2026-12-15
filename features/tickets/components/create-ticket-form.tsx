@@ -36,6 +36,20 @@ type CreateTicketFormProps = {
 function focusField(id: string) {
   const field = document.getElementById(id);
   if (field instanceof HTMLElement) {
+    // While uploading the P-12 dropzone label is unmounted, so the sr-only
+    // attachments input would take focus invisibly; focus the visible
+    // uploading summary instead. With a dropzone mounted the input keeps
+    // its peer-focus ring and behaviour is unchanged.
+    const attachmentField = field.closest("[data-attachment-field]");
+    if (!attachmentField?.querySelector("[data-attachment-dropzone]")) {
+      const summary = attachmentField?.querySelector<HTMLElement>(
+        "[data-attachment-summary]",
+      );
+      if (summary) {
+        summary.focus();
+        return;
+      }
+    }
     field.focus();
   }
 }
@@ -80,30 +94,36 @@ export function CreateTicketForm({
   });
 
   const fieldErrors = state.status === "error" ? state.fieldErrors : {};
-  const fieldErrorEntries: { fieldId: string; message: string }[] = [];
+  // Rejected attachment rows never block submit and stay out of the hidden
+  // ids, but on a failed submit they count as the Attachments field in the
+  // error summary (frame P-12 error state).
+  const hasRejectedAttachments = uploads.files.some(
+    (file) => file.status === "rejected",
+  );
+  const summaryEntries: { fieldId: string; label: string }[] = [];
   if (fieldErrors.subject) {
-    fieldErrorEntries.push({
-      fieldId: SUBJECT_ID,
-      message: fieldErrors.subject,
-    });
+    summaryEntries.push({ fieldId: SUBJECT_ID, label: "Subject" });
   }
   if (fieldErrors.description) {
-    fieldErrorEntries.push({
-      fieldId: DESCRIPTION_ID,
-      message: fieldErrors.description,
+    summaryEntries.push({ fieldId: DESCRIPTION_ID, label: "Description" });
+  }
+  if (hasRejectedAttachments) {
+    summaryEntries.push({
+      fieldId: "ticket-attachments-input",
+      label: "Attachments",
     });
   }
-  const hasFieldErrors = fieldErrorEntries.length > 0;
+  const showSummary = summaryEntries.length > 0 && state.status === "error";
   const key =
     state.status === "error" && state.values.idempotencyKey
       ? state.values.idempotencyKey
       : idempotencyKey;
 
   useEffect(() => {
-    if (hasFieldErrors) {
+    if (showSummary) {
       summaryRef.current?.focus();
     }
-  }, [hasFieldErrors, state]);
+  }, [showSummary, state]);
 
   return (
     <form
@@ -124,14 +144,16 @@ export function CreateTicketForm({
         <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />
       ) : null}
 
-      {hasFieldErrors ? (
+      {showSummary ? (
         <FormErrorSummary
           id={SUMMARY_ID}
           ref={summaryRef}
-          notice="Check your request and try again."
-          links={fieldErrorEntries.map(({ fieldId, message }) => ({
+          notice={`Check ${summaryEntries.length} field${
+            summaryEntries.length === 1 ? "" : "s"
+          } before you submit.`}
+          links={summaryEntries.map(({ fieldId, label }) => ({
             href: `#${fieldId}`,
-            label: message,
+            label,
             onClick: (event) => {
               event.preventDefault();
               focusField(fieldId);
@@ -140,17 +162,18 @@ export function CreateTicketForm({
         />
       ) : null}
 
-      {state.status === "error" && !hasFieldErrors ? (
+      {state.status === "error" && !showSummary ? (
         <InlineNotice tone="error" title={state.notice} />
       ) : null}
 
       <div className="flex flex-col gap-2">
-        <Label htmlFor={SUBJECT_ID}>Subject</Label>
+        <Label htmlFor={SUBJECT_ID}>Subject (required)</Label>
         <Input
           id={SUBJECT_ID}
           name="subject"
           value={subject}
           onChange={(event) => setSubject(event.target.value)}
+          placeholder="A short summary of the problem"
           maxLength={TICKET_SUBJECT_MAX}
           autoComplete="off"
           aria-invalid={fieldErrors.subject ? true : undefined}
@@ -161,12 +184,13 @@ export function CreateTicketForm({
       </div>
 
       <div className="flex flex-col gap-2">
-        <Label htmlFor={DESCRIPTION_ID}>Description</Label>
+        <Label htmlFor={DESCRIPTION_ID}>Description (required)</Label>
         <Textarea
           id={DESCRIPTION_ID}
           name="description"
           value={description}
           onChange={(event) => setDescription(event.target.value)}
+          placeholder="What happened, and what you have already tried"
           rows={10}
           maxLength={TICKET_DESCRIPTION_MAX}
           aria-invalid={fieldErrors.description ? true : undefined}
@@ -183,23 +207,23 @@ export function CreateTicketForm({
 
       <AttachmentField
         idPrefix="ticket-attachments"
-        showLimits={false}
+        variant="dropzone"
+        showLimits
         files={uploads.files}
         disabled={pending}
         onAddFiles={uploads.addFiles}
-        onRemove={(keyToRemove) => {
-          void uploads.remove(keyToRemove);
-        }}
+        onRemove={(keyToRemove) => uploads.remove(keyToRemove)}
         onRetry={(keyToRetry) => {
           void uploads.retry(keyToRetry);
         }}
       />
 
-      {/* The foot is pinned to the panel at every width: sticky for scrolling
-          bodies, mt-auto for short ones, the bleed and the negative bottom
-          margin cancel the page padding so it meets the edge. */}
-      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-auto flex flex-col gap-2 border-t border-border bg-background px-4 pt-6 md:mx-0 md:mb-0 md:flex-row md:items-center md:justify-end">
-        <div className="flex flex-row items-center gap-2">
+      {/* Frame parity: on phones the foot is a pinned bar (sticky, the bleed
+          and negative bottom margin cancel the page padding so it meets the
+          edge); from md up it sits in flow after the fields. The held helper
+          sits between Cancel and Submit while uploads finish. */}
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-auto flex flex-col gap-2 border-t border-border bg-background px-4 pt-4 md:static md:mx-0 md:mb-0 md:mt-0 md:flex-row md:items-center md:justify-end md:border-t-0 md:bg-transparent md:px-0 md:pt-0">
+        <div className="flex flex-row items-center gap-2 md:contents">
           <Link
             href={`/o/${organizationSlug}/tickets`}
             className={buttonVariants({
@@ -209,8 +233,14 @@ export function CreateTicketForm({
           >
             Cancel
           </Link>
+          {uploads.uploading ? (
+            <div className="min-w-0 flex-1 text-center md:flex-none">
+              <HeldHelper id={SUBMIT_HELD_HELPER_ID} />
+            </div>
+          ) : null}
           <Button
             type="submit"
+            variant={uploads.uploading ? "held" : "default"}
             disabled={pending || uploads.uploading}
             aria-describedby={
               uploads.uploading ? SUBMIT_HELD_HELPER_ID : undefined
@@ -220,7 +250,6 @@ export function CreateTicketForm({
             {pending ? "Submitting request" : "Submit request"}
           </Button>
         </div>
-        {uploads.uploading ? <HeldHelper id={SUBMIT_HELD_HELPER_ID} /> : null}
         {pending ? (
           <p className="text-[13px] leading-5 text-muted-foreground md:ml-2">
             This takes a moment. Keep this page open.

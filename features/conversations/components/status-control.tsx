@@ -1,15 +1,18 @@
 import type { ChangeEvent, FocusEvent, KeyboardEvent } from "react";
-import { ChevronDown } from "lucide-react";
 import type { TicketMutationNotice, TicketStatus } from "../../tickets/schemas";
+import { DetailChoice, DetailChoiceGroup } from "./detail-choice";
 import { MutationNotice } from "./ticket-mutation-notice";
 
-// P-10's status select. It is the pure half: options, the notices and the
+// P-10's status radiogroup. It is the pure half: tiles, the notices and the
 // polite status, with no hooks, no state and no server action.
 // StatusControlLive supplies the controlled value and the submission rules.
-const CONTROL =
-  "h-9 w-full min-w-0 appearance-none rounded-md border border-control bg-card px-2 pr-8 text-[13px] leading-5 font-medium text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:text-disabled [@media(pointer:coarse)]:h-11";
-
-export type StatusOption = { value: TicketStatus; label: string };
+// The caller renders all five statuses and marks every tile the SPEC table
+// forbids from the current status disabled.
+export type StatusOption = {
+  value: TicketStatus;
+  label: string;
+  disabled?: boolean;
+};
 
 export type StatusControlProps = {
   idPrefix: string;
@@ -20,9 +23,9 @@ export type StatusControlProps = {
   reviewHref: string;
   signInHref: string;
   announcement?: string;
-  onChange?: (event: ChangeEvent<HTMLSelectElement>) => void;
-  onBlur?: (event: FocusEvent<HTMLSelectElement>) => void;
-  onKeyDown?: (event: KeyboardEvent<HTMLSelectElement>) => void;
+  onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
+  onBlur?: (event: FocusEvent<HTMLInputElement>) => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
 };
 
 export function StatusControl({
@@ -42,29 +45,25 @@ export function StatusControl({
 
   return (
     <div data-status-control>
-      <div className="relative flex w-full items-center">
-        <select
-          name="status"
-          aria-labelledby={`${idPrefix}-status-label`}
-          aria-busy={pending || undefined}
-          disabled={conflict || undefined}
-          value={value}
-          onChange={onChange}
-          onBlur={onBlur}
-          onKeyDown={onKeyDown}
-          className={CONTROL}
-        >
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <ChevronDown
-          aria-hidden="true"
-          className="pointer-events-none absolute right-3 size-3 text-muted-foreground"
-        />
-      </div>
+      <DetailChoiceGroup
+        field="status"
+        labelledBy={`${idPrefix}-status-label`}
+        pending={pending}
+      >
+        {options.map((option) => (
+          <DetailChoice
+            key={option.value}
+            name="status"
+            value={option.value}
+            label={option.label}
+            checked={option.value === value}
+            disabled={conflict || option.disabled}
+            onChange={onChange}
+            onBlur={onBlur}
+            onKeyDown={onKeyDown}
+          />
+        ))}
+      </DetailChoiceGroup>
 
       {error ? (
         <div className="mt-2">

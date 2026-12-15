@@ -1,8 +1,13 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { InlineNotice } from "../../../components/shared/inline-notice";
+import { Button, buttonVariants } from "../../../components/ui/button";
 import { formatRelativeTime } from "../../../lib/time/relative-time";
 import type { ThreadMessage } from "../queries";
+import { AttachmentHiddenInputs } from "../../attachments/components/attachment-hidden-inputs";
+import type { AttachmentFileState } from "../../attachments/components/attachment-state";
+import type { AttachmentSummary } from "../../attachments/schemas";
 import {
   QUEUE_PRIORITY,
   QUEUE_STATUS,
@@ -12,8 +17,14 @@ import type { StaffTicketDetail } from "../../tickets/queries";
 import {
   ASSIGNEE_UNASSIGNED,
   TICKET_PRIORITIES,
+  TICKET_STATUSES,
   type TicketStatus,
 } from "../../tickets/schemas";
+import { BackToRequests } from "../../tickets/components/back-to-requests";
+import { RequestClosedNotice } from "../../tickets/components/request-closed-notice";
+import { RequestStatusBadge } from "../../tickets/components/request-status-badge";
+import { ResolvedWarning } from "../../tickets/components/resolved-warning";
+import { TicketHead } from "../../tickets/components/ticket-head";
 import { AssigneeControl } from "../components/assignee-control";
 import { BackToQueue } from "../components/back-to-queue";
 import { MessageEntry } from "../components/message-entry";
@@ -24,7 +35,10 @@ import { StaffClosedNotice } from "../components/staff-closed-notice";
 import { StaffTicketFailure } from "../components/staff-ticket-failure";
 import { StaffTicketHead } from "../components/staff-ticket-head";
 import { StatusControl } from "../components/status-control";
-import { TicketDetailsBody } from "../components/ticket-details-body";
+import {
+  TicketDetailsBody,
+  TicketSummary,
+} from "../components/ticket-details-body";
 
 const ADMIN_ID = "44444444-4444-4444-8444-444444444444";
 
@@ -37,16 +51,44 @@ const TICKET: StaffTicketDetail = {
   version: 1,
   createdAt: "2026-12-01T09:05:00.000Z",
   updatedAt: "2026-12-08T11:48:00.000Z",
-  requester: { displayName: "Cara Customer", isDeleted: false },
+  requester: {
+    displayName: "Cara Customer",
+    isDeleted: false,
+    requestCount: 3,
+  },
   assignee: null,
 };
 
-function select(html: string, labelId: string): string {
-  return (
-    new RegExp(
-      `<select[^>]*aria-labelledby="${labelId}"[^>]*>[\\s\\S]*?</select>`,
-    ).exec(html)?.[0] ?? ""
+// The radiogroup tiles each render one radio input. These helpers read the
+// tile values, labels, checked tile and disabled tiles from the markup, in
+// render order (the pattern status-states/assignee-states already use).
+function radioInputs(html: string, name: string): string[] {
+  return [
+    ...html.matchAll(
+      new RegExp(`<input[^>]*type="radio"[^>]*name="${name}"[^>]*>`, "g"),
+    ),
+  ].map((match) => match[0]);
+}
+
+function inputValue(input: string): string {
+  return /value="([^"]*)"/.exec(input)?.[1] ?? "";
+}
+
+function tileLabels(html: string): string[] {
+  return [...html.matchAll(/data-detail-choice-label[^>]*>([^<]*)</g)].map(
+    (match) => match[1] ?? "",
   );
+}
+
+function checkedValue(inputs: string[]): string {
+  const checked = inputs.find(
+    (input) => /\bchecked=""?/.test(input) || /\schecked[\s>]/.test(input),
+  );
+  return checked ? inputValue(checked) : "";
+}
+
+function disabledValues(inputs: string[]): string[] {
+  return inputs.filter((input) => /\bdisabled=""/.test(input)).map(inputValue);
 }
 
 const REVIEW_HREF = "/o/acme/tickets/7";
@@ -54,10 +96,15 @@ const SIGN_IN_HREF = `/login?reason=session-expired&next=${encodeURIComponent(
   REVIEW_HREF,
 )}`;
 
-function statusOptions(status: TicketStatus) {
-  return [status, ...nextStatusesForStaff(status)].map((value) => ({
+// All five statuses render as tiles; only the current status and the staff
+// transitions the SPEC table allows from it stay enabled. Every other tile
+// is disabled, so an illegal transition can never be submitted.
+function statusTileOptions(status: TicketStatus) {
+  const allowed = new Set([status, ...nextStatusesForStaff(status)]);
+  return TICKET_STATUSES.map((value) => ({
     value,
     label: QUEUE_STATUS[value].label,
+    disabled: !allowed.has(value),
   }));
 }
 
@@ -86,7 +133,7 @@ function statusSlot(idPrefix: string) {
   return createElement(StatusControl, {
     idPrefix,
     value: TICKET.status,
-    options: statusOptions(TICKET.status),
+    options: statusTileOptions(TICKET.status),
     reviewHref: REVIEW_HREF,
     signInHref: SIGN_IN_HREF,
   });
@@ -117,10 +164,16 @@ describe("P-10 internal note treatment", () => {
       createElement(MessageEntry, { message: internal }),
     );
 
-    expect(html).toContain("Internal note");
+    expect(html).not.toContain("Internal note");
     expect(html).toContain("Only staff can see this");
+    expect(html).toContain("Staff only");
+    expect(html).toContain("max-md:hidden");
+    expect(html).toContain("md:hidden");
     expect(html).toContain("Triage note");
     expect(html).toContain("Ada Agent");
+    expect(html).toContain("lucide-lock");
+    expect(html.indexOf("lucide-lock")).toBeLessThan(html.indexOf("Ada Agent"));
+    expect(html).not.toContain("size-8");
     expect(html).toMatch(/Ada Agent[\s\S]*?<time/);
     expect(html).toContain("rounded-xl");
     expect(html).toContain("bg-surface-container");
@@ -153,12 +206,12 @@ describe("P-10 internal note treatment", () => {
         }),
       );
 
-      expect(html).toContain('aria-label="Download triage.pdf (1.5 KB)"');
+      expect(html).toContain('aria-label="Download triage.pdf 1.5 KB"');
       expect(html).toContain(
         'href="/api/attachments/11111111-1111-4111-8111-111111111111/download"',
       );
       expect(html.indexOf("Message with a file")).toBeLessThan(
-        html.indexOf("Download triage.pdf (1.5 KB)"),
+        html.indexOf("Download triage.pdf 1.5 KB"),
       );
     }
   });
@@ -195,22 +248,40 @@ describe("P-10 internal note treatment", () => {
 });
 
 describe("P-10 staff head", () => {
-  it("renders the subject h1, key, staff status vocabulary and absolute times", () => {
+  it("renders the compact head with back, key, status dot and a Change status slot", () => {
     const html = renderToStaticMarkup(
-      createElement(StaffTicketHead, { ticket: TICKET }),
+      createElement(StaffTicketHead, {
+        ticket: TICKET,
+        backHref: "/o/acme/tickets?status=open",
+        changeStatusAction: createElement(
+          "button",
+          { type: "button", "data-change-status": "" },
+          "Change status",
+        ),
+      }),
     );
 
     expect(html).toContain("<h1");
     expect(html).toContain("Invoice question");
     expect(html).toContain("TCK-7");
     expect(html).toContain("Waiting for customer");
-    expect(html).toContain('dateTime="2026-12-01T09:05:00.000Z"');
-    expect(html).toContain('dateTime="2026-12-08T11:48:00.000Z"');
+    expect(html).toContain("size-1.5");
+    expect(html).toContain("bg-current");
+    expect(html).toContain("Change status");
+    expect(html).toContain("data-change-status");
+    expect(html).toContain('href="/o/acme/tickets?status=open"');
+    expect(html).toContain("Queue");
+    expect(html).not.toContain("Back to queue");
+    expect(html).not.toContain('dateTime="2026-12-01T09:05:00.000Z"');
+    expect(html).not.toContain('dateTime="2026-12-08T11:48:00.000Z"');
+    expect(html).not.toContain("Opened");
+    expect(html).not.toContain("Updated");
+    expect(html.indexOf("TCK-7")).toBeLessThan(html.indexOf("Change status"));
   });
 });
 
 describe("P-10 ticket details", () => {
-  it("renders the four facts with live assignee, priority and status slots", () => {
+  it("renders the four facts as radiogroup tiles with the requester PersonRow and no History", () => {
     const html = renderToStaticMarkup(
       createElement(TicketDetailsBody, {
         ticket: TICKET,
@@ -221,13 +292,59 @@ describe("P-10 ticket details", () => {
       }),
     );
 
-    for (const caption of ["Assignee", "Priority", "Status", "Requester"]) {
-      expect(html).toContain(caption);
+    // Rail order is Assignee, Priority, Status, then Requester.
+    const captions = ["Assignee", "Priority", "Status", "Requester"];
+    for (let index = 1; index < captions.length; index += 1) {
+      expect(html.indexOf(`>${captions[index - 1]}<`)).toBeLessThan(
+        html.indexOf(`>${captions[index]}<`),
+      );
     }
-    expect(html).toContain("Unassigned");
-    expect(html).toContain("High");
-    expect(html).toContain("Waiting for customer");
-    expect(html).toContain("Cara Customer");
+    expect(html).not.toContain("<select");
+    expect(html.match(/role="radiogroup"/g)).toHaveLength(3);
+    expect(html).toContain('data-detail-radiogroup="status"');
+    expect(html).toContain('data-detail-radiogroup="priority"');
+    expect(html).toContain('data-detail-radiogroup="assigneeUserId"');
+    expect(html).toContain('aria-labelledby="rail-status-label"');
+    expect(html).toContain('aria-labelledby="rail-priority-label"');
+    expect(html).toContain('id="rail-assignee-label"');
+    // 11 tiles in rail order: assignee, priority, then the five statuses.
+    expect(html.match(/<label data-detail-choice(?:=|[\s>])/g)).toHaveLength(
+      11,
+    );
+    expect(tileLabels(html)).toEqual([
+      "Unassigned",
+      "Amir Admin",
+      "Low",
+      "Normal",
+      "High",
+      "Urgent",
+      "Open",
+      "In progress",
+      "Waiting for customer",
+      "Resolved",
+      "Closed",
+    ]);
+    // Checked tile carries the secondary fill, on-surface border and tick.
+    expect(html).toContain("border-on-surface");
+    expect(html).toContain("bg-secondary");
+    expect(html).toContain("lucide-check");
+
+    const status = radioInputs(html, "status");
+    expect(status.map(inputValue)).toEqual([...TICKET_STATUSES]);
+    expect(checkedValue(status)).toBe("waiting_for_customer");
+    // Only the current status and its legal staff transitions are enabled;
+    // in_progress and closed from waiting_for_customer stay disabled.
+    expect(disabledValues(status)).toEqual(["in_progress", "closed"]);
+
+    const priority = radioInputs(html, "priority");
+    expect(priority.map(inputValue)).toEqual([...TICKET_PRIORITIES]);
+    expect(checkedValue(priority)).toBe("high");
+    expect(disabledValues(priority)).toEqual([]);
+
+    const assignee = radioInputs(html, "assigneeUserId");
+    expect(assignee.map(inputValue)).toEqual([ASSIGNEE_UNASSIGNED, ADMIN_ID]);
+    expect(checkedValue(assignee)).toBe(ASSIGNEE_UNASSIGNED);
+    expect(disabledValues(assignee)).toEqual([]);
 
     // Assignee is live from S-06 on and priority/status from S-07 on.
     expect(html).not.toContain(
@@ -243,55 +360,191 @@ describe("P-10 ticket details", () => {
     expect(html).not.toContain('id="rail-priority-reason"');
     expect(html).not.toContain('id="rail-status-reason"');
 
-    const status = select(html, "rail-status-label");
-    expect(status).not.toBe("");
-    expect(status).not.toContain('disabled=""');
-    expect(status).not.toContain("aria-describedby");
-    expect(status.match(/<option/g)).toHaveLength(3);
-    expect(status).toMatch(/<option[^>]*selected[^>]*>Waiting for customer/);
+    // Requester PersonRow: initials avatar, name, then the request count.
+    expect(html).toContain("CC");
+    expect(html).toContain("Cara Customer");
+    expect(html).toContain("3 requests");
+    expect(html.indexOf("CC")).toBeLessThan(html.indexOf("Cara Customer"));
+    expect(html.indexOf("Cara Customer")).toBeLessThan(
+      html.indexOf("3 requests"),
+    );
 
-    const priority = select(html, "rail-priority-label");
-    expect(priority).not.toBe("");
-    expect(priority).not.toContain('disabled=""');
-    expect(priority).not.toContain("aria-describedby");
-    expect(priority.match(/<option/g)).toHaveLength(4);
-    expect(priority).toMatch(/<option[^>]*selected[^>]*>High/);
-
-    const assignee = select(html, "rail-assignee-label");
-    expect(assignee).not.toBe("");
-    expect(assignee).not.toContain('disabled=""');
-    expect(assignee).toMatch(/<option[^>]*selected[^>]*>Unassigned/);
-    expect(html).toContain('id="rail-assignee-label"');
-
-    expect(html).not.toContain("Attachment");
+    // No attachments were passed, so no section; History stays absent (S-10).
+    expect(html).not.toContain("data-ticket-attachments");
+    expect(html).not.toContain('id="rail-attachments-label"');
     expect(html).not.toContain("History");
+  });
+
+  it("orders the sheet Status, Priority, Assignee and lists Attachments only when passed", () => {
+    const attachment: AttachmentSummary = {
+      id: "11111111-1111-4111-8111-111111111111",
+      originalFilename: "invoice.pdf",
+      contentType: "application/pdf",
+      sizeBytes: 1536,
+    };
+    const render = (attachments?: AttachmentSummary[]) =>
+      renderToStaticMarkup(
+        createElement(TicketDetailsBody, {
+          ticket: TICKET,
+          idPrefix: "sheet",
+          variant: "sheet",
+          attachments,
+          assigneeControl: assigneeSlot("sheet"),
+          statusControl: statusSlot("sheet"),
+          priorityControl: prioritySlot("sheet"),
+        }),
+      );
+
+    const html = render([attachment]);
+    expect(tileLabels(html)).toEqual([
+      "Open",
+      "In progress",
+      "Waiting for customer",
+      "Resolved",
+      "Closed",
+      "Low",
+      "Normal",
+      "High",
+      "Urgent",
+      "Unassigned",
+      "Amir Admin",
+    ]);
+    expect(html.indexOf(">Status<")).toBeLessThan(html.indexOf(">Priority<"));
+    expect(html.indexOf(">Priority<")).toBeLessThan(html.indexOf(">Assignee<"));
+    expect(html.indexOf(">Assignee<")).toBeLessThan(
+      html.indexOf(">Requester<"),
+    );
+    expect(html).toContain('id="sheet-attachments-label"');
+    expect(html).toContain("Attachments");
+    expect(html).toContain("data-ticket-attachments");
+    expect(html).toContain(
+      'href="/api/attachments/11111111-1111-4111-8111-111111111111/download"',
+    );
+    expect(html).toContain('aria-label="Download invoice.pdf 1.5 KB"');
+    expect(html.indexOf(">Requester<")).toBeLessThan(
+      html.indexOf('id="sheet-attachments-label"'),
+    );
+    expect(html).not.toContain("History");
+
+    for (const attachments of [undefined, []] as (
+      AttachmentSummary[] | undefined
+    )[]) {
+      const bare = render(attachments);
+      expect(bare).not.toContain("data-ticket-attachments");
+      expect(bare).not.toContain("Attachments");
+      expect(bare).not.toContain("History");
+    }
+  });
+
+  it("keeps the full Waiting for customer word and the filled urgent glyph in the summary strip", () => {
+    const html = renderToStaticMarkup(
+      createElement(TicketSummary, { ticket: TICKET }),
+    );
+
+    expect(html).toContain("data-ticket-summary");
+    expect(html).toContain("Waiting for customer");
+    expect(html).not.toContain("Waiting for …");
+    // The status label wraps instead of ellipsising at phone width.
+    const statusLabel =
+      /<span class="([^"]*)">Waiting for customer<\/span>/.exec(html)?.[1] ??
+      "";
+    expect(statusLabel).not.toBe("");
+    expect(statusLabel).not.toContain("truncate");
+    expect(html).toContain(
+      "grid-cols-[minmax(0,1.1fr)_minmax(0,0.8fr)_minmax(0,1.5fr)]",
+    );
+    // Dot plus word, dot first.
+    expect(html.indexOf("size-1.5")).toBeLessThan(
+      html.indexOf("Waiting for customer"),
+    );
+
+    const urgent = renderToStaticMarkup(
+      createElement(TicketSummary, {
+        ticket: { ...TICKET, priority: "urgent" },
+      }),
+    );
+    expect(urgent).toContain("Urgent");
+    expect(urgent).toContain("text-priority-urgent");
+    expect(urgent).toContain('data-priority-glyph="urgent-filled-circle"');
+    expect(urgent).toContain('fill="currentColor"');
+    expect(urgent).not.toContain("lucide-alert-triangle");
+
+    // A long assignee name wraps in full at phone width instead of
+    // ellipsising, and the status label stays complete alongside it.
+    const longAssignee = renderToStaticMarkup(
+      createElement(TicketSummary, {
+        ticket: {
+          ...TICKET,
+          assignee: {
+            userId: "22222222-2222-4222-8222-222222222222",
+            displayName: "Emma Hartley",
+          },
+        },
+      }),
+    );
+    expect(longAssignee).toContain("Emma Hartley");
+    const assigneeLabel =
+      /<span class="([^"]*)">Emma Hartley<\/span>/.exec(longAssignee)?.[1] ??
+      "";
+    expect(assigneeLabel).not.toBe("");
+    expect(assigneeLabel).not.toContain("truncate");
+    expect(assigneeLabel).toContain("break-words");
+    expect(longAssignee).toContain("min-h-6");
+    const longStatusLabel =
+      /<span class="([^"]*)">Waiting for customer<\/span>/.exec(
+        longAssignee,
+      )?.[1] ?? "";
+    expect(longStatusLabel).not.toBe("");
+    expect(longStatusLabel).not.toContain("truncate");
   });
 });
 
 describe("P-10 composer", () => {
-  it("is one labelled tablist with an independent panel per visibility", () => {
+  it("is one labelled tablist with an independent Message panel per visibility", () => {
     const html = renderToStaticMarkup(createElement(ReplyComposer));
 
     expect(html).toContain('role="tablist"');
     expect(html).toContain('aria-label="Reply"');
     expect(html).toContain('role="tab"');
-    expect(html).toContain("Public reply");
-    expect(html).toContain("Internal note");
+    expect(html).toContain(">Reply</button>");
+    expect(html).toContain(">Internal note</button>");
+    expect(html).not.toContain("Public reply");
+    expect(html).toContain('aria-selected="true"');
+    expect(html).toContain('aria-selected="false"');
     expect(html).toContain('id="reply-body-public"');
     expect(html).toContain('id="reply-body-internal"');
     expect(html).toContain('id="reply-panel-public"');
     expect(html).toContain('id="reply-panel-internal"');
     expect(html).toContain('aria-controls="reply-panel-public"');
     expect(html).toContain('aria-controls="reply-panel-internal"');
-    expect(html).toContain("Write a reply");
-    expect(html).toContain("Cancel");
+    // Both panels carry the visible Message label and the frame placeholder.
+    expect(
+      html.match(/<label for="reply-body-(?:public|internal)"/g),
+    ).toHaveLength(2);
+    expect(html.match(/>Message<\/label>/g)).toHaveLength(2);
+    expect(html.match(/placeholder="Write your message"/g)).toHaveLength(2);
+    expect(html).not.toContain("Write a reply");
+    expect(html).not.toContain("Cancel");
     expect(html).toContain("Send reply");
-    expect(html).toContain("Add files");
-    expect(html).toContain("Up to 5 files, 10 MB each, 25 MB combined.");
+    // Staff footer: ghost Attach file on both mounted fields, no limits line.
+    expect(html.match(/Attach file/g)).toHaveLength(2);
+    expect(html).not.toContain("Add files");
+    expect(html).not.toContain("25 MB in total");
+    expect(html).not.toContain("25 MB combined");
+    expect(html).toContain('data-variant="composer"');
     expect(html).toContain('id="reply-attachments-public-input"');
     expect(html).toContain('id="reply-attachments-internal-input"');
-    expect(html).not.toContain('type="hidden"');
+    // The pure composer carries no hidden attachmentIds inputs; the live
+    // wrapper renders those from the active panel only (asserted below).
+    expect(html).not.toContain('name="attachmentIds"');
     expect(html).not.toContain('disabled=""');
+    // Inactive panel is hidden, active panel is not.
+    expect(html).toMatch(
+      /<div role="tabpanel" id="reply-panel-internal"[^>]*hidden=""/,
+    );
+    expect(html).not.toMatch(
+      /<div role="tabpanel" id="reply-panel-public"[^>]*hidden=""/,
+    );
   });
 
   it("is the thread's footer section with one action row and a phone-wide send", () => {
@@ -304,29 +557,50 @@ describe("P-10 composer", () => {
     expect(html).toContain("data-composer-actions");
     expect(html).toContain("max-sm:w-full");
     expect(html).toContain("pointer:coarse");
-    expect(html.indexOf("Cancel")).toBeLessThan(html.indexOf("Send reply"));
+    // One footer row on desktop: Attach file left, Send reply right, no Cancel.
+    const actionsTag =
+      /<div data-composer-actions="true" class="([^"]*)"/.exec(html)?.[1] ?? "";
+    expect(actionsTag).toContain("md:flex-row");
+    expect(actionsTag).toContain("md:justify-between");
+    expect(html.indexOf("Attach file")).toBeLessThan(
+      html.indexOf("Send reply"),
+    );
+    expect(html).not.toContain("Cancel");
   });
 
-  it("holds send and cancel without changing the send label", () => {
+  it("holds send as a muted outline without changing its label, and holds attachments when disabled", () => {
     const html = renderToStaticMarkup(
-      createElement(ReplyComposer, { held: true }),
+      createElement(ReplyComposer, {
+        held: true,
+        attachmentsDisabled: true,
+      }),
     );
     const send =
       /<button[^>]*type="submit"[^>]*>[\s\S]*?<\/button>/.exec(html)?.[0] ?? "";
-    const cancel =
-      [...html.matchAll(/<button[^>]*>[\s\S]*?<\/button>/g)]
-        .map((match) => match[0])
-        .find((button) => button.includes("Cancel")) ?? "";
 
     expect(send).toContain('disabled=""');
     expect(send).toContain("Send reply");
     expect(send).not.toContain("Sending reply");
-    expect(cancel).toContain("Cancel");
-    expect(cancel).toContain('disabled=""');
+    // Held variant: muted outline that stays muted when disabled.
+    expect(send).toContain("text-muted-foreground");
+    expect(send).toContain("border-input");
+    expect(send).toContain("disabled:bg-transparent");
+    expect(send).toContain("disabled:border-input");
+    expect(send).not.toContain("bg-primary");
+    expect(html).not.toContain("Cancel");
     expect(html).not.toContain("aria-disabled");
+    // Both mounted file inputs are disabled while attachments are held.
+    for (const id of [
+      "reply-attachments-public-input",
+      "reply-attachments-internal-input",
+    ]) {
+      const input =
+        new RegExp(`<input[^>]*id="${id}"[^>]*>`).exec(html)?.[0] ?? "";
+      expect(input).toContain('disabled=""');
+    }
   });
 
-  it("renders a passed notice in the slot between the panels and actions", () => {
+  it("renders a passed notice above the tabs and panels, before the actions", () => {
     const html = renderToStaticMarkup(
       createElement(ReplyComposer, {
         notice: createElement("span", { "data-testid": "notice" }, "Notice"),
@@ -334,20 +608,145 @@ describe("P-10 composer", () => {
     );
 
     expect(html).toContain('data-testid="notice"');
-    expect(html.indexOf("Notice")).toBeGreaterThan(
-      html.indexOf('id="reply-panel-internal"'),
+    expect(html.indexOf("Notice")).toBeLessThan(html.indexOf('role="tablist"'));
+    expect(html.indexOf("Notice")).toBeLessThan(
+      html.indexOf('id="reply-panel-public"'),
     );
     expect(html.indexOf("Notice")).toBeLessThan(
       html.indexOf("data-composer-actions"),
     );
   });
+
+  it("mounts both attachment fields in the footer but hides the inactive panel's field", () => {
+    const uploaded = (key: string, name: string): AttachmentFileState => ({
+      key,
+      name,
+      sizeBytes: 1536,
+      status: "uploaded",
+      progress: 100,
+      loadedBytes: 1536,
+      attachmentId: key,
+    });
+    const files = {
+      public: [uploaded("pub-1", "public.pdf")],
+      internal: [uploaded("int-1", "internal.pdf")],
+    };
+    const actionsOf = (html: string) =>
+      html.slice(html.indexOf("data-composer-actions"));
+
+    const publicActive = renderToStaticMarkup(
+      createElement(ReplyComposer, { attachmentFiles: files }),
+    );
+    // Both uploaded rows are mounted in the footer, public first.
+    expect(publicActive).toContain("public.pdf");
+    expect(publicActive).toContain("internal.pdf");
+    expect(publicActive).toContain("Uploaded");
+    expect(publicActive.indexOf("public.pdf")).toBeLessThan(
+      publicActive.indexOf("internal.pdf"),
+    );
+    // The hidden wrapper sits between the two footer fields: the internal
+    // (inactive) field is the hidden one.
+    const publicActions = actionsOf(publicActive);
+    const hiddenAt = publicActions.indexOf('<div hidden="">');
+    expect(hiddenAt).toBeGreaterThan(
+      publicActions.indexOf('id="reply-attachments-public-input"'),
+    );
+    expect(hiddenAt).toBeLessThan(
+      publicActions.indexOf('id="reply-attachments-internal-input"'),
+    );
+
+    const internalActive = renderToStaticMarkup(
+      createElement(ReplyComposer, {
+        active: "internal",
+        attachmentFiles: files,
+      }),
+    );
+    const internalActions = actionsOf(internalActive);
+    // Now the hidden wrapper precedes even the public field (it is inactive).
+    expect(internalActions.indexOf('<div hidden="">')).toBeLessThan(
+      internalActions.indexOf('id="reply-attachments-public-input"'),
+    );
+
+    // The live wrapper feeds AttachmentHiddenInputs from the active panel's
+    // uploaded ids only; the component renders exactly those hidden inputs.
+    const hidden = renderToStaticMarkup(
+      createElement(AttachmentHiddenInputs, { ids: ["pub-1"] }),
+    );
+    expect(hidden.match(/type="hidden"/g)).toHaveLength(1);
+    expect(hidden).toContain('name="attachmentIds"');
+    expect(hidden).toContain('value="pub-1"');
+    expect(
+      renderToStaticMarkup(createElement(AttachmentHiddenInputs, { ids: [] })),
+    ).toBe("");
+  });
+
+  it("renders the conflict warning panel above the composer with a solid primary and a held Send", () => {
+    const html = renderToStaticMarkup(
+      createElement(ReplyComposer, {
+        held: true,
+        attachmentsDisabled: true,
+        notice: createElement(
+          InlineNotice,
+          {
+            tone: "error",
+            panel: true,
+            title: "This ticket changed while you were working",
+            action: createElement(
+              "a",
+              {
+                href: REVIEW_HREF,
+                className: buttonVariants(),
+                "data-reply-review": "",
+              },
+              "Review the latest",
+            ),
+          },
+          "A teammate updated the ticket after you opened it. Review the latest before you send your reply.",
+        ),
+      }),
+    );
+
+    // Panel sits above the tablist, inside the composer section.
+    expect(
+      html.indexOf("This ticket changed while you were working"),
+    ).toBeLessThan(html.indexOf('role="tablist"'));
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("rounded-xl");
+    expect(html).toContain("bg-muted");
+    // Review the latest is the solid primary action.
+    const review =
+      /<a[^>]*data-reply-review[^>]*>[\s\S]*?<\/a>/.exec(html)?.[0] ?? "";
+    expect(review).toContain("Review the latest");
+    expect(review).toContain("bg-primary");
+    expect(review).toContain(`href="${REVIEW_HREF}"`);
+    // Send reply is held (muted outline, disabled) at the same time.
+    const send =
+      /<button[^>]*type="submit"[^>]*>[\s\S]*?<\/button>/.exec(html)?.[0] ?? "";
+    expect(send).toContain('disabled=""');
+    expect(send).toContain("text-muted-foreground");
+    expect(send).toContain("disabled:bg-transparent");
+    expect(send).not.toContain("bg-primary");
+    expect(html).not.toContain("Cancel");
+  });
 });
 
 describe("P-22 session expiry", () => {
   it("shows the preserved draft as a saved reply with both exits", () => {
+    // Timezone-safe: the saved line renders in the local timezone, so
+    // derive the expectation from the same instant in this environment.
+    const savedDate = new Date("2026-12-08T12:41:00.000Z");
+    const expectedSavedLine = `Saved ${new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "short",
+    }).format(savedDate)} at ${new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(savedDate)}`;
     const html = renderToStaticMarkup(
       createElement(ReplyComposerExpired, {
         draft: "The reply that could not be sent.",
+        savedAt: "2026-12-08T12:41:00.000Z",
         signInHref:
           "/login?reason=session-expired&next=%2Fo%2Facme%2Ftickets%2F7",
         destinationHref: "/o/acme/tickets",
@@ -356,10 +755,21 @@ describe("P-22 session expiry", () => {
     );
 
     expect(html).toContain("data-reply-expired");
-    expect(html).toContain("Your session has expired");
-    expect(html).toContain("Sign in again and try again.");
+    expect(html).toContain("Your session ended");
+    expect(html).not.toContain("Your session has expired");
+    expect(html).toContain(
+      "Sign in to send your reply. You will come back to this ticket.",
+    );
+    expect(html).not.toContain("Sign in again and try again.");
     expect(html).toContain("data-saved-reply");
     expect(html).toContain("Saved reply");
+    expect(html).toMatch(/<h3[^>]*font-semibold[^>]*>Saved reply<\/h3>/);
+    expect(html).toContain("Not sent");
+    expect(html).toContain("This reply was saved when your session ended.");
+    expect(html).toContain("hidden");
+    expect(html).toContain("md:flex");
+    expect(html).toContain(expectedSavedLine);
+    expect(html).toContain('dateTime="2026-12-08T12:41:00.000Z"');
     expect(html).toContain("The reply that could not be sent.");
     expect(html).toContain(
       'href="/login?reason=session-expired&amp;next=%2Fo%2Facme%2Ftickets%2F7"',
@@ -368,17 +778,113 @@ describe("P-22 session expiry", () => {
     expect(html).toContain("Go to the queue");
     expect(html).toContain("pointer-coarse:h-11");
     expect(html).not.toContain("textarea");
+
+    // Without savedAt the saved line is omitted; the exits are unchanged.
+    const bare = renderToStaticMarkup(
+      createElement(ReplyComposerExpired, {
+        draft: "Draft",
+        signInHref: "/login",
+        destinationHref: "/o/acme/tickets",
+        destinationLabel: "Go to your requests",
+      }),
+    );
+    expect(bare).toContain("Your session ended");
+    expect(bare).toContain("Go to your requests");
+    expect(bare).not.toContain(expectedSavedLine);
+  });
+});
+
+describe("shared notice and held button contracts", () => {
+  it("renders a warning panel InlineNotice with a solid primary action, keeping its role", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        InlineNotice,
+        {
+          tone: "error",
+          panel: true,
+          title: "This ticket changed while you were working",
+          action: createElement(
+            "a",
+            {
+              href: REVIEW_HREF,
+              className: buttonVariants(),
+              "data-reply-review": "",
+            },
+            "Review the latest",
+          ),
+        },
+        "A teammate updated the ticket after you opened it.",
+      ),
+    );
+
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('data-tone="error"');
+    expect(html).toContain("rounded-xl");
+    expect(html).toContain("bg-muted");
+    expect(html).toContain("bg-primary");
+    expect(html).toContain("Review the latest");
+    expect(html).toContain("data-reply-review");
+    expect(html).toContain("This ticket changed while you were working");
+
+    const warning = renderToStaticMarkup(
+      createElement(InlineNotice, { tone: "warning", title: "Quiet" }),
+    );
+    expect(warning).toContain('role="status"');
+  });
+
+  it("renders the held Button variant as a muted outline without the default disabled fill", () => {
+    const held = renderToStaticMarkup(
+      createElement(
+        Button,
+        { type: "submit", variant: "held", disabled: true },
+        "Send reply",
+      ),
+    );
+
+    expect(held).toContain("Send reply");
+    expect(held).toContain('disabled=""');
+    expect(held).toContain("disabled:bg-transparent");
+    expect(held).toContain("disabled:border-input");
+    expect(held).toContain("text-muted-foreground");
+    expect(held).not.toContain("disabled:bg-surface");
+
+    const plain = renderToStaticMarkup(
+      createElement(Button, { type: "submit", disabled: true }, "Send reply"),
+    );
+    expect(plain).toContain("disabled:bg-surface");
+    expect(plain).toContain("bg-primary");
   });
 });
 
 describe("P-10 closed and failure states", () => {
-  it("renders the pinned closed notice with the live reopen copy", () => {
-    const html = renderToStaticMarkup(createElement(StaffClosedNotice));
+  it("renders the pinned closed notice with responsive reopen copy and layout", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        StaffClosedNotice,
+        null,
+        createElement(
+          "form",
+          null,
+          createElement("button", { type: "submit" }, "Reopen ticket"),
+        ),
+      ),
+    );
 
     expect(html).toContain("data-staff-closed-notice");
     expect(html).toContain('aria-labelledby="staff-closed-title"');
     expect(html).toContain("This ticket is closed");
-    expect(html).toContain("Reopen the ticket to reply.");
+    expect(html).toContain(
+      "Customers and staff cannot reply until the ticket is reopened. Reopening returns it to the queue with its history intact.",
+    );
+    expect(html).toContain(
+      "Customers and staff cannot reply. Reopening returns it to the queue with its history intact.",
+    );
+    expect(html).toContain("max-md:hidden");
+    expect(html).toContain("md:hidden");
+    expect(html).toContain("md:justify-between");
+    expect(html).toContain("[&amp;_button]:max-md:w-full");
+    expect(html).toContain("Reopen ticket");
+    expect(html).not.toContain("Reopen the ticket to reply.");
     expect(html).not.toContain("Reopening arrives in a later release.");
     expect(html).toContain('id="staff-closed-title"');
     expect(html).toContain('tabindex="-1"');
@@ -406,7 +912,122 @@ describe("P-10 closed and failure states", () => {
       createElement(BackToQueue, { href: "/o/acme/tickets?status=open" }),
     );
 
-    expect(html).toContain("Back to queue");
+    expect(html).toContain("Queue");
+    expect(html).not.toContain("Back to queue");
     expect(html).toContain('href="/o/acme/tickets?status=open"');
+  });
+});
+
+describe("P-11 parity surfaces referenced from P-10", () => {
+  it("renders the customer head with My requests, inline key and dot badge, and a single Requested line", () => {
+    const html = renderToStaticMarkup(
+      createElement(TicketHead, {
+        ticket: {
+          id: "11111111-1111-4111-8111-111111111111",
+          number: 7,
+          subject: "Invoice question",
+          status: "waiting_for_customer",
+          version: 1,
+          createdAt: "2026-12-01T09:05:00.000Z",
+          updatedAt: "2026-12-08T11:48:00.000Z",
+        },
+        back: createElement(BackToRequests, { organizationSlug: "acme" }),
+      }),
+    );
+
+    expect(html).toContain("My requests");
+    expect(html).not.toContain("Back to your requests");
+    expect(html).toContain('href="/o/acme/tickets"');
+    expect(html).toContain("TCK-7");
+    expect(html.indexOf("TCK-7")).toBeLessThan(
+      html.indexOf("data-request-status-badge"),
+    );
+    expect(html.indexOf("data-request-status-badge")).toBeLessThan(
+      html.indexOf("<h1"),
+    );
+    expect(html).toContain("<h1");
+    expect(html).toContain("Invoice question");
+    // Customer wording stays Waiting for you, as a dot plus word.
+    expect(html).toContain("Waiting for you");
+    expect(html).toContain("size-1.5");
+    expect(html).toContain("bg-current");
+    expect(html).toContain('aria-hidden="true"');
+    // Single Requested line from createdAt only; no Opened/Updated metadata.
+    expect(html).toContain("Requested ");
+    expect(html).toContain("1 December");
+    expect(html).toContain('dateTime="2026-12-01T09:05:00.000Z"');
+    expect(html).not.toContain('dateTime="2026-12-08T11:48:00.000Z"');
+    expect(html).not.toContain("Opened");
+    expect(html).not.toContain("Updated");
+  });
+
+  it("renders the customer status badge as a transparent dot plus word pill", () => {
+    const html = renderToStaticMarkup(
+      createElement(RequestStatusBadge, { status: "waiting_for_customer" }),
+    );
+
+    expect(html).toContain("data-request-status-badge");
+    expect(html).toContain("Waiting for you");
+    expect(html).toContain("rounded-full");
+    expect(html).toContain("size-1.5");
+    expect(html).toContain("bg-current");
+    expect(html).toContain("border-transparent");
+    expect(html).toContain("bg-transparent");
+    expect(html).toContain("text-status-waiting-for-customer");
+    expect(html).not.toContain("border-current");
+    expect(html).not.toContain("border-border");
+  });
+
+  it("renders the resolved warning as the frame sentence naming the organisation", () => {
+    const html = renderToStaticMarkup(createElement(ResolvedWarning));
+
+    expect(html).toContain("data-resolved-warning");
+    expect(html).toContain(
+      "Sending a reply reopens this request. Northwind will see it as open again.",
+    );
+    expect(html).not.toContain("Replying reopens this request");
+    expect(html).not.toContain("Your reply moves it back to Open.");
+    expect(html).toContain("<svg");
+
+    const named = renderToStaticMarkup(
+      createElement(ResolvedWarning, { organizationName: "Acme" }),
+    );
+    expect(named).toContain(
+      "Sending a reply reopens this request. Acme will see it as open again.",
+    );
+  });
+
+  it("renders the customer closed panel as one sentence with a Start a new request secondary", () => {
+    const html = renderToStaticMarkup(
+      createElement(RequestClosedNotice, {
+        newRequestHref: "/o/acme/tickets/new",
+      }),
+    );
+
+    expect(html).toContain("data-request-closed-notice");
+    expect(html).toContain(
+      "This request is closed. A member of the Northwind team can reopen it for you if you need more help.",
+    );
+    expect(html).toContain("Start a new request");
+    expect(html).toContain('href="/o/acme/tickets/new"');
+    expect(html).toContain("bg-secondary");
+    expect(html).not.toContain("Staff can reopen it.");
+    // No customer reopen affordance; reopening stays staff-only on P-10.
+    expect(html).not.toContain("Reopen ticket");
+    expect(html).not.toContain("data-request-composer");
+
+    const bare = renderToStaticMarkup(createElement(RequestClosedNotice));
+    expect(bare).toContain("This request is closed.");
+    expect(bare).not.toContain("Start a new request");
+
+    const named = renderToStaticMarkup(
+      createElement(RequestClosedNotice, {
+        organizationName: "Acme",
+        newRequestHref: "/o/acme/tickets/new",
+      }),
+    );
+    expect(named).toContain(
+      "This request is closed. A member of the Acme team can reopen it for you if you need more help.",
+    );
   });
 });

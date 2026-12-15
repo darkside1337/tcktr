@@ -1,6 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { getPool } from "../client";
 import { withUserTransaction } from "../with-user-transaction";
 
@@ -12,25 +13,30 @@ if (!directDatabaseUrl) {
   );
 }
 
-// Deterministic fixtures owned by this file. Organisation A is the tenant
+const run = createIntegrationRun("rls-write");
+
+// Fixtures owned by this run. Organisation A is the tenant
 // under test; organisation B exists only to prove cross-tenant writes are
 // filtered or rejected.
 const ids = {
-  ownerA: "f4000000-0000-4000-8000-000000000001",
-  ownerB: "f4000000-0000-4000-8000-000000000002",
-  staffA: "f4000000-0000-4000-8000-000000000003",
-  customerA: "f4000000-0000-4000-8000-000000000004",
-  target: "f4000000-0000-4000-8000-000000000005",
-  orgA: "f4a00000-0000-4000-8000-000000000001",
-  orgB: "f4a00000-0000-4000-8000-000000000002",
-  membershipOwnerA: "f4b00000-0000-4000-8000-000000000001",
-  membershipStaffA: "f4b00000-0000-4000-8000-000000000002",
-  membershipCustomerA: "f4b00000-0000-4000-8000-000000000003",
-  membershipOwnerB: "f4b00000-0000-4000-8000-000000000004",
-  membershipTarget: "f4b00000-0000-4000-8000-000000000005",
-  ticketA: "f4c00000-0000-4000-8000-000000000001",
-  notificationA: "f4d00000-0000-4000-8000-000000000001",
+  ownerA: run.uuid(),
+  ownerB: run.uuid(),
+  staffA: run.uuid(),
+  customerA: run.uuid(),
+  target: run.uuid(),
+  orgA: run.uuid(),
+  orgB: run.uuid(),
+  membershipOwnerA: run.uuid(),
+  membershipStaffA: run.uuid(),
+  membershipCustomerA: run.uuid(),
+  membershipOwnerB: run.uuid(),
+  membershipTarget: run.uuid(),
+  ticketA: run.uuid(),
+  notificationA: run.uuid(),
 } as const;
+
+const orgASlug = run.slug("org-a");
+const orgBSlug = run.slug("org-b");
 
 const profileIds = [
   ids.ownerA,
@@ -82,68 +88,29 @@ async function sqlStateOf(run: () => Promise<unknown>): Promise<string> {
   throw new Error("expected the statement to be rejected, but it succeeded");
 }
 
-async function cleanFixtures() {
-  await postgres.query(
-    `delete from public.notifications
-      where organization_id = any($1::uuid[]) or recipient_user_id = any($2::uuid[])`,
-    [organizationIds, profileIds],
-  );
-
-  // Audit rows are append-only and the trigger fires for the migration role.
-  await postgres.query(
-    "alter table public.audit_events disable trigger audit_events_append_only",
-  );
-  try {
-    await postgres.query(
-      "delete from public.audit_events where organization_id = any($1::uuid[])",
-      [organizationIds],
-    );
-  } finally {
-    await postgres.query(
-      "alter table public.audit_events enable trigger audit_events_append_only",
-    );
-  }
-
-  await postgres.query(
-    `delete from public.message_attachments
-      where organization_id = any($1::uuid[]) or uploaded_by = any($2::uuid[])`,
-    [organizationIds, profileIds],
-  );
-  await postgres.query(
-    "delete from public.messages where organization_id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from public.tickets where organization_id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from public.invitations where organization_id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    `delete from public.memberships
-      where organization_id = any($1::uuid[]) or user_id = any($2::uuid[])`,
-    [organizationIds, profileIds],
-  );
-  await postgres.query(
-    "delete from public.organization_slugs where organization_id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from public.organizations where id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from public.profiles where id = any($1::uuid[])",
-    [profileIds],
-  );
-}
-
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  await cleanFixtures();
+
+  for (const id of profileIds) {
+    run.trackProfile(id);
+  }
+  for (const id of organizationIds) {
+    run.trackOrganization(id);
+  }
+  for (const id of [
+    ids.membershipOwnerA,
+    ids.membershipStaffA,
+    ids.membershipCustomerA,
+    ids.membershipOwnerB,
+    ids.membershipTarget,
+  ]) {
+    run.track("memberships", id);
+  }
+  run.track("organization_slugs", orgASlug);
+  run.track("organization_slugs", orgBSlug);
+  run.track("tickets", ids.ticketA);
+  run.track("notifications", ids.notificationA);
 
   await postgres.query(
     `insert into public.profiles (id, display_name) values
@@ -156,15 +123,15 @@ beforeAll(async () => {
   );
   await postgres.query(
     `insert into public.organizations (id, name, slug) values
-       ($1, 'Write Organisation A', 'f4-org-a'),
-       ($2, 'Write Organisation B', 'f4-org-b')`,
-    organizationIds,
+       ($1, 'Write Organisation A', $3),
+       ($2, 'Write Organisation B', $4)`,
+    [...organizationIds, orgASlug, orgBSlug],
   );
   await postgres.query(
     `insert into public.organization_slugs (slug, organization_id) values
-       ('f4-org-a', $1),
-       ('f4-org-b', $2)`,
-    organizationIds,
+       ($3, $1),
+       ($4, $2)`,
+    [...organizationIds, orgASlug, orgBSlug],
   );
   await postgres.query(
     `insert into public.memberships (id, organization_id, user_id, role, status) values
@@ -203,9 +170,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (postgres) {
-    await cleanFixtures();
-  }
+  await run.cleanup({ db: postgres });
   await postgres?.end();
   await getPool().end();
 });
@@ -242,6 +207,7 @@ describe("RLS write policies", () => {
       ),
     );
     expect(inserted).toHaveLength(1);
+    run.track("invitations", inserted[0].id);
 
     expect(
       await sqlStateOf(() =>
@@ -267,6 +233,7 @@ describe("RLS write policies", () => {
       ),
     );
     expect(inserted).toHaveLength(1);
+    run.track("tickets", inserted[0].id);
 
     expect(
       await sqlStateOf(() =>
@@ -292,6 +259,7 @@ describe("RLS write policies", () => {
       ),
     );
     expect(inserted).toHaveLength(1);
+    run.track("messages", inserted[0].id);
 
     expect(
       await sqlStateOf(() =>
@@ -307,7 +275,9 @@ describe("RLS write policies", () => {
   });
 
   it("message_attachments: a member uploads, verifies and binds in their tenant, a foreign tenant insert is rejected", async () => {
-    const attachmentId = "f4e00000-0000-4000-8000-000000000001";
+    const attachmentId = run.uuid();
+    run.track("message_attachments", attachmentId);
+    run.trackAttachmentPath(attachmentId);
     const inserted = await asCustomer<{ id: string }>(
       sql`insert into public.message_attachments
               (id, organization_id, uploaded_by, storage_path, original_filename, content_type, size_bytes, status)
@@ -331,6 +301,7 @@ describe("RLS write policies", () => {
             returning id`,
     );
     expect(reply).toHaveLength(1);
+    run.track("messages", reply[0].id);
 
     const bound = await asCustomer<{ id: string }>(
       sql`update public.message_attachments
@@ -358,7 +329,7 @@ describe("RLS write policies", () => {
     );
     expect(Number(quota.rows[0].storage_used_bytes)).toBe(10);
 
-    const foreignId = "f4e00000-0000-4000-8000-000000000002";
+    const foreignId = run.uuid();
     expect(
       await sqlStateOf(() =>
         asCustomer<{ id: string }>(
@@ -381,6 +352,7 @@ describe("RLS write policies", () => {
       ),
     );
     expect(inserted).toHaveLength(1);
+    run.track("audit_events", inserted[0].id);
 
     expect(
       await sqlStateOf(() =>

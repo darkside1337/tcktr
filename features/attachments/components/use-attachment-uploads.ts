@@ -274,7 +274,7 @@ export function useAttachmentUploads({
         updateFiles((current) =>
           current.map((row) =>
             row.key === key && row.status === "uploading"
-              ? { ...row, progress }
+              ? { ...row, progress, loadedBytes: loaded }
               : row,
           ),
         );
@@ -397,7 +397,7 @@ export function useAttachmentUploads({
 
     const afterUpload = getRow(key);
     if (!afterUpload) return;
-    patchRow(key, { progress: 100 });
+    patchRow(key, { progress: 100, loadedBytes: afterUpload.sizeBytes });
 
     let verified: AttachmentVerifyActionResult;
     try {
@@ -449,6 +449,8 @@ export function useAttachmentUploads({
         sizeBytes,
         status: "uploading",
         progress: 0,
+        loadedBytes: 0,
+        reason: undefined,
         retryable: false,
         busy: false,
         file,
@@ -552,6 +554,8 @@ export function useAttachmentUploads({
       patchRow(key, {
         status: "uploading",
         progress: 0,
+        loadedBytes: 0,
+        reason: undefined,
         notice: undefined,
         retryable: false,
         busy: false,

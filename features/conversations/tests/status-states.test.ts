@@ -14,11 +14,20 @@ import {
   type TicketPriority,
   type TicketStatus,
 } from "../../tickets/schemas";
+import type { AttachmentSummary } from "../../attachments/schemas";
 import { AssigneeControl } from "../components/assignee-control";
+import { DetailChoice } from "../components/detail-choice";
 import { PriorityControl } from "../components/priority-control";
 import { StaffClosedNotice } from "../components/staff-closed-notice";
+import {
+  StaffChangeStatusTrigger,
+  type StaffChangeStatusTriggerProps,
+} from "../components/staff-change-status-trigger";
 import { StatusControl } from "../components/status-control";
-import { TicketDetailsBody } from "../components/ticket-details-body";
+import {
+  TicketDetailsBody,
+  TicketSummary,
+} from "../components/ticket-details-body";
 
 const PREFIXES = ["rail", "sheet"] as const;
 
@@ -48,6 +57,15 @@ const EXPIRED = {
   action: "sign-in",
 } as const;
 
+const ATTACHMENT: AttachmentSummary = {
+  id: "77777777-7777-4777-8777-777777777777",
+  originalFilename: "notes.pdf",
+  contentType: "application/pdf",
+  sizeBytes: 1536,
+};
+
+// React escapes text and attribute values; the copy assertions read the
+// rendered text, never the entity-encoded bytes.
 function text(html: string): string {
   return html
     .replaceAll("&#x27;", "'")
@@ -57,39 +75,53 @@ function text(html: string): string {
     .replaceAll("&amp;", "&");
 }
 
-function selectTag(html: string): string {
-  return /<select[^>]*>/.exec(html)?.[0] ?? "";
-}
-
-function options(html: string): string[] {
-  return [...html.matchAll(/<option[^>]*>[\s\S]*?<\/option>/g)].map(
+// The radiogroup tiles each render one radio input. These helpers read the
+// tile values, the checked tile and the disabled tiles from the markup, in
+// render order.
+function radioInputs(html: string): string[] {
+  return [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].map(
     (match) => match[0],
   );
 }
 
-function optionValues(html: string): string[] {
-  return options(html).map(
-    (option) => /value="([^"]*)"/.exec(option)?.[1] ?? "",
+function tileValues(html: string): string[] {
+  return radioInputs(html).map(
+    (input) => /value="([^"]*)"/.exec(input)?.[1] ?? "",
   );
 }
 
-function optionLabels(html: string): string[] {
-  return options(html).map((option) =>
-    text(/<option[^>]*>([\s\S]*?)<\/option>/.exec(option)?.[1] ?? ""),
+function tileLabels(html: string): string[] {
+  return [...html.matchAll(/data-detail-choice-label[^>]*>([^<]*)</g)].map(
+    (match) => text(match[1] ?? ""),
   );
 }
 
-function selectedValue(html: string): string {
-  const selected = options(html).find((option) =>
-    /<option[^>]*selected[^>]*>/.test(option),
+function checkedValue(html: string): string {
+  const checked = radioInputs(html).find(
+    (input) => /\bchecked=""?/.test(input) || /\schecked[\s>]/.test(input),
   );
-  return selected ? (/value="([^"]*)"/.exec(selected)?.[1] ?? "") : "";
+  return checked ? (/value="([^"]*)"/.exec(checked)?.[1] ?? "") : "";
 }
 
-function statusOptions(status: TicketStatus) {
-  return [status, ...nextStatusesForStaff(status)].map((value) => ({
+function disabledValues(html: string): string[] {
+  return radioInputs(html)
+    .filter((input) => /\bdisabled=""/.test(input))
+    .map((input) => /value="([^"]*)"/.exec(input)?.[1] ?? "");
+}
+
+function radiogroupTag(html: string): string {
+  return /<div[^>]*role="radiogroup"[^>]*>/.exec(html)?.[0] ?? "";
+}
+
+// All five statuses render as tiles; only the current status and the staff
+// transitions the SPEC table allows from it are enabled. Every other tile is
+// disabled, so an illegal transition can never be submitted.
+function statusTileOptions(status: TicketStatus) {
+  const allowed = new Set([status, ...nextStatusesForStaff(status)]);
+  return TICKET_STATUSES.map((value) => ({
     value,
     label: QUEUE_STATUS[value].label,
+    disabled: !allowed.has(value),
   }));
 }
 
@@ -107,7 +139,7 @@ function renderStatus(
     createElement(StatusControl, {
       idPrefix,
       value,
-      options: statusOptions(value),
+      options: statusTileOptions(value),
       reviewHref: REVIEW_HREF,
       signInHref: SIGN_IN_HREF,
       ...overrides,
@@ -140,17 +172,32 @@ const BASE_TICKET: StaffTicketDetail = {
   version: 2,
   createdAt: "2026-12-01T09:05:00.000Z",
   updatedAt: "2026-12-08T11:48:00.000Z",
-  requester: { displayName: "Cara Customer", isDeleted: false },
+  requester: {
+    displayName: "Cara Customer",
+    isDeleted: false,
+    requestCount: 3,
+  },
   assignee: null,
 };
 
 const CLOSED_TICKET: StaffTicketDetail = { ...BASE_TICKET, status: "closed" };
 
-function renderBody(idPrefix: string, ticket: StaffTicketDetail): string {
+function renderBody(
+  idPrefix: string,
+  ticket: StaffTicketDetail,
+  extra: {
+    variant?: "rail" | "sheet";
+    attachments?: AttachmentSummary[];
+    closeAction?: React.ReactNode;
+  } = {},
+): string {
   return renderToStaticMarkup(
     createElement(TicketDetailsBody, {
       ticket,
       idPrefix,
+      variant: extra.variant,
+      attachments: extra.attachments,
+      closeAction: extra.closeAction,
       assigneeControl: createElement(AssigneeControl, {
         idPrefix,
         value: ASSIGNEE_UNASSIGNED,
@@ -164,7 +211,7 @@ function renderBody(idPrefix: string, ticket: StaffTicketDetail): string {
       statusControl: createElement(StatusControl, {
         idPrefix,
         value: ticket.status,
-        options: statusOptions(ticket.status),
+        options: statusTileOptions(ticket.status),
         reviewHref: REVIEW_HREF,
         signInHref: SIGN_IN_HREF,
       }),
@@ -181,46 +228,119 @@ function renderBody(idPrefix: string, ticket: StaffTicketDetail): string {
   );
 }
 
+describe("P-10 detail choice tile", () => {
+  it("renders a checked tile with the secondary fill, on-surface border and tick", () => {
+    const html = renderToStaticMarkup(
+      createElement(DetailChoice, {
+        name: "rail-status",
+        value: "open",
+        label: "Open",
+        checked: true,
+      }),
+    );
+
+    expect(html).toContain("data-detail-choice");
+    expect(html).toContain('type="radio"');
+    expect(html).toContain('name="rail-status"');
+    expect(html).toContain('value="open"');
+    expect(html).toContain("checked");
+    expect(html).toContain("bg-secondary");
+    expect(html).toContain("border-on-surface");
+    expect(html).toContain("lucide-check");
+    expect(html).toContain(">Open<");
+    expect(html).not.toContain("disabled");
+  });
+
+  it("wraps long labels instead of truncating them in the narrow rail tile", () => {
+    const html = renderToStaticMarkup(
+      createElement(DetailChoice, {
+        name: "rail-status",
+        value: "waiting_for_customer",
+        label: "Waiting for customer",
+        checked: true,
+      }),
+    );
+
+    expect(html).toContain(">Waiting for customer<");
+    const tile = /<label[^>]*class="([^"]*)"/.exec(html)?.[1] ?? "";
+    expect(tile).toContain("min-h-11");
+    expect(tile).not.toMatch(/(^|\s)h-11(\s|$)/);
+    const labelSpan =
+      /data-detail-choice-label[^>]*class="([^"]*)"/.exec(html)?.[1] ?? "";
+    expect(labelSpan).not.toBe("");
+    expect(labelSpan).toContain("break-words");
+    expect(labelSpan).not.toContain("truncate");
+  });
+
+  it("renders a disabled tile that cannot be submitted", () => {
+    const html = renderToStaticMarkup(
+      createElement(DetailChoice, {
+        name: "rail-status",
+        value: "closed",
+        label: "Closed",
+        disabled: true,
+      }),
+    );
+
+    expect(html).toContain('disabled=""');
+    expect(html).toContain("text-disabled");
+    expect(html).toContain("cursor-not-allowed");
+    expect(html).not.toContain("lucide-check");
+  });
+});
+
 describe("P-10 status control", () => {
-  it("offers the current status plus staff-allowed next statuses in table order", () => {
+  it("renders all five statuses as tiles with only current plus staff-allowed next enabled", () => {
     for (const idPrefix of PREFIXES) {
       for (const status of TICKET_STATUSES) {
         const html = renderStatus({
           idPrefix,
           value: status,
-          options: statusOptions(status),
+          options: statusTileOptions(status),
         });
-        const select = selectTag(html);
-        const expected = [status, ...nextStatusesForStaff(status)];
+        const group = radiogroupTag(html);
+        const allowed = [status, ...nextStatusesForStaff(status)];
+        const illegal = TICKET_STATUSES.filter(
+          (value) => !allowed.includes(value),
+        );
 
         expect(html).toContain("data-status-control");
-        expect(select).toContain('name="status"');
-        expect(select).toContain(`aria-labelledby="${idPrefix}-status-label"`);
-        expect(select).not.toContain("aria-describedby");
-        expect(select).not.toContain('disabled=""');
-        expect(optionValues(html)).toEqual(expected);
-        expect(optionLabels(html)).toEqual(
-          expected.map((value) => QUEUE_STATUS[value].label),
+        expect(group).toContain('role="radiogroup"');
+        expect(group).toContain(`aria-labelledby="${idPrefix}-status-label"`);
+        expect(group).not.toContain("aria-describedby");
+        expect(tileValues(html)).toEqual([...TICKET_STATUSES]);
+        expect(tileLabels(html)).toEqual(
+          TICKET_STATUSES.map((value) => QUEUE_STATUS[value].label),
         );
-        expect(selectedValue(html)).toBe(status);
+        expect(checkedValue(html)).toBe(status);
+        expect(disabledValues(html)).toEqual(illegal);
+        for (const value of allowed) {
+          expect(disabledValues(html)).not.toContain(value);
+        }
       }
 
       const closed = renderStatus({
         idPrefix,
         value: "closed",
-        options: statusOptions("closed"),
+        options: statusTileOptions("closed"),
       });
-      expect(optionValues(closed)).toEqual(["closed", "open"]);
+      expect(checkedValue(closed)).toBe("closed");
+      expect(disabledValues(closed)).toEqual([
+        "in_progress",
+        "waiting_for_customer",
+        "resolved",
+      ]);
+      expect(disabledValues(closed)).not.toContain("open");
     }
   });
 
-  it("renders notices from the action state and holds on conflict", () => {
+  it("renders notices from the action state and holds every tile on conflict", () => {
     const conflict = renderStatus({ error: CONFLICT, value: "in_progress" });
 
     expect(conflict).toContain(CONFLICT.title);
     expect(conflict).toContain(CONFLICT.body);
-    expect(selectTag(conflict)).toContain('disabled=""');
-    expect(selectedValue(conflict)).toBe("in_progress");
+    expect(disabledValues(conflict)).toEqual([...TICKET_STATUSES]);
+    expect(checkedValue(conflict)).toBe("in_progress");
     expect(text(conflict)).toContain(`href="${REVIEW_HREF}"`);
     expect(conflict).toContain(">Review the latest<");
 
@@ -228,18 +348,33 @@ describe("P-10 status control", () => {
 
     expect(failed).toContain(FAILURE.title);
     expect(failed).toContain(FAILURE.body);
-    expect(selectTag(failed)).not.toContain('disabled=""');
-    expect(selectedValue(failed)).toBe("resolved");
+    // A plain failure keeps the legal tiles enabled; illegal tiles stay
+    // disabled so a rejected transition is never submittable.
+    expect(disabledValues(failed)).toEqual(
+      TICKET_STATUSES.filter(
+        (value) =>
+          value !== "resolved" &&
+          !nextStatusesForStaff("resolved").includes(value),
+      ),
+    );
+    expect(checkedValue(failed)).toBe("resolved");
     expect(failed).not.toContain("Review the latest");
     expect(failed).not.toContain("Sign in");
 
     const expired = renderStatus({ error: EXPIRED });
 
     expect(expired).toContain(EXPIRED.title);
-    expect(selectTag(expired)).not.toContain('disabled=""');
+    expect(disabledValues(expired)).not.toContain("waiting_for_customer");
     expect(text(expired)).toContain(`href="${SIGN_IN_HREF}"`);
     expect(expired).toContain(">Sign in<");
     expect(expired).not.toContain("Review the latest");
+  });
+
+  it("marks the radiogroup busy while a change is pending without disabling tiles", () => {
+    const html = renderStatus({ pending: true });
+
+    expect(radiogroupTag(html)).toContain('aria-busy="true"');
+    expect(disabledValues(html)).not.toContain("open");
   });
 
   it("keeps one persistent polite status and stays quiet on a no-op", () => {
@@ -258,42 +393,41 @@ describe("P-10 status control", () => {
 });
 
 describe("P-10 priority control", () => {
-  it("offers all four priorities in the pinned order", () => {
+  it("offers all four priorities as tiles in the pinned order", () => {
     expect(Object.keys(QUEUE_PRIORITY)).toEqual([...TICKET_PRIORITIES]);
 
     for (const idPrefix of PREFIXES) {
       const html = renderPriority({ idPrefix });
-      const select = selectTag(html);
+      const group = radiogroupTag(html);
 
       expect(html).toContain("data-priority-control");
-      expect(select).toContain('name="priority"');
-      expect(select).toContain(`aria-labelledby="${idPrefix}-priority-label"`);
-      expect(select).not.toContain("aria-describedby");
-      expect(select).not.toContain('disabled=""');
-      expect(optionValues(html)).toEqual(["low", "normal", "high", "urgent"]);
-      expect(optionLabels(html)).toEqual(["Low", "Normal", "High", "Urgent"]);
-      expect(selectedValue(html)).toBe("high");
+      expect(group).toContain('role="radiogroup"');
+      expect(group).toContain(`aria-labelledby="${idPrefix}-priority-label"`);
+      expect(group).not.toContain("aria-describedby");
+      expect(tileValues(html)).toEqual(["low", "normal", "high", "urgent"]);
+      expect(tileLabels(html)).toEqual(["Low", "Normal", "High", "Urgent"]);
+      expect(checkedValue(html)).toBe("high");
+      expect(disabledValues(html)).toEqual([]);
     }
   });
 
-  it("disables priority on closed with the reason id and omits it elsewhere", () => {
+  it("disables every priority tile on closed with the reason id and omits it elsewhere", () => {
     for (const idPrefix of PREFIXES) {
       const closed = renderPriority({
         idPrefix,
         closedReason: PRIORITY_CLOSED_REASON,
       });
-      const select = selectTag(closed);
+      const group = radiogroupTag(closed);
 
-      expect(select).toContain('disabled=""');
-      expect(select).toContain(
-        `aria-describedby="${idPrefix}-priority-reason"`,
-      );
+      expect(disabledValues(closed)).toEqual([...TICKET_PRIORITIES]);
+      expect(group).toContain(`aria-describedby="${idPrefix}-priority-reason"`);
       expect(closed).toContain(`id="${idPrefix}-priority-reason"`);
       expect(text(closed)).toContain(PRIORITY_CLOSED_REASON);
+      expect(checkedValue(closed)).toBe("high");
 
       const open = renderPriority({ idPrefix });
 
-      expect(selectTag(open)).not.toContain('disabled=""');
+      expect(disabledValues(open)).toEqual([]);
       expect(open).not.toContain(`id="${idPrefix}-priority-reason"`);
       expect(open).not.toContain(PRIORITY_CLOSED_REASON);
     }
@@ -304,8 +438,8 @@ describe("P-10 priority control", () => {
 
     expect(conflict).toContain(CONFLICT.title);
     expect(conflict).toContain(CONFLICT.body);
-    expect(selectTag(conflict)).toContain('disabled=""');
-    expect(selectedValue(conflict)).toBe("urgent");
+    expect(disabledValues(conflict)).toEqual([...TICKET_PRIORITIES]);
+    expect(checkedValue(conflict)).toBe("urgent");
     expect(text(conflict)).toContain(`href="${REVIEW_HREF}"`);
     expect(conflict).toContain(">Review the latest<");
 
@@ -316,19 +450,24 @@ describe("P-10 priority control", () => {
 
     expect(failed).toContain(PRIORITY_FAILURE.title);
     expect(failed).toContain(PRIORITY_FAILURE.body);
-    expect(selectTag(failed)).not.toContain('disabled=""');
-    expect(selectedValue(failed)).toBe("normal");
+    expect(disabledValues(failed)).toEqual([]);
+    expect(checkedValue(failed)).toBe("normal");
 
     const expired = renderPriority({ error: EXPIRED, value: "urgent" });
 
     expect(expired).toContain(EXPIRED.title);
     expect(text(expired)).toContain(`href="${SIGN_IN_HREF}"`);
     expect(expired).toContain(">Sign in<");
-    expect(selectTag(expired)).not.toContain('disabled=""');
-    expect(selectedValue(expired)).toBe("urgent");
+    expect(disabledValues(expired)).toEqual([]);
+    expect(checkedValue(expired)).toBe("urgent");
   });
 
-  it("keeps one persistent polite status and stays quiet on a no-op", () => {
+  it("marks the radiogroup busy while pending and keeps one polite status", () => {
+    const pending = renderPriority({ pending: true });
+
+    expect(radiogroupTag(pending)).toContain('aria-busy="true"');
+    expect(disabledValues(pending)).toEqual([]);
+
     const announced = renderPriority({
       announcement: "Priority changed to Urgent",
     });
@@ -346,7 +485,7 @@ describe("P-10 priority control", () => {
   });
 });
 
-describe("P-10 ticket details slots and captions", () => {
+describe("P-10 ticket details slots, captions and order", () => {
   it("owns every caption id once and renders both live slots", () => {
     for (const idPrefix of PREFIXES) {
       const body = renderBody(idPrefix, BASE_TICKET);
@@ -372,12 +511,34 @@ describe("P-10 ticket details slots and captions", () => {
       expect(body).not.toContain(
         "Changing the status arrives in a later release.",
       );
+      expect(body).not.toContain("History");
     }
   });
 
-  it("renders exactly one priority reason id on closed and keeps status live", () => {
+  it("orders the rail Assignee, Priority, Status and the sheet Status, Priority, Assignee", () => {
+    const rail = renderBody("rail", BASE_TICKET, { variant: "rail" });
+    const railOrder = ["assignee", "priority", "status", "requester"].map(
+      (name) => rail.indexOf(`id="rail-${name}-label"`),
+    );
+    expect(railOrder).toEqual([...railOrder].sort((a, b) => a - b));
+
+    const sheet = renderBody("sheet", BASE_TICKET, { variant: "sheet" });
+    const sheetOrder = ["status", "priority", "assignee", "requester"].map(
+      (name) => sheet.indexOf(`id="sheet-${name}-label"`),
+    );
+    expect(sheetOrder).toEqual([...sheetOrder].sort((a, b) => a - b));
+
+    // The default variant keeps the rail order for existing callers.
+    const fallback = renderBody("rail", BASE_TICKET);
+    const fallbackOrder = ["assignee", "priority", "status"].map((name) =>
+      fallback.indexOf(`id="rail-${name}-label"`),
+    );
+    expect(fallbackOrder).toEqual([...fallbackOrder].sort((a, b) => a - b));
+  });
+
+  it("renders exactly one priority reason id on closed and keeps Open enabled in the sheet", () => {
     for (const idPrefix of PREFIXES) {
-      const body = renderBody(idPrefix, CLOSED_TICKET);
+      const body = renderBody(idPrefix, CLOSED_TICKET, { variant: "sheet" });
       const reasonIds = body.match(
         new RegExp(`id="${idPrefix}-priority-reason"`, "g"),
       );
@@ -392,21 +553,169 @@ describe("P-10 ticket details slots and captions", () => {
         `aria-describedby="${idPrefix}-status-reason"`,
       );
 
-      const priority = new RegExp(
-        `<select[^>]*aria-labelledby="${idPrefix}-priority-label"[^>]*>[\\s\\S]*?</select>`,
-      ).exec(body)?.[0];
-      const status = new RegExp(
-        `<select[^>]*aria-labelledby="${idPrefix}-status-label"[^>]*>[\\s\\S]*?</select>`,
-      ).exec(body)?.[0];
-      expect(priority).toContain('disabled=""');
-      expect(priority).toContain(
-        `aria-describedby="${idPrefix}-priority-reason"`,
+      // Every priority tile is disabled on closed; the status tiles keep the
+      // current Closed checked and only Open (the staff-legal next) enabled.
+      const priorityTiles = [
+        ...body.matchAll(/<input[^>]*name="priority"[^>]*>/g),
+      ].map((match) => match[0]);
+      expect(priorityTiles).toHaveLength(4);
+      for (const tile of priorityTiles) {
+        expect(tile).toContain('disabled=""');
+      }
+
+      expect(checkedValue(body)).toBe("closed");
+      expect(body).toContain('value="open"');
+      const openTile = radioInputs(body).find((input) =>
+        input.includes('value="open"'),
       );
-      expect(status).not.toContain('disabled=""');
-      expect(status).not.toContain("aria-describedby");
-      expect(status).toMatch(/<option[^>]*selected[^>]*>Closed<\/option>/);
-      expect(status).toContain('<option value="open">Open</option>');
+      expect(openTile).not.toContain('disabled=""');
+      const resolvedTile = radioInputs(body).find((input) =>
+        input.includes('value="resolved"'),
+      );
+      expect(resolvedTile).toContain('disabled=""');
     }
+  });
+
+  it("renders the requester with initials, name and trailing request count", () => {
+    const body = renderBody("rail", BASE_TICKET);
+
+    expect(body).toContain("Cara Customer");
+    expect(body).toContain(">CC<");
+    expect(body).toContain(">3 requests<");
+    // Email is unavailable under SPEC §8.1/RLS and is never rendered.
+    expect(body).not.toContain("@");
+
+    const single: StaffTicketDetail = {
+      ...BASE_TICKET,
+      requester: {
+        displayName: "Cara Customer",
+        isDeleted: false,
+        requestCount: 1,
+      },
+    };
+    const singleBody = renderBody("rail", single);
+    expect(singleBody).toContain(">1 request<");
+    expect(singleBody).not.toContain("1 requests");
+
+    const unknown: StaffTicketDetail = {
+      ...BASE_TICKET,
+      requester: { displayName: "Cara Customer", isDeleted: false },
+    };
+    expect(renderBody("rail", unknown)).not.toContain("requests<");
+  });
+
+  it("lets a long requester name wrap in the rail instead of truncating", () => {
+    const longName: StaffTicketDetail = {
+      ...BASE_TICKET,
+      requester: {
+        displayName: "Emma Hartley Longername",
+        isDeleted: false,
+        requestCount: 3,
+      },
+    };
+    const body = renderBody("rail", longName);
+
+    expect(body).toContain("Emma Hartley Longername");
+    const nameSpan =
+      /<span class="([^"]*)">Emma Hartley Longername<\/span>/.exec(body)?.[1] ??
+      "";
+    expect(nameSpan).not.toBe("");
+    expect(nameSpan).toContain("break-words");
+    expect(nameSpan).not.toContain("truncate");
+  });
+
+  it("renders the attachments section below the requester only when attachments exist", () => {
+    const withFiles = renderBody("rail", BASE_TICKET, {
+      attachments: [ATTACHMENT],
+    });
+
+    expect(withFiles).toContain('id="rail-attachments-label"');
+    expect(withFiles).toContain(">Attachments<");
+    expect(withFiles).toContain("data-ticket-attachments");
+    expect(withFiles).toContain("notes.pdf");
+    expect(withFiles).toContain('aria-label="Download notes.pdf 1.5 KB"');
+    expect(withFiles).toContain(
+      `href="/api/attachments/${ATTACHMENT.id}/download"`,
+    );
+    expect(withFiles.indexOf('id="rail-requester-label"')).toBeLessThan(
+      withFiles.indexOf('id="rail-attachments-label"'),
+    );
+    expect(withFiles).not.toContain("History");
+
+    for (const attachments of [undefined, []] as (
+      AttachmentSummary[] | undefined
+    )[]) {
+      const without = renderBody("rail", BASE_TICKET, { attachments });
+      expect(without).not.toContain("data-ticket-attachments");
+      expect(without).not.toContain('id="rail-attachments-label"');
+      expect(without).not.toContain("notes.pdf");
+    }
+  });
+
+  it("renders the close action slot inside the status fact, before the requester", () => {
+    const body = renderBody("rail", BASE_TICKET, {
+      variant: "rail",
+      closeAction: createElement(
+        "button",
+        { type: "button", "data-rail-close-ticket": "" },
+        "Close ticket",
+      ),
+    });
+
+    expect(body).toContain("data-rail-close-ticket");
+    expect(body).toContain(">Close ticket<");
+    expect(body.indexOf('id="rail-status-label"')).toBeLessThan(
+      body.indexOf("data-rail-close-ticket"),
+    );
+    expect(body.indexOf("data-rail-close-ticket")).toBeLessThan(
+      body.indexOf('id="rail-requester-label"'),
+    );
+  });
+});
+
+describe("P-10 ticket summary strip", () => {
+  it("keeps the full Waiting for customer status unwrapped by truncation at phone width", () => {
+    const ticket: StaffTicketDetail = {
+      ...BASE_TICKET,
+      assignee: {
+        userId: "22222222-2222-4222-8222-222222222222",
+        displayName: "Ada Agent",
+      },
+    };
+    const html = renderToStaticMarkup(createElement(TicketSummary, { ticket }));
+
+    expect(html).toContain("data-ticket-summary");
+    expect(html).toContain("Waiting for customer");
+    expect(html).toContain(
+      "grid-cols-[minmax(0,1.1fr)_minmax(0,0.8fr)_minmax(0,1.5fr)]",
+    );
+    const statusLabel =
+      /<span class="([^"]*)">Waiting for customer<\/span>/.exec(html)?.[1];
+    expect(statusLabel).toBeDefined();
+    expect(statusLabel).not.toContain("truncate");
+  });
+});
+
+describe("P-10 staff change-status trigger", () => {
+  it("renders the secondary Change status button for the head slot", () => {
+    const props: StaffChangeStatusTriggerProps = {};
+    const html = renderToStaticMarkup(
+      createElement(StaffChangeStatusTrigger, props),
+    );
+
+    expect(html).toContain('type="button"');
+    expect(html).toContain("data-change-status");
+    expect(html).toContain(">Change status<");
+    expect(html).not.toContain('disabled=""');
+  });
+
+  it("renders disabled when the page supplies the disabled prop", () => {
+    const html = renderToStaticMarkup(
+      createElement(StaffChangeStatusTrigger, { disabled: true }),
+    );
+
+    expect(html).toContain('disabled=""');
+    expect(html).toContain(">Change status<");
   });
 });
 
@@ -420,7 +729,13 @@ describe("P-10 closed notice", () => {
     expect(html).toContain('tabindex="-1"');
     expect(html).toContain("outline-none");
     expect(html).toContain("This ticket is closed");
-    expect(html).toContain("Reopen the ticket to reply.");
+    expect(html).toContain(
+      "Customers and staff cannot reply until the ticket is reopened.",
+    );
+    expect(html).toContain(
+      "Reopening returns it to the queue with its history intact.",
+    );
+    expect(html).not.toContain("Reopen the ticket to reply.");
     expect(html).not.toContain("Reopening arrives in a later release.");
     expect(html).toContain("border-t");
     expect(html).toContain("bg-card");

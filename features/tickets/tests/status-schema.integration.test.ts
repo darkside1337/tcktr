@@ -1,7 +1,6 @@
-import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -12,36 +11,36 @@ if (!databaseUrl || !directDatabaseUrl) {
   );
 }
 
-const RUN_ID = randomUUID().replace(/-/g, "").slice(0, 10);
+const run = createIntegrationRun("ticket-status-schema");
 const SEEDED_CREATED_AT = "2026-12-01T10:00:00Z";
 const SEEDED_UPDATED_AT = "2026-12-01T11:00:00Z";
 
 const ids = {
-  ownerA: "e7000000-0000-4000-8000-000000000001",
-  adminA: "e7000000-0000-4000-8000-000000000002",
-  agentA: "e7000000-0000-4000-8000-000000000003",
-  bridgeStaff: "e7000000-0000-4000-8000-000000000004",
-  suspendedA: "e7000000-0000-4000-8000-000000000005",
-  customerA: "e7000000-0000-4000-8000-000000000006",
-  customerB: "e7000000-0000-4000-8000-000000000007",
-  suspendedCustomer: "e7000000-0000-4000-8000-000000000008",
-  orgBOwner: "e7000000-0000-4000-8000-000000000009",
-  orgBCustomer: "e7000000-0000-4000-8000-000000000010",
-  orgA: "e7100000-0000-4000-8000-000000000001",
-  orgB: "e7100000-0000-4000-8000-000000000002",
-  ticketOpen: "e7200000-0000-4000-8000-000000000001",
-  ticketInProgress: "e7200000-0000-4000-8000-000000000002",
-  ticketWaiting: "e7200000-0000-4000-8000-000000000003",
-  ticketResolved: "e7200000-0000-4000-8000-000000000004",
-  ticketClosed: "e7200000-0000-4000-8000-000000000005",
-  ticketOrgB: "e7200000-0000-4000-8000-000000000006",
-  insertOk: "e7200000-0000-4000-8000-000000000010",
-  insertBadStatus: "e7200000-0000-4000-8000-000000000011",
-  insertBadPriority: "e7200000-0000-4000-8000-000000000012",
-  insertBadVersion: "e7200000-0000-4000-8000-000000000013",
-  insertStaff: "e7200000-0000-4000-8000-000000000014",
-  insertOtherCustomer: "e7200000-0000-4000-8000-000000000015",
-  insertSuspendedCustomer: "e7200000-0000-4000-8000-000000000016",
+  ownerA: run.uuid(),
+  adminA: run.uuid(),
+  agentA: run.uuid(),
+  bridgeStaff: run.uuid(),
+  suspendedA: run.uuid(),
+  customerA: run.uuid(),
+  customerB: run.uuid(),
+  suspendedCustomer: run.uuid(),
+  orgBOwner: run.uuid(),
+  orgBCustomer: run.uuid(),
+  orgA: run.uuid(),
+  orgB: run.uuid(),
+  ticketOpen: run.uuid(),
+  ticketInProgress: run.uuid(),
+  ticketWaiting: run.uuid(),
+  ticketResolved: run.uuid(),
+  ticketClosed: run.uuid(),
+  ticketOrgB: run.uuid(),
+  insertOk: run.uuid(),
+  insertBadStatus: run.uuid(),
+  insertBadPriority: run.uuid(),
+  insertBadVersion: run.uuid(),
+  insertStaff: run.uuid(),
+  insertOtherCustomer: run.uuid(),
+  insertSuspendedCustomer: run.uuid(),
 } as const;
 
 const STATUSES = [
@@ -92,6 +91,30 @@ const profileIds = [
   ids.orgBCustomer,
 ];
 const organizationIds = [ids.orgA, ids.orgB];
+
+for (const profileId of profileIds) {
+  run.trackProfile(profileId);
+}
+for (const organizationId of organizationIds) {
+  run.trackOrganization(organizationId);
+}
+for (const ticketId of [
+  ids.ticketOpen,
+  ids.ticketInProgress,
+  ids.ticketWaiting,
+  ids.ticketResolved,
+  ids.ticketClosed,
+  ids.ticketOrgB,
+  ids.insertOk,
+  ids.insertBadStatus,
+  ids.insertBadPriority,
+  ids.insertBadVersion,
+  ids.insertStaff,
+  ids.insertOtherCustomer,
+  ids.insertSuspendedCustomer,
+]) {
+  run.track("tickets", ticketId);
+}
 
 let postgres: pg.Client;
 
@@ -458,10 +481,9 @@ async function resetFixture(): Promise<void> {
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  await deleteRunOwnedRows(postgres, {
-    organizationIds,
-    userIds: profileIds,
-  });
+
+  const orgASlug = run.slug("schema-a");
+  const orgBSlug = run.slug("schema-b");
 
   await postgres.query(
     `insert into public.profiles (id, display_name) values
@@ -481,13 +503,13 @@ beforeAll(async () => {
     `insert into public.organizations (id, name, slug, next_ticket_number) values
        ($1, 'Schema Org A', $3, 100),
        ($2, 'Schema Org B', $4, 100)`,
-    [ids.orgA, ids.orgB, `s7-schema-${RUN_ID}-a`, `s7-schema-${RUN_ID}-b`],
+    [ids.orgA, ids.orgB, orgASlug, orgBSlug],
   );
   await postgres.query(
     `insert into public.organization_slugs (slug, organization_id) values
        ($1, $3),
        ($2, $4)`,
-    [`s7-schema-${RUN_ID}-a`, `s7-schema-${RUN_ID}-b`, ids.orgA, ids.orgB],
+    [orgASlug, orgBSlug, ids.orgA, ids.orgB],
   );
   await postgres.query(
     `insert into public.memberships (organization_id, user_id, role, status) values
@@ -524,10 +546,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
-  await deleteRunOwnedRows(postgres, {
-    organizationIds,
-    userIds: profileIds,
-  });
+  await run.cleanup({ db: postgres });
   await postgres?.end();
 });
 

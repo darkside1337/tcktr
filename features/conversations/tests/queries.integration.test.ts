@@ -1,9 +1,8 @@
-import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
 import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
-import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { listPublicMessages, listThreadMessages } from "../queries";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -14,28 +13,32 @@ if (!directDatabaseUrl) {
   );
 }
 
-const RUN_ID = randomUUID().replace(/-/g, "").slice(0, 10);
+const run = createIntegrationRun("conversations-queries");
 
 let postgres: pg.Client;
 
+// The tie pair shares a created_at, so the expected order is id order:
+// assign the smaller uuid to "Second A" to keep that assertion deterministic.
+const tiePair = [run.uuid(), run.uuid()].sort();
+
 const ids = {
-  customerA: "e1000000-0000-4000-8000-000000000001",
-  staffA: "e1000000-0000-4000-8000-000000000002",
-  customerB: "e1000000-0000-4000-8000-000000000003",
-  deletedAuthor: "e1000000-0000-4000-8000-000000000004",
-  orgA: "e1100000-0000-4000-8000-000000000001",
-  orgB: "e1100000-0000-4000-8000-000000000002",
-  ticketA: "e1200000-0000-4000-8000-000000000001",
-  ticketB: "e1200000-0000-4000-8000-000000000002",
-  ticketDeletedAuthor: "e1200000-0000-4000-8000-000000000003",
-  messageEarly: "e1300000-0000-4000-8000-000000000001",
-  messageTieA: "e1300000-0000-4000-8000-000000000002",
-  messageTieB: "e1300000-0000-4000-8000-000000000008",
-  messageLate: "e1300000-0000-4000-8000-000000000009",
-  messageInternal: "e1300000-0000-4000-8000-000000000010",
-  messageOtherTenant: "e1300000-0000-4000-8000-000000000011",
-  messageDeletedAuthor: "e1300000-0000-4000-8000-000000000012",
-} as const;
+  customerA: run.uuid(),
+  staffA: run.uuid(),
+  customerB: run.uuid(),
+  deletedAuthor: run.uuid(),
+  orgA: run.uuid(),
+  orgB: run.uuid(),
+  ticketA: run.uuid(),
+  ticketB: run.uuid(),
+  ticketDeletedAuthor: run.uuid(),
+  messageEarly: run.uuid(),
+  messageTieA: tiePair[0],
+  messageTieB: tiePair[1],
+  messageLate: run.uuid(),
+  messageInternal: run.uuid(),
+  messageOtherTenant: run.uuid(),
+  messageDeletedAuthor: run.uuid(),
+};
 
 const profileIds = [
   ids.customerA,
@@ -44,19 +47,37 @@ const profileIds = [
   ids.deletedAuthor,
 ];
 const organizationIds = [ids.orgA, ids.orgB];
+const orgSlugA = run.slug("conversation-a");
+const orgSlugB = run.slug("conversation-b");
+
+for (const id of profileIds) {
+  run.trackProfile(id);
+}
+for (const id of organizationIds) {
+  run.trackOrganization(id);
+}
+for (const id of [ids.ticketA, ids.ticketB, ids.ticketDeletedAuthor]) {
+  run.track("tickets", id);
+}
+for (const id of [
+  ids.messageEarly,
+  ids.messageTieA,
+  ids.messageTieB,
+  ids.messageLate,
+  ids.messageInternal,
+  ids.messageOtherTenant,
+  ids.messageDeletedAuthor,
+]) {
+  run.track("messages", id);
+}
 
 function claimsFor(sub: string): VerifiedClaims {
   return { sub, claims: { sub, role: "authenticated" } };
 }
 
-async function cleanFixtures() {
-  await deleteRunOwnedRows(postgres, { organizationIds, userIds: profileIds });
-}
-
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  await cleanFixtures();
 
   await postgres.query(
     `insert into public.profiles (id, display_name, is_deleted) values
@@ -70,23 +91,13 @@ beforeAll(async () => {
     `insert into public.organizations (id, name, slug) values
        ($1, 'Conversation A', $3),
        ($2, 'Conversation B', $4)`,
-    [
-      ids.orgA,
-      ids.orgB,
-      `s3-conversation-${RUN_ID}-a`,
-      `s3-conversation-${RUN_ID}-b`,
-    ],
+    [ids.orgA, ids.orgB, orgSlugA, orgSlugB],
   );
   await postgres.query(
     `insert into public.organization_slugs (slug, organization_id) values
        ($1, $3),
        ($2, $4)`,
-    [
-      `s3-conversation-${RUN_ID}-a`,
-      `s3-conversation-${RUN_ID}-b`,
-      ids.orgA,
-      ids.orgB,
-    ],
+    [orgSlugA, orgSlugB, ids.orgA, ids.orgB],
   );
   await postgres.query(
     `insert into public.memberships (organization_id, user_id, role, status) values
@@ -146,7 +157,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await cleanFixtures();
+  await run.cleanup({ db: postgres });
   await postgres?.end();
   await getPool().end();
 });

@@ -56,19 +56,41 @@ export function parseLoginReason(
   return LOGIN_REASONS.find((reason) => reason === raw);
 }
 
+function isUnsafeNextPath(value: string): boolean {
+  return (
+    !value.startsWith("/") ||
+    value.startsWith("//") ||
+    value.includes("\\") ||
+    /[\u0000-\u001f]/.test(value)
+  );
+}
+
 // Only a same-origin relative path may survive a round trip through the
-// provider. Protocol-relative and backslash forms are rejected too.
+// provider. Protocol-relative, backslash and control forms are rejected both
+// literally and after percent-decoding.
 export function resolveNextPath(
   value: string | string[] | null | undefined,
 ): string | undefined {
   const raw = Array.isArray(value) ? value[0] : value;
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
+  if (!raw) {
     return undefined;
   }
-  if (raw.includes("\\") || /[\u0000-\u001f]/.test(raw)) {
-    return undefined;
+  let current = raw;
+  for (;;) {
+    if (isUnsafeNextPath(current)) {
+      return undefined;
+    }
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(current);
+    } catch {
+      return undefined;
+    }
+    if (decoded === current) {
+      return raw;
+    }
+    current = decoded;
   }
-  return raw;
 }
 
 type LoginViewProps = {

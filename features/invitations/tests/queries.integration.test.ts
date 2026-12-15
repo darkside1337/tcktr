@@ -3,7 +3,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
 import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
-import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 import {
   countInvitationsForClaims,
   getInvitationPreview,
@@ -12,8 +12,8 @@ import {
 } from "../queries";
 import {
   fixtureProfileIds,
-  invitationWorkspaceIds,
   seedInvitationWorkspace,
+  type InvitationWorkspaceIds,
 } from "./support/workspace";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -24,12 +24,25 @@ if (!directDatabaseUrl) {
   );
 }
 
-const ids = invitationWorkspaceIds({
-  users: "97100000",
-  organizations: "9a710000",
-});
+const run = createIntegrationRun("inv-queries");
+
+const ids: InvitationWorkspaceIds = {
+  owner: run.uuid(),
+  admin: run.uuid(),
+  agent: run.uuid(),
+  customer: run.uuid(),
+  suspended: run.uuid(),
+  nonmember: run.uuid(),
+  otherOwner: run.uuid(),
+  orgA: run.uuid(),
+  orgB: run.uuid(),
+};
 
 const fixtureProfiles = fixtureProfileIds(ids);
+const orgAName = "Query Org A";
+const orgBName = "Query Org B";
+const orgASlug = run.slug("query-org-a");
+const orgBSlug = run.slug("query-org-b");
 
 let postgres: pg.Client;
 
@@ -88,6 +101,7 @@ async function seedInvitation(options: {
       createdAt,
     ],
   );
+  run.track("invitations", inserted.rows[0].id);
 
   return {
     id: inserted.rows[0].id,
@@ -106,19 +120,22 @@ beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
 
+  for (const id of fixtureProfiles) {
+    run.trackProfile(id);
+  }
+  run.trackOrganization(ids.orgA);
+  run.trackOrganization(ids.orgB);
+
   await seedInvitationWorkspace(postgres, ids, {
     profileDisplayName: "Invitation Query Fixture",
     ownerDisplayName: "Inviting Owner",
-    organizationNames: ["Query Org A", "Query Org B"],
-    organizationSlugs: ["p2-query-org-a", "p2-query-org-b"],
+    organizationNames: [orgAName, orgBName],
+    organizationSlugs: [orgASlug, orgBSlug],
   });
 });
 
 afterAll(async () => {
-  await deleteRunOwnedRows(postgres, {
-    organizationIds: [ids.orgA, ids.orgB],
-    userIds: fixtureProfiles,
-  });
+  await run.cleanup({ db: postgres });
 
   await postgres?.end();
   await getPool().end();
@@ -222,9 +239,14 @@ describe("countInvitationsForClaims", () => {
     expect(
       await countInvitationsForClaims(claimsFor(ids.otherOwner), ids.orgB),
     ).toBe(Number(stored.rows[0].total));
+
+    const storedOrgA = await postgres.query<{ total: string }>(
+      "select count(*)::text as total from public.invitations where organization_id = $1",
+      [ids.orgA],
+    );
     expect(
       await countInvitationsForClaims(claimsFor(ids.owner), ids.orgA),
-    ).toBeGreaterThanOrEqual(0);
+    ).toBe(Number(storedOrgA.rows[0].total));
   });
 
   it.each(["agent", "customer", "suspended", "nonmember"] as const)(
@@ -254,8 +276,8 @@ describe("getInvitationPreview", () => {
     expect(preview).toMatchObject({
       invitationId: seeded.id,
       organizationId: ids.orgA,
-      organizationName: "Query Org A",
-      organizationSlug: "p2-query-org-a",
+      organizationName: orgAName,
+      organizationSlug: orgASlug,
       email: "preview@example.test",
       role: "agent",
       acceptedAt: null,

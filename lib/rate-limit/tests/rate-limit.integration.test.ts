@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
@@ -7,6 +6,7 @@ import {
   type VerifiedClaims,
 } from "../../../lib/db/with-user-transaction";
 import { RateLimitError } from "../../../lib/observability/errors";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 import {
   consumeRateLimit,
   formatRetryAfterMinutes,
@@ -22,10 +22,15 @@ if (!databaseUrl || !directDatabaseUrl) {
   );
 }
 
-const RUN_ID = randomUUID().replace(/-/g, "").slice(0, 10);
-const allowedUser = randomUUID();
-const racingUser = randomUUID();
+const run = createIntegrationRun("rate-limit");
+
+const allowedUser = run.uuid();
+const racingUser = run.uuid();
 const fixtureUserIds = [allowedUser, racingUser];
+
+for (const id of fixtureUserIds) {
+  run.trackUser(id);
+}
 
 let postgres: pg.Client;
 
@@ -87,12 +92,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
-  if (postgres) {
-    await postgres.query(
-      "delete from private.rate_limit_counters where user_id = any($1::uuid[])",
-      [fixtureUserIds],
-    );
-  }
+  await run.cleanup({ db: postgres });
   await postgres?.end();
   await getPool().end();
 });
@@ -100,7 +100,7 @@ afterAll(async () => {
 describe("consumeRateLimit", () => {
   it("allows calls up to the limit and rejects the next with a retry inside the window", async () => {
     const policy: RateLimitPolicy = {
-      bucket: `p2-limit-${RUN_ID}-allow`,
+      bucket: `p2-limit-${run.id}-allow`,
       limit: 3,
       windowSeconds: 3600,
     };
@@ -125,7 +125,7 @@ describe("consumeRateLimit", () => {
 
   it("lets exactly one of two overlapping connections through at limit 1", async () => {
     const policy: RateLimitPolicy = {
-      bucket: `p2-limit-${RUN_ID}-race`,
+      bucket: `p2-limit-${run.id}-race`,
       limit: 1,
       windowSeconds: 3600,
     };
@@ -162,7 +162,7 @@ describe("consumeRateLimit", () => {
 
   it("rejects an unauthenticated caller with 28000 before writing", async () => {
     const policy: RateLimitPolicy = {
-      bucket: `p2-limit-${RUN_ID}-anonymous`,
+      bucket: `p2-limit-${run.id}-anonymous`,
       limit: 1,
       windowSeconds: 3600,
     };
@@ -181,7 +181,7 @@ describe("consumeRateLimit", () => {
     try {
       await expect(
         client.query("select private.consume_rate_limit($1, $2, $3)", [
-          `p2-limit-${RUN_ID}-login`,
+          `p2-limit-${run.id}-login`,
           1,
           3600,
         ]),

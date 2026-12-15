@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import pg from "pg";
@@ -26,7 +25,7 @@ import {
   ValidationError,
   VersionConflictError,
 } from "../../../lib/observability/errors";
-import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { listThreadMessages } from "../queries";
 import { createReply, insertReply } from "../mutations";
 import type { ReplyInput } from "../schemas";
@@ -39,13 +38,10 @@ if (!directDatabaseUrl) {
   );
 }
 
-const RUN_ID = randomUUID().replace(/-/g, "").slice(0, 10);
+const run = createIntegrationRun("conversations-mutations");
 const SEEDED_UPDATED_AT = "2026-12-01T11:00:00.000Z";
 
 let postgres: pg.Client;
-let slugCounter = 0;
-const organizationIds = new Set<string>();
-const profileIds = new Set<string>();
 
 function claimsFor(sub: string): VerifiedClaims {
   return { sub, claims: { sub, role: "authenticated" } };
@@ -69,29 +65,28 @@ type Workspace = {
 };
 
 async function seedWorkspace(): Promise<Workspace> {
-  slugCounter += 1;
-  const slug = `s5-reply-${RUN_ID}-${slugCounter}`;
-  const otherSlug = `${slug}-other`;
+  const slug = run.slug("reply-org");
+  const otherSlug = run.slug("reply-other-org");
 
   const workspace: Workspace = {
-    organizationId: randomUUID(),
-    ownerId: randomUUID(),
-    secondStaffId: randomUUID(),
-    customerAId: randomUUID(),
-    customerBId: randomUUID(),
-    otherOrganizationId: randomUUID(),
-    otherOrgOwnerId: randomUUID(),
-    otherOrgCustomerId: randomUUID(),
-    openTicketId: randomUUID(),
-    waitingTicketId: randomUUID(),
-    resolvedTicketId: randomUUID(),
-    closedTicketId: randomUUID(),
-    customerBTicketId: randomUUID(),
-    otherOrgTicketId: randomUUID(),
+    organizationId: run.uuid(),
+    ownerId: run.uuid(),
+    secondStaffId: run.uuid(),
+    customerAId: run.uuid(),
+    customerBId: run.uuid(),
+    otherOrganizationId: run.uuid(),
+    otherOrgOwnerId: run.uuid(),
+    otherOrgCustomerId: run.uuid(),
+    openTicketId: run.uuid(),
+    waitingTicketId: run.uuid(),
+    resolvedTicketId: run.uuid(),
+    closedTicketId: run.uuid(),
+    customerBTicketId: run.uuid(),
+    otherOrgTicketId: run.uuid(),
   };
 
-  organizationIds.add(workspace.organizationId);
-  organizationIds.add(workspace.otherOrganizationId);
+  run.trackOrganization(workspace.organizationId);
+  run.trackOrganization(workspace.otherOrganizationId);
   for (const userId of [
     workspace.ownerId,
     workspace.secondStaffId,
@@ -100,7 +95,17 @@ async function seedWorkspace(): Promise<Workspace> {
     workspace.otherOrgOwnerId,
     workspace.otherOrgCustomerId,
   ]) {
-    profileIds.add(userId);
+    run.trackProfile(userId);
+  }
+  for (const ticketId of [
+    workspace.openTicketId,
+    workspace.waitingTicketId,
+    workspace.resolvedTicketId,
+    workspace.closedTicketId,
+    workspace.customerBTicketId,
+    workspace.otherOrgTicketId,
+  ]) {
+    run.track("tickets", ticketId);
   }
 
   await postgres.query(
@@ -191,7 +196,7 @@ function replyInput(overrides: Partial<ReplyInput> = {}): ReplyInput {
   return {
     body: "A reply body",
     visibility: "public",
-    idempotencyKey: randomUUID(),
+    idempotencyKey: run.uuid(),
     version: 1,
     ...overrides,
   };
@@ -278,19 +283,16 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await clearRateLimitCounters([...profileIds]);
+  await clearRateLimitCounters(run.ownedIds().userIds);
 });
 
 afterEach(async () => {
-  await clearRateLimitCounters([...profileIds]);
+  await clearRateLimitCounters(run.ownedIds().userIds);
 });
 
 afterAll(async () => {
-  await clearRateLimitCounters([...profileIds]);
-  await deleteRunOwnedRows(postgres, {
-    organizationIds: [...organizationIds],
-    userIds: [...profileIds],
-  });
+  await clearRateLimitCounters(run.ownedIds().userIds);
+  await run.cleanup({ db: postgres });
   await postgres?.end();
   await getPool().end();
 });
@@ -360,7 +362,7 @@ describe("createReply authorization and validation", () => {
 
     await expect(
       createReply(
-        claimsFor(randomUUID()),
+        claimsFor(run.uuid()),
         workspace.organizationId,
         workspace.openTicketId,
         replyInput(),
@@ -705,7 +707,7 @@ describe("createReply version conflicts", () => {
 describe("createReply idempotency and ordering", () => {
   it("replays one key without a second row, status change or audit event", async () => {
     const workspace = await seedWorkspace();
-    const idempotencyKey = randomUUID();
+    const idempotencyKey = run.uuid();
 
     const first = await createReply(
       claimsFor(workspace.customerAId),
@@ -732,7 +734,7 @@ describe("createReply idempotency and ordering", () => {
 
   it("replays a key after the ticket closes, proving replay before the closed guard", async () => {
     const workspace = await seedWorkspace();
-    const idempotencyKey = randomUUID();
+    const idempotencyKey = run.uuid();
 
     const first = await createReply(
       claimsFor(workspace.customerAId),
@@ -762,8 +764,10 @@ describe("createReply idempotency and ordering", () => {
 
   it("reads the thread in created_at, id order with seeded ties", async () => {
     const workspace = await seedWorkspace();
-    const tieEarly = randomUUID();
-    const tieLate = randomUUID();
+    const tieEarly = run.uuid();
+    const tieLate = run.uuid();
+    run.track("messages", tieEarly);
+    run.track("messages", tieLate);
     await postgres.query(
       `insert into public.messages
          (id, organization_id, ticket_id, author_user_id, visibility, body, created_at)
@@ -807,7 +811,7 @@ describe("createReply idempotency and ordering", () => {
 describe("createReply rate limit", () => {
   it("allows 30 mixed messages, rejects the 31st and still replays an earlier key", async () => {
     const workspace = await seedWorkspace();
-    const keys = Array.from({ length: 30 }, () => randomUUID());
+    const keys = Array.from({ length: 30 }, () => run.uuid());
     const created: string[] = [];
 
     for (const [index, idempotencyKey] of keys.entries()) {
@@ -907,7 +911,7 @@ describe("createReply concurrency and atomicity", () => {
     const dialect = new PgDialect();
     let auditAttempted = false;
 
-    const run = withUserTransaction(
+    const attempt = withUserTransaction(
       claimsFor(workspace.customerAId),
       async (tx) => {
         const proxy = new Proxy(tx, {
@@ -942,7 +946,7 @@ describe("createReply concurrency and atomicity", () => {
       },
     );
 
-    await expect(run).rejects.toThrow("forced audit failure");
+    await expect(attempt).rejects.toThrow("forced audit failure");
     expect(auditAttempted).toBe(true);
 
     expect(await messageCount(workspace.waitingTicketId)).toBe(0);

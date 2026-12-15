@@ -7,7 +7,11 @@ import {
 } from "../../tickets/components/queue-labels";
 import { nextStatusesForStaff } from "../../tickets/domain/transitions";
 import type { StaffTicketDetail } from "../../tickets/queries";
-import { ASSIGNEE_UNASSIGNED, TICKET_PRIORITIES } from "../../tickets/schemas";
+import {
+  ASSIGNEE_UNASSIGNED,
+  TICKET_PRIORITIES,
+  TICKET_STATUSES,
+} from "../../tickets/schemas";
 import {
   AssigneeControl,
   type AssigneeControlProps,
@@ -86,7 +90,11 @@ const TICKET: StaffTicketDetail = {
   version: 1,
   createdAt: "2026-12-01T09:05:00.000Z",
   updatedAt: "2026-12-08T11:48:00.000Z",
-  requester: { displayName: "Cara Customer", isDeleted: false },
+  requester: {
+    displayName: "Cara Customer",
+    isDeleted: false,
+    requestCount: 1,
+  },
   assignee: null,
 };
 
@@ -107,51 +115,78 @@ function render(overrides: Partial<AssigneeControlProps> = {}): string {
   );
 }
 
-function selectTag(html: string): string {
-  return /<select[^>]*>/.exec(html)?.[0] ?? "";
-}
-
-function options(html: string): string[] {
-  return [...html.matchAll(/<option[^>]*>[\s\S]*?<\/option>/g)].map(
+// The assignee tiles each render one radio input named assigneeUserId. These
+// helpers read the tile values, labels, the checked tile and disabled tiles
+// from the markup, in render order.
+function radioInputs(html: string): string[] {
+  return [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].map(
     (match) => match[0],
   );
 }
 
-function optionValues(html: string): string[] {
-  return options(html).map(
-    (option) => /value="([^"]*)"/.exec(option)?.[1] ?? "",
+function tileValues(html: string): string[] {
+  return radioInputs(html).map(
+    (input) => /value="([^"]*)"/.exec(input)?.[1] ?? "",
   );
 }
 
-function selectedValue(html: string): string {
-  const selected = options(html).find((option) =>
-    /<option[^>]*selected[^>]*>/.test(option),
+function tileLabels(html: string): string[] {
+  return [...html.matchAll(/data-detail-choice-label[^>]*>([^<]*)</g)].map(
+    (match) => text(match[1] ?? ""),
   );
-  return selected ? (/value="([^"]*)"/.exec(selected)?.[1] ?? "") : "";
+}
+
+function checkedValue(html: string): string {
+  const checked = radioInputs(html).find((input) => /\bchecked=""/.test(input));
+  return checked ? (/value="([^"]*)"/.exec(checked)?.[1] ?? "") : "";
+}
+
+function enabledTile(input: string): boolean {
+  return !/\bdisabled=""/.test(input);
+}
+
+function radiogroupTag(html: string): string {
+  return /<div[^>]*role="radiogroup"[^>]*>/.exec(html)?.[0] ?? "";
+}
+
+function statusTileOptions(status: StaffTicketDetail["status"]) {
+  const allowed = new Set([status, ...nextStatusesForStaff(status)]);
+  return TICKET_STATUSES.map((value) => ({
+    value,
+    label: QUEUE_STATUS[value].label,
+    disabled: !allowed.has(value),
+  }));
 }
 
 describe("P-10 assignee control options", () => {
-  it("gives owners and admins Unassigned plus the active staff in list order", () => {
+  it("gives owners and admins Unassigned plus the active staff as tiles in list order", () => {
     for (const idPrefix of PREFIXES) {
       const html = render({ idPrefix, role: "owner" });
-      const select = selectTag(html);
+      const group = radiogroupTag(html);
 
-      expect(select).toContain('name="assigneeUserId"');
-      expect(select).toContain(`aria-labelledby="${idPrefix}-assignee-label"`);
-      expect(select).not.toContain("aria-describedby");
-      expect(select).not.toContain('disabled=""');
+      expect(html).toContain("data-assignee-control");
+      expect(group).toContain('role="radiogroup"');
+      expect(group).toContain(`aria-labelledby="${idPrefix}-assignee-label"`);
+      expect(group).not.toContain("aria-describedby");
+      expect(group).toContain("grid-cols-2");
+      expect(radioInputs(html)[0]).toContain('name="assigneeUserId"');
 
-      expect(optionValues(html)).toEqual([
+      expect(tileValues(html)).toEqual([
         ASSIGNEE_UNASSIGNED,
         ADA.userId,
         AMIR.userId,
       ]);
-      expect(html).toContain("Unassigned");
-      expect(html).toContain(ADA.displayName);
-      expect(html).toContain(AMIR.displayName);
+      expect(tileLabels(html)).toEqual([
+        "Unassigned",
+        ADA.displayName,
+        AMIR.displayName,
+      ]);
       expect(html).not.toContain(SASHA.userId);
       expect(html).not.toContain(CARA.userId);
-      expect(selectedValue(html)).toBe(ASSIGNEE_UNASSIGNED);
+      expect(checkedValue(html)).toBe(ASSIGNEE_UNASSIGNED);
+      for (const input of radioInputs(html)) {
+        expect(enabledTile(input)).toBe(true);
+      }
     }
   });
 
@@ -161,10 +196,12 @@ describe("P-10 assignee control options", () => {
       currentUserId: ADA.userId,
     });
 
-    expect(optionValues(unassigned)).toEqual([ASSIGNEE_UNASSIGNED, ADA.userId]);
+    expect(tileValues(unassigned)).toEqual([ASSIGNEE_UNASSIGNED, ADA.userId]);
     expect(unassigned).not.toContain(AMIR.userId);
-    expect(selectTag(unassigned)).not.toContain('disabled=""');
-    expect(selectedValue(unassigned)).toBe(ASSIGNEE_UNASSIGNED);
+    expect(checkedValue(unassigned)).toBe(ASSIGNEE_UNASSIGNED);
+    for (const input of radioInputs(unassigned)) {
+      expect(enabledTile(input)).toBe(true);
+    }
 
     const own = render({
       role: "agent",
@@ -173,9 +210,11 @@ describe("P-10 assignee control options", () => {
       currentAssignee: ADA,
     });
 
-    expect(optionValues(own)).toEqual([ASSIGNEE_UNASSIGNED, ADA.userId]);
-    expect(selectedValue(own)).toBe(ADA.userId);
-    expect(selectTag(own)).not.toContain('disabled=""');
+    expect(tileValues(own)).toEqual([ASSIGNEE_UNASSIGNED, ADA.userId]);
+    expect(checkedValue(own)).toBe(ADA.userId);
+    for (const input of radioInputs(own)) {
+      expect(enabledTile(input)).toBe(true);
+    }
   });
 
   it("disables an agent on a teammate's ticket with the exact reason", () => {
@@ -187,49 +226,57 @@ describe("P-10 assignee control options", () => {
         value: AMIR.userId,
         currentAssignee: AMIR,
       });
-      const select = selectTag(html);
+      const group = radiogroupTag(html);
 
-      expect(select).toContain('disabled=""');
-      expect(select).toContain(
-        `aria-describedby="${idPrefix}-assignee-reason"`,
-      );
+      expect(group).toContain('aria-describedby="');
+      expect(group).toContain(`aria-describedby="${idPrefix}-assignee-reason"`);
       expect(html).toContain(`id="${idPrefix}-assignee-reason"`);
       expect(text(html)).toContain(AGENT_REASON);
-      expect(optionValues(html)).toEqual([AMIR.userId]);
-      expect(selectedValue(html)).toBe(AMIR.userId);
+      expect(tileValues(html)).toEqual([AMIR.userId]);
+      expect(checkedValue(html)).toBe(AMIR.userId);
+      expect(enabledTile(radioInputs(html)[0] ?? "")).toBe(false);
     }
   });
 
-  it("renders a decorative dropdown chevron beside the select", () => {
+  it("renders no decorative dropdown chevron beside the tiles", () => {
     for (const idPrefix of PREFIXES) {
       const html = render({ idPrefix });
-      const select = selectTag(html);
 
-      expect(html).toMatch(/<svg[^>]*aria-hidden="true"/);
-      expect(html).toContain("pointer-events-none");
-      expect(html).toContain("right-3");
-      expect(select).not.toContain("<svg");
+      expect(html).not.toContain("pointer-events-none");
+      expect(html).not.toContain("right-3");
+      expect(html).not.toContain("<select");
+      expect(html).not.toContain("<option");
     }
   });
 
-  it("shows a current ineligible assignee only as a disabled selected option", () => {
+  it("shows a current ineligible assignee only as a disabled checked tile", () => {
     const html = render({
       value: SASHA.userId,
       currentAssignee: SASHA,
     });
 
-    const ineligible = options(html).find((option) =>
-      option.includes(`value="${SASHA.userId}"`),
+    expect(tileValues(html)).toEqual([
+      ASSIGNEE_UNASSIGNED,
+      ADA.userId,
+      AMIR.userId,
+      SASHA.userId,
+    ]);
+    const ineligible = radioInputs(html).find((input) =>
+      input.includes(`value="${SASHA.userId}"`),
     );
     expect(ineligible).toBeDefined();
     expect(ineligible).toContain('disabled=""');
-    expect(selectedValue(html)).toBe(SASHA.userId);
-    expect(selectTag(html)).not.toContain('disabled=""');
+    expect(checkedValue(html)).toBe(SASHA.userId);
+    for (const input of radioInputs(html)) {
+      if (!input.includes(SASHA.userId)) {
+        expect(enabledTile(input)).toBe(true);
+      }
+    }
   });
 });
 
 describe("P-10 assignee control states", () => {
-  it("disables the select on a staff-list failure without calling the assignee ineligible", () => {
+  it("disables the tiles on a staff-list failure without calling the assignee ineligible", () => {
     for (const idPrefix of PREFIXES) {
       const html = render({
         idPrefix,
@@ -237,13 +284,12 @@ describe("P-10 assignee control states", () => {
         value: AMIR.userId,
         currentAssignee: AMIR,
       });
-      const select = selectTag(html);
+      const group = radiogroupTag(html);
 
-      expect(select).toContain('disabled=""');
-      expect(select).not.toContain("aria-describedby");
-      expect(optionValues(html)).toEqual([AMIR.userId]);
-      expect(options(html)[0]).not.toContain('disabled=""');
-      expect(selectedValue(html)).toBe(AMIR.userId);
+      expect(group).not.toContain("aria-describedby");
+      expect(tileValues(html)).toEqual([AMIR.userId]);
+      expect(enabledTile(radioInputs(html)[0] ?? "")).toBe(false);
+      expect(checkedValue(html)).toBe(AMIR.userId);
       expect(html).toContain("The staff list could not be loaded");
       expect(html).toContain("Nothing has changed. Try again.");
       expect(html).toContain(`href="${REVIEW_HREF}"`);
@@ -252,11 +298,13 @@ describe("P-10 assignee control states", () => {
     }
   });
 
-  it("marks the select busy while a change is pending", () => {
+  it("marks the radiogroup busy while a change is pending without disabling tiles", () => {
     const html = render({ pending: true });
 
-    expect(selectTag(html)).toContain('aria-busy="true"');
-    expect(selectTag(html)).not.toContain('disabled=""');
+    expect(radiogroupTag(html)).toContain('aria-busy="true"');
+    for (const input of radioInputs(html)) {
+      expect(enabledTile(input)).toBe(true);
+    }
   });
 
   it("renders the generic failure and ineligible notices verbatim", () => {
@@ -265,7 +313,9 @@ describe("P-10 assignee control states", () => {
 
       expect(html).toContain(notice.title);
       expect(html).toContain(notice.body);
-      expect(selectTag(html)).not.toContain('disabled=""');
+      for (const input of radioInputs(html)) {
+        expect(enabledTile(input)).toBe(true);
+      }
     }
   });
 
@@ -275,33 +325,36 @@ describe("P-10 assignee control states", () => {
     expect(html).toContain(EXPIRED.title);
     expect(html).toContain("Sign in");
     expect(text(html)).toContain(`href="${SIGN_IN_HREF}"`);
-    expect(selectTag(html)).not.toContain('disabled=""');
+    for (const input of radioInputs(html)) {
+      expect(enabledTile(input)).toBe(true);
+    }
   });
 
-  it("disables the select on a stale conflict and links a full reload", () => {
+  it("disables every tile on a stale conflict and links a full reload", () => {
     const html = render({ error: CONFLICT });
 
     expect(html).toContain(CONFLICT.title);
     expect(html).toContain(CONFLICT.body);
-    expect(selectTag(html)).toContain('disabled=""');
+    for (const input of radioInputs(html)) {
+      expect(enabledTile(input)).toBe(false);
+    }
     expect(text(html)).toContain(`href="${REVIEW_HREF}"`);
     expect(html).toContain(">Review the latest<");
   });
 
-  it("resets the controlled value to the accepted assignee after an error", () => {
+  it("resets the checked tile to the accepted assignee after an error", () => {
     const html = render({
       value: ADA.userId,
       currentAssignee: ADA,
       error: FAILURE,
     });
 
-    expect(selectedValue(html)).toBe(ADA.userId);
-    const accepted = options(html).find((option) =>
-      option.includes(`value="${ADA.userId}"`),
+    expect(checkedValue(html)).toBe(ADA.userId);
+    const accepted = radioInputs(html).find((input) =>
+      input.includes(`value="${ADA.userId}"`),
     );
     expect(accepted).toBeDefined();
-    expect(accepted).not.toContain('disabled=""');
-    expect(selectTag(html)).not.toContain('disabled=""');
+    expect(enabledTile(accepted ?? "")).toBe(true);
   });
 
   it("keeps one persistent polite status and announces only a change", () => {
@@ -342,10 +395,7 @@ describe("P-10 assignee control states", () => {
           statusControl: createElement(StatusControl, {
             idPrefix,
             value: TICKET.status,
-            options: [
-              TICKET.status,
-              ...nextStatusesForStaff(TICKET.status),
-            ].map((value) => ({ value, label: QUEUE_STATUS[value].label })),
+            options: statusTileOptions(TICKET.status),
             reviewHref: REVIEW_HREF,
             signInHref: SIGN_IN_HREF,
           }),
@@ -367,18 +417,26 @@ describe("P-10 assignee control states", () => {
       expect(body).toContain(`aria-labelledby="${idPrefix}-assignee-label"`);
       expect(body).not.toContain(`id="${idPrefix}-assignee-reason"`);
 
-      const priority = new RegExp(
-        `<select[^>]*aria-labelledby="${idPrefix}-priority-label"[^>]*>[\\s\\S]*?</select>`,
+      const priorityGroup = new RegExp(
+        `<div[^>]*role="radiogroup"[^>]*aria-labelledby="${idPrefix}-priority-label"[^>]*>[\\s\\S]*?</div>`,
       ).exec(body)?.[0];
-      const status = new RegExp(
-        `<select[^>]*aria-labelledby="${idPrefix}-status-label"[^>]*>[\\s\\S]*?</select>`,
+      const statusGroup = new RegExp(
+        `<div[^>]*role="radiogroup"[^>]*aria-labelledby="${idPrefix}-status-label"[^>]*>[\\s\\S]*?</div>`,
       ).exec(body)?.[0];
-      expect(priority).not.toBe("");
-      expect(priority).not.toContain('disabled=""');
-      expect(priority).not.toContain("aria-describedby");
-      expect(status).not.toBe("");
-      expect(status).not.toContain('disabled=""');
-      expect(status).not.toContain("aria-describedby");
+      expect(priorityGroup).toBeDefined();
+      expect(priorityGroup).not.toContain('disabled=""');
+      expect(priorityGroup).not.toContain("aria-describedby");
+      expect(statusGroup).toBeDefined();
+      // The waiting-for-customer ticket can still move to its staff-legal
+      // next statuses; only the illegal tiles are disabled.
+      const statusDisabled = [
+        ...(statusGroup ?? "").matchAll(/<input[^>]*type="radio"[^>]*>/g),
+      ]
+        .map((match) => match[0])
+        .filter((input) => /\bdisabled=""/.test(input))
+        .map((input) => /value="([^"]*)"/.exec(input)?.[1] ?? "");
+      expect(statusDisabled).toEqual(["in_progress", "closed"]);
+      expect(statusGroup).not.toContain("aria-describedby");
       expect(body).not.toContain(
         "Changing the priority arrives in a later release.",
       );
@@ -387,6 +445,7 @@ describe("P-10 assignee control states", () => {
       );
       expect(body).not.toContain(`id="${idPrefix}-priority-reason"`);
       expect(body).not.toContain(`id="${idPrefix}-status-reason"`);
+      expect(body).toContain(">1 request<");
     }
   });
 });

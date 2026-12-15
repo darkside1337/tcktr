@@ -1,8 +1,11 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { Badge } from "../../../components/ui/badge";
 import { formatRelativeTime } from "../../../lib/time/relative-time";
 import { MessageEntry } from "../../conversations/components/message-entry";
+import { BackToRequests } from "../components/back-to-requests";
+import { QueueRow } from "../components/queue-row";
 import { RequestClosedNotice } from "../components/request-closed-notice";
 import { RequestComposer } from "../components/request-composer";
 import { RequestDetailLoading } from "../components/request-detail-loading";
@@ -108,32 +111,65 @@ describe("P-09 request states", () => {
 });
 
 describe("P-11 request detail states", () => {
-  it("renders the pinned closed notice with the S-05 copy", () => {
-    const html = renderToStaticMarkup(createElement(RequestClosedNotice));
+  it("renders the pinned closed notice as one sentence with a new-request secondary", () => {
+    const html = renderToStaticMarkup(
+      createElement(RequestClosedNotice, {
+        newRequestHref: "/o/org/tickets/new",
+      }),
+    );
 
     expect(html).toContain("data-request-closed-notice");
-    expect(html).toContain("This request is closed");
-    expect(html).toContain("Staff can reopen it.");
+    expect(html).toContain(
+      "This request is closed. A member of the Northwind team can reopen it for you if you need more help.",
+    );
+    expect(html).toContain("Start a new request");
+    expect(html).toContain('href="/o/org/tickets/new"');
+    expect(html).toContain("bg-secondary");
     expect(html).toContain("rounded-xl");
     expect(html).toContain("border");
     expect(html).toContain("bg-muted");
     expect(html).toContain("p-4");
+    expect(html).not.toContain("Staff can reopen it.");
     expect(html).not.toContain("Replies arrive in a later release.");
-    expect(html).not.toContain("Start a new request");
     expect(html).not.toContain("data-request-composer");
+
+    // Backwards compatible: a caller that passes no href still gets the panel.
+    const bare = renderToStaticMarkup(createElement(RequestClosedNotice));
+    expect(bare).toContain("This request is closed.");
+    expect(bare).not.toContain("Start a new request");
+
+    const named = renderToStaticMarkup(
+      createElement(RequestClosedNotice, {
+        organizationName: "Acme",
+        newRequestHref: "/o/acme/tickets/new",
+      }),
+    );
+    expect(named).toContain(
+      "This request is closed. A member of the Acme team can reopen it for you if you need more help.",
+    );
   });
 
-  it("renders the resolved warning as the band above the composer", () => {
+  it("renders the resolved warning as one sentence naming the organisation", () => {
     const html = renderToStaticMarkup(createElement(ResolvedWarning));
 
     expect(html).toContain("data-resolved-warning");
-    expect(html).toContain("Replying reopens this request");
-    expect(html).toContain("Your reply moves it back to Open.");
+    expect(html).toContain(
+      "Sending a reply reopens this request. Northwind will see it as open again.",
+    );
+    expect(html).not.toContain("Replying reopens this request");
+    expect(html).not.toContain("Your reply moves it back to Open.");
     expect(html).toContain("min-h-11");
     expect(html).toContain("rounded-xl");
     expect(html).toContain("bg-muted");
     expect(html).toContain("<svg");
     expect(html).not.toContain("data-request-composer");
+
+    const named = renderToStaticMarkup(
+      createElement(ResolvedWarning, { organizationName: "Acme" }),
+    );
+    expect(named).toContain(
+      "Sending a reply reopens this request. Acme will see it as open again.",
+    );
   });
 
   it("renders the live composer as the footer section with one action row", () => {
@@ -143,13 +179,17 @@ describe("P-11 request detail states", () => {
     expect(html).toContain("border-t");
     expect(html).not.toContain("rounded-xl");
     expect(html).not.toContain("bg-card");
-    expect(html).toContain("Write a reply");
+    expect(html).toContain('for="reply-body"');
+    expect(html).toContain(">Reply</label>");
+    expect(html).toContain('placeholder="Write your message"');
+    expect(html).not.toContain("Write a reply");
     expect(html).toContain("Send reply");
     expect(html).toContain("data-composer-actions");
     expect(html).toContain("max-sm:w-full");
     expect(html).toContain("pointer:coarse");
-    expect(html).toContain("Add files");
-    expect(html).toContain("Up to 5 files, 10 MB each, 25 MB combined.");
+    expect(html).toContain("Add attachment");
+    expect(html).not.toContain("Add files");
+    expect(html).toContain("Up to 5 files, 10 MB each, 25 MB in total.");
     expect(html).toContain('type="file"');
     expect(html).toContain("multiple");
     expect(html).not.toContain('type="hidden"');
@@ -184,7 +224,7 @@ describe("P-11 request detail states", () => {
       'href="/api/attachments/11111111-1111-4111-8111-111111111111/download"',
     );
     expect(html.indexOf("Here is the export.")).toBeLessThan(
-      html.indexOf("Download export.csv (512 B)"),
+      html.indexOf("Download export.csv 512 B"),
     );
   });
 
@@ -198,11 +238,15 @@ describe("P-11 request detail states", () => {
     expect(send).toContain('disabled=""');
     expect(send).toContain("Send reply");
     expect(send).not.toContain("Sending reply");
+    // Held uses the muted-outline variant, not the primary disabled fill.
+    expect(send).toContain("text-muted-foreground");
+    expect(send).toContain("border-input");
+    expect(send).not.toContain("bg-primary");
     expect(html).toContain('id="reply-body"');
     expect(html).not.toContain("aria-disabled");
   });
 
-  it("renders a passed notice in the slot between the field and actions", () => {
+  it("renders a passed notice above the field, leading the composer", () => {
     const html = renderToStaticMarkup(
       createElement(RequestComposer, {
         notice: createElement("span", { "data-testid": "notice" }, "Notice"),
@@ -210,7 +254,7 @@ describe("P-11 request detail states", () => {
     );
 
     expect(html).toContain('data-testid="notice"');
-    expect(html.indexOf("Notice")).toBeGreaterThan(
+    expect(html.indexOf("Notice")).toBeLessThan(
       html.indexOf('id="reply-body"'),
     );
     expect(html.indexOf("Notice")).toBeLessThan(
@@ -218,20 +262,75 @@ describe("P-11 request detail states", () => {
     );
   });
 
-  it("renders the status as a bordered pill with the current tone", () => {
+  it("renders the status as a dot-and-word pill with the current tone", () => {
     const html = renderToStaticMarkup(
       createElement(RequestStatusBadge, { status: "waiting_for_customer" }),
     );
 
     expect(html).toContain("Waiting for you");
     expect(html).toContain("rounded-full");
-    expect(html).toContain("border-current");
+    expect(html).toContain("size-1.5");
+    expect(html).toContain("bg-current");
+    expect(html).toContain("aria-hidden");
+    expect(html).toContain("border-transparent");
+    expect(html).toContain("bg-transparent");
     expect(html).toContain("text-status-waiting-for-customer");
-    expect(html).not.toContain("bg-current");
-    expect(html).not.toContain("aria-hidden");
+    expect(html).not.toContain("border-current");
+    expect(html).not.toContain("border-border");
   });
 
-  it("renders the subject h1, key, customer status and absolute times", () => {
+  it("renders the shared Badge status variant without a bordered chip", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        Badge,
+        { variant: "status", className: "text-status-open" },
+        createElement("span", {
+          "aria-hidden": "true",
+          className: "size-1.5 rounded-full bg-current",
+        }),
+        "Open",
+      ),
+    );
+
+    expect(html).toContain("Open");
+    expect(html).toContain("bg-transparent");
+    expect(html).toContain("border-transparent");
+    expect(html).not.toContain("bg-muted");
+    expect(html).not.toContain("border-border");
+  });
+
+  it("renders the urgent priority as a filled circle, other glyphs unchanged", () => {
+    const base = {
+      id: "11111111-1111-4111-8111-111111111111",
+      number: 7,
+      subject: "Invoice question",
+      status: "open" as const,
+      assigneeDisplayName: null,
+      updatedAt: "2026-12-08T11:48:00.000Z",
+    };
+    const urgent = renderToStaticMarkup(
+      createElement(QueueRow, {
+        ticket: { ...base, priority: "urgent" as const },
+        href: "/o/org/tickets/7",
+      }),
+    );
+
+    expect(urgent).toContain("Urgent");
+    expect(urgent).toContain('fill="currentColor"');
+    expect(urgent).toContain("data-priority-glyph");
+    expect(urgent).not.toContain("lucide-alert-triangle");
+
+    const high = renderToStaticMarkup(
+      createElement(QueueRow, {
+        ticket: { ...base, priority: "high" as const },
+        href: "/o/org/tickets/7",
+      }),
+    );
+    expect(high).toContain("High");
+    expect(high).toContain("lucide-arrow-up");
+  });
+
+  it("renders the subject h1, key, customer status and a single Requested line", () => {
     const html = renderToStaticMarkup(
       createElement(TicketHead, {
         ticket: {
@@ -258,8 +357,21 @@ describe("P-11 request detail states", () => {
     expect(html.indexOf("data-request-status-badge")).toBeLessThan(
       html.indexOf("<h1"),
     );
+    expect(html).toContain("Requested");
     expect(html).toContain('dateTime="2026-12-01T09:05:00.000Z"');
-    expect(html).toContain('dateTime="2026-12-08T11:48:00.000Z"');
+    expect(html).not.toContain('dateTime="2026-12-08T11:48:00.000Z"');
+    expect(html).not.toContain("Opened");
+    expect(html).not.toContain("Updated");
+  });
+
+  it("renders the customer back link as My requests to the request list", () => {
+    const html = renderToStaticMarkup(
+      createElement(BackToRequests, { organizationSlug: "org" }),
+    );
+
+    expect(html).toContain("My requests");
+    expect(html).not.toContain("Back to your requests");
+    expect(html).toContain('href="/o/org/tickets"');
   });
 
   it("renders one public message at the 660 measure with an avatar and a deleted author name", () => {
@@ -317,11 +429,12 @@ describe("P-11 request detail states", () => {
 });
 
 describe("P-12 create states", () => {
-  it("renders the create head with the attachment limits", () => {
+  it("renders the create head with its lead and no limits line", () => {
     const html = renderToStaticMarkup(createElement(RequestHead));
 
     expect(html).toContain("<h1");
     expect(html).toContain("New request");
-    expect(html).toContain("Up to 5 files, 10 MB each, 25 MB combined.");
+    expect(html).toContain("Tell us what is happening and we will reply here.");
+    expect(html).not.toContain("Up to 5 files");
   });
 });

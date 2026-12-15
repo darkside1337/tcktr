@@ -7,20 +7,32 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
+  ATTACHMENT_ADD_ATTACHMENT_LABEL,
   ATTACHMENT_ADD_LABEL,
+  ATTACHMENT_ATTACH_FILE_LABEL,
+  ATTACHMENT_CHOOSE_FILES_LABEL,
+  ATTACHMENT_DROPZONE_HINT,
+  ATTACHMENT_DROPZONE_LABEL,
   ATTACHMENT_HELD_HELPER,
   ATTACHMENT_LIMITS_COPY,
+  ATTACHMENT_LIMITS_WITH_TYPES_COPY,
   ATTACHMENT_REMOVE_FAILED_COPY,
   ATTACHMENT_REMOVE_LABEL,
   ATTACHMENT_RETRY_LABEL,
   ATTACHMENT_SESSION_EXPIRED_COPY,
+  ATTACHMENT_TOO_LARGE_TAG,
+  ATTACHMENT_TYPES_COPY,
   ATTACHMENT_UPLOADED_LABEL,
   ATTACHMENT_UPLOAD_FAILED_COPY,
   attachmentDownloadHref,
   attachmentDownloadLabel,
+  attachmentRejectionLine,
   attachmentRejectionNotice,
+  attachmentRejectionTag,
+  attachmentSizeRejectionLine,
   attachmentUploadedAnnouncement,
   formatAttachmentSize,
+  formatUploadProgress,
   formatUploadingSummary,
 } from "../components/attachment-copy";
 import {
@@ -99,9 +111,21 @@ function allElements(
 describe("attachment copy contract", () => {
   it("uses the exact limits, control and summary copy", () => {
     expect(ATTACHMENT_LIMITS_COPY).toBe(
-      "Up to 5 files, 10 MB each, 25 MB combined.",
+      "Up to 5 files, 10 MB each, 25 MB in total.",
+    );
+    expect(ATTACHMENT_TYPES_COPY).toBe(
+      "PNG, JPEG, WebP, GIF, PDF, TXT, CSV or MD.",
+    );
+    expect(ATTACHMENT_LIMITS_WITH_TYPES_COPY).toBe(
+      "Up to 5 files, 10 MB each, 25 MB in total. PNG, JPEG, WebP, GIF, PDF, TXT, CSV or MD.",
     );
     expect(ATTACHMENT_ADD_LABEL).toBe("Add files");
+    expect(ATTACHMENT_CHOOSE_FILES_LABEL).toBe("Choose files");
+    expect(ATTACHMENT_ATTACH_FILE_LABEL).toBe("Attach file");
+    expect(ATTACHMENT_ADD_ATTACHMENT_LABEL).toBe("Add attachment");
+    expect(ATTACHMENT_DROPZONE_LABEL).toBe("Attachments (optional)");
+    expect(ATTACHMENT_DROPZONE_HINT).toBe("Drop files here or choose files");
+    expect(ATTACHMENT_TOO_LARGE_TAG).toBe("Too large");
     expect(ATTACHMENT_REMOVE_LABEL).toBe("Remove");
     expect(ATTACHMENT_RETRY_LABEL).toBe("Try again");
     expect(ATTACHMENT_UPLOADED_LABEL).toBe("Uploaded");
@@ -112,7 +136,7 @@ describe("attachment copy contract", () => {
     expect(formatUploadingSummary(1)).toBe("Uploading 1 file");
     expect(formatUploadingSummary(2)).toBe("Uploading 2 files");
     expect(attachmentDownloadLabel("report.pdf", "1.5 KB")).toBe(
-      "Download report.pdf (1.5 KB)",
+      "Download report.pdf 1.5 KB",
     );
     expect(attachmentUploadedAnnouncement("report.pdf")).toBe(
       "report.pdf uploaded",
@@ -160,6 +184,26 @@ describe("attachment copy contract", () => {
     expect(ATTACHMENT_REMOVE_FAILED_COPY).toBe(
       "The file could not be removed. Try again.",
     );
+  });
+
+  it("builds the frame size-rejection line and tag, keeping other reasons generic", () => {
+    expect(
+      attachmentSizeRejectionLine("contract-scan.pdf", 14 * 1024 * 1024),
+    ).toBe("contract-scan.pdf is 14 MB. Each file must be 10 MB or less.");
+    expect(
+      attachmentRejectionLine("size", "contract-scan.pdf", 14 * 1024 * 1024),
+    ).toBe("contract-scan.pdf is 14 MB. Each file must be 10 MB or less.");
+    expect(attachmentRejectionLine("type", "bad.zip", 9000)).toBe(
+      attachmentRejectionNotice("type"),
+    );
+    expect(attachmentRejectionTag("size")).toBe(ATTACHMENT_TOO_LARGE_TAG);
+    expect(attachmentRejectionTag("type")).toBeUndefined();
+    expect(attachmentRejectionTag("quota")).toBeUndefined();
+  });
+
+  it("formats loaded-of-total progress text", () => {
+    expect(formatUploadProgress(1536, 3072)).toBe("1.5 KB of 3 KB");
+    expect(formatUploadProgress(0, 1024)).toBe("0 B of 1 KB");
   });
 
   it("formats sizes deterministically at the 1024-based boundaries", () => {
@@ -249,9 +293,8 @@ describe("AttachmentField", () => {
     expect(html).toContain('aria-valuemax="100"');
     expect(html).toContain('aria-valuetext="42%"');
     expect(html).toContain("42%");
-    expect(html.indexOf("Uploading report.pdf")).toBeLessThan(
-      html.indexOf("42%"),
-    );
+    expect(html).toContain("data-attachment-summary");
+    expect(html).not.toContain("break-all");
     expect(html).toMatch(/<progress[^>]*value="42"[^>]*max="100"/);
     expect(html).toContain('aria-valuenow="100"');
     expect(html).toContain('aria-valuetext="100%"');
@@ -269,23 +312,23 @@ describe("AttachmentField", () => {
     expect(html).not.toContain("Uploading 1 files");
   });
 
-  it("renders uploaded rows with size, name wrapping and filename-scoped remove", () => {
-    const html = renderToStaticMarkup(
-      field({
-        files: [
-          uploadedRow(
-            baseRow({ key: "done", name: "report.pdf", sizeBytes: 1536 }),
-            uploadedSummary(),
-          ),
-        ],
-      }),
+  it("renders uploaded rows flat with truncated name, size, green check and filename-scoped remove", () => {
+    const done = uploadedRow(
+      baseRow({ key: "done", name: "report.pdf", sizeBytes: 1536 }),
+      uploadedSummary(),
     );
+    const html = renderToStaticMarkup(field({ files: [done] }));
 
+    expect(done.loadedBytes).toBe(1536);
+    expect(done.reason).toBeUndefined();
     expect(html).toContain("report.pdf");
     expect(html).toContain("1.5 KB");
     expect(html).toContain("min-w-0");
-    expect(html).toContain("break-all");
-    expect(html).toContain(ATTACHMENT_UPLOADED_LABEL);
+    expect(html).toContain("truncate");
+    expect(html).not.toContain("break-all");
+    expect(html).not.toContain("rounded-lg border");
+    expect(html).toContain(`✓ ${ATTACHMENT_UPLOADED_LABEL}`);
+    expect(html).toContain("text-success");
     expect(html).toContain(`aria-label="Remove report.pdf"`);
     expect(html).toContain(`>${ATTACHMENT_REMOVE_LABEL}<`);
     expect(html).not.toContain("Try again");
@@ -314,12 +357,21 @@ describe("AttachmentField", () => {
       expect(row.attachmentId).toBeUndefined();
       expect(row.retryable).toBe(false);
       expect(row.busy).toBe(false);
+      expect(row.reason).toBe(reason);
+      expect(row.loadedBytes).toBe(0);
       expect(row.notice).toBe(attachmentRejectionNotice(reason));
 
       const html = renderToStaticMarkup(field({ files: [row] }));
       expect(html).toContain(
-        attachmentRejectionNotice(reason).replaceAll("'", "&#x27;"),
+        attachmentRejectionLine(reason, row.name, row.sizeBytes).replaceAll(
+          "'",
+          "&#x27;",
+        ),
       );
+      if (reason === "size") {
+        expect(html).toContain(ATTACHMENT_TOO_LARGE_TAG);
+        expect(html).toContain("data-attachment-rejection");
+      }
       expect(html).toContain(`aria-label="Remove report.pdf"`);
       expect(html).not.toContain("Try again");
       expect(html).not.toContain(ATTACHMENT_UPLOADED_LABEL);
@@ -335,6 +387,8 @@ describe("AttachmentField", () => {
 
     expect(failed.status).toBe("rejected");
     expect(failed.retryable).toBe(true);
+    expect(failed.reason).toBeUndefined();
+    expect(failed.loadedBytes).toBe(0);
     expect(failed.notice).toBe(ATTACHMENT_UPLOAD_FAILED_COPY);
     expect(failed.attachmentId).toBe("22222222-2222-4222-8222-222222222222");
     expect(hiddenAttachmentIds([failed])).toEqual([]);
@@ -376,6 +430,8 @@ describe("AttachmentField", () => {
 
     expect(failed.status).toBe("rejected");
     expect(failed.progress).toBe(0);
+    expect(failed.loadedBytes).toBe(0);
+    expect(failed.reason).toBeUndefined();
     expect(failed.retryable).toBe(true);
     expect(failed.busy).toBe(false);
     expect(failed.notice).toBe(ATTACHMENT_REMOVE_FAILED_COPY);
@@ -499,6 +555,332 @@ describe("AttachmentField", () => {
   });
 });
 
+describe("AttachmentField variants", () => {
+  it("renders the P-12 dropzone empty with label, limits+types, glyph, hint and Choose files pill", () => {
+    const html = renderToStaticMarkup(
+      field({ variant: "dropzone", showLimits: true }),
+    );
+
+    expect(html).toContain('data-variant="dropzone"');
+    expect(html).toContain(ATTACHMENT_DROPZONE_LABEL);
+    expect(html).toContain(ATTACHMENT_LIMITS_WITH_TYPES_COPY);
+    expect(html).toContain("data-attachment-dropzone");
+    expect(html).toContain("border-dashed");
+    expect(html).toContain("border-control");
+    expect(html).toContain("<svg");
+    expect(html).toContain(ATTACHMENT_DROPZONE_HINT);
+    expect(html).toContain(ATTACHMENT_CHOOSE_FILES_LABEL);
+    expect(html).toContain('for="field-input"');
+    expect(html).toContain('aria-label="Choose files"');
+
+    const unlabelled = renderToStaticMarkup(
+      field({ variant: "dropzone", label: null }),
+    );
+    expect(unlabelled).not.toContain(ATTACHMENT_DROPZONE_LABEL);
+  });
+
+  it("keeps the dropzone for files, turns it error-pink for a size rejection, and hides it while uploading", () => {
+    const tooLarge = rejectedRow(
+      baseRow({
+        key: "big",
+        name: "contract-scan.pdf",
+        sizeBytes: 14 * 1024 * 1024,
+      }),
+      "size",
+    );
+    const filesHtml = renderToStaticMarkup(
+      field({ variant: "dropzone", files: [tooLarge] }),
+    );
+    expect(filesHtml).toContain("data-attachment-dropzone");
+    expect(filesHtml).toContain("border-error");
+    expect(filesHtml).toContain(
+      "contract-scan.pdf is 14 MB. Each file must be 10 MB or less.",
+    );
+    expect(filesHtml).toContain(ATTACHMENT_TOO_LARGE_TAG);
+    expect(filesHtml.indexOf("data-attachment-rejection")).toBeLessThan(
+      filesHtml.indexOf("data-attachment-file"),
+    );
+
+    const uploadingHtml = renderToStaticMarkup(
+      field({
+        variant: "dropzone",
+        files: [
+          baseRow({
+            key: "wip",
+            name: "contract-scan.pdf",
+            sizeBytes: 10 * 1024 * 1024,
+            loadedBytes: Math.round(5.95 * 1024 * 1024),
+            progress: 60,
+          }),
+        ],
+      }),
+    );
+    expect(uploadingHtml).not.toContain("data-attachment-dropzone");
+    // The uploading summary is the visible focus target while the dropzone
+    // is unmounted, so focus never lands on the sr-only input invisibly.
+    const summaryTag =
+      /<p[^>]*data-attachment-summary[^>]*>/.exec(uploadingHtml)?.[0] ?? "";
+    expect(summaryTag).toContain('tabindex="-1"');
+    expect(summaryTag).toContain("focus:outline-2");
+    expect(uploadingHtml).toContain("Uploading 1 file");
+    expect(uploadingHtml).toContain("60%");
+    expect(uploadingHtml).toContain(
+      formatUploadProgress(Math.round(5.95 * 1024 * 1024), 10 * 1024 * 1024),
+    );
+    expect(uploadingHtml).toContain("text-right");
+    // Quiet Remove stays during upload so abort-on-remove remains reachable.
+    expect(uploadingHtml).toContain('aria-label="Remove contract-scan.pdf"');
+  });
+
+  it("defers focus after Remove until the removal renders, then falls back dropzone input, summary, composer input", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    try {
+      const runScenario = (options: {
+        variant: "dropzone" | "composer";
+        afterDropzone: boolean;
+        afterSummary: boolean;
+      }) => {
+        const summary = { focus: vi.fn() };
+        const input = { focus: vi.fn() };
+        const postRemoval = {
+          dropzone: false,
+          summary: true as boolean,
+        };
+        const fieldElement = {
+          querySelector(selector: string) {
+            if (selector.includes("data-attachment-dropzone")) {
+              return postRemoval.dropzone ? {} : null;
+            }
+            if (selector.includes("data-attachment-summary")) {
+              return postRemoval.summary ? summary : null;
+            }
+            if (selector.includes('input[type="file"]')) {
+              return input;
+            }
+            return null;
+          },
+        };
+        const onRemove = vi.fn();
+        const tree = AttachmentField({
+          idPrefix: "field",
+          variant: options.variant,
+          files: [baseRow({ name: "report.pdf", progress: 10 })],
+          onRemove,
+        });
+        const removeButton = allElements(tree).find(
+          (element) =>
+            (element.props as Record<string, unknown>)["aria-label"] ===
+            "Remove report.pdf",
+        );
+        const onClick = (
+          removeButton?.props as Record<string, unknown> | undefined
+        )?.onClick as ((event: unknown) => void) | undefined;
+        expect(onClick).toBeDefined();
+
+        onClick?.({
+          currentTarget: { closest: () => fieldElement },
+        });
+        expect(onRemove).toHaveBeenCalledWith("row-1");
+        // No synchronous focus: the removal render has not happened yet.
+        expect(summary.focus).not.toHaveBeenCalled();
+        expect(input.focus).not.toHaveBeenCalled();
+
+        postRemoval.dropzone = options.afterDropzone;
+        postRemoval.summary = options.afterSummary;
+        for (const frame of frames.splice(0)) frame(0);
+
+        return { summary, input };
+      };
+
+      // Sole uploading row on P-12: the dropzone remounts and the summary
+      // unmounts, so focus lands on the dropzone's input, not <body>.
+      const dropzone = runScenario({
+        variant: "dropzone",
+        afterDropzone: true,
+        afterSummary: false,
+      });
+      expect(dropzone.input.focus).toHaveBeenCalledTimes(1);
+      expect(dropzone.summary.focus).not.toHaveBeenCalled();
+
+      // Other rows still uploading: the summary persists as focus target.
+      const remaining = runScenario({
+        variant: "dropzone",
+        afterDropzone: false,
+        afterSummary: true,
+      });
+      expect(remaining.summary.focus).toHaveBeenCalledTimes(1);
+      expect(remaining.input.focus).not.toHaveBeenCalled();
+
+      // Sole uploading composer row: no dropzone, summary gone, so the
+      // composer trigger's input takes focus via its peer ring.
+      const composer = runScenario({
+        variant: "composer",
+        afterDropzone: false,
+        afterSummary: false,
+      });
+      expect(composer.input.focus).toHaveBeenCalledTimes(1);
+      expect(composer.summary.focus).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("waits for a server-backed Remove promise to settle before deciding focus, on resolve and on reject", async () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    try {
+      const runAsyncScenario = async (options: {
+        variant: "dropzone" | "composer";
+        settle: "resolve" | "reject";
+        afterDropzone: boolean;
+        afterSummary: boolean;
+      }) => {
+        const summary = { focus: vi.fn() };
+        const input = { focus: vi.fn() };
+        const postRemoval = {
+          dropzone: false,
+          summary: true as boolean,
+        };
+        const fieldElement = {
+          querySelector(selector: string) {
+            if (selector.includes("data-attachment-dropzone")) {
+              return postRemoval.dropzone ? {} : null;
+            }
+            if (selector.includes("data-attachment-summary")) {
+              return postRemoval.summary ? summary : null;
+            }
+            if (selector.includes('input[type="file"]')) {
+              return input;
+            }
+            return null;
+          },
+        };
+        let resolveRemove: () => void = () => {};
+        let rejectRemove: (error: Error) => void = () => {};
+        const removal = new Promise<void>((resolve, reject) => {
+          resolveRemove = resolve;
+          rejectRemove = reject;
+        });
+        const onRemove = vi.fn(() => removal);
+        const tree = AttachmentField({
+          idPrefix: "field",
+          variant: options.variant,
+          files: [baseRow({ name: "report.pdf", progress: 10 })],
+          onRemove,
+        });
+        const removeButton = allElements(tree).find(
+          (element) =>
+            (element.props as Record<string, unknown>)["aria-label"] ===
+            "Remove report.pdf",
+        );
+        const onClick = (
+          removeButton?.props as Record<string, unknown> | undefined
+        )?.onClick as ((event: unknown) => void) | undefined;
+        expect(onClick).toBeDefined();
+
+        onClick?.({
+          currentTarget: { closest: () => fieldElement },
+        });
+        expect(onRemove).toHaveBeenCalledWith("row-1");
+        // The server removal is still in flight: deciding on the next frame
+        // would focus the summary that unmounts when the removal lands.
+        expect(frames).toHaveLength(0);
+        expect(summary.focus).not.toHaveBeenCalled();
+        expect(input.focus).not.toHaveBeenCalled();
+
+        // The settled render is the tree the decision must read.
+        postRemoval.dropzone = options.afterDropzone;
+        postRemoval.summary = options.afterSummary;
+        if (options.settle === "resolve") {
+          resolveRemove();
+        } else {
+          rejectRemove(new Error("remove failed"));
+        }
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(frames).toHaveLength(1);
+        for (const frame of frames.splice(0)) frame(0);
+
+        return { summary, input };
+      };
+
+      // Sole uploading row removed server-side on P-12: settle, then the
+      // remounted dropzone input takes focus instead of the dead summary.
+      const dropzone = await runAsyncScenario({
+        variant: "dropzone",
+        settle: "resolve",
+        afterDropzone: true,
+        afterSummary: false,
+      });
+      expect(dropzone.input.focus).toHaveBeenCalledTimes(1);
+      expect(dropzone.summary.focus).not.toHaveBeenCalled();
+
+      // Other rows still uploading after the settle: summary stays target.
+      const remaining = await runAsyncScenario({
+        variant: "dropzone",
+        settle: "resolve",
+        afterDropzone: false,
+        afterSummary: true,
+      });
+      expect(remaining.summary.focus).toHaveBeenCalledTimes(1);
+      expect(remaining.input.focus).not.toHaveBeenCalled();
+
+      // A failed server removal turns the row rejected and unmounts the
+      // summary; the composer trigger input takes focus on settle too.
+      const composer = await runAsyncScenario({
+        variant: "composer",
+        settle: "reject",
+        afterDropzone: false,
+        afterSummary: false,
+      });
+      expect(composer.input.focus).toHaveBeenCalledTimes(1);
+      expect(composer.summary.focus).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("renders quiet composer triggers with surface labels and keeps the trigger while uploading", () => {
+    for (const label of [
+      ATTACHMENT_ATTACH_FILE_LABEL,
+      ATTACHMENT_ADD_ATTACHMENT_LABEL,
+    ]) {
+      const html = renderToStaticMarkup(
+        field({ variant: "composer", addLabel: label, showLimits: true }),
+      );
+      expect(html).toContain('data-variant="composer"');
+      expect(html).toContain(label);
+      expect(html).toContain('for="field-input"');
+      expect(html).toContain(ATTACHMENT_LIMITS_COPY);
+      expect(html).not.toContain(ATTACHMENT_TYPES_COPY);
+      expect(html).not.toContain("data-attachment-dropzone");
+    }
+
+    const uploading = renderToStaticMarkup(
+      field({
+        variant: "composer",
+        addLabel: ATTACHMENT_ATTACH_FILE_LABEL,
+        files: [baseRow({ name: "report.pdf", progress: 10 })],
+      }),
+    );
+    expect(uploading).toContain(ATTACHMENT_ATTACH_FILE_LABEL);
+    expect(uploading).toContain("Uploading 1 file");
+  });
+
+  it("defaults to the legacy composer trigger for existing consumers", () => {
+    const html = renderToStaticMarkup(field());
+    expect(html).toContain('data-variant="composer"');
+    expect(html).toContain(ATTACHMENT_ADD_LABEL);
+  });
+});
+
 describe("held submit helpers", () => {
   it("associates the P-11 send button with the held helper while uploading", () => {
     const html = renderToStaticMarkup(
@@ -547,12 +929,21 @@ describe("AttachmentRow", () => {
     expect(html).toContain(
       'href="/api/attachments/11111111-1111-4111-8111-111111111111/download"',
     );
-    expect(html).toContain(
-      'aria-label="Download quarterly report.pdf (1.5 KB)"',
-    );
+    expect(html).toContain('aria-label="Download quarterly report.pdf 1.5 KB"');
     expect(html).toContain("quarterly report.pdf");
     expect(html).toContain("1.5 KB");
-    expect(html).toContain(">(1.5 KB)</span>");
+    expect(html).toContain(">1.5 KB</span>");
+    expect(html).not.toContain(">(1.5 KB)</span>");
+    // An explicit whitespace text node separates name and size in the
+    // visible text, so axe's tokenised visible text matches the
+    // `Download {name} {size}` accessible name (no merged `pdf1` token).
+    expect(html).toMatch(
+      /quarterly report\.pdf<\/span> <span[^>]*>1\.5 KB<\/span>/,
+    );
+    expect(html).toContain("truncate");
+    expect(html).not.toContain("break-all");
+    expect(html).not.toContain("rounded-lg border");
+    expect(html).toContain("<svg");
     expect(html).not.toContain("secret/path.pdf");
     expect(html).not.toContain("storagePath");
     expect(html).not.toContain("storage_path");
@@ -583,12 +974,12 @@ describe("message attachment rows", () => {
         }),
       );
 
-      expect(html).toContain('aria-label="Download reply.pdf (512 B)"');
+      expect(html).toContain('aria-label="Download reply.pdf 512 B"');
       expect(html).toContain(
         'href="/api/attachments/11111111-1111-4111-8111-111111111111/download"',
       );
       expect(html.indexOf("Body text")).toBeLessThan(
-        html.indexOf("Download reply.pdf (512 B)"),
+        html.indexOf("Download reply.pdf 512 B"),
       );
       if (visibility === "internal") {
         expect(html).toContain("Only staff can see this");

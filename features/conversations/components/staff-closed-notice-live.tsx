@@ -63,7 +63,7 @@ export function StaffClosedNoticeLive({
               type="submit"
               disabled={held || undefined}
               aria-busy={pending || undefined}
-              className="[@media(pointer:coarse)]:h-11"
+              className="max-md:w-full [@media(pointer:coarse)]:h-11"
             >
               Reopen ticket
             </Button>

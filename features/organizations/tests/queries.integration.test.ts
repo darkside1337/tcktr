@@ -2,6 +2,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
 import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { listOrganizationsForClaims } from "../queries";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -12,15 +13,28 @@ if (!directDatabaseUrl) {
   );
 }
 
+const run = createIntegrationRun("org-queries");
+
 const ids = {
-  member: "92000000-0000-4000-8000-000000000001",
-  nonmember: "92000000-0000-4000-8000-000000000002",
-  suspended: "92000000-0000-4000-8000-000000000003",
-  alpha: "9a200000-0000-4000-8000-000000000001",
-  beta: "9a200000-0000-4000-8000-000000000002",
+  member: run.uuid(),
+  nonmember: run.uuid(),
+  suspended: run.uuid(),
+  alpha: run.uuid(),
+  beta: run.uuid(),
 } as const;
 
-const slugs = ["p3-list-alpha", "p3-list-beta", "p3-list-alpha-old"] as const;
+for (const profileId of [ids.member, ids.nonmember, ids.suspended]) {
+  run.trackProfile(profileId);
+}
+for (const organizationId of [ids.alpha, ids.beta]) {
+  run.trackOrganization(organizationId);
+}
+
+const slugs = [
+  run.slug("list-alpha"),
+  run.slug("list-beta"),
+  run.slug("list-alpha-old"),
+] as const;
 
 let postgres: pg.Client;
 
@@ -28,33 +42,9 @@ function claimsFor(sub: string): VerifiedClaims {
   return { sub, claims: { sub, role: "authenticated" } };
 }
 
-async function cleanFixtures() {
-  await postgres.query(
-    `delete from public.memberships
-       where organization_id = any($1::uuid[]) or user_id = any($2::uuid[])`,
-    [
-      [ids.alpha, ids.beta],
-      [ids.member, ids.nonmember, ids.suspended],
-    ],
-  );
-  await postgres.query(
-    `delete from public.organization_slugs where slug = any($1::text[])`,
-    [slugs],
-  );
-  await postgres.query(
-    `delete from public.organizations where id = any($1::uuid[])`,
-    [[ids.alpha, ids.beta]],
-  );
-  await postgres.query(
-    `delete from public.profiles where id = any($1::uuid[])`,
-    [[ids.member, ids.nonmember, ids.suspended]],
-  );
-}
-
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  await cleanFixtures();
 
   await postgres.query(
     `insert into public.profiles (id, display_name) values
@@ -86,9 +76,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await cleanFixtures();
-  await postgres?.end();
-  await getPool().end();
+  try {
+    await run.cleanup({ db: postgres });
+  } finally {
+    await postgres?.end();
+    await getPool().end();
+  }
 });
 
 describe("listOrganizationsForClaims", () => {

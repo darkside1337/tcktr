@@ -25,9 +25,10 @@ function initials(name: string): string {
 
 // One message in a thread: a detached row, not a bordered list item. Public
 // entries are a 32px avatar, the author and a relative time over a body at the
-// 660px measure. Internal notes keep the Copy contract's label, cap and lock
-// glyph inside an inset muted bubble, with the author still in the time line.
-// The stream container owns the gap between entries.
+// 660px measure. Internal notes sit in an inset muted bubble with the lock
+// glyph inline before the author (no avatar lane) and the staff-only cap,
+// long on wider viewports and short on phone. The stream container owns the
+// gap between entries.
 export function MessageEntry({ message }: MessageEntryProps) {
   const internal = isInternal(message);
   const author = message.author.isDeleted
@@ -45,15 +46,7 @@ export function MessageEntry({ message }: MessageEntryProps) {
       )}
     >
       <div className="flex items-start gap-3">
-        {internal ? (
-          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-container">
-            <Lock
-              aria-hidden="true"
-              strokeWidth={1.5}
-              className="size-3.5 text-muted-foreground"
-            />
-          </span>
-        ) : (
+        {internal ? null : (
           <span
             aria-hidden="true"
             className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-container text-[13px] leading-5 font-medium text-foreground"
@@ -63,16 +56,29 @@ export function MessageEntry({ message }: MessageEntryProps) {
         )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-[13px] leading-5 font-medium text-foreground">
-              {author}
-            </span>
+            {internal ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Lock
+                  aria-hidden="true"
+                  strokeWidth={1.5}
+                  className="size-3.5 shrink-0 text-muted-foreground"
+                />
+                <span className="text-[13px] leading-5 font-medium text-foreground">
+                  {author}
+                </span>
+              </span>
+            ) : (
+              <span className="text-[13px] leading-5 font-medium text-foreground">
+                {author}
+              </span>
+            )}
             {internal ? (
               <>
-                <span className="text-[13px] leading-5 font-medium text-foreground">
-                  Internal note
-                </span>
-                <span className="text-[13px] leading-5 text-muted-foreground">
+                <span className="text-[13px] leading-5 text-muted-foreground max-md:hidden">
                   Only staff can see this
+                </span>
+                <span className="text-[13px] leading-5 text-muted-foreground md:hidden">
+                  Staff only
                 </span>
               </>
             ) : null}

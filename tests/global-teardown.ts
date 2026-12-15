@@ -9,7 +9,7 @@ import {
   findRunOrganizationIds,
 } from "./support/cleanup";
 
-const RUN_IDS_DIR = "test-results/run-ids";
+const RUN_IDS_DIR = ".test-runs";
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1"];
 
 export function readRunIds(runIdsDir: string) {
@@ -18,49 +18,70 @@ export function readRunIds(runIdsDir: string) {
     : [];
 
   const runIds = new Set<string>();
+  const filesByRunId = new Map<string, string[]>();
+  const unparseableFiles: string[] = [];
   for (const file of files) {
     try {
       const parsed = JSON.parse(
         readFileSync(join(runIdsDir, file), "utf8"),
       ) as { runId?: unknown };
-      if (typeof parsed.runId === "string") {
-        runIds.add(parsed.runId);
+      if (typeof parsed.runId !== "string" || parsed.runId.length === 0) {
+        throw new Error("run id file has no runId");
       }
+      runIds.add(parsed.runId);
+      const runFiles = filesByRunId.get(parsed.runId) ?? [];
+      runFiles.push(file);
+      filesByRunId.set(parsed.runId, runFiles);
     } catch {
       console.warn(`Could not read e2e run id file ${file}`);
+      unparseableFiles.push(file);
     }
   }
 
-  return { runIds, files };
+  return { runIds, files, filesByRunId, unparseableFiles };
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
 }
 
 // Deletes only the rows and users that carry one of the recorded run ids, and
 // does so per run so a crashed worker's memberships can never block the next
-// run's profiles from being removed.
+// run's profiles from being removed. A run's marker is removed only after
+// that run cleans up completely; any failure is collected, every remaining
+// run is still attempted, and the failures are thrown together at the end.
 export async function teardownRunIds(runIdsDir = RUN_IDS_DIR) {
   if (existsSync(".env.test")) {
     process.loadEnvFile(".env.test");
   }
 
+  const { runIds, files, filesByRunId, unparseableFiles } =
+    readRunIds(runIdsDir);
+  if (files.length === 0) {
+    return;
+  }
+
+  const failures: string[] = unparseableFiles.map(
+    (file) => `Could not read e2e run id file ${file}`,
+  );
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const secretKey = process.env.SUPABASE_SECRET_KEY;
   const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
   if (!supabaseUrl || !secretKey || !directDatabaseUrl) {
-    return;
+    failures.push(
+      "E2E teardown needs NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SECRET_KEY and DIRECT_DATABASE_URL",
+    );
+    throw new Error(`Global teardown failed:\n${failures.join("\n")}`);
   }
 
   if (!LOCAL_HOSTS.includes(new URL(supabaseUrl).hostname)) {
-    console.warn("Refusing to delete e2e users outside the local stack");
-    return;
+    failures.push("Refusing to delete e2e users outside the local stack");
+    throw new Error(`Global teardown failed:\n${failures.join("\n")}`);
   }
   if (!LOCAL_HOSTS.includes(new URL(directDatabaseUrl).hostname)) {
-    console.warn("Refusing to delete e2e profiles outside the local stack");
-    return;
-  }
-
-  const { runIds, files } = readRunIds(runIdsDir);
-  if (files.length === 0) {
-    return;
+    failures.push("Refusing to delete e2e profiles outside the local stack");
+    throw new Error(`Global teardown failed:\n${failures.join("\n")}`);
   }
 
   const admin = createClient(supabaseUrl, secretKey, {
@@ -70,12 +91,18 @@ export async function teardownRunIds(runIdsDir = RUN_IDS_DIR) {
   // Only users whose address carries a run id from this checkout's files are
   // in scope; another run's users are never touched.
   const usersByRun = new Map<string, string[]>();
+  let listFailed = false;
   for (let page = 1; ; page += 1) {
     const { data, error } = await admin.auth.admin.listUsers({
       page,
       perPage: 200,
     });
-    if (error || !data?.users.length) {
+    if (error) {
+      failures.push(`Could not list e2e users: ${error.message}`);
+      listFailed = true;
+      break;
+    }
+    if (!data?.users.length) {
       break;
     }
     for (const user of data.users) {
@@ -100,46 +127,97 @@ export async function teardownRunIds(runIdsDir = RUN_IDS_DIR) {
     }
   }
 
-  if (runIds.size > 0) {
+  if (!listFailed && runIds.size > 0) {
     const database = new pg.Client({ connectionString: directDatabaseUrl });
-    await database.connect();
+    let connected = false;
     try {
+      await database.connect();
+      connected = true;
       for (const runId of runIds) {
         const userIds = usersByRun.get(runId) ?? [];
-        const organizationIds = await findRunOrganizationIds(
-          database,
-          runId,
-          userIds,
-        );
+        let organizationIds: string[];
+        try {
+          organizationIds = await findRunOrganizationIds(
+            database,
+            runId,
+            userIds,
+          );
+        } catch (error) {
+          failures.push(
+            `Could not find e2e organizations for run ${runId}: ${errorMessage(error)}`,
+          );
+          continue;
+        }
         const owned = { organizationIds, userIds };
+
+        let runFailed = false;
         try {
           const attachmentPaths = await findRunAttachmentPaths(database, owned);
           await deleteRunAttachmentObjects(admin, attachmentPaths);
         } catch (error) {
-          console.warn(
-            `Could not delete e2e attachment objects for run ${runId}: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
+          runFailed = true;
+          failures.push(
+            `Could not delete e2e attachment objects for run ${runId}: ${errorMessage(error)}`,
           );
         }
-        await deleteRunOwnedRows(database, owned);
+
+        // Rows and users stay in place after a storage failure so the next
+        // teardown can still find the attachment paths through them.
+        if (!runFailed) {
+          try {
+            await deleteRunOwnedRows(database, owned);
+          } catch (error) {
+            runFailed = true;
+            failures.push(
+              `Could not delete e2e rows for run ${runId}: ${errorMessage(error)}`,
+            );
+          }
+        }
 
         // Profiles have no FK to auth.users and are gone by now, so the auth
-        // users can be removed without leaving orphan rows behind.
-        for (const id of userIds) {
-          const { error } = await admin.auth.admin.deleteUser(id);
-          if (error) {
-            console.warn(`Could not delete e2e user ${id}: ${error.message}`);
+        // users can be removed without leaving orphan rows behind. Keeping
+        // them after a row failure preserves the email handle a retry needs.
+        if (!runFailed) {
+          for (const id of userIds) {
+            const { error } = await admin.auth.admin.deleteUser(id);
+            if (error) {
+              runFailed = true;
+              failures.push(
+                `Could not delete e2e user ${id}: ${error.message}`,
+              );
+            }
+          }
+        }
+
+        if (!runFailed) {
+          try {
+            for (const file of filesByRunId.get(runId) ?? []) {
+              rmSync(join(runIdsDir, file));
+            }
+          } catch (error) {
+            failures.push(
+              `Could not delete e2e run id file for run ${runId}: ${errorMessage(error)}`,
+            );
           }
         }
       }
+    } catch (error) {
+      failures.push(`Could not clean up e2e runs: ${errorMessage(error)}`);
     } finally {
-      await database.end();
+      if (connected) {
+        try {
+          await database.end();
+        } catch (error) {
+          failures.push(
+            `Could not close e2e teardown database: ${errorMessage(error)}`,
+          );
+        }
+      }
     }
   }
 
-  for (const file of files) {
-    rmSync(join(runIdsDir, file));
+  if (failures.length > 0) {
+    throw new Error(`Global teardown failed:\n${failures.join("\n")}`);
   }
 }
 

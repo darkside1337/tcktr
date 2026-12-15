@@ -1,9 +1,8 @@
-import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
 import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
-import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { listPublicMessages } from "../../conversations/queries";
 import { getStaffTicketDetail, getTicketDetail } from "../queries";
 
@@ -15,26 +14,29 @@ if (!directDatabaseUrl) {
   );
 }
 
-const RUN_ID = randomUUID().replace(/-/g, "").slice(0, 10);
+const run = createIntegrationRun("detail");
 
 let postgres: pg.Client;
 
 const ids = {
-  customerA: "d1000000-0000-4000-8000-000000000001",
-  otherCustomerA: "d1000000-0000-4000-8000-000000000002",
-  staffA: "d1000000-0000-4000-8000-000000000003",
-  customerB: "d1000000-0000-4000-8000-000000000004",
-  deletedAuthor: "d1000000-0000-4000-8000-000000000005",
-  orgA: "d1100000-0000-4000-8000-000000000001",
-  orgB: "d1100000-0000-4000-8000-000000000002",
-  ticketOwn: "d1200000-0000-4000-8000-000000000001",
-  ticketOtherCustomer: "d1200000-0000-4000-8000-000000000002",
-  ticketOtherOrganization: "d1200000-0000-4000-8000-000000000003",
-  messagePublic: "d1300000-0000-4000-8000-000000000001",
-  messageInternal: "d1300000-0000-4000-8000-000000000002",
-  messageDeletedAuthor: "d1300000-0000-4000-8000-000000000003",
-  messageOtherOrganization: "d1300000-0000-4000-8000-000000000004",
+  customerA: run.uuid(),
+  otherCustomerA: run.uuid(),
+  staffA: run.uuid(),
+  customerB: run.uuid(),
+  deletedAuthor: run.uuid(),
+  orgA: run.uuid(),
+  orgB: run.uuid(),
+  ticketOwn: run.uuid(),
+  ticketOtherCustomer: run.uuid(),
+  ticketOtherOrganization: run.uuid(),
+  messagePublic: run.uuid(),
+  messageInternal: run.uuid(),
+  messageDeletedAuthor: run.uuid(),
+  messageOtherOrganization: run.uuid(),
 } as const;
+
+const slugA = run.slug("a");
+const slugB = run.slug("b");
 
 const profileIds = [
   ids.customerA,
@@ -45,18 +47,29 @@ const profileIds = [
 ];
 const organizationIds = [ids.orgA, ids.orgB];
 
+for (const profileId of profileIds) {
+  run.trackProfile(profileId);
+}
+for (const organizationId of organizationIds) {
+  run.trackOrganization(organizationId);
+}
+run.track("organization_slugs", slugA);
+run.track("organization_slugs", slugB);
+run.track("tickets", ids.ticketOwn);
+run.track("tickets", ids.ticketOtherCustomer);
+run.track("tickets", ids.ticketOtherOrganization);
+run.track("messages", ids.messagePublic);
+run.track("messages", ids.messageInternal);
+run.track("messages", ids.messageDeletedAuthor);
+run.track("messages", ids.messageOtherOrganization);
+
 function claimsFor(sub: string): VerifiedClaims {
   return { sub, claims: { sub, role: "authenticated" } };
-}
-
-async function cleanFixtures() {
-  await deleteRunOwnedRows(postgres, { organizationIds, userIds: profileIds });
 }
 
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  await cleanFixtures();
 
   await postgres.query(
     `insert into public.profiles (id, display_name, is_deleted) values
@@ -71,13 +84,13 @@ beforeAll(async () => {
     `insert into public.organizations (id, name, slug) values
        ($1, 'Detail A', $3),
        ($2, 'Detail B', $4)`,
-    [ids.orgA, ids.orgB, `s3-detail-${RUN_ID}-a`, `s3-detail-${RUN_ID}-b`],
+    [ids.orgA, ids.orgB, slugA, slugB],
   );
   await postgres.query(
     `insert into public.organization_slugs (slug, organization_id) values
        ($1, $3),
        ($2, $4)`,
-    [`s3-detail-${RUN_ID}-a`, `s3-detail-${RUN_ID}-b`, ids.orgA, ids.orgB],
+    [slugA, slugB, ids.orgA, ids.orgB],
   );
   await postgres.query(
     `insert into public.memberships (organization_id, user_id, role, status) values
@@ -143,9 +156,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await cleanFixtures();
-  await postgres?.end();
-  await getPool().end();
+  try {
+    await run.cleanup({ db: postgres });
+  } finally {
+    await postgres?.end();
+    await getPool().end();
+  }
 });
 
 describe("getTicketDetail", () => {
@@ -243,7 +259,11 @@ describe("getStaffTicketDetail", () => {
       version: 1,
       createdAt: "2026-12-01T10:00:00.000Z",
       updatedAt: "2026-12-01T11:00:00.000Z",
-      requester: { displayName: "Customer A", isDeleted: false },
+      requester: {
+        displayName: "Customer A",
+        isDeleted: false,
+        requestCount: 1,
+      },
       assignee: { userId: ids.staffA, displayName: "Staff A" },
     });
   });
@@ -256,7 +276,11 @@ describe("getStaffTicketDetail", () => {
     );
 
     expect(detail).toMatchObject({
-      requester: { displayName: "Deleted User", isDeleted: true },
+      requester: {
+        displayName: "Deleted User",
+        isDeleted: true,
+        requestCount: 1,
+      },
       assignee: null,
     });
   });

@@ -1,8 +1,8 @@
 import type { KeyboardEvent, ReactNode, Ref } from "react";
-import { Lock } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "../../../components/ui/button";
 import { Textarea } from "../../../components/ui/textarea";
+import { ATTACHMENT_ATTACH_FILE_LABEL } from "../../attachments/components/attachment-copy";
 import {
   AttachmentField,
   HeldHelper,
@@ -18,38 +18,43 @@ export type ReplyComposerProps = {
   pending?: boolean;
   held?: boolean;
   heldByUploads?: boolean;
-  cancelDisabled?: boolean;
   bodyError?: string;
   notice?: ReactNode;
   attachmentFiles?: Partial<Record<ReplyVisibility, AttachmentFileState[]>>;
   attachmentsDisabled?: boolean;
   onAddFiles?: (visibility: ReplyVisibility, files: File[]) => void;
-  onRemoveAttachment?: (visibility: ReplyVisibility, key: string) => void;
+  onRemoveAttachment?: (
+    visibility: ReplyVisibility,
+    key: string,
+  ) => void | Promise<void>;
   onRetryAttachment?: (visibility: ReplyVisibility, key: string) => void;
   onActiveChange?: (visibility: ReplyVisibility) => void;
   onDraftChange?: (visibility: ReplyVisibility, value: string) => void;
-  onCancel?: () => void;
   onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   textareaRefs?: Partial<Record<ReplyVisibility, Ref<HTMLTextAreaElement>>>;
 };
 
 const TABS: { value: ReplyVisibility; label: string }[] = [
-  { value: "public", label: "Public reply" },
+  { value: "public", label: "Reply" },
   { value: "internal", label: "Internal note" },
 ];
 
 // P-10's composer. One labelled tablist, one controlled textarea per panel and
-// one draft per visibility, so an internal draft can never become a public
-// reply. It is the thread's footer, not a card: a top border and the frame's
-// padding, with the action row below the panels. The client wrapper owns the
-// action state and the focus moves.
+// one draft (and attachment list) per visibility, so an internal draft can
+// never become a public reply. It is the thread's footer, not a card: a top
+// border and the frame's padding, with the notice slot above the tabs and the
+// action row below the panels. Frame parity: tabs Reply / Internal note, a
+// visible Message label, ghost Attach file left and Send reply right on one
+// footer row (full-width Send on phones), and no Cancel control — drafts are
+// cleared by sending, per-row Remove, or leaving the page. Both visibility
+// attachment fields stay mounted in the footer (the inactive one hidden) so
+// each panel keeps its own upload list and unique input ids.
 export function ReplyComposer({
   active = "public",
   drafts = { public: "", internal: "" },
   pending = false,
   held = false,
   heldByUploads = false,
-  cancelDisabled,
   bodyError,
   notice,
   attachmentFiles = {},
@@ -59,7 +64,6 @@ export function ReplyComposer({
   onRetryAttachment,
   onActiveChange,
   onDraftChange,
-  onCancel,
   onKeyDown,
   textareaRefs,
 }: ReplyComposerProps) {
@@ -95,6 +99,7 @@ export function ReplyComposer({
       aria-label="Reply"
       className="border-t border-border p-4 md:p-6"
     >
+      {notice ? <div className="mb-3">{notice}</div> : null}
       <div
         role="tablist"
         aria-label="Reply"
@@ -120,13 +125,6 @@ export function ReplyComposer({
                   : "border-transparent text-muted-foreground hover:text-foreground",
               )}
             >
-              {tab.value === "internal" ? (
-                <Lock
-                  aria-hidden="true"
-                  strokeWidth={1.5}
-                  className="size-3.5"
-                />
-              ) : null}
               {tab.label}
             </button>
           );
@@ -144,6 +142,12 @@ export function ReplyComposer({
             hidden={!selected}
             className="mt-2"
           >
+            <label
+              htmlFor={`reply-body-${tab.value}`}
+              className="mb-2 flex items-center gap-2 text-[13px] leading-5 font-medium text-foreground select-none"
+            >
+              Message
+            </label>
             <Textarea
               ref={textareaRefs?.[tab.value]}
               id={`reply-body-${tab.value}`}
@@ -153,12 +157,11 @@ export function ReplyComposer({
                 onDraftChange?.(tab.value, event.target.value)
               }
               onKeyDown={onKeyDown}
-              aria-label="Write a reply"
               aria-invalid={bodyError ? true : undefined}
               aria-describedby={
                 bodyError ? `reply-body-error-${tab.value}` : undefined
               }
-              placeholder="Write a reply…"
+              placeholder="Write your message"
               className={cn(
                 "min-h-24 text-base",
                 tab.value === "internal" && "bg-muted",
@@ -173,10 +176,22 @@ export function ReplyComposer({
                 {bodyError}
               </p>
             ) : null}
-            <div className="mt-3">
+          </div>
+        );
+      })}
+
+      <div
+        data-composer-actions
+        className="mt-3 flex flex-col gap-3 md:flex-row md:items-start md:justify-between"
+      >
+        <div className="min-w-0 flex-1">
+          {TABS.map((tab) => (
+            <div key={tab.value} hidden={active !== tab.value}>
               <AttachmentField
                 idPrefix={`reply-attachments-${tab.value}`}
-                showLimits
+                variant="composer"
+                addLabel={ATTACHMENT_ATTACH_FILE_LABEL}
+                showLimits={false}
                 files={attachmentFiles[tab.value] ?? []}
                 disabled={attachmentsDisabled}
                 onAddFiles={(files) => onAddFiles?.(tab.value, files)}
@@ -184,35 +199,19 @@ export function ReplyComposer({
                 onRetry={(key) => onRetryAttachment?.(tab.value, key)}
               />
             </div>
-          </div>
-        );
-      })}
-
-      {notice ? <div className="mt-3">{notice}</div> : null}
-      {heldByUploads ? (
-        <div className="mt-3">
-          <HeldHelper id={HELD_HELPER_ID} />
+          ))}
         </div>
-      ) : null}
-
-      <div
-        data-composer-actions
-        className="mt-3 flex flex-wrap items-center justify-between gap-2"
-      >
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={cancelDisabled ?? held}
-          onClick={onCancel}
-          className="[@media(pointer:coarse)]:h-11"
-        >
-          Cancel
-        </Button>
+        {heldByUploads ? (
+          <div className="md:pt-2">
+            <HeldHelper id={HELD_HELPER_ID} />
+          </div>
+        ) : null}
         <Button
           type="submit"
+          variant={held ? "held" : "default"}
           disabled={pending || held}
           aria-describedby={heldByUploads ? HELD_HELPER_ID : undefined}
-          className="[@media(pointer:coarse)]:h-11 max-sm:w-full"
+          className="shrink-0 [@media(pointer:coarse)]:h-11 max-sm:w-full"
         >
           {pending && !held ? "Sending reply" : "Send reply"}
         </Button>

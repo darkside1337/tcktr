@@ -155,6 +155,12 @@ const DELETES: readonly DeleteSpec[] = [
   },
 ];
 
+// Read-only inventory of the delete-spec tables, in deletion order, for parity
+// checks against TRACKED_TABLES and the live schema.
+export const DELETE_SPEC_TABLES: readonly TrackedTable[] = Object.freeze(
+  DELETES.map((spec) => spec.table),
+);
+
 // The storage objects a run owns are found through its attachment rows before
 // those rows are deleted, so their quota can never leak silently.
 export async function findRunAttachmentPaths(
@@ -263,15 +269,19 @@ export async function deleteRunOwnedRows(db: pg.Client, owned: RunOwnedIds) {
       continue;
     }
 
-    await db.query(
-      `alter table public.${spec.table} disable trigger ${spec.trigger}`,
-    );
+    await db.query("begin");
     try {
+      await db.query(
+        `alter table public.${spec.table} disable trigger ${spec.trigger}`,
+      );
       await db.query(deleteStatement(spec), values);
-    } finally {
       await db.query(
         `alter table public.${spec.table} enable trigger ${spec.trigger}`,
       );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback").catch(() => undefined);
+      throw error;
     }
   }
 

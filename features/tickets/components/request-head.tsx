@@ -1,6 +1,5 @@
-// The P-12 create head: the screen title with the attachment limits stated
-// before the form. S-08 makes the attachment control live; the limits belong
-// to the head now.
+// The P-12 create head: the screen title and its lead. Attachment limits and
+// types belong to the attachment control in the form, not to this head.
 export function RequestHead() {
   return (
     <header className="flex flex-col gap-2">
@@ -8,7 +7,7 @@ export function RequestHead() {
         New request
       </h1>
       <p className="text-[13px] leading-5 text-muted-foreground">
-        Up to 5 files, 10 MB each, 25 MB combined.
+        Tell us what is happening and we will reply here.
       </p>
     </header>
   );

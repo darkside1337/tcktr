@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Download, File as FileIcon } from "lucide-react";
 import {
   attachmentDownloadHref,
   attachmentDownloadLabel,
@@ -17,12 +18,27 @@ export function AttachmentRow({
       data-attachment-row
       href={attachmentDownloadHref(attachment.id)}
       aria-label={attachmentDownloadLabel(attachment.originalFilename, size)}
-      className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px] leading-5 text-foreground transition-colors outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-focus [@media(pointer:coarse)]:min-h-11"
+      className="group flex w-full min-w-0 items-center gap-2 py-2 text-[13px] leading-5 text-foreground outline-none hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-focus [@media(pointer:coarse)]:min-h-11"
     >
-      <span className="min-w-0 break-all font-medium">
+      <FileIcon
+        aria-hidden="true"
+        focusable={false}
+        className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
+      />
+      <span
+        title={attachment.originalFilename}
+        className="min-w-0 flex-1 truncate font-medium"
+      >
         {attachment.originalFilename}
       </span>{" "}
-      <span className="shrink-0 text-muted-foreground">({size})</span>
+      <span className="shrink-0 tabular-nums text-muted-foreground">
+        {size}
+      </span>
+      <Download
+        aria-hidden="true"
+        focusable={false}
+        className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
+      />
     </a>
   );
 }

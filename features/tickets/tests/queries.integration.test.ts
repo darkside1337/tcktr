@@ -1,5 +1,6 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -10,48 +11,54 @@ if (!databaseUrl || !directDatabaseUrl) {
   );
 }
 
-// Deterministic fixtures seeded directly by the migration role. The second
+// Run-scoped fixtures seeded directly by the migration role. The second
 // organisation proves cross-tenant invisibility, and the empty organisation
 // proves that a deny-all policy cannot pass the empty-list assertion.
+const run = createIntegrationRun("queries");
+
 const ids = {
-  profileOwnerA: "11111111-1111-4111-8111-111111111111",
-  profileStaffA: "22222222-2222-4222-8222-222222222222",
-  profileCustomerA: "33333333-3333-4333-8333-333333333333",
-  profileOwnerB: "44444444-4444-4444-8444-444444444444",
-  profileCustomerB: "55555555-5555-4555-8555-555555555555",
-  profileOwnerC: "66666666-6666-4666-8666-666666666666",
-  profileNonmember: "77777777-7777-4777-8777-777777777777",
-  orgA: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-  orgB: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-  orgC: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-  membershipOwnerA: "a0000000-0000-4000-8000-000000000001",
-  membershipStaffA: "a0000000-0000-4000-8000-000000000002",
-  membershipCustomerA: "a0000000-0000-4000-8000-000000000003",
-  membershipOwnerB: "b0000000-0000-4000-8000-000000000001",
-  membershipCustomerB: "b0000000-0000-4000-8000-000000000002",
-  membershipOwnerC: "c0000000-0000-4000-8000-000000000001",
-  invitationA: "a5000000-0000-4000-8000-000000000001",
-  invitationB: "b5000000-0000-4000-8000-000000000001",
-  ticketA: "a1000000-0000-4000-8000-000000000001",
-  ticketB: "b1000000-0000-4000-8000-000000000001",
-  messageAPublic: "a2000000-0000-4000-8000-000000000001",
-  messageAInternal: "a2000000-0000-4000-8000-000000000002",
-  messageBPublic: "b2000000-0000-4000-8000-000000000001",
-  attachmentAPending: "a3000000-0000-4000-8000-000000000001",
-  attachmentAPublic: "a3000000-0000-4000-8000-000000000002",
-  attachmentAInternal: "a3000000-0000-4000-8000-000000000003",
-  attachmentB: "b3000000-0000-4000-8000-000000000001",
-  auditAOrganization: "a4000000-0000-4000-8000-000000000001",
-  auditAStatus: "a4000000-0000-4000-8000-000000000002",
-  auditAAssigned: "a4000000-0000-4000-8000-000000000003",
-  auditBOrganization: "b4000000-0000-4000-8000-000000000001",
-  auditBStatus: "b4000000-0000-4000-8000-000000000002",
-  notificationAOwner: "a6000000-0000-4000-8000-000000000001",
-  notificationAStaff: "a6000000-0000-4000-8000-000000000002",
-  notificationACustomer: "a6000000-0000-4000-8000-000000000003",
-  notificationAOrg: "a6000000-0000-4000-8000-000000000004",
-  notificationBOwner: "b6000000-0000-4000-8000-000000000001",
+  profileOwnerA: run.uuid(),
+  profileStaffA: run.uuid(),
+  profileCustomerA: run.uuid(),
+  profileOwnerB: run.uuid(),
+  profileCustomerB: run.uuid(),
+  profileOwnerC: run.uuid(),
+  profileNonmember: run.uuid(),
+  orgA: run.uuid(),
+  orgB: run.uuid(),
+  orgC: run.uuid(),
+  membershipOwnerA: run.uuid(),
+  membershipStaffA: run.uuid(),
+  membershipCustomerA: run.uuid(),
+  membershipOwnerB: run.uuid(),
+  membershipCustomerB: run.uuid(),
+  membershipOwnerC: run.uuid(),
+  invitationA: run.uuid(),
+  invitationB: run.uuid(),
+  ticketA: run.uuid(),
+  ticketB: run.uuid(),
+  messageAPublic: run.uuid(),
+  messageAInternal: run.uuid(),
+  messageBPublic: run.uuid(),
+  attachmentAPending: run.uuid(),
+  attachmentAPublic: run.uuid(),
+  attachmentAInternal: run.uuid(),
+  attachmentB: run.uuid(),
+  auditAOrganization: run.uuid(),
+  auditAStatus: run.uuid(),
+  auditAAssigned: run.uuid(),
+  auditBOrganization: run.uuid(),
+  auditBStatus: run.uuid(),
+  notificationAOwner: run.uuid(),
+  notificationAStaff: run.uuid(),
+  notificationACustomer: run.uuid(),
+  notificationAOrg: run.uuid(),
+  notificationBOwner: run.uuid(),
 } as const;
+
+const slugA = run.slug("org-a");
+const slugB = run.slug("org-b");
+const slugC = run.slug("org-c");
 
 const tables = [
   { table: "profiles", key: "id" },
@@ -77,7 +84,7 @@ const expectedByRole: Record<
     expected: {
       profiles: [ids.profileOwnerA, ids.profileStaffA, ids.profileCustomerA],
       organizations: [ids.orgA],
-      organization_slugs: ["org-a"],
+      organization_slugs: [slugA],
       memberships: [
         ids.membershipOwnerA,
         ids.membershipStaffA,
@@ -100,7 +107,7 @@ const expectedByRole: Record<
     expected: {
       profiles: [ids.profileOwnerA, ids.profileStaffA, ids.profileCustomerA],
       organizations: [ids.orgA],
-      organization_slugs: ["org-a"],
+      organization_slugs: [slugA],
       memberships: [
         ids.membershipOwnerA,
         ids.membershipStaffA,
@@ -119,7 +126,7 @@ const expectedByRole: Record<
     expected: {
       profiles: [ids.profileCustomerA, ids.profileStaffA, ids.profileOwnerA],
       organizations: [ids.orgA],
-      organization_slugs: ["org-a"],
+      organization_slugs: [slugA],
       memberships: [ids.membershipCustomerA],
       invitations: [],
       tickets: [ids.ticketA],
@@ -167,7 +174,7 @@ const expectedByRole: Record<
 const ownerBKeys: Record<TableName, string[]> = {
   profiles: [ids.profileOwnerB, ids.profileCustomerB],
   organizations: [ids.orgB],
-  organization_slugs: ["org-b"],
+  organization_slugs: [slugB],
   memberships: [ids.membershipOwnerB, ids.membershipCustomerB],
   invitations: [ids.invitationB],
   tickets: [ids.ticketB],
@@ -190,6 +197,67 @@ const fixtureProfileIds = [
   ids.profileNonmember,
 ];
 
+for (const profileId of fixtureProfileIds) {
+  run.trackProfile(profileId);
+}
+for (const organizationId of fixtureOrganizationIds) {
+  run.trackOrganization(organizationId);
+}
+for (const slug of [slugA, slugB, slugC]) {
+  run.track("organization_slugs", slug);
+}
+for (const membershipId of [
+  ids.membershipOwnerA,
+  ids.membershipStaffA,
+  ids.membershipCustomerA,
+  ids.membershipOwnerB,
+  ids.membershipCustomerB,
+  ids.membershipOwnerC,
+]) {
+  run.track("memberships", membershipId);
+}
+for (const invitationId of [ids.invitationA, ids.invitationB]) {
+  run.track("invitations", invitationId);
+}
+for (const ticketId of [ids.ticketA, ids.ticketB]) {
+  run.track("tickets", ticketId);
+}
+for (const messageId of [
+  ids.messageAPublic,
+  ids.messageAInternal,
+  ids.messageBPublic,
+]) {
+  run.track("messages", messageId);
+}
+for (const attachmentId of [
+  ids.attachmentAPending,
+  ids.attachmentAPublic,
+  ids.attachmentAInternal,
+  ids.attachmentB,
+]) {
+  run.track("message_attachments", attachmentId);
+  // Seeded storage_path equals the attachment id.
+  run.trackAttachmentPath(attachmentId);
+}
+for (const auditId of [
+  ids.auditAOrganization,
+  ids.auditAStatus,
+  ids.auditAAssigned,
+  ids.auditBOrganization,
+  ids.auditBStatus,
+]) {
+  run.track("audit_events", auditId);
+}
+for (const notificationId of [
+  ids.notificationAOwner,
+  ids.notificationAStaff,
+  ids.notificationACustomer,
+  ids.notificationAOrg,
+  ids.notificationBOwner,
+]) {
+  run.track("notifications", notificationId);
+}
+
 // This file owns only its fixture rows. Every assertion is scoped to them, so
 // a parallel run or a developer's unrelated data cannot change the result,
 // and nothing outside these ids is ever deleted.
@@ -204,64 +272,6 @@ function scopeFor(table: TableName): { where: string; values: unknown[] } {
     where: "organization_id = any($1::uuid[])",
     values: [fixtureOrganizationIds],
   };
-}
-
-// Audit rows are append-only and the trigger fires for the migration role too.
-async function cleanFixtures() {
-  await postgres.query(
-    "alter table public.audit_events disable trigger audit_events_append_only",
-  );
-  try {
-    await postgres.query(
-      "delete from public.audit_events where organization_id = any($1::uuid[])",
-      [fixtureOrganizationIds],
-    );
-  } finally {
-    await postgres.query(
-      "alter table public.audit_events enable trigger audit_events_append_only",
-    );
-  }
-
-  await postgres.query(
-    `delete from public.notifications
-      where organization_id = any($1::uuid[]) or recipient_user_id = any($2::uuid[])`,
-    [fixtureOrganizationIds, fixtureProfileIds],
-  );
-  await postgres.query(
-    `delete from public.message_attachments
-      where organization_id = any($1::uuid[]) or uploaded_by = any($2::uuid[])`,
-    [fixtureOrganizationIds, fixtureProfileIds],
-  );
-  await postgres.query(
-    "delete from public.messages where organization_id = any($1::uuid[])",
-    [fixtureOrganizationIds],
-  );
-  await postgres.query(
-    `delete from public.tickets
-      where organization_id = any($1::uuid[]) or customer_user_id = any($2::uuid[])`,
-    [fixtureOrganizationIds, fixtureProfileIds],
-  );
-  await postgres.query(
-    "delete from public.invitations where organization_id = any($1::uuid[])",
-    [fixtureOrganizationIds],
-  );
-  await postgres.query(
-    `delete from public.memberships
-      where organization_id = any($1::uuid[]) or user_id = any($2::uuid[])`,
-    [fixtureOrganizationIds, fixtureProfileIds],
-  );
-  await postgres.query(
-    "delete from public.organization_slugs where organization_id = any($1::uuid[])",
-    [fixtureOrganizationIds],
-  );
-  await postgres.query(
-    "delete from public.organizations where id = any($1::uuid[])",
-    [fixtureOrganizationIds],
-  );
-  await postgres.query(
-    "delete from public.profiles where id = any($1::uuid[])",
-    [fixtureProfileIds],
-  );
 }
 
 async function queryAs(
@@ -304,7 +314,6 @@ async function keysAs(userId: string | null, table: TableName, key: string) {
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
-  await cleanFixtures();
 
   await postgres.query(`
     insert into public.profiles (id, display_name) values
@@ -317,14 +326,14 @@ beforeAll(async () => {
       ('${ids.profileNonmember}', 'Nonmember');
 
     insert into public.organizations (id, name, slug) values
-      ('${ids.orgA}', 'Organisation A', 'org-a'),
-      ('${ids.orgB}', 'Organisation B', 'org-b'),
-      ('${ids.orgC}', 'Empty Organisation', 'org-c');
+      ('${ids.orgA}', 'Organisation A', '${slugA}'),
+      ('${ids.orgB}', 'Organisation B', '${slugB}'),
+      ('${ids.orgC}', 'Empty Organisation', '${slugC}');
 
     insert into public.organization_slugs (slug, organization_id) values
-      ('org-a', '${ids.orgA}'),
-      ('org-b', '${ids.orgB}'),
-      ('org-c', '${ids.orgC}');
+      ('${slugA}', '${ids.orgA}'),
+      ('${slugB}', '${ids.orgB}'),
+      ('${slugC}', '${ids.orgC}');
 
     insert into public.memberships (id, organization_id, user_id, role, status) values
       ('${ids.membershipOwnerA}', '${ids.orgA}', '${ids.profileOwnerA}', 'owner', 'active'),
@@ -335,8 +344,8 @@ beforeAll(async () => {
       ('${ids.membershipOwnerC}', '${ids.orgC}', '${ids.profileOwnerC}', 'owner', 'active');
 
     insert into public.invitations (id, organization_id, email, role, token_hash, invited_by) values
-      ('${ids.invitationA}', '${ids.orgA}', 'invited-a@example.test', 'agent', 'token-hash-a', '${ids.profileOwnerA}'),
-      ('${ids.invitationB}', '${ids.orgB}', 'invited-b@example.test', 'agent', 'token-hash-b', '${ids.profileOwnerB}');
+      ('${ids.invitationA}', '${ids.orgA}', '${run.id}-invited-a@example.test', 'agent', '${run.id}-token-hash-a', '${ids.profileOwnerA}'),
+      ('${ids.invitationB}', '${ids.orgB}', '${run.id}-invited-b@example.test', 'agent', '${run.id}-token-hash-b', '${ids.profileOwnerB}');
 
     insert into public.tickets (
       id, organization_id, number, customer_user_id, assignee_user_id, subject, status
@@ -397,9 +406,12 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (postgres) {
-    await cleanFixtures();
+    try {
+      await run.cleanup({ db: postgres });
+    } finally {
+      await postgres.end();
+    }
   }
-  await postgres?.end();
 });
 
 describe("RLS policy", () => {
