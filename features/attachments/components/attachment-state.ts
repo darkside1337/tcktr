@@ -96,6 +96,21 @@ export function removeFailedRow(row: AttachmentFileState): AttachmentFileState {
   };
 }
 
+// Removing an in-flight upload aborts its XHR, so a failed removal cannot stay
+// uploading; it becomes a retryable failure keeping any pending server id.
+export function removeFailedUploadingRow(
+  row: AttachmentFileState,
+): AttachmentFileState {
+  return {
+    ...row,
+    status: "rejected",
+    progress: 0,
+    notice: ATTACHMENT_REMOVE_FAILED_COPY,
+    retryable: true,
+    busy: false,
+  };
+}
+
 export function hiddenAttachmentIds(
   rows: readonly AttachmentFileState[],
 ): string[] {

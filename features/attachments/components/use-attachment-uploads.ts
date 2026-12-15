@@ -31,6 +31,7 @@ import {
   rejectedRow,
   rejectedRowWithNotice,
   removeFailedRow,
+  removeFailedUploadingRow,
   serverAttachmentIds,
   transientFailureRow,
   uploadedRow,
@@ -338,17 +339,36 @@ export function useAttachmentUploads({
     if (!getRow(key)) return;
 
     const existingAttachmentIds = serverAttachmentIds(filesRef.current, key);
-    const intent = await requestAttachmentUploadAction({
-      orgSlug,
-      file: {
-        originalFilename: initial.name,
-        contentType: initial.contentType,
-        sizeBytes: initial.sizeBytes,
-        existingAttachmentIds,
-      },
-    });
+    let intent: AttachmentUploadActionResult;
+    try {
+      intent = await requestAttachmentUploadAction({
+        orgSlug,
+        file: {
+          originalFilename: initial.name,
+          contentType: initial.contentType,
+          sizeBytes: initial.sizeBytes,
+          existingAttachmentIds,
+        },
+      });
+    } catch {
+      const row = getRow(key);
+      if (!row || row.busy) return;
+      patchRow(key, transientFailureRow(row));
+      announce(ATTACHMENT_UPLOAD_FAILED_COPY);
+      return;
+    }
 
-    if (!getRow(key)) {
+    const rowAfterIntent = getRow(key);
+    if (!rowAfterIntent) {
+      if (intent.status === "upload") {
+        void removeAttachmentUploadAction({
+          orgSlug,
+          attachmentId: intent.attachmentId,
+        }).catch(() => undefined);
+      }
+      return;
+    }
+    if (rowAfterIntent.busy) {
       if (intent.status === "upload") {
         void removeAttachmentUploadAction({
           orgSlug,
@@ -368,7 +388,7 @@ export function useAttachmentUploads({
     } catch (error) {
       if (isAbortError(error)) return;
       const row = getRow(key);
-      if (!row) return;
+      if (!row || row.busy) return;
       patchRow(key, transientFailureRow(row, intent.attachmentId));
       announce(ATTACHMENT_UPLOAD_FAILED_COPY);
       return;
@@ -378,11 +398,21 @@ export function useAttachmentUploads({
     if (!afterUpload) return;
     patchRow(key, { progress: 100 });
 
-    const verified = await verifyAttachmentUploadAction({
-      orgSlug,
-      attachmentId: intent.attachmentId,
-    });
-    if (!getRow(key)) {
+    let verified: AttachmentVerifyActionResult;
+    try {
+      verified = await verifyAttachmentUploadAction({
+        orgSlug,
+        attachmentId: intent.attachmentId,
+      });
+    } catch {
+      const row = getRow(key);
+      if (!row || row.busy) return;
+      patchRow(key, transientFailureRow(row, intent.attachmentId));
+      announce(ATTACHMENT_UPLOAD_FAILED_COPY);
+      return;
+    }
+    const rowAfterVerify = getRow(key);
+    if (!rowAfterVerify) {
       if (verified.status === "uploaded") {
         void removeAttachmentUploadAction({
           orgSlug,
@@ -391,10 +421,10 @@ export function useAttachmentUploads({
       }
       return;
     }
+    // A removal already owns this row; let its outcome decide the final state.
+    if (rowAfterVerify.busy) return;
     if (verified.status === "uploaded") {
-      const row = getRow(key);
-      if (!row) return;
-      patchRow(key, uploadedRow(row, verified.attachment));
+      patchRow(key, uploadedRow(rowAfterVerify, verified.attachment));
       announce(
         attachmentUploadedAnnouncement(verified.attachment.originalFilename),
       );
@@ -460,6 +490,7 @@ export function useAttachmentUploads({
     if (busyOpsRef.current.has(key)) return;
     const row = getRow(key);
     if (!row) return;
+    const wasUploading = row.status === "uploading";
 
     busyOpsRef.current.add(key);
     abortRow(key);
@@ -497,7 +528,12 @@ export function useAttachmentUploads({
       }
       const current = getRow(key);
       if (!current) return;
-      patchRow(key, removeFailedRow(current));
+      patchRow(
+        key,
+        wasUploading
+          ? removeFailedUploadingRow(current)
+          : removeFailedRow(current),
+      );
       announce(ATTACHMENT_REMOVE_FAILED_COPY);
     } finally {
       busyOpsRef.current.delete(key);

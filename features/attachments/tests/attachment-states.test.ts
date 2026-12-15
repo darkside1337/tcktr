@@ -39,6 +39,7 @@ import {
   hiddenAttachmentIds,
   rejectedRow,
   removeFailedRow,
+  removeFailedUploadingRow,
   serverAttachmentIds,
   transientFailureRow,
   uploadedRow,
@@ -375,6 +376,55 @@ describe("AttachmentField", () => {
     expect(html).toContain(ATTACHMENT_UPLOADED_LABEL);
     expect(html).toContain(ATTACHMENT_REMOVE_FAILED_COPY);
     expect(html).toContain(`aria-label="Remove report.pdf"`);
+  });
+
+  it("turns a failed remove of an uploading row into a retryable failure", () => {
+    const uploading = baseRow({
+      key: "in-flight",
+      name: "report.pdf",
+      attachmentId: "22222222-2222-4222-8222-222222222222",
+      busy: true,
+    });
+    const failed = removeFailedUploadingRow(uploading);
+
+    expect(failed.status).toBe("rejected");
+    expect(failed.progress).toBe(0);
+    expect(failed.retryable).toBe(true);
+    expect(failed.busy).toBe(false);
+    expect(failed.notice).toBe(ATTACHMENT_REMOVE_FAILED_COPY);
+    expect(failed.attachmentId).toBe("22222222-2222-4222-8222-222222222222");
+
+    const html = renderToStaticMarkup(field({ files: [failed] }));
+    expect(html).toContain(ATTACHMENT_REMOVE_FAILED_COPY);
+    expect(html).toContain(`aria-label="Remove report.pdf"`);
+    expect(html).toContain(`aria-label="Try again report.pdf"`);
+    expect(html).not.toContain(ATTACHMENT_UPLOADED_LABEL);
+    expect(html).not.toContain(`aria-label="Uploading report.pdf"`);
+
+    const summary = attachmentDraftSummary([failed]);
+    expect(summary.uploading).toBe(false);
+    expect(summary.uploadingCount).toBe(0);
+    expect(summary.hiddenIds).toEqual([]);
+    expect(serverAttachmentIds([failed])).toEqual([]);
+  });
+
+  it("maps an upload action rejection without a pending id to a retryable failure", () => {
+    const failed = transientFailureRow(
+      baseRow({ key: "no-id", name: "report.pdf" }),
+    );
+
+    expect(failed.status).toBe("rejected");
+    expect(failed.retryable).toBe(true);
+    expect(failed.busy).toBe(false);
+    expect(failed.notice).toBe(ATTACHMENT_UPLOAD_FAILED_COPY);
+    expect(failed.attachmentId).toBeUndefined();
+    expect(attachmentDraftSummary([failed]).uploading).toBe(false);
+
+    const html = renderToStaticMarkup(field({ files: [failed] }));
+    expect(html).toContain(ATTACHMENT_UPLOAD_FAILED_COPY);
+    expect(html).toContain(`aria-label="Remove report.pdf"`);
+    expect(html).toContain(`aria-label="Try again report.pdf"`);
+    expect(html).not.toContain(ATTACHMENT_UPLOADED_LABEL);
   });
 
   it("disables row actions while busy and the whole field while disabled", () => {
