@@ -70,6 +70,14 @@ function form(overrides: Record<string, string> = {}): FormData {
   return formData;
 }
 
+function formWithAttachmentIds(attachmentIds: string[]): FormData {
+  const formData = form();
+  for (const attachmentId of attachmentIds) {
+    formData.append("attachmentIds", attachmentId);
+  }
+  return formData;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.requireUser.mockResolvedValue(user);
@@ -298,9 +306,7 @@ describe("createTicketAction", () => {
   it("reads repeated attachmentIds fields into the create input", async () => {
     const attachmentA = "f1400000-0000-4000-8000-000000000001";
     const attachmentB = "f1400000-0000-4000-8000-000000000002";
-    const formData = form();
-    formData.append("attachmentIds", attachmentA);
-    formData.append("attachmentIds", attachmentB);
+    const formData = formWithAttachmentIds([attachmentA, attachmentB]);
 
     await expect(createTicketAction(idle, formData)).rejects.toThrow(
       "NEXT_REDIRECT",
@@ -319,8 +325,7 @@ describe("createTicketAction", () => {
   });
 
   it("rejects malformed attachmentIds as validation before auth and preserves values", async () => {
-    const malformed = form();
-    malformed.append("attachmentIds", "not-a-uuid");
+    const malformed = formWithAttachmentIds(["not-a-uuid"]);
     const state = await createTicketAction(idle, malformed);
     expect(state).toEqual({
       status: "error",
@@ -336,13 +341,12 @@ describe("createTicketAction", () => {
     expect(mocks.requireUser).not.toHaveBeenCalled();
     expect(mocks.createTicket).not.toHaveBeenCalled();
 
-    const tooMany = form();
-    for (let index = 0; index < 6; index += 1) {
-      tooMany.append(
-        "attachmentIds",
-        `f1400000-0000-4000-8000-00000000000${index}`,
-      );
-    }
+    const tooMany = formWithAttachmentIds(
+      Array.from(
+        { length: 6 },
+        (_, index) => `f1400000-0000-4000-8000-00000000000${index}`,
+      ),
+    );
     const tooManyState = await createTicketAction(idle, tooMany);
     expect(tooManyState).toMatchObject({
       status: "error",

@@ -17,6 +17,7 @@ import {
   deleteRunOwnedRows,
   findRunAttachmentPaths,
 } from "../../../tests/support/cleanup";
+import { createAuthenticatedAuthUser } from "../../../tests/support/auth-users";
 import { requiredEnv } from "../../../tests/support/env";
 
 const supabaseUrl = requiredEnv("NEXT_PUBLIC_SUPABASE_URL").replace(/\/+$/, "");
@@ -98,31 +99,15 @@ async function uploadAuthenticated(input: {
 }
 
 async function createTestUser(key: string): Promise<TestUser> {
-  const email = `s08-storage-${RUN_ID}-${key}-${randomUUID().slice(0, 8)}@example.test`;
-  const password = `S08Storage!${randomUUID()}`;
-  const { data, error } = await admin.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
+  return createAuthenticatedAuthUser({
+    emailPrefix: `s08-storage-${RUN_ID}`,
+    key,
+    randomSuffixLength: 8,
+    makePassword: () => `S08Storage!${randomUUID()}`,
+    supabaseUrl,
+    publishableKey,
+    onCreated: (id) => createdUserIds.push(id),
   });
-  if (error || !data.user) {
-    throw new Error(`could not create test user: ${error?.message}`);
-  }
-  createdUserIds.push(data.user.id);
-  const client = createClient(supabaseUrl, publishableKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-  const signedIn = await client.auth.signInWithPassword({ email, password });
-  if (signedIn.error || !signedIn.data.session) {
-    throw new Error(`could not sign in test user: ${signedIn.error?.message}`);
-  }
-  return {
-    id: data.user.id,
-    email,
-    password,
-    accessToken: signedIn.data.session.access_token,
-    client,
-  };
 }
 
 async function insertPending(input: {

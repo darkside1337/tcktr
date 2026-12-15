@@ -119,13 +119,12 @@ describe("validateAttachmentBatch", () => {
     expect(
       validateAttachmentBatch(
         existing(ATTACHMENT_MAX_FILES_PER_MESSAGE - 1, 10),
-        { contentType: "text/plain", sizeBytes: 10 },
+        { sizeBytes: 10 },
       ),
     ).toBeNull();
 
     expect(
       validateAttachmentBatch(existing(2, 8 * oneMb), {
-        contentType: "text/plain",
         sizeBytes: ATTACHMENT_MAX_MESSAGE_BYTES - 16 * oneMb,
       }),
     ).toBeNull();
@@ -134,7 +133,6 @@ describe("validateAttachmentBatch", () => {
   it("rejects a sixth file", () => {
     expect(
       validateAttachmentBatch(existing(ATTACHMENT_MAX_FILES_PER_MESSAGE, 1), {
-        contentType: "text/plain",
         sizeBytes: 1,
       }),
     ).toBe("too-many");
@@ -143,13 +141,11 @@ describe("validateAttachmentBatch", () => {
   it("rejects a combined size over 25 MB", () => {
     expect(
       validateAttachmentBatch(existing(3, 10 * oneMb), {
-        contentType: "text/plain",
         sizeBytes: 1,
       }),
     ).toBe("total-size");
     expect(
       validateAttachmentBatch(existing(2, ATTACHMENT_MAX_MESSAGE_BYTES / 2), {
-        contentType: "text/plain",
         sizeBytes: 1,
       }),
     ).toBe("total-size");
@@ -160,7 +156,6 @@ describe("validateAttachmentBatch", () => {
       validateAttachmentBatch(
         existing(ATTACHMENT_MAX_FILES_PER_MESSAGE, 10 * oneMb),
         {
-          contentType: "text/plain",
           sizeBytes: 10 * oneMb,
         },
       ),

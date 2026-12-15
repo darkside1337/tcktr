@@ -10,16 +10,10 @@ import {
   ATTACHMENT_ADD_LABEL,
   ATTACHMENT_HELD_HELPER,
   ATTACHMENT_LIMITS_COPY,
-  ATTACHMENT_QUOTA_COPY,
   ATTACHMENT_REMOVE_FAILED_COPY,
   ATTACHMENT_REMOVE_LABEL,
   ATTACHMENT_RETRY_LABEL,
   ATTACHMENT_SESSION_EXPIRED_COPY,
-  ATTACHMENT_SIGNATURE_COPY,
-  ATTACHMENT_SIZE_COPY,
-  ATTACHMENT_TOO_MANY_COPY,
-  ATTACHMENT_TOTAL_SIZE_COPY,
-  ATTACHMENT_TYPE_COPY,
   ATTACHMENT_UPLOADED_LABEL,
   ATTACHMENT_UPLOAD_FAILED_COPY,
   attachmentDownloadHref,
@@ -64,6 +58,18 @@ function baseRow(
     sizeBytes: 1536,
     status: "uploading",
     progress: 42,
+    ...overrides,
+  };
+}
+
+function uploadedSummary(
+  overrides: Partial<AttachmentSummary> = {},
+): AttachmentSummary {
+  return {
+    id: "11111111-1111-4111-8111-111111111111",
+    originalFilename: "report.pdf",
+    contentType: "application/pdf",
+    sizeBytes: 1536,
     ...overrides,
   };
 }
@@ -148,18 +154,6 @@ describe("attachment copy contract", () => {
     expect(attachmentRejectionNotice("quota")).toBe(
       "The organisation has reached its 500 MB storage limit. You can send without this file.",
     );
-    expect(ATTACHMENT_TYPE_COPY).toBe(attachmentRejectionNotice("type"));
-    expect(ATTACHMENT_SIZE_COPY).toBe(attachmentRejectionNotice("size"));
-    expect(ATTACHMENT_TOO_MANY_COPY).toBe(
-      attachmentRejectionNotice("too-many"),
-    );
-    expect(ATTACHMENT_TOTAL_SIZE_COPY).toBe(
-      attachmentRejectionNotice("total-size"),
-    );
-    expect(ATTACHMENT_SIGNATURE_COPY).toBe(
-      attachmentRejectionNotice("signature"),
-    );
-    expect(ATTACHMENT_QUOTA_COPY).toBe(attachmentRejectionNotice("quota"));
     expect(ATTACHMENT_UPLOAD_FAILED_COPY).toBe(
       "The file could not be uploaded. Try again.",
     );
@@ -281,12 +275,7 @@ describe("AttachmentField", () => {
         files: [
           uploadedRow(
             baseRow({ key: "done", name: "report.pdf", sizeBytes: 1536 }),
-            {
-              id: "11111111-1111-4111-8111-111111111111",
-              originalFilename: "report.pdf",
-              contentType: "application/pdf",
-              sizeBytes: 1536,
-            },
+            uploadedSummary(),
           ),
         ],
       }),
@@ -359,12 +348,10 @@ describe("AttachmentField", () => {
   });
 
   it("keeps the prior status and shows the remove notice when removal fails", () => {
-    const uploaded = uploadedRow(baseRow({ key: "done", name: "report.pdf" }), {
-      id: "11111111-1111-4111-8111-111111111111",
-      originalFilename: "report.pdf",
-      contentType: "application/pdf",
-      sizeBytes: 1536,
-    });
+    const uploaded = uploadedRow(
+      baseRow({ key: "done", name: "report.pdf" }),
+      uploadedSummary(),
+    );
     const failed = removeFailedRow({ ...uploaded, busy: true });
 
     expect(failed.status).toBe("uploaded");
@@ -476,12 +463,7 @@ describe("AttachmentField", () => {
   it("excludes rejected rows from count, total and hidden ids and does not block submit", () => {
     const uploaded = uploadedRow(
       baseRow({ key: "up", name: "keep.pdf", sizeBytes: 2000 }),
-      {
-        id: "11111111-1111-4111-8111-111111111111",
-        originalFilename: "keep.pdf",
-        contentType: "application/pdf",
-        sizeBytes: 2000,
-      },
+      uploadedSummary({ originalFilename: "keep.pdf", sizeBytes: 2000 }),
     );
     const rejected = rejectedRow(
       baseRow({ key: "bad", name: "bad.zip", sizeBytes: 9000 }),

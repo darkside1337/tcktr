@@ -461,8 +461,7 @@ export function useAttachmentUploads({
         sizeBytes,
       });
       const rejection =
-        fileRejection ??
-        validateAttachmentBatch(existingSizes, { contentType, sizeBytes });
+        fileRejection ?? validateAttachmentBatch(existingSizes, { sizeBytes });
 
       if (rejection) {
         const rejected = rejectedRow(base, rejection);

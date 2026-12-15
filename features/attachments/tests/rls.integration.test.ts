@@ -15,6 +15,7 @@ import {
   deleteRunOwnedRows,
   findRunAttachmentPaths,
 } from "../../../tests/support/cleanup";
+import { createAuthenticatedAuthUser } from "../../../tests/support/auth-users";
 import { requiredEnv } from "../../../tests/support/env";
 
 requiredEnv("DATABASE_URL");
@@ -65,31 +66,15 @@ let users: Record<"staff" | "customerA" | "customerB" | "other", AuthUser>;
 async function createAuthUser(
   key: string,
 ): Promise<AuthUser & { client: SupabaseClient }> {
-  const email = `s08-rls-${RUN_ID}-${key}-${randomUUID().slice(0, 6)}@example.test`;
-  const password = `S08Rls!${randomUUID()}`;
-  const created = await admin.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
+  return createAuthenticatedAuthUser({
+    emailPrefix: `s08-rls-${RUN_ID}`,
+    key,
+    randomSuffixLength: 6,
+    makePassword: () => `S08Rls!${randomUUID()}`,
+    supabaseUrl,
+    publishableKey,
+    onCreated: (id) => profileIds.push(id),
   });
-  if (created.error || !created.data.user) {
-    throw new Error(`could not create auth user: ${created.error?.message}`);
-  }
-  profileIds.push(created.data.user.id);
-  const client = createClient(supabaseUrl, publishableKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-  const signedIn = await client.auth.signInWithPassword({ email, password });
-  if (signedIn.error || !signedIn.data.session) {
-    throw new Error(`could not sign in auth user: ${signedIn.error?.message}`);
-  }
-  return {
-    id: created.data.user.id,
-    email,
-    password,
-    accessToken: signedIn.data.session.access_token,
-    client,
-  };
 }
 
 async function insertAttachment(input: {

@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { InlineNotice } from "../../../components/shared/inline-notice";
+import { AttachmentHiddenInputs } from "../../attachments/components/attachment-hidden-inputs";
 import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
 import { useAttachmentUploads } from "../../attachments/components/use-attachment-uploads";
 import {
@@ -156,9 +157,7 @@ export function RequestComposerLive({
           name="body"
           value={expired ? state.values.body : draft}
         />
-        {uploads.hiddenIds.map((id) => (
-          <input key={id} type="hidden" name="attachmentIds" value={id} />
-        ))}
+        <AttachmentHiddenInputs ids={uploads.hiddenIds} />
         {expired ? (
           <ReplyComposerExpired
             draft={state.values.body}

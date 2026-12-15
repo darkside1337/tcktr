@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../client";
@@ -45,6 +45,17 @@ let postgres: pg.Client;
 
 function claimsFor(sub: string) {
   return { sub, claims: { sub, role: "authenticated" } };
+}
+
+// Used only by the message_attachments lifecycle test below. Each call is
+// its own user transaction, preserving the per-statement write-policy
+// boundaries the separate wrappers had.
+function asCustomer<T extends Record<string, unknown>>(
+  query: SQL,
+): Promise<T[]> {
+  return withUserTransaction(claimsFor(ids.customerA), (tx) =>
+    tx.execute<T>(query, "objects"),
+  );
 }
 
 // Drizzle wraps driver failures, so the SQLSTATE lives on the cause chain.
@@ -297,47 +308,35 @@ describe("RLS write policies", () => {
 
   it("message_attachments: a member uploads, verifies and binds in their tenant, a foreign tenant insert is rejected", async () => {
     const attachmentId = "f4e00000-0000-4000-8000-000000000001";
-    const inserted = await withUserTransaction(claimsFor(ids.customerA), (tx) =>
-      tx.execute<{ id: string }>(
-        sql`insert into public.message_attachments
+    const inserted = await asCustomer<{ id: string }>(
+      sql`insert into public.message_attachments
               (id, organization_id, uploaded_by, storage_path, original_filename, content_type, size_bytes, status)
             values (${attachmentId}, ${ids.orgA}, ${ids.customerA}, ${attachmentId}, 'pending-a.txt', 'text/plain', 10, 'pending')
             returning id`,
-        "objects",
-      ),
     );
     expect(inserted.map((row) => row.id)).toEqual([attachmentId]);
 
-    const verified = await withUserTransaction(claimsFor(ids.customerA), (tx) =>
-      tx.execute<{ id: string }>(
-        sql`update public.message_attachments
+    const verified = await asCustomer<{ id: string }>(
+      sql`update public.message_attachments
                set verified_at = now()
              where id = ${attachmentId}
              returning id`,
-        "objects",
-      ),
     );
     expect(verified.map((row) => row.id)).toEqual([attachmentId]);
 
-    const reply = await withUserTransaction(claimsFor(ids.customerA), (tx) =>
-      tx.execute<{ id: string }>(
-        sql`insert into public.messages
+    const reply = await asCustomer<{ id: string }>(
+      sql`insert into public.messages
               (organization_id, ticket_id, author_user_id, visibility, body)
             values (${ids.orgA}, ${ids.ticketA}, ${ids.customerA}, 'public', 'Attachment reply')
             returning id`,
-        "objects",
-      ),
     );
     expect(reply).toHaveLength(1);
 
-    const bound = await withUserTransaction(claimsFor(ids.customerA), (tx) =>
-      tx.execute<{ id: string }>(
-        sql`update public.message_attachments
+    const bound = await asCustomer<{ id: string }>(
+      sql`update public.message_attachments
                set status = 'available', message_id = ${reply[0].id}
              where id = ${attachmentId}
              returning id`,
-        "objects",
-      ),
     );
     expect(bound.map((row) => row.id)).toEqual([attachmentId]);
 
@@ -362,12 +361,10 @@ describe("RLS write policies", () => {
     const foreignId = "f4e00000-0000-4000-8000-000000000002";
     expect(
       await sqlStateOf(() =>
-        withUserTransaction(claimsFor(ids.customerA), (tx) =>
-          tx.execute(
-            sql`insert into public.message_attachments
+        asCustomer<{ id: string }>(
+          sql`insert into public.message_attachments
                   (id, organization_id, uploaded_by, storage_path, original_filename, content_type, size_bytes, status)
                 values (${foreignId}, ${ids.orgB}, ${ids.customerA}, ${foreignId}, 'pending-b.txt', 'text/plain', 10, 'pending')`,
-          ),
         ),
       ),
     ).toBe("42501");

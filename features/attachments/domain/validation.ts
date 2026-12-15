@@ -89,7 +89,7 @@ export function parseAttachmentIntent(
 
 export function validateAttachmentBatch(
   existing: readonly { sizeBytes: number }[],
-  incoming: { contentType: string; sizeBytes: number },
+  incoming: { sizeBytes: number },
 ): AttachmentRejectionReason | null {
   if (existing.length + 1 > ATTACHMENT_MAX_FILES_PER_MESSAGE) {
     return "too-many";

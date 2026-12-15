@@ -12,6 +12,7 @@ import {
   AttachmentField,
   HeldHelper,
 } from "../../attachments/components/attachment-field";
+import { AttachmentHiddenInputs } from "../../attachments/components/attachment-hidden-inputs";
 import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
 import { useAttachmentUploads } from "../../attachments/components/use-attachment-uploads";
 import { createTicketAction, type CreateTicketActionState } from "../actions";
@@ -114,9 +115,7 @@ export function CreateTicketForm({
     >
       <input type="hidden" name="orgSlug" value={organizationSlug} />
       <input type="hidden" name="idempotencyKey" value={key} />
-      {uploads.hiddenIds.map((id) => (
-        <input key={id} type="hidden" name="attachmentIds" value={id} />
-      ))}
+      <AttachmentHiddenInputs ids={uploads.hiddenIds} />
       <p role="status" aria-live="polite" className="sr-only">
         {attachmentAnnouncement}
       </p>

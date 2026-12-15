@@ -31,6 +31,13 @@ function callRoute(attachmentId: string) {
   );
 }
 
+async function expectBlank404(response: Response) {
+  expect(response.status).toBe(404);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(response.headers.get("location")).toBeNull();
+  expect(await response.text()).toBe("");
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -49,6 +56,7 @@ describe("attachment download Route Handler", () => {
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe(signedUrl);
     expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.body).toBeNull();
     expect(mocks.getAttachmentDownload).toHaveBeenCalledWith(
       claims,
       ATTACHMENT_ID,
@@ -58,6 +66,7 @@ describe("attachment download Route Handler", () => {
   it.each([
     ["malformed UUID", "not-a-uuid"],
     ["unknown id", "d9000000-0000-4000-8000-000000000099"],
+    ["suspended or unauthorised member", ATTACHMENT_ID],
   ])(
     "returns a blank 404 for %s without a Location header",
     async (_label, id) => {
@@ -66,10 +75,7 @@ describe("attachment download Route Handler", () => {
 
       const response = await callRoute(id);
 
-      expect(response.status).toBe(404);
-      expect(response.headers.get("cache-control")).toContain("no-store");
-      expect(response.headers.get("location")).toBeNull();
-      expect(await response.text()).toBe("");
+      await expectBlank404(response);
       if (id === "not-a-uuid") {
         expect(mocks.getAttachmentDownload).not.toHaveBeenCalled();
       }
@@ -79,42 +85,17 @@ describe("attachment download Route Handler", () => {
   it("returns 404 for null claims, a null download and mint failure", async () => {
     mocks.getVerifiedClaims.mockResolvedValue(null);
     let response = await callRoute(ATTACHMENT_ID);
-    expect(response.status).toBe(404);
-    expect(response.headers.get("location")).toBeNull();
-    expect(response.headers.get("cache-control")).toContain("no-store");
+    await expectBlank404(response);
     expect(mocks.getAttachmentDownload).not.toHaveBeenCalled();
 
     mocks.getVerifiedClaims.mockResolvedValue(claims);
     mocks.getAttachmentDownload.mockResolvedValue(null);
     response = await callRoute(ATTACHMENT_ID);
-    expect(response.status).toBe(404);
-    expect(response.headers.get("location")).toBeNull();
+    await expectBlank404(response);
 
     mocks.getAttachmentDownload.mockRejectedValue(new Error("mint failed"));
     response = await callRoute(ATTACHMENT_ID);
-    expect(response.status).toBe(404);
-    expect(response.headers.get("location")).toBeNull();
-    expect(response.headers.get("cache-control")).toContain("no-store");
-  });
-
-  it("returns 404 for a suspended or unauthorised member whose query yields null", async () => {
-    mocks.getVerifiedClaims.mockResolvedValue(claims);
-    mocks.getAttachmentDownload.mockResolvedValue(null);
-    const response = await callRoute(ATTACHMENT_ID);
-    expect(response.status).toBe(404);
-    expect(response.headers.get("location")).toBeNull();
-  });
-
-  it("never proxies bytes: the response has no body", async () => {
-    mocks.getVerifiedClaims.mockResolvedValue(claims);
-    mocks.getAttachmentDownload.mockResolvedValue({
-      signedUrl,
-      filename: "a.txt",
-      contentType: "text/plain",
-    });
-    const response = await callRoute(ATTACHMENT_ID);
-    expect(response.status).toBe(302);
-    expect(response.body).toBeNull();
+    await expectBlank404(response);
   });
 
   it("exports a force-dynamic route", () => {

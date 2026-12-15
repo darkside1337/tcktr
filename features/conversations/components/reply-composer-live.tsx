@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { InlineNotice } from "../../../components/shared/inline-notice";
+import { AttachmentHiddenInputs } from "../../attachments/components/attachment-hidden-inputs";
 import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
 import {
   useAttachmentUploads,
@@ -209,9 +210,7 @@ export function ReplyComposerLive({
           name="body"
           value={expired ? state.values.body : drafts[active]}
         />
-        {activeUploads.hiddenIds.map((id) => (
-          <input key={id} type="hidden" name="attachmentIds" value={id} />
-        ))}
+        <AttachmentHiddenInputs ids={activeUploads.hiddenIds} />
         {expired ? (
           <ReplyComposerExpired
             draft={state.values.body}

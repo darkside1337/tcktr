@@ -6,6 +6,7 @@ import {
   NotFoundError,
   RateLimitError,
   UnauthenticatedError,
+  ValidationError,
   VersionConflictError,
 } from "../../../lib/observability/errors";
 
@@ -70,6 +71,14 @@ function form(overrides: Record<string, string> = {}): FormData {
   };
   for (const [key, value] of Object.entries(values)) {
     formData.set(key, value);
+  }
+  return formData;
+}
+
+function formWithAttachmentIds(attachmentIds: string[]): FormData {
+  const formData = form();
+  for (const attachmentId of attachmentIds) {
+    formData.append("attachmentIds", attachmentId);
   }
   return formData;
 }
@@ -171,9 +180,7 @@ describe("replyAction attachmentIds", () => {
   it("reads repeated attachmentIds fields into the createReply input", async () => {
     const attachmentA = "a1500000-0000-4000-8000-000000000001";
     const attachmentB = "a1500000-0000-4000-8000-000000000002";
-    const formData = form();
-    formData.append("attachmentIds", attachmentA);
-    formData.append("attachmentIds", attachmentB);
+    const formData = formWithAttachmentIds([attachmentA, attachmentB]);
 
     const state = await replyAction(idle, formData);
 
@@ -198,8 +205,7 @@ describe("replyAction attachmentIds", () => {
   });
 
   it("rejects malformed attachmentIds before authenticating and preserves values", async () => {
-    const malformed = form();
-    malformed.append("attachmentIds", "not-a-uuid");
+    const malformed = formWithAttachmentIds(["not-a-uuid"]);
     const state = await replyAction(idle, malformed);
     expect(state).toMatchObject({
       status: "error",
@@ -217,13 +223,12 @@ describe("replyAction attachmentIds", () => {
   });
 
   it("rejects more than five attachmentIds before authenticating", async () => {
-    const tooMany = form();
-    for (let index = 0; index < 6; index += 1) {
-      tooMany.append(
-        "attachmentIds",
-        `a1500000-0000-4000-8000-00000000000${index}`,
-      );
-    }
+    const tooMany = formWithAttachmentIds(
+      Array.from(
+        { length: 6 },
+        (_, index) => `a1500000-0000-4000-8000-00000000000${index}`,
+      ),
+    );
     const state = await replyAction(idle, tooMany);
     expect(state).toMatchObject({
       status: "error",
@@ -235,24 +240,29 @@ describe("replyAction attachmentIds", () => {
     expect(mocks.createReply).not.toHaveBeenCalled();
   });
 
-  it("maps a send-time attachment rejection to the validation notice", async () => {
-    mocks.createReply.mockRejectedValue(
-      new AttachmentRejectedError("signature"),
-    );
-    const state = await replyAction(idle, form({ body: "Keep my draft" }));
-    expect(state).toEqual({
-      status: "error",
-      code: "validation",
-      notice: "Check your reply and try again.",
-      fieldErrors: {},
-      values: {
-        body: "Keep my draft",
-        visibility: "public",
-        idempotencyKey: IDEMPOTENCY_KEY,
-      },
-    });
-    expect(mocks.revalidatePath).not.toHaveBeenCalled();
-  });
+  it.each([
+    new AttachmentRejectedError("too-many"),
+    new AttachmentRejectedError("total-size"),
+    new ValidationError("bad attachment"),
+  ])(
+    "maps a send-time attachment rejection to the validation notice (%s)",
+    async (error) => {
+      mocks.createReply.mockRejectedValue(error);
+      const state = await replyAction(idle, form({ body: "Keep my draft" }));
+      expect(state).toEqual({
+        status: "error",
+        code: "validation",
+        notice: "Check your reply and try again.",
+        fieldErrors: {},
+        values: {
+          body: "Keep my draft",
+          visibility: "public",
+          idempotencyKey: IDEMPOTENCY_KEY,
+        },
+      });
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("replyAction closed notices", () => {
