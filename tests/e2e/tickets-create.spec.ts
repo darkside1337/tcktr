@@ -65,12 +65,18 @@ test.describe("P-12 create and P-11 detail journey", () => {
     const description = page.getByLabel("Description");
     await expect(subject).toBeVisible();
     await expect(description).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Add files" }),
-    ).toBeDisabled();
+    const addFiles = page.getByLabel("Add files");
+    await expect(addFiles).toBeAttached();
+    await expect(addFiles).toBeEnabled();
+    await expect(addFiles).toHaveAttribute("multiple", "");
+    const accept = await addFiles.getAttribute("accept");
+    expect(accept).toContain("image/png");
+    expect(accept).toContain(".txt");
+    expect(accept).toContain(".csv");
+    expect(accept).toContain(".md");
     await expect(
       page.getByText("Adding files arrives in a later release."),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Cancel" })).toHaveAttribute(
       "href",
       `/o/${orgSlug}/tickets`,

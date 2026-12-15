@@ -8,6 +8,8 @@ import {
   type KeyboardEvent,
 } from "react";
 import { InlineNotice } from "../../../components/shared/inline-notice";
+import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
+import { useAttachmentUploads } from "../../attachments/components/use-attachment-uploads";
 import { replyAction, type ReplyActionState } from "../actions";
 import type { ReplyVisibility } from "../schemas";
 import { submitsOnEnter } from "./enter-to-send";
@@ -35,9 +37,10 @@ type ReplyComposerLiveProps = {
   initialIdempotencyKey: string;
 };
 
-// The P-10 client wrapper. Each panel keeps its own draft, the key survives a
-// failed send, and a success rotates it and moves focus to the new entry. A
-// stale conflict holds the action, keeps the draft and offers a full reload.
+// The P-10 client wrapper. Each panel keeps its own draft and attachments, the
+// key survives a failed send, and a success rotates it and moves focus to the
+// new entry. A stale conflict holds the action, keeps the draft and offers a
+// full reload.
 export function ReplyComposerLive({
   orgSlug,
   ticketId,
@@ -55,35 +58,55 @@ export function ReplyComposerLive({
     internal: "",
   });
   const [idempotencyKey, setIdempotencyKey] = useState(initialIdempotencyKey);
+  const [attachmentAnnouncement, setAttachmentAnnouncement] = useState("");
+  const [cancelling, setCancelling] = useState(false);
   const publicRef = useRef<HTMLTextAreaElement>(null);
   const internalRef = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const handledState = useRef<ReplyActionState | null>(null);
 
+  const publicUploads = useAttachmentUploads({
+    orgSlug,
+    onAnnounce: setAttachmentAnnouncement,
+  });
+  const internalUploads = useAttachmentUploads({
+    orgSlug,
+    onAnnounce: setAttachmentAnnouncement,
+  });
+  const activeUploads = active === "public" ? publicUploads : internalUploads;
+  const activePanelUploading = activeUploads.uploading;
+  const attachmentSessionExpired =
+    publicUploads.sessionExpired || internalUploads.sessionExpired;
+
   const conflict = state.status === "error" && state.code === "conflict";
-  const held = conflict;
+  const held = conflict || activePanelUploading;
 
   // The status renders straight from the action state, so it is announced as
   // soon as the action resolves.
-  const announcement =
+  const sendAnnouncement =
     state.status === "sent"
       ? state.visibility === "internal"
         ? "Internal note added"
         : "Reply sent"
       : "";
+  const announcement = sendAnnouncement || attachmentAnnouncement;
 
   useEffect(() => {
     if (state.status !== "sent" || handledState.current === state) {
       return;
     }
     handledState.current = state;
+    const sentUploads =
+      state.visibility === "public" ? publicUploads : internalUploads;
+    sentUploads.clearLocal();
+    setAttachmentAnnouncement("");
     setDrafts((current) => ({ ...current, [state.visibility]: "" }));
     setIdempotencyKey(crypto.randomUUID());
     const entries = document.querySelectorAll<HTMLElement>(
       "[data-message-entry]",
     );
     entries[entries.length - 1]?.focus();
-  }, [state]);
+  }, [state, publicUploads, internalUploads]);
 
   // The conflict's only exit is a full reload, so focus lands on that link.
   useEffect(() => {
@@ -108,9 +131,20 @@ export function ReplyComposerLive({
     setDrafts((current) => ({ ...current, [visibility]: value }));
   }
 
-  function handleCancel() {
-    setDrafts((current) => ({ ...current, [active]: "" }));
-    refs[active].current?.focus();
+  async function handleCancel() {
+    if (cancelling) return;
+    const panel = active;
+    const uploads = panel === "public" ? publicUploads : internalUploads;
+    setCancelling(true);
+    uploads.abortAll();
+    try {
+      await uploads.removeAllServerRows();
+    } finally {
+      setCancelling(false);
+    }
+    setDrafts((current) => ({ ...current, [panel]: "" }));
+    uploads.clearLocal();
+    refs[panel].current?.focus();
   }
 
   // Enter sends the active panel's draft through the same form as the button;
@@ -129,6 +163,27 @@ export function ReplyComposerLive({
 
   const expired = state.status === "error" && state.code === "unauthenticated";
 
+  const sendNotice =
+    state.status === "error" ? (
+      <InlineNotice
+        tone={state.code === "closed" ? "warning" : "error"}
+        title={state.notice}
+      >
+        {conflict ? (
+          <>
+            {state.body ? `${state.body} ` : null}
+            <a data-reply-review href={reviewHref} className={NOTICE_LINK}>
+              Review the latest
+            </a>
+          </>
+        ) : undefined}
+      </InlineNotice>
+    ) : null;
+
+  const sessionNotice = attachmentSessionExpired ? (
+    <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />
+  ) : null;
+
   return (
     <div data-reply-composer-live>
       <p role="status" aria-live="polite" className="sr-only">
@@ -145,6 +200,13 @@ export function ReplyComposerLive({
           name="body"
           value={expired ? state.values.body : drafts[active]}
         />
+        {active === "public"
+          ? publicUploads.hiddenIds.map((id) => (
+              <input key={id} type="hidden" name="attachmentIds" value={id} />
+            ))
+          : internalUploads.hiddenIds.map((id) => (
+              <input key={id} type="hidden" name="attachmentIds" value={id} />
+            ))}
         {expired ? (
           <ReplyComposerExpired
             draft={state.values.body}
@@ -158,35 +220,37 @@ export function ReplyComposerLive({
             drafts={drafts}
             pending={pending}
             held={held}
+            heldByUploads={activePanelUploading}
+            cancelDisabled={conflict || cancelling}
             bodyError={
               state.status === "error" ? state.fieldErrors.body : undefined
             }
+            attachmentFiles={{
+              public: publicUploads.files,
+              internal: internalUploads.files,
+            }}
+            attachmentsDisabled={pending || cancelling}
+            onAddFiles={(visibility, files) => {
+              const uploads =
+                visibility === "public" ? publicUploads : internalUploads;
+              uploads.addFiles(files);
+            }}
+            onRemoveAttachment={(visibility, key) => {
+              const uploads =
+                visibility === "public" ? publicUploads : internalUploads;
+              void uploads.remove(key);
+            }}
+            onRetryAttachment={(visibility, key) => {
+              const uploads =
+                visibility === "public" ? publicUploads : internalUploads;
+              void uploads.retry(key);
+            }}
             onActiveChange={handleActiveChange}
             onDraftChange={handleDraftChange}
             onCancel={handleCancel}
             onKeyDown={handleKeyDown}
             textareaRefs={refs}
-            notice={
-              state.status === "error" ? (
-                <InlineNotice
-                  tone={state.code === "closed" ? "warning" : "error"}
-                  title={state.notice}
-                >
-                  {conflict ? (
-                    <>
-                      {state.body ? `${state.body} ` : null}
-                      <a
-                        data-reply-review
-                        href={reviewHref}
-                        className={NOTICE_LINK}
-                      >
-                        Review the latest
-                      </a>
-                    </>
-                  ) : undefined}
-                </InlineNotice>
-              ) : null
-            }
+            notice={sendNotice ?? sessionNotice}
           />
         )}
       </form>

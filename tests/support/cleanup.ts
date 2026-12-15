@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type pg from "pg";
 
 // The tables a run can own, in the order they must be deleted: children before
@@ -153,6 +154,80 @@ const DELETES: readonly DeleteSpec[] = [
     clauses: [{ column: "id", cast: "uuid", source: "users" }],
   },
 ];
+
+// The storage objects a run owns are found through its attachment rows before
+// those rows are deleted, so their quota can never leak silently.
+export async function findRunAttachmentPaths(
+  db: pg.Client,
+  owned: RunOwnedIds,
+): Promise<string[]> {
+  const organizationIds = [...owned.organizationIds];
+  const attachmentIds = [...(owned.trackedIds?.message_attachments ?? [])];
+  if (organizationIds.length === 0 && attachmentIds.length === 0) {
+    return [];
+  }
+
+  const result = await db.query<{ storage_path: string }>(
+    `select distinct storage_path
+       from public.message_attachments
+      where organization_id = any($1::uuid[])
+         or id = any($2::uuid[])`,
+    [organizationIds, attachmentIds],
+  );
+  return result.rows
+    .map((row) => row.storage_path)
+    .filter(
+      (path): path is string => typeof path === "string" && path.length > 0,
+    );
+}
+
+function isNotFoundStorageError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  const candidate = error as {
+    status?: unknown;
+    statusCode?: unknown;
+    code?: unknown;
+    message?: unknown;
+  };
+  if (candidate.status === 404 || candidate.statusCode === 404) {
+    return true;
+  }
+  if (
+    candidate.code === 404 ||
+    candidate.code === "404" ||
+    candidate.code === "NoSuchKey" ||
+    candidate.code === "not_found"
+  ) {
+    return true;
+  }
+  return (
+    typeof candidate.message === "string" &&
+    /not.?found|no such object/i.test(candidate.message)
+  );
+}
+
+// Deletes the run's attachment objects through the local admin client. A
+// missing object counts as deleted; a real storage error propagates so a test
+// cleanup fails visibly instead of leaking quota.
+export async function deleteRunAttachmentObjects(
+  admin: SupabaseClient,
+  paths: readonly string[],
+) {
+  for (const path of [...new Set(paths)]) {
+    const { error } = await admin.storage.from("attachments").remove([path]);
+    if (!error) {
+      continue;
+    }
+    if (isNotFoundStorageError(error)) {
+      continue;
+    }
+    throw new Error(
+      `Could not delete attachment object ${path}: ${error.message}`,
+    );
+  }
+}
 
 function deleteStatement(spec: DeleteSpec): string {
   const conditions = spec.clauses.map(

@@ -8,6 +8,12 @@ import { Button, buttonVariants } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
 import { Textarea } from "../../../components/ui/textarea";
+import {
+  AttachmentField,
+  HeldHelper,
+} from "../../attachments/components/attachment-field";
+import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
+import { useAttachmentUploads } from "../../attachments/components/use-attachment-uploads";
 import { createTicketAction, type CreateTicketActionState } from "../actions";
 import { TICKET_DESCRIPTION_MAX, TICKET_SUBJECT_MAX } from "../schemas";
 
@@ -19,7 +25,7 @@ const DESCRIPTION_ID = "ticket-description";
 const SUBJECT_ERROR_ID = "ticket-subject-error";
 const DESCRIPTION_ERROR_ID = "ticket-description-error";
 const SUMMARY_ID = "ticket-error-summary";
-const ATTACH_REASON_ID = "ticket-attachment-reason";
+const SUBMIT_HELD_HELPER_ID = "ticket-submit-held-helper";
 
 type CreateTicketFormProps = {
   organizationSlug: string;
@@ -31,6 +37,14 @@ function focusField(id: string) {
   if (field instanceof HTMLElement) {
     field.focus();
   }
+}
+
+function signInHrefForCurrentUrl(): string {
+  const next = `${window.location.pathname}${window.location.search}`;
+  return `/login?${new URLSearchParams({
+    reason: "session-expired",
+    next,
+  }).toString()}`;
 }
 
 function FieldError({ id, message }: { id: string; message?: string }) {
@@ -45,8 +59,8 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 // The P-12 form is a client leaf. The server action owns validation and the
-// redirect; this leaf keeps the typed values, the server key and the focus
-// behaviour the code-time list requires.
+// redirect; this leaf keeps the typed values, the uploaded attachments, the
+// server key and the focus behaviour the code-time list requires.
 export function CreateTicketForm({
   organizationSlug,
   idempotencyKey,
@@ -57,7 +71,12 @@ export function CreateTicketForm({
   );
   const [subject, setSubject] = useState("");
   const [description, setDescription] = useState("");
+  const [attachmentAnnouncement, setAttachmentAnnouncement] = useState("");
   const summaryRef = useRef<HTMLDivElement>(null);
+  const uploads = useAttachmentUploads({
+    orgSlug: organizationSlug,
+    onAnnounce: setAttachmentAnnouncement,
+  });
 
   const fieldErrors = state.status === "error" ? state.fieldErrors : {};
   const fieldErrorEntries: { fieldId: string; message: string }[] = [];
@@ -95,6 +114,16 @@ export function CreateTicketForm({
     >
       <input type="hidden" name="orgSlug" value={organizationSlug} />
       <input type="hidden" name="idempotencyKey" value={key} />
+      {uploads.hiddenIds.map((id) => (
+        <input key={id} type="hidden" name="attachmentIds" value={id} />
+      ))}
+      <p role="status" aria-live="polite" className="sr-only">
+        {attachmentAnnouncement}
+      </p>
+
+      {uploads.sessionExpired ? (
+        <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />
+      ) : null}
 
       {hasFieldErrors ? (
         <FormErrorSummary
@@ -153,24 +182,19 @@ export function CreateTicketForm({
         />
       </div>
 
-      <div className="flex flex-col gap-2">
-        <div>
-          <Button
-            type="button"
-            variant="outline"
-            disabled
-            aria-describedby={ATTACH_REASON_ID}
-          >
-            Add files
-          </Button>
-        </div>
-        <p
-          id={ATTACH_REASON_ID}
-          className="text-[13px] leading-5 text-muted-foreground"
-        >
-          Adding files arrives in a later release.
-        </p>
-      </div>
+      <AttachmentField
+        idPrefix="ticket-attachments"
+        showLimits={false}
+        files={uploads.files}
+        disabled={pending}
+        onAddFiles={uploads.addFiles}
+        onRemove={(keyToRemove) => {
+          void uploads.remove(keyToRemove);
+        }}
+        onRetry={(keyToRetry) => {
+          void uploads.retry(keyToRetry);
+        }}
+      />
 
       {/* The foot is pinned to the panel at every width: sticky for scrolling
           bodies, mt-auto for short ones, the bleed and the negative bottom
@@ -188,12 +212,16 @@ export function CreateTicketForm({
           </Link>
           <Button
             type="submit"
-            disabled={pending}
+            disabled={pending || uploads.uploading}
+            aria-describedby={
+              uploads.uploading ? SUBMIT_HELD_HELPER_ID : undefined
+            }
             className="flex-1 [@media(pointer:coarse)]:h-11 md:flex-none"
           >
             {pending ? "Submitting request" : "Submit request"}
           </Button>
         </div>
+        {uploads.uploading ? <HeldHelper id={SUBMIT_HELD_HELPER_ID} /> : null}
         {pending ? (
           <p className="text-[13px] leading-5 text-muted-foreground md:ml-2">
             This takes a moment. Keep this page open.

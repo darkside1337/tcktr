@@ -18,7 +18,9 @@ import {
   hashInvitationToken,
 } from "../../features/invitations/domain/token";
 import {
+  deleteRunAttachmentObjects,
   deleteRunOwnedRows,
+  findRunAttachmentPaths,
   findRunOrganizationIds,
   type TrackedIds,
   type TrackedTable,
@@ -406,11 +408,14 @@ export class Run {
       organizationIds.add(id);
     }
 
-    await deleteRunOwnedRows(db, {
+    const owned = {
       organizationIds: [...organizationIds],
       userIds: this.userIds,
       trackedIds: this.trackedSnapshot(),
-    });
+    };
+    const attachmentPaths = await findRunAttachmentPaths(db, owned);
+    await deleteRunAttachmentObjects(this.admin, attachmentPaths);
+    await deleteRunOwnedRows(db, owned);
   }
 }
 

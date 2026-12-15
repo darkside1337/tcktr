@@ -3,15 +3,29 @@ import { Lock } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "../../../components/ui/button";
 import { Textarea } from "../../../components/ui/textarea";
+import {
+  AttachmentField,
+  HeldHelper,
+} from "../../attachments/components/attachment-field";
+import type { AttachmentFileState } from "../../attachments/components/attachment-state";
 import type { ReplyVisibility } from "../schemas";
+
+const HELD_HELPER_ID = "reply-held-helper";
 
 export type ReplyComposerProps = {
   active?: ReplyVisibility;
   drafts?: Record<ReplyVisibility, string>;
   pending?: boolean;
   held?: boolean;
+  heldByUploads?: boolean;
+  cancelDisabled?: boolean;
   bodyError?: string;
   notice?: ReactNode;
+  attachmentFiles?: Partial<Record<ReplyVisibility, AttachmentFileState[]>>;
+  attachmentsDisabled?: boolean;
+  onAddFiles?: (visibility: ReplyVisibility, files: File[]) => void;
+  onRemoveAttachment?: (visibility: ReplyVisibility, key: string) => void;
+  onRetryAttachment?: (visibility: ReplyVisibility, key: string) => void;
   onActiveChange?: (visibility: ReplyVisibility) => void;
   onDraftChange?: (visibility: ReplyVisibility, value: string) => void;
   onCancel?: () => void;
@@ -34,8 +48,15 @@ export function ReplyComposer({
   drafts = { public: "", internal: "" },
   pending = false,
   held = false,
+  heldByUploads = false,
+  cancelDisabled,
   bodyError,
   notice,
+  attachmentFiles = {},
+  attachmentsDisabled = false,
+  onAddFiles,
+  onRemoveAttachment,
+  onRetryAttachment,
   onActiveChange,
   onDraftChange,
   onCancel,
@@ -152,11 +173,27 @@ export function ReplyComposer({
                 {bodyError}
               </p>
             ) : null}
+            <div className="mt-3">
+              <AttachmentField
+                idPrefix={`reply-attachments-${tab.value}`}
+                showLimits
+                files={attachmentFiles[tab.value] ?? []}
+                disabled={attachmentsDisabled}
+                onAddFiles={(files) => onAddFiles?.(tab.value, files)}
+                onRemove={(key) => onRemoveAttachment?.(tab.value, key)}
+                onRetry={(key) => onRetryAttachment?.(tab.value, key)}
+              />
+            </div>
           </div>
         );
       })}
 
       {notice ? <div className="mt-3">{notice}</div> : null}
+      {heldByUploads ? (
+        <div className="mt-3">
+          <HeldHelper id={HELD_HELPER_ID} />
+        </div>
+      ) : null}
 
       <div
         data-composer-actions
@@ -165,7 +202,7 @@ export function ReplyComposer({
         <Button
           type="button"
           variant="ghost"
-          disabled={held || undefined}
+          disabled={cancelDisabled ?? held}
           onClick={onCancel}
           className="[@media(pointer:coarse)]:h-11"
         >
@@ -174,6 +211,7 @@ export function ReplyComposer({
         <Button
           type="submit"
           disabled={pending || held}
+          aria-describedby={heldByUploads ? HELD_HELPER_ID : undefined}
           className="[@media(pointer:coarse)]:h-11 max-sm:w-full"
         >
           {pending && !held ? "Sending reply" : "Send reply"}
