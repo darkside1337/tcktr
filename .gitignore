@@ -31,3 +31,6 @@ supabase/.temp/
 docs/DESIGN-BATCHES.md
 # TypeScript incremental build artifact
 *.tsbuildinfo
+
+# Local RBAC explainer working file
+docs/rbac-explainer.html
