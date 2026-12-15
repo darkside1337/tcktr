@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
@@ -49,6 +49,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockSignedUrl();
   vi.unstubAllGlobals();
+  // The Supabase client is mocked, but storageAdminClient still validates
+  // configuration, so the unit test supplies it instead of relying on .env.test.
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+  vi.stubEnv("SUPABASE_SECRET_KEY", "test-secret-key");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("inspectStoredObject content-length validation", () => {
