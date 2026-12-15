@@ -57,7 +57,17 @@ jobs:
 
       # The security migration depends on the Supabase roles and schemas, so a
       # bare Postgres service container cannot host this suite.
-      - run: pnpm exec supabase start -x studio,imgproxy,edge-runtime
+      # Host ports (5432x) sit inside the ephemeral range, so a transient
+      # outbound connection can make the first start fail to bind; retry.
+      - name: Start the local Supabase stack
+        run: |
+          for attempt in 1 2 3; do
+            pnpm exec supabase start -x studio,imgproxy,edge-runtime && exit 0
+            echo "supabase start failed (attempt $attempt), retrying..." >&2
+            pnpm exec supabase stop --no-backup || true
+            sleep 10
+          done
+          exit 1
       - run: pnpm db:reset
       - run: pnpm db:env
 
@@ -89,7 +99,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
 
-      - run: pnpm exec supabase start -x studio,imgproxy,edge-runtime
+      - name: Start the local Supabase stack
+        run: |
+          for attempt in 1 2 3; do
+            pnpm exec supabase start -x studio,imgproxy,edge-runtime && exit 0
+            echo "supabase start failed (attempt $attempt), retrying..." >&2
+            pnpm exec supabase stop --no-backup || true
+            sleep 10
+          done
+          exit 1
       - run: pnpm db:reset
       - run: pnpm db:env
 
