@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import pg from "pg";
 
+import { assertLocalValue } from "../../lib/db/local-url.ts";
+
 // SPEC §18 drift gate. Three parts:
 //   1. generated coverage over every public table + the explicit grant allowlist,
 //   2. explicit assertions for roles, grants, definer helpers and indexes,
@@ -17,6 +19,7 @@ if (existsSync(".env.test")) {
 }
 
 const connectionString = process.env.DIRECT_DATABASE_URL ?? LOCAL_DIRECT_URL;
+assertLocalValue("DIRECT_DATABASE_URL", connectionString);
 const selftest = process.argv.includes("--selftest");
 const writeSnapshot = process.argv.includes("--write-snapshot");
 
