@@ -24,13 +24,14 @@ import {
 } from "../../lib/storage";
 import { organizationIdSchema } from "../organizations/schemas";
 import {
+  parseAttachmentIntent,
   validateAttachmentBatch,
-  validateAttachmentFile,
 } from "./domain/validation";
+import { uuidList } from "./queries";
 import {
-  attachmentIntentInputSchema,
-  isExistingAttachmentIdsTooMany,
-  type AttachmentContentType,
+  ATTACHMENT_MAX_FILES_PER_MESSAGE,
+  ATTACHMENT_PENDING_TTL_SECONDS,
+  toAttachmentSummary,
   type AttachmentSummary,
   type AttachmentUploadIntentInput,
   type AttachmentUploadTarget,
@@ -164,29 +165,61 @@ type SelectedAttachmentRow = {
   verified_at: Date | string | null;
 };
 
-function summaryOf(row: {
-  id: string;
-  original_filename: string;
-  content_type: string;
-  size_bytes: string | number;
-}): AttachmentSummary {
-  return {
-    id: row.id,
-    originalFilename: row.original_filename,
-    contentType: row.content_type as AttachmentContentType,
-    sizeBytes: Number(row.size_bytes),
-  };
-}
-
 function isStale(createdAt: Date | string): boolean {
-  return new Date(createdAt).getTime() <= Date.now() - 24 * 60 * 60 * 1000;
+  return (
+    new Date(createdAt).getTime() <=
+    Date.now() - ATTACHMENT_PENDING_TTL_SECONDS * 1000
+  );
 }
 
-function uuidList(ids: readonly string[]) {
-  return sql.join(
-    ids.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  );
+async function loadOwnedAttachment(
+  claims: VerifiedClaims,
+  organizationId: string,
+  attachmentId: string,
+): Promise<{ userId: string; row: AttachmentRow | null }> {
+  return withUserTransaction(claims, async (tx) => {
+    const userId = await activeUserId(tx, organizationId);
+    const rows = await tx.execute<AttachmentRow>(
+      sql`select id, organization_id, uploaded_by, storage_path,
+                 original_filename, content_type, size_bytes, status,
+                 verified_at, created_at, message_id
+            from public.message_attachments
+           where id = ${attachmentId}::uuid
+             and organization_id = ${organizationId}::uuid
+             and uploaded_by = ${userId}::uuid
+           limit 1`,
+      "objects",
+    );
+    return { userId, row: rows[0] ?? null };
+  });
+}
+
+async function expireAndReclaim(options: {
+  claims: VerifiedClaims;
+  organizationId: string;
+  userId: string;
+  attachmentId: string;
+  storagePath: string;
+  expirePending: boolean;
+  reclaim: boolean;
+}): Promise<void> {
+  await withUserTransaction(options.claims, async (tx) => {
+    if (options.expirePending) {
+      await tx.execute(sql`
+          update public.message_attachments
+             set status = 'expired'
+           where id = ${options.attachmentId}::uuid
+             and organization_id = ${options.organizationId}::uuid
+             and uploaded_by = ${options.userId}::uuid
+             and status = 'pending'
+        `);
+    }
+    if (options.reclaim) {
+      await tx.execute(
+        sql`select private.reclaim_expired_attachment(${options.storagePath})`,
+      );
+    }
+  });
 }
 
 export async function createAttachmentUpload(
@@ -205,37 +238,15 @@ export async function createAttachmentUpload(
     // Reaping must never fail the user's intent.
   }
 
-  const raw = input as unknown as Record<string, unknown> | null;
-  if (
-    !raw ||
-    typeof raw !== "object" ||
-    typeof raw.originalFilename !== "string" ||
-    typeof raw.contentType !== "string" ||
-    typeof raw.sizeBytes !== "number" ||
-    !Array.isArray(raw.existingAttachmentIds)
-  ) {
-    throw new ValidationError("Invalid attachment input");
+  const parsedIntent = parseAttachmentIntent(input);
+  if (parsedIntent.status === "invalid") {
+    throw new ValidationError(parsedIntent.message);
   }
-  const fileRejection = validateAttachmentFile({
-    originalFilename: raw.originalFilename,
-    contentType: raw.contentType,
-    sizeBytes: raw.sizeBytes,
-  });
-  if (fileRejection) {
-    throw new AttachmentRejectedError(fileRejection);
+  if (parsedIntent.status === "rejected") {
+    throw new AttachmentRejectedError(parsedIntent.reason);
   }
-  const parsed = attachmentIntentInputSchema.safeParse(input);
-  if (!parsed.success) {
-    if (
-      isExistingAttachmentIdsTooMany(parsed.error, raw.existingAttachmentIds)
-    ) {
-      throw new AttachmentRejectedError("too-many");
-    }
-    throw new ValidationError(
-      parsed.error.issues[0]?.message ?? "Invalid attachment input",
-    );
-  }
-  const existingIds = Array.from(new Set(parsed.data.existingAttachmentIds));
+  const parsed = parsedIntent.data;
+  const existingIds = Array.from(new Set(parsed.existingAttachmentIds));
   const attachmentId = randomUUID();
   let userId = "";
 
@@ -278,7 +289,7 @@ export async function createAttachmentUpload(
 
       const batchRejection = validateAttachmentBatch(
         existingRows.map((row) => ({ sizeBytes: Number(row.size_bytes) })),
-        parsed.data,
+        parsed,
       );
       if (batchRejection) {
         throw new AttachmentRejectedError(batchRejection);
@@ -293,9 +304,9 @@ export async function createAttachmentUpload(
           ${orgId}::uuid,
           ${userId}::uuid,
           ${attachmentId}::text,
-          ${parsed.data.originalFilename},
-          ${parsed.data.contentType},
-          ${parsed.data.sizeBytes},
+          ${parsed.originalFilename},
+          ${parsed.contentType},
+          ${parsed.sizeBytes},
           'pending'
         )
         returning id
@@ -336,27 +347,12 @@ export async function verifyAttachmentUpload(
   const inspectObject = deps?.inspectObject ?? inspectStoredObject;
   const deleteObject = deps?.deleteObject ?? deleteStoredObject;
 
-  const loaded = await withUserTransaction(claims, async (tx) => {
-    const userId = await activeUserId(tx, orgId);
-    const rows = await tx.execute<AttachmentRow>(
-      sql`select id, organization_id, uploaded_by, storage_path,
-                 original_filename, content_type, size_bytes, status,
-                 verified_at, created_at, message_id
-            from public.message_attachments
-           where id = ${id}::uuid
-             and organization_id = ${orgId}::uuid
-             and uploaded_by = ${userId}::uuid
-           limit 1`,
-      "objects",
-    );
-    return { userId, row: rows[0] ?? null };
-  });
-  const { userId, row } = loaded;
+  const { userId, row } = await loadOwnedAttachment(claims, orgId, id);
   if (!row) {
     throw new NotFoundError();
   }
   if (row.status === "available") {
-    return summaryOf(row);
+    return toAttachmentSummary(row);
   }
   if (row.status !== "pending") {
     throw new NotFoundError();
@@ -371,20 +367,14 @@ export async function verifyAttachmentUpload(
       deleted = false;
     }
     try {
-      await withUserTransaction(claims, async (tx) => {
-        await tx.execute(sql`
-          update public.message_attachments
-             set status = 'expired'
-           where id = ${id}::uuid
-             and organization_id = ${orgId}::uuid
-             and uploaded_by = ${userId}::uuid
-             and status = 'pending'
-        `);
-        if (deleted) {
-          await tx.execute(
-            sql`select private.reclaim_expired_attachment(${row.storage_path})`,
-          );
-        }
+      await expireAndReclaim({
+        claims,
+        organizationId: orgId,
+        userId,
+        attachmentId: id,
+        storagePath: row.storage_path,
+        expirePending: true,
+        reclaim: deleted,
       });
     } catch {
       // Preserve the original verification failure.
@@ -396,7 +386,7 @@ export async function verifyAttachmentUpload(
     await discardAndThrow(new NotFoundError("Attachment upload expired"));
   }
   if (row.verified_at !== null) {
-    return summaryOf(row);
+    return toAttachmentSummary(row);
   }
 
   const inspection = await inspectObject({
@@ -430,7 +420,7 @@ export async function verifyAttachmentUpload(
       "objects",
     );
     if (updated[0]) {
-      return summaryOf(updated[0]);
+      return toAttachmentSummary(updated[0]);
     }
     const existing = await tx.execute<SelectedAttachmentRow>(
       sql`select id, original_filename, content_type, size_bytes, status,
@@ -447,7 +437,7 @@ export async function verifyAttachmentUpload(
       (current.status === "available" ||
         (current.status === "pending" && current.verified_at !== null))
     ) {
-      return summaryOf(current);
+      return toAttachmentSummary(current);
     }
     return null;
   });
@@ -469,22 +459,7 @@ export async function removeAttachmentUpload(
   const id = parseAttachmentId(attachmentId);
   const deleteObject = deps?.deleteObject ?? deleteStoredObject;
 
-  const loaded = await withUserTransaction(claims, async (tx) => {
-    const userId = await activeUserId(tx, orgId);
-    const rows = await tx.execute<AttachmentRow>(
-      sql`select id, organization_id, uploaded_by, storage_path,
-                 original_filename, content_type, size_bytes, status,
-                 verified_at, created_at, message_id
-            from public.message_attachments
-           where id = ${id}::uuid
-             and organization_id = ${orgId}::uuid
-             and uploaded_by = ${userId}::uuid
-           limit 1`,
-      "objects",
-    );
-    return { userId, row: rows[0] ?? null };
-  });
-  const { userId, row } = loaded;
+  const { userId, row } = await loadOwnedAttachment(claims, orgId, id);
   if (!row || row.status === "available") {
     throw new NotFoundError();
   }
@@ -498,20 +473,14 @@ export async function removeAttachmentUpload(
     throw new Error("Attachment removal failed");
   }
 
-  await withUserTransaction(claims, async (tx) => {
-    if (row.status === "pending") {
-      await tx.execute(sql`
-        update public.message_attachments
-           set status = 'expired'
-         where id = ${id}::uuid
-           and organization_id = ${orgId}::uuid
-           and uploaded_by = ${userId}::uuid
-           and status = 'pending'
-      `);
-    }
-    await tx.execute(
-      sql`select private.reclaim_expired_attachment(${row.storage_path})`,
-    );
+  await expireAndReclaim({
+    claims,
+    organizationId: orgId,
+    userId,
+    attachmentId: id,
+    storagePath: row.storage_path,
+    expirePending: row.status === "pending",
+    reclaim: true,
   });
 }
 
@@ -528,9 +497,7 @@ export async function reapAttachments(
 
   let reclaimed = 0;
   let failed = 0;
-  let attempted = 0;
   for (const row of rows) {
-    attempted += 1;
     try {
       await deleteObject(row.storage_path);
       const reclaimedNow = await withUserTransaction(null, async (tx) => {
@@ -549,7 +516,7 @@ export async function reapAttachments(
       failed += 1;
     }
   }
-  return { attempted, reclaimed, failed };
+  return { attempted: rows.length, reclaimed, failed };
 }
 
 export async function bindAttachmentsInTransaction(
@@ -573,7 +540,7 @@ export async function bindAttachmentsInTransaction(
     }
     seen.add(parsed.data);
   }
-  if (seen.size > 5) {
+  if (seen.size > ATTACHMENT_MAX_FILES_PER_MESSAGE) {
     throw new AttachmentRejectedError("too-many");
   }
   if (seen.size === 0) {

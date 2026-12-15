@@ -1,11 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
+import {
+  attachmentRow,
+  downloadLink,
+  expectDownload,
+  selectFiles,
+  textPayload,
+} from "../support/attachment-ui";
 import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
-import { waitForHydration } from "../support/hydration";
 import { expect, test, type E2eUser, type Run } from "../support/run";
-
-const NOTE_BYTES = Buffer.from("Mobile attachment note.\n", "utf8");
-const REPLY_BYTES = Buffer.from("Mobile reply attachment.\n", "utf8");
 
 async function expectTouchTarget(locator: Locator) {
   const measured = await box(locator);
@@ -13,19 +16,10 @@ async function expectTouchTarget(locator: Locator) {
   expect(measured.width).toBeGreaterThanOrEqual(44);
 }
 
-function attachmentRow(scope: Page | Locator, name: string): Locator {
-  return scope
-    .locator("[data-attachment-file]")
-    .filter({ hasText: name })
-    .first();
-}
-
-function downloadLink(scope: Page | Locator, name: string): Locator {
-  return scope.getByRole("link", {
-    name: new RegExp(
-      `^Download ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\(`,
-    ),
-  });
+async function expectNoHorizontalOverflow(page: Page, width: number) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    width,
+  );
 }
 
 test.describe("P-12 and P-11 attachments at 390 on a coarse pointer", () => {
@@ -58,25 +52,18 @@ test.describe("P-12 and P-11 attachments at 390 on a coarse pointer", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "New request" }),
     ).toBeVisible();
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(390);
+    await expectNoHorizontalOverflow(page, 390);
     const createAdd = page.locator("[data-attachment-add]");
     await expectTouchTarget(createAdd);
 
     const createInput = page.getByLabel("Add files");
-    await waitForHydration(createInput);
-    await createInput.setInputFiles({
-      name: "mobile-note.txt",
-      mimeType: "text/plain",
-      buffer: NOTE_BYTES,
-    });
+    await selectFiles(createInput, [
+      textPayload("mobile-note.txt", "Mobile attachment note.\n"),
+    ]);
     await expect(attachmentRow(page, "mobile-note.txt")).toContainText(
       "Uploaded",
     );
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(390);
+    await expectNoHorizontalOverflow(page, 390);
     await expectTouchTarget(createAdd);
     await expectTouchTarget(
       page.getByRole("button", { name: "Remove mobile-note.txt" }),
@@ -93,33 +80,23 @@ test.describe("P-12 and P-11 attachments at 390 on a coarse pointer", () => {
         name: "Mobile attachment request",
       }),
     ).toBeVisible();
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(390);
+    await expectNoHorizontalOverflow(page, 390);
 
     const publicLink = downloadLink(page, "mobile-note.txt");
     await expect(publicLink).toBeVisible();
     await expectTouchTarget(publicLink);
-    const downloadPromise = page.waitForEvent("download");
-    await publicLink.click();
-    const download = await downloadPromise;
-    expect(download.suggestedFilename()).toBe("mobile-note.txt");
+    await expectDownload(page, publicLink, "mobile-note.txt");
 
     const replyAdd = page.locator("[data-attachment-add]");
     await expectTouchTarget(replyAdd);
     const replyInput = page.getByLabel("Add files");
-    await waitForHydration(replyInput);
-    await replyInput.setInputFiles({
-      name: "mobile-reply.txt",
-      mimeType: "text/plain",
-      buffer: REPLY_BYTES,
-    });
+    await selectFiles(replyInput, [
+      textPayload("mobile-reply.txt", "Mobile reply attachment.\n"),
+    ]);
     await expect(attachmentRow(page, "mobile-reply.txt")).toContainText(
       "Uploaded",
     );
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(390);
+    await expectNoHorizontalOverflow(page, 390);
     await expectTouchTarget(replyAdd);
     await expectTouchTarget(
       page.getByRole("button", { name: "Remove mobile-reply.txt" }),
@@ -140,14 +117,9 @@ test.describe("P-12 and P-11 attachments at 390 on a coarse pointer", () => {
     const replyLink = downloadLink(replyEntry, "mobile-reply.txt");
     await expect(replyLink).toBeVisible();
     await expectTouchTarget(replyLink);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(390);
+    await expectNoHorizontalOverflow(page, 390);
 
-    const replyDownloadPromise = page.waitForEvent("download");
-    await replyLink.click();
-    const replyDownload = await replyDownloadPromise;
-    expect(replyDownload.suggestedFilename()).toBe("mobile-reply.txt");
+    await expectDownload(page, replyLink, "mobile-reply.txt");
 
     const publicResponse = await page
       .context()

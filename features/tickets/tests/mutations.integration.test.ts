@@ -288,7 +288,6 @@ describe("createTicket", () => {
       subject: "Original subject",
       status: "open",
       createdAt: first.createdAt,
-      messageId: first.messageId,
       attachments: [],
     });
 

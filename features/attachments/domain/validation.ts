@@ -5,7 +5,10 @@ import {
   ATTACHMENT_MAX_FILE_BYTES,
   ATTACHMENT_MAX_FILES_PER_MESSAGE,
   ATTACHMENT_MAX_MESSAGE_BYTES,
+  attachmentIntentInputSchema,
+  isExistingAttachmentIdsTooMany,
   type AttachmentContentType,
+  type AttachmentUploadIntentInput,
 } from "../schemas";
 
 export function isAttachmentContentType(
@@ -34,6 +37,54 @@ export function validateAttachmentFile(input: {
     return "size";
   }
   return null;
+}
+
+export type ParseAttachmentIntentResult =
+  | { status: "ok"; data: AttachmentUploadIntentInput }
+  | { status: "rejected"; reason: AttachmentRejectionReason }
+  | { status: "invalid"; message: string };
+
+export function parseAttachmentIntent(
+  raw: unknown,
+): ParseAttachmentIntentResult {
+  if (!raw || typeof raw !== "object") {
+    return { status: "invalid", message: "Invalid attachment input" };
+  }
+  const intent = raw as {
+    originalFilename: string;
+    contentType: string;
+    sizeBytes: number;
+    existingAttachmentIds: unknown[];
+  };
+  if (
+    typeof intent.originalFilename !== "string" ||
+    typeof intent.contentType !== "string" ||
+    typeof intent.sizeBytes !== "number" ||
+    !Array.isArray(intent.existingAttachmentIds)
+  ) {
+    return { status: "invalid", message: "Invalid attachment input" };
+  }
+  const domainRejection = validateAttachmentFile({
+    originalFilename: intent.originalFilename,
+    contentType: intent.contentType,
+    sizeBytes: intent.sizeBytes,
+  });
+  if (domainRejection) {
+    return { status: "rejected", reason: domainRejection };
+  }
+  const parsed = attachmentIntentInputSchema.safeParse(raw);
+  if (!parsed.success) {
+    if (
+      isExistingAttachmentIdsTooMany(parsed.error, intent.existingAttachmentIds)
+    ) {
+      return { status: "rejected", reason: "too-many" };
+    }
+    return {
+      status: "invalid",
+      message: parsed.error.issues[0]?.message ?? "Invalid attachment input",
+    };
+  }
+  return { status: "ok", data: parsed.data };
 }
 
 export function validateAttachmentBatch(

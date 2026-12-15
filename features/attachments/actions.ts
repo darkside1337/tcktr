@@ -9,70 +9,58 @@ import {
   NotFoundError,
   QuotaExceededError,
   UnauthenticatedError,
-  type AttachmentRejectionReason,
 } from "../../lib/observability/errors";
 import { organizationSlugSchema } from "../organizations/schemas";
 import {
   resolveOrganizationForClaims,
   type ResolvedOrganization,
 } from "../../lib/tenant/resolve-organization";
-import { validateAttachmentFile } from "./domain/validation";
+import { parseAttachmentIntent } from "./domain/validation";
 import {
   createAttachmentUpload,
   removeAttachmentUpload,
   verifyAttachmentUpload,
 } from "./mutations";
 import {
-  attachmentIntentInputSchema,
-  isExistingAttachmentIdsTooMany,
-  type AttachmentRemoveActionResult,
-  type AttachmentUploadActionResult,
-  type AttachmentUploadIntentInput,
-  type AttachmentVerifyActionResult,
+  ATTACHMENT_QUOTA_COPY,
+  ATTACHMENT_REMOVE_FAILED_COPY,
+  ATTACHMENT_SESSION_EXPIRED_COPY,
+  ATTACHMENT_UPLOAD_FAILED_COPY,
+  attachmentRejectionNotice,
+} from "./notices";
+import type {
+  AttachmentRemoveActionResult,
+  AttachmentUploadActionResult,
+  AttachmentUploadIntentInput,
+  AttachmentVerifyActionResult,
 } from "./schemas";
-
-const TYPE_NOTICE =
-  "This file type is not supported. Use PNG, JPEG, WebP, GIF, PDF, TXT, CSV or MD.";
-const SIZE_NOTICE = "Each file must be 10 MB or smaller.";
-const TOO_MANY_NOTICE = "You can add up to 5 files per message.";
-const TOTAL_SIZE_NOTICE = "Files on one message can total 25 MB at most.";
-const SIGNATURE_NOTICE = "This file's contents do not match its type.";
-const QUOTA_NOTICE =
-  "The organisation has reached its 500 MB storage limit. You can send without this file.";
-const UPLOAD_FAILED_NOTICE = "The file could not be uploaded. Try again.";
-const REMOVE_FAILED_NOTICE = "The file could not be removed. Try again.";
-const SESSION_EXPIRED_NOTICE =
-  "Your session has expired. Sign in again and try again.";
-
-function reasonNotice(reason: AttachmentRejectionReason): string {
-  switch (reason) {
-    case "type":
-      return TYPE_NOTICE;
-    case "size":
-      return SIZE_NOTICE;
-    case "too-many":
-      return TOO_MANY_NOTICE;
-    case "total-size":
-      return TOTAL_SIZE_NOTICE;
-    case "signature":
-      return SIGNATURE_NOTICE;
-  }
-}
 
 function claimsForUser(user: { id: string }): VerifiedClaims {
   return { sub: user.id, claims: { sub: user.id } };
 }
 
 function uploadFailure(): AttachmentUploadActionResult {
-  return { status: "error", code: "failed", notice: UPLOAD_FAILED_NOTICE };
+  return {
+    status: "error",
+    code: "failed",
+    notice: ATTACHMENT_UPLOAD_FAILED_COPY,
+  };
 }
 
 function verifyFailure(): AttachmentVerifyActionResult {
-  return { status: "error", code: "failed", notice: UPLOAD_FAILED_NOTICE };
+  return {
+    status: "error",
+    code: "failed",
+    notice: ATTACHMENT_UPLOAD_FAILED_COPY,
+  };
 }
 
 function removeFailure(): AttachmentRemoveActionResult {
-  return { status: "error", code: "failed", notice: REMOVE_FAILED_NOTICE };
+  return {
+    status: "error",
+    code: "failed",
+    notice: ATTACHMENT_REMOVE_FAILED_COPY,
+  };
 }
 
 async function requireActiveOrganization(
@@ -86,31 +74,38 @@ async function requireActiveOrganization(
   return organization;
 }
 
+type CommonActionError =
+  | { code: "unauthenticated"; notice: string }
+  | { code: "forbidden"; notice: string };
+
+function mapCommonError(
+  error: unknown,
+  forbiddenNotice: string,
+): CommonActionError | null {
+  if (error instanceof UnauthenticatedError) {
+    return { code: "unauthenticated", notice: ATTACHMENT_SESSION_EXPIRED_COPY };
+  }
+  if (error instanceof ForbiddenError) {
+    return { code: "forbidden", notice: forbiddenNotice };
+  }
+  return null;
+}
+
 function mapUploadError(error: unknown): AttachmentUploadActionResult {
   if (error instanceof AttachmentRejectedError) {
     return {
       status: "error",
       code: "rejected",
       reason: error.reason,
-      notice: reasonNotice(error.reason),
+      notice: attachmentRejectionNotice(error.reason),
     };
   }
   if (error instanceof QuotaExceededError) {
-    return { status: "error", code: "quota", notice: QUOTA_NOTICE };
+    return { status: "error", code: "quota", notice: ATTACHMENT_QUOTA_COPY };
   }
-  if (error instanceof UnauthenticatedError) {
-    return {
-      status: "error",
-      code: "unauthenticated",
-      notice: SESSION_EXPIRED_NOTICE,
-    };
-  }
-  if (error instanceof ForbiddenError) {
-    return {
-      status: "error",
-      code: "forbidden",
-      notice: UPLOAD_FAILED_NOTICE,
-    };
+  const common = mapCommonError(error, ATTACHMENT_UPLOAD_FAILED_COPY);
+  if (common) {
+    return { status: "error", ...common };
   }
   return uploadFailure();
 }
@@ -121,56 +116,61 @@ function mapVerifyError(error: unknown): AttachmentVerifyActionResult {
       status: "error",
       code: "rejected",
       reason: error.reason,
-      notice: reasonNotice(error.reason),
+      notice: attachmentRejectionNotice(error.reason),
     };
   }
-  if (error instanceof UnauthenticatedError) {
-    return {
-      status: "error",
-      code: "unauthenticated",
-      notice: SESSION_EXPIRED_NOTICE,
-    };
-  }
-  if (error instanceof ForbiddenError) {
-    return {
-      status: "error",
-      code: "forbidden",
-      notice: UPLOAD_FAILED_NOTICE,
-    };
+  const common = mapCommonError(error, ATTACHMENT_UPLOAD_FAILED_COPY);
+  if (common) {
+    return { status: "error", ...common };
   }
   if (error instanceof NotFoundError) {
     return {
       status: "error",
       code: "not-found",
-      notice: UPLOAD_FAILED_NOTICE,
+      notice: ATTACHMENT_UPLOAD_FAILED_COPY,
     };
   }
   return verifyFailure();
 }
 
 function mapRemoveError(error: unknown): AttachmentRemoveActionResult {
-  if (error instanceof UnauthenticatedError) {
-    return {
-      status: "error",
-      code: "unauthenticated",
-      notice: SESSION_EXPIRED_NOTICE,
-    };
-  }
-  if (error instanceof ForbiddenError) {
-    return {
-      status: "error",
-      code: "forbidden",
-      notice: REMOVE_FAILED_NOTICE,
-    };
+  const common = mapCommonError(error, ATTACHMENT_REMOVE_FAILED_COPY);
+  if (common) {
+    return { status: "error", ...common };
   }
   if (error instanceof NotFoundError) {
     return {
       status: "error",
       code: "not-found",
-      notice: REMOVE_FAILED_NOTICE,
+      notice: ATTACHMENT_REMOVE_FAILED_COPY,
     };
   }
   return removeFailure();
+}
+
+async function resolveAttachmentCaller(input: unknown): Promise<{
+  claims: VerifiedClaims;
+  organizationId: string;
+  attachmentId: string;
+} | null> {
+  if (!input || typeof input !== "object") {
+    return null;
+  }
+  const raw = input as Record<string, unknown>;
+  const parsedSlug = organizationSlugSchema.safeParse(raw.orgSlug);
+  const parsedId = z.uuid().safeParse(raw.attachmentId);
+  if (!parsedSlug.success || !parsedId.success) {
+    return null;
+  }
+
+  const user = await requireUser();
+  const claims = claimsForUser(user);
+  const organization = await requireActiveOrganization(claims, parsedSlug.data);
+  return {
+    claims,
+    organizationId: organization.organization.id,
+    attachmentId: parsedId.data,
+  };
 }
 
 export async function requestAttachmentUploadAction(input: {
@@ -186,46 +186,17 @@ export async function requestAttachmentUploadAction(input: {
     if (!parsedSlug.success) {
       return uploadFailure();
     }
-    const file = raw.file as unknown as Record<string, unknown> | null;
-    if (
-      !file ||
-      typeof file !== "object" ||
-      typeof file.originalFilename !== "string" ||
-      typeof file.contentType !== "string" ||
-      typeof file.sizeBytes !== "number" ||
-      !Array.isArray(file.existingAttachmentIds)
-    ) {
+    const parsedIntent = parseAttachmentIntent(raw.file);
+    if (parsedIntent.status === "invalid") {
       return uploadFailure();
     }
-    const domainRejection = validateAttachmentFile({
-      originalFilename: file.originalFilename,
-      contentType: file.contentType,
-      sizeBytes: file.sizeBytes,
-    });
-    if (domainRejection) {
+    if (parsedIntent.status === "rejected") {
       return {
         status: "error",
         code: "rejected",
-        reason: domainRejection,
-        notice: reasonNotice(domainRejection),
+        reason: parsedIntent.reason,
+        notice: attachmentRejectionNotice(parsedIntent.reason),
       };
-    }
-    const parsedFile = attachmentIntentInputSchema.safeParse(file);
-    if (!parsedFile.success) {
-      if (
-        isExistingAttachmentIdsTooMany(
-          parsedFile.error,
-          file.existingAttachmentIds,
-        )
-      ) {
-        return {
-          status: "error",
-          code: "rejected",
-          reason: "too-many",
-          notice: TOO_MANY_NOTICE,
-        };
-      }
-      return uploadFailure();
     }
 
     const user = await requireUser();
@@ -238,7 +209,7 @@ export async function requestAttachmentUploadAction(input: {
     const created = await createAttachmentUpload(
       claims,
       organization.organization.id,
-      parsedFile.data,
+      parsedIntent.data,
     );
     return {
       status: "upload",
@@ -255,26 +226,14 @@ export async function verifyAttachmentUploadAction(input: {
   attachmentId: string;
 }): Promise<AttachmentVerifyActionResult> {
   try {
-    if (!input || typeof input !== "object") {
+    const resolved = await resolveAttachmentCaller(input);
+    if (!resolved) {
       return verifyFailure();
     }
-    const raw = input as unknown as Record<string, unknown>;
-    const parsedSlug = organizationSlugSchema.safeParse(raw.orgSlug);
-    const parsedId = z.uuid().safeParse(raw.attachmentId);
-    if (!parsedSlug.success || !parsedId.success) {
-      return verifyFailure();
-    }
-
-    const user = await requireUser();
-    const claims = claimsForUser(user);
-    const organization = await requireActiveOrganization(
-      claims,
-      parsedSlug.data,
-    );
     const summary = await verifyAttachmentUpload(
-      claims,
-      organization.organization.id,
-      parsedId.data,
+      resolved.claims,
+      resolved.organizationId,
+      resolved.attachmentId,
     );
     return { status: "uploaded", attachment: summary };
   } catch (error) {
@@ -287,26 +246,14 @@ export async function removeAttachmentUploadAction(input: {
   attachmentId: string;
 }): Promise<AttachmentRemoveActionResult> {
   try {
-    if (!input || typeof input !== "object") {
+    const resolved = await resolveAttachmentCaller(input);
+    if (!resolved) {
       return removeFailure();
     }
-    const raw = input as unknown as Record<string, unknown>;
-    const parsedSlug = organizationSlugSchema.safeParse(raw.orgSlug);
-    const parsedId = z.uuid().safeParse(raw.attachmentId);
-    if (!parsedSlug.success || !parsedId.success) {
-      return removeFailure();
-    }
-
-    const user = await requireUser();
-    const claims = claimsForUser(user);
-    const organization = await requireActiveOrganization(
-      claims,
-      parsedSlug.data,
-    );
     await removeAttachmentUpload(
-      claims,
-      organization.organization.id,
-      parsedId.data,
+      resolved.claims,
+      resolved.organizationId,
+      resolved.attachmentId,
     );
     return { status: "removed" };
   } catch (error) {

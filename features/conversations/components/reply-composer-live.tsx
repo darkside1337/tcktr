@@ -3,13 +3,17 @@
 import {
   useActionState,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
 } from "react";
 import { InlineNotice } from "../../../components/shared/inline-notice";
 import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
-import { useAttachmentUploads } from "../../attachments/components/use-attachment-uploads";
+import {
+  useAttachmentUploads,
+  type AttachmentUploads,
+} from "../../attachments/components/use-attachment-uploads";
 import { replyAction, type ReplyActionState } from "../actions";
 import type { ReplyVisibility } from "../schemas";
 import { submitsOnEnter } from "./enter-to-send";
@@ -73,7 +77,13 @@ export function ReplyComposerLive({
     orgSlug,
     onAnnounce: setAttachmentAnnouncement,
   });
-  const activeUploads = active === "public" ? publicUploads : internalUploads;
+  const uploadsByVisibility = useMemo<
+    Record<ReplyVisibility, AttachmentUploads>
+  >(
+    () => ({ public: publicUploads, internal: internalUploads }),
+    [publicUploads, internalUploads],
+  );
+  const activeUploads = uploadsByVisibility[active];
   const activePanelUploading = activeUploads.uploading;
   const attachmentSessionExpired =
     publicUploads.sessionExpired || internalUploads.sessionExpired;
@@ -96,8 +106,7 @@ export function ReplyComposerLive({
       return;
     }
     handledState.current = state;
-    const sentUploads =
-      state.visibility === "public" ? publicUploads : internalUploads;
+    const sentUploads = uploadsByVisibility[state.visibility];
     sentUploads.clearLocal();
     setAttachmentAnnouncement("");
     setDrafts((current) => ({ ...current, [state.visibility]: "" }));
@@ -106,7 +115,7 @@ export function ReplyComposerLive({
       "[data-message-entry]",
     );
     entries[entries.length - 1]?.focus();
-  }, [state, publicUploads, internalUploads]);
+  }, [state, uploadsByVisibility]);
 
   // The conflict's only exit is a full reload, so focus lands on that link.
   useEffect(() => {
@@ -134,7 +143,7 @@ export function ReplyComposerLive({
   async function handleCancel() {
     if (cancelling) return;
     const panel = active;
-    const uploads = panel === "public" ? publicUploads : internalUploads;
+    const uploads = uploadsByVisibility[panel];
     setCancelling(true);
     uploads.abortAll();
     try {
@@ -200,13 +209,9 @@ export function ReplyComposerLive({
           name="body"
           value={expired ? state.values.body : drafts[active]}
         />
-        {active === "public"
-          ? publicUploads.hiddenIds.map((id) => (
-              <input key={id} type="hidden" name="attachmentIds" value={id} />
-            ))
-          : internalUploads.hiddenIds.map((id) => (
-              <input key={id} type="hidden" name="attachmentIds" value={id} />
-            ))}
+        {activeUploads.hiddenIds.map((id) => (
+          <input key={id} type="hidden" name="attachmentIds" value={id} />
+        ))}
         {expired ? (
           <ReplyComposerExpired
             draft={state.values.body}
@@ -231,19 +236,13 @@ export function ReplyComposerLive({
             }}
             attachmentsDisabled={pending || cancelling}
             onAddFiles={(visibility, files) => {
-              const uploads =
-                visibility === "public" ? publicUploads : internalUploads;
-              uploads.addFiles(files);
+              uploadsByVisibility[visibility].addFiles(files);
             }}
             onRemoveAttachment={(visibility, key) => {
-              const uploads =
-                visibility === "public" ? publicUploads : internalUploads;
-              void uploads.remove(key);
+              void uploadsByVisibility[visibility].remove(key);
             }}
             onRetryAttachment={(visibility, key) => {
-              const uploads =
-                visibility === "public" ? publicUploads : internalUploads;
-              void uploads.retry(key);
+              void uploadsByVisibility[visibility].retry(key);
             }}
             onActiveChange={handleActiveChange}
             onDraftChange={handleDraftChange}

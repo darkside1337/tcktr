@@ -2,23 +2,31 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  claimsFor,
+  errorConstraint,
+  errorMessage,
+  failureOf,
+  insertPendingAttachment,
+  makeRunId,
+  quotaOf,
+  runConcurrentQuotaRace,
+  setClaims,
+  sqlState,
+  waitForApplicationLock,
+} from "../../../tests/support/attachments";
 import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
+import { requiredEnv } from "../../../tests/support/env";
 import {
   reapAttachments,
   removeAttachmentUpload,
   verifyAttachmentUpload,
 } from "../mutations";
 
-const databaseUrl = process.env.DATABASE_URL;
-const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
+const databaseUrl = requiredEnv("DATABASE_URL");
+const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 
-if (!databaseUrl || !directDatabaseUrl) {
-  throw new Error(
-    "integration tests need DATABASE_URL and DIRECT_DATABASE_URL; run `pnpm db:start && pnpm db:reset && pnpm db:env`",
-  );
-}
-
-const RUN_ID = randomUUID().replace(/-/g, "").slice(0, 10);
+const RUN_ID = makeRunId();
 const MAX_FILE = 10_485_760;
 const MAX_MESSAGE = 26_214_400;
 const QUOTA = 524_288_000;
@@ -29,7 +37,6 @@ const profileIds: string[] = [];
 
 type Workspace = {
   orgId: string;
-  slug: string;
   customerId: string;
   otherCustomerId: string;
   staffId: string;
@@ -38,77 +45,25 @@ type Workspace = {
   internalMessageId: string;
 };
 
-function claimsFor(sub: string) {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
-
-async function setClaims(client: pg.Client, sub: string) {
-  await client.query("select set_config('request.jwt.claims', $1, true)", [
-    JSON.stringify(claimsFor(sub).claims),
-  ]);
-  await client.query("select set_config('request.jwt.claim.sub', $1, true)", [
-    sub,
-  ]);
-}
-
 async function clearClaims(client: pg.Client) {
   await client.query("select set_config('request.jwt.claims', '', true)");
   await client.query("select set_config('request.jwt.claim.sub', '', true)");
 }
 
-function sqlState(error: unknown): string | undefined {
-  let current: unknown = error;
-  for (let depth = 0; depth < 8 && current; depth += 1) {
-    if (typeof current !== "object" || current === null) return undefined;
-    const record = current as { code?: unknown; cause?: unknown };
-    if (typeof record.code === "string") return record.code;
-    current = record.cause;
-  }
-  return undefined;
-}
-
-function errorMessage(error: unknown): string {
-  let current: unknown = error;
-  for (let depth = 0; depth < 8 && current; depth += 1) {
-    if (typeof current !== "object" || current === null) return "";
-    if (current instanceof Error && current.message) return current.message;
-    const record = current as { message?: unknown; cause?: unknown };
-    if (typeof record.message === "string") return record.message;
-    current = record.cause;
-  }
-  return "";
-}
-
-function errorConstraint(error: unknown): string | undefined {
-  let current: unknown = error;
-  for (let depth = 0; depth < 8 && current; depth += 1) {
-    if (typeof current !== "object" || current === null) return undefined;
-    const record = current as { constraint?: unknown; cause?: unknown };
-    if (typeof record.constraint === "string") return record.constraint;
-    current = record.cause;
-  }
-  return undefined;
-}
-
-async function failureOf(promise: Promise<unknown>): Promise<unknown> {
-  try {
-    await promise;
-  } catch (error) {
-    return error;
-  }
-  throw new Error("expected the operation to fail");
-}
-
-// Runs statements as postgres with JWT claims bound, so RLS does not mask the
-// trigger's own actor checks.
-async function withClaims(
+// Runs statements with JWT claims bound, so RLS does not mask the trigger's
+// own actor checks. In app mode the tcktr_app role is set before the claims.
+async function withClaimedClient(
+  options: { connectionString: string; appRole?: boolean },
   sub: string,
   fn: (client: pg.Client) => Promise<void>,
 ): Promise<void> {
-  const client = new pg.Client({ connectionString: directDatabaseUrl });
+  const client = new pg.Client({ connectionString: options.connectionString });
   await client.connect();
   try {
     await client.query("begin");
+    if (options.appRole) {
+      await client.query("set local role tcktr_app");
+    }
     await setClaims(client, sub);
     await fn(client);
     await client.query("commit");
@@ -120,21 +75,41 @@ async function withClaims(
   }
 }
 
+// Runs statements as postgres with JWT claims bound, so RLS does not mask the
+// trigger's own actor checks.
+async function withClaims(
+  sub: string,
+  fn: (client: pg.Client) => Promise<void>,
+): Promise<void> {
+  return withClaimedClient({ connectionString: directDatabaseUrl }, sub, fn);
+}
+
 async function runAsApp(
   sub: string,
   fn: (client: pg.Client) => Promise<void>,
 ): Promise<void> {
-  const client = new pg.Client({ connectionString: databaseUrl });
+  return withClaimedClient(
+    { connectionString: databaseUrl, appRole: true },
+    sub,
+    fn,
+  );
+}
+
+// Calls a private attachment helper on a fresh client per call. A null sub
+// (P-6 only) skips the claims, matching the original local helpers.
+async function callAttachmentHelper(
+  sql: string,
+  params: unknown[],
+  sub: string | null,
+): Promise<boolean> {
+  const client = new pg.Client({ connectionString: directDatabaseUrl });
   await client.connect();
   try {
     await client.query("begin");
-    await client.query("set local role tcktr_app");
-    await setClaims(client, sub);
-    await fn(client);
+    if (sub) await setClaims(client, sub);
+    const result = await client.query<{ allowed: boolean }>(sql, params);
     await client.query("commit");
-  } catch (error) {
-    await client.query("rollback").catch(() => undefined);
-    throw error;
+    return result.rows[0].allowed;
   } finally {
     await client.end();
   }
@@ -186,7 +161,6 @@ async function seedWorkspace(): Promise<Workspace> {
   );
   return {
     orgId,
-    slug,
     customerId,
     otherCustomerId,
     staffId,
@@ -208,32 +182,15 @@ async function insertPending(
   },
   client: pg.Client = postgres,
 ): Promise<string> {
-  const id = input.id ?? randomUUID();
-  await client.query(
-    `insert into public.message_attachments
-       (id, organization_id, uploaded_by, storage_path, original_filename,
-        content_type, size_bytes, status, created_at)
-     values ($1, $2, $3, $4, $5, $6, $7, 'pending', $8)`,
-    [
-      id,
-      input.orgId,
-      input.uploadedBy,
-      id,
-      input.filename ?? "file.txt",
-      input.contentType ?? "text/plain",
-      input.sizeBytes ?? 100,
-      input.createdAt ?? new Date(),
-    ],
-  );
-  return id;
-}
-
-async function quotaOf(orgId: string): Promise<number> {
-  const result = await postgres.query<{ storage_used_bytes: string }>(
-    "select storage_used_bytes from public.organizations where id = $1",
-    [orgId],
-  );
-  return Number(result.rows[0].storage_used_bytes);
+  return insertPendingAttachment(client, {
+    id: input.id ?? randomUUID(),
+    organizationId: input.orgId,
+    uploadedBy: input.uploadedBy,
+    filename: input.filename ?? "file.txt",
+    contentType: input.contentType ?? "text/plain",
+    sizeBytes: input.sizeBytes ?? 100,
+    createdAt: input.createdAt ?? new Date(),
+  });
 }
 
 async function heldBytes(orgId: string): Promise<number> {
@@ -318,18 +275,11 @@ async function raceBindToMessage(
 
     // Wait until the second bind blocks on the message row lock (green path);
     // if it already settled, the race was not serialized (red path).
-    for (let attempt = 0; attempt < 100 && !settled; attempt += 1) {
-      const waiting = await postgres.query<{ waiting: boolean }>(
-        `select exists (
-           select 1 from pg_stat_activity
-            where application_name = $1
-              and wait_event_type = 'Lock'
-         ) as waiting`,
-        [`s08-bind-race-b-${label}`],
-      );
-      if (waiting.rows[0].waiting) break;
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    await waitForApplicationLock(
+      postgres,
+      `s08-bind-race-b-${label}`,
+      () => settled,
+    );
 
     await first.query("commit");
     secondError = await secondUpdate;
@@ -400,23 +350,23 @@ describe("attachment lifecycle and quota invariant", () => {
       uploadedBy: ws.customerId,
       sizeBytes: 100,
     });
-    expect(await quotaOf(ws.orgId)).toBe(100);
-    expect(await quotaOf(ws.orgId)).toBe(await heldBytes(ws.orgId));
+    expect(await quotaOf(postgres, ws.orgId)).toBe(100);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(await heldBytes(ws.orgId));
 
     // Shrink while pending releases only the delta.
     await postgres.query(
       "update public.message_attachments set size_bytes = 40 where id = $1",
       [first],
     );
-    expect(await quotaOf(ws.orgId)).toBe(40);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(40);
 
     // Verify (same size) is a quota no-op.
     await verifyPending(first);
-    expect(await quotaOf(ws.orgId)).toBe(40);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(40);
 
     // Bind makes it available with no quota delta.
     await bindToMessage(first, ws.publicMessageId);
-    expect(await quotaOf(ws.orgId)).toBe(40);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(40);
 
     // A second pending reservation and expiry keep quota held until reclaim.
     const second = await insertPending({
@@ -424,19 +374,19 @@ describe("attachment lifecycle and quota invariant", () => {
       uploadedBy: ws.customerId,
       sizeBytes: 50,
     });
-    expect(await quotaOf(ws.orgId)).toBe(90);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(90);
     await postgres.query(
       "update public.message_attachments set status = 'expired' where id = $1",
       [second],
     );
-    expect(await quotaOf(ws.orgId)).toBe(90);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(90);
     expect(await heldBytes(ws.orgId)).toBe(90);
 
     await postgres.query(
       "update public.message_attachments set status = 'reclaimed' where id = $1",
       [second],
     );
-    expect(await quotaOf(ws.orgId)).toBe(40);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(40);
     expect(await heldBytes(ws.orgId)).toBe(40);
   });
 
@@ -476,7 +426,7 @@ describe("attachment lifecycle and quota invariant", () => {
       "update public.organizations set storage_used_bytes = 1234 where id = $1",
       [ws.orgId],
     );
-    expect(await quotaOf(ws.orgId)).toBe(1234);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(1234);
 
     const migrationSql = readFileSync(
       "drizzle/migrations/20261215200000_attachment_lifecycle_fix/migration.sql",
@@ -490,8 +440,8 @@ describe("attachment lifecycle and quota invariant", () => {
       for (const statement of statements) {
         await postgres.query(statement);
       }
-      expect(await quotaOf(ws.orgId)).toBe(80);
-      expect(await quotaOf(ws.orgId)).toBe(await heldBytes(ws.orgId));
+      expect(await quotaOf(postgres, ws.orgId)).toBe(80);
+      expect(await quotaOf(postgres, ws.orgId)).toBe(await heldBytes(ws.orgId));
     }
   });
 
@@ -510,7 +460,7 @@ describe("attachment lifecycle and quota invariant", () => {
     );
     expect(sqlState(error)).toBe("53000");
     expect(errorMessage(error)).toContain("attachment quota exceeded");
-    expect(await quotaOf(ws.orgId)).toBe(QUOTA - 10);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(QUOTA - 10);
 
     // Exact remaining quota succeeds.
     await insertPending({
@@ -518,7 +468,7 @@ describe("attachment lifecycle and quota invariant", () => {
       uploadedBy: ws.customerId,
       sizeBytes: 10,
     });
-    expect(await quotaOf(ws.orgId)).toBe(QUOTA);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(QUOTA);
   });
 
   it("allows pending shrink but rejects growth and size changes on bind", async () => {
@@ -532,7 +482,7 @@ describe("attachment lifecycle and quota invariant", () => {
       "update public.message_attachments set size_bytes = 60 where id = $1",
       [id],
     );
-    expect(await quotaOf(ws.orgId)).toBe(60);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(60);
 
     const grow = await failureOf(
       postgres.query(
@@ -541,7 +491,7 @@ describe("attachment lifecycle and quota invariant", () => {
       ),
     );
     expect(sqlState(grow)).toBe("23514");
-    expect(await quotaOf(ws.orgId)).toBe(60);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(60);
 
     await verifyPending(id);
     const growAfterVerify = await failureOf(
@@ -578,118 +528,61 @@ describe("attachment lifecycle and quota invariant", () => {
        content_type, size_bytes, status, message_id, verified_at)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`;
 
-    const badStatus = await attempt(insert, [
-      base.id,
-      base.orgId,
-      base.uploadedBy,
-      base.id,
-      "a.txt",
-      "text/plain",
-      10,
-      "available",
-      ws.publicMessageId,
-      new Date(),
-    ]);
-    expect(sqlState(badStatus)).toBe("23514");
-
-    const badPath = await attempt(insert, [
-      base.id,
-      base.orgId,
-      base.uploadedBy,
-      "not-the-id",
-      "a.txt",
-      "text/plain",
-      10,
-      "pending",
-      null,
-      null,
-    ]);
-    expect(sqlState(badPath)).toBe("23514");
-
-    const verifiedInsert = await attempt(insert, [
-      base.id,
-      base.orgId,
-      base.uploadedBy,
-      base.id,
-      "a.txt",
-      "text/plain",
-      10,
-      "pending",
-      null,
-      new Date(),
-    ]);
-    expect(sqlState(verifiedInsert)).toBe("23514");
-
-    const blankName = await attempt(insert, [
-      base.id,
-      base.orgId,
-      base.uploadedBy,
-      base.id,
-      "   ",
-      "text/plain",
-      10,
-      "pending",
-      null,
-      null,
-    ]);
-    expect(sqlState(blankName)).toBe("23514");
-
-    const longName = await attempt(insert, [
-      base.id,
-      base.orgId,
-      base.uploadedBy,
-      base.id,
-      "a".repeat(256),
-      "text/plain",
-      10,
-      "pending",
-      null,
-      null,
-    ]);
-    expect(sqlState(longName)).toBe("23514");
-
-    const badType = await attempt(insert, [
-      base.id,
-      base.orgId,
-      base.uploadedBy,
-      base.id,
-      "a.txt",
-      "application/zip",
-      10,
-      "pending",
-      null,
-      null,
-    ]);
-    expect(sqlState(badType)).toBe("23514");
-
-    const zeroSize = await attempt(insert, [
-      base.id,
-      base.orgId,
-      base.uploadedBy,
-      base.id,
-      "a.txt",
-      "text/plain",
-      0,
-      "pending",
-      null,
-      null,
-    ]);
-    expect(sqlState(zeroSize)).toBe("23514");
-
-    const overSize = await attempt(insert, [
-      base.id,
-      base.orgId,
-      base.uploadedBy,
-      base.id,
-      "a.txt",
-      "text/plain",
-      MAX_FILE + 1,
-      "pending",
-      null,
-      null,
-    ]);
-    expect(sqlState(overSize)).toBe("23514");
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    const valid = {
+      id: base.id,
+      organizationId: base.orgId,
+      uploadedBy: base.uploadedBy,
+      storagePath: base.id,
+      filename: "a.txt",
+      contentType: "text/plain",
+      sizeBytes: 10,
+      status: "pending",
+      messageId: null as string | null,
+      verifiedAt: null as Date | null,
+    };
+    const cases = [
+      {
+        name: "available status on insert",
+        overrides: {
+          status: "available",
+          messageId: ws.publicMessageId,
+          verifiedAt: new Date(),
+        },
+      },
+      {
+        name: "storage_path differs from id",
+        overrides: { storagePath: "not-the-id" },
+      },
+      {
+        name: "verified_at set on insert",
+        overrides: { verifiedAt: new Date() },
+      },
+      { name: "blank filename", overrides: { filename: "   " } },
+      { name: "overlong filename", overrides: { filename: "a".repeat(256) } },
+      {
+        name: "disallowed content type",
+        overrides: { contentType: "application/zip" },
+      },
+      { name: "zero size", overrides: { sizeBytes: 0 } },
+      { name: "size over cap", overrides: { sizeBytes: MAX_FILE + 1 } },
+    ];
+    for (const { name, overrides } of cases) {
+      const row = { ...valid, ...overrides };
+      const error = await attempt(insert, [
+        row.id,
+        row.organizationId,
+        row.uploadedBy,
+        row.storagePath,
+        row.filename,
+        row.contentType,
+        row.sizeBytes,
+        row.status,
+        row.messageId,
+        row.verifiedAt,
+      ]);
+      expect(sqlState(error), name).toBe("23514");
+    }
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
 
   it("enforces transition and immutability rules", async () => {
@@ -819,7 +712,7 @@ describe("attachment lifecycle and quota invariant", () => {
       "update public.message_attachments set status = 'reclaimed' where id = $1",
       [expiring],
     );
-    expect(await quotaOf(ws.orgId)).toBe(20);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(20);
     const reclaimedAgain = await failureOf(
       postgres.query(
         "update public.message_attachments set status = 'reclaimed' where id = $1",
@@ -1059,7 +952,7 @@ describe("attachment lifecycle and quota invariant", () => {
       "update public.message_attachments set status = 'available', message_id = $2 where id = $1",
       [fixture, ws.publicMessageId],
     );
-    expect(await quotaOf(ws.orgId)).toBe(120);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(120);
   });
 });
 
@@ -1087,7 +980,7 @@ describe("reaper and concurrent lifecycle paths", () => {
       [oldId],
     );
     expect(statusAfterFailure.rows[0].status).toBe("expired");
-    expect(await quotaOf(ws.orgId)).toBe(30);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(30);
 
     const succeeded = await reapAttachments({
       deleteObject: async () => undefined,
@@ -1098,7 +991,7 @@ describe("reaper and concurrent lifecycle paths", () => {
       [oldId],
     );
     expect(statusAfterSuccess.rows[0].status).toBe("reclaimed");
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
 
   it("handles concurrent reapers idempotently without double release", async () => {
@@ -1122,7 +1015,7 @@ describe("reaper and concurrent lifecycle paths", () => {
     expect(first.failed).toBe(0);
     expect(second.failed).toBe(0);
     expect([first.reclaimed, second.reclaimed].sort()).toEqual([0, 1]);
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
     const row = await postgres.query<{ status: string }>(
       "select status from public.message_attachments where id = $1",
       [oldId],
@@ -1164,11 +1057,11 @@ describe("reaper and concurrent lifecycle paths", () => {
     await removeAttachmentUpload(claimsFor(ws.customerId), ws.orgId, id, {
       deleteObject: async () => undefined,
     });
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
 
     releaseInspect();
     await expect(verifyPromise).rejects.toBeInstanceOf(Error);
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
     const row = await postgres.query<{ status: string }>(
       "select status from public.message_attachments where id = $1",
       [id],
@@ -1230,7 +1123,7 @@ describe("per-message bind serialization (P-16 follow-up)", () => {
     expect(Number(summary.rows[0].available_count)).toBe(5);
     expect(Number(summary.rows[0].available_total)).toBe(50);
     expect(summary.rows[0].loser_status).toBe("pending");
-    expect(await quotaOf(ws.orgId)).toBe(await heldBytes(ws.orgId));
+    expect(await quotaOf(postgres, ws.orgId)).toBe(await heldBytes(ws.orgId));
   });
 
   it("serializes concurrent binds at the total-size boundary so only one of two passes", async () => {
@@ -1290,7 +1183,7 @@ describe("per-message bind serialization (P-16 follow-up)", () => {
     );
     expect(Number(summary.rows[0].available_count)).toBe(3);
     expect(summary.rows[0].loser_status).toBe("pending");
-    expect(await quotaOf(ws.orgId)).toBe(await heldBytes(ws.orgId));
+    expect(await quotaOf(postgres, ws.orgId)).toBe(await heldBytes(ws.orgId));
   });
 });
 
@@ -1312,7 +1205,7 @@ describe("organization quota guard (P-17)", () => {
       }),
     );
     expect(sqlState(direct)).toBe("42501");
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
 
     // Direct update as postgres with non-null claims also rejected.
     await expect(
@@ -1329,7 +1222,7 @@ describe("organization quota guard (P-17)", () => {
       "update public.organizations set storage_used_bytes = 5 where id = $1",
       [ws.orgId],
     );
-    expect(await quotaOf(ws.orgId)).toBe(5);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(5);
     await postgres.query(
       "update public.organizations set storage_used_bytes = 0 where id = $1",
       [ws.orgId],
@@ -1350,7 +1243,7 @@ describe("organization quota guard (P-17)", () => {
       attachmentId = inserted.rows[0].id;
     });
     expect(attachmentId).not.toBe("");
-    expect(await quotaOf(ws.orgId)).toBe(42);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(42);
   });
 });
 
@@ -1385,22 +1278,12 @@ describe("attachment helper functions", () => {
       uploadedBy: otherOrg.customerId,
     });
 
-    const check = async (sub: string | null, name: string) => {
-      const client = new pg.Client({ connectionString: directDatabaseUrl });
-      await client.connect();
-      try {
-        await client.query("begin");
-        if (sub) await setClaims(client, sub);
-        const result = await client.query<{ allowed: boolean }>(
-          "select private.can_access_attachment($1) as allowed",
-          [name],
-        );
-        await client.query("commit");
-        return result.rows[0].allowed;
-      } finally {
-        await client.end();
-      }
-    };
+    const check = (sub: string | null, name: string) =>
+      callAttachmentHelper(
+        "select private.can_access_attachment($1) as allowed",
+        [name],
+        sub,
+      );
 
     expect(await check(ws.customerId, publicId)).toBe(true);
     expect(await check(ws.staffId, publicId)).toBe(true);
@@ -1442,27 +1325,17 @@ describe("attachment helper functions", () => {
       [expired],
     );
 
-    const check = async (
+    const check = (
       sub: string,
       name: string,
       sizeBytes: number | null = null,
       contentType: string | null = null,
-    ) => {
-      const client = new pg.Client({ connectionString: directDatabaseUrl });
-      await client.connect();
-      try {
-        await client.query("begin");
-        await setClaims(client, sub);
-        const result = await client.query<{ allowed: boolean }>(
-          "select private.can_upload_attachment($1, $2, $3) as allowed",
-          [name, sizeBytes, contentType],
-        );
-        await client.query("commit");
-        return result.rows[0].allowed;
-      } finally {
-        await client.end();
-      }
-    };
+    ) =>
+      callAttachmentHelper(
+        "select private.can_upload_attachment($1, $2, $3) as allowed",
+        [name, sizeBytes, contentType],
+        sub,
+      );
 
     expect(await check(ws.customerId, fresh)).toBe(true);
     expect(await check(ws.customerId, fresh, 5, "text/plain")).toBe(true);
@@ -1514,7 +1387,7 @@ describe("attachment helper functions", () => {
     expect(expired.rows.map((row) => row.storage_path).sort()).toEqual(
       [staleA, staleB].sort(),
     );
-    expect(await quotaOf(ws.orgId)).toBe(32);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(32);
 
     const statuses = await postgres.query<{ id: string; status: string }>(
       "select id, status from public.message_attachments where organization_id = $1",
@@ -1530,14 +1403,14 @@ describe("attachment helper functions", () => {
       [staleA],
     );
     expect(first.rows[0].reclaimed).toBe(true);
-    expect(await quotaOf(ws.orgId)).toBe(20);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(20);
 
     const second = await postgres.query<{ reclaimed: boolean }>(
       "select private.reclaim_expired_attachment($1) as reclaimed",
       [staleA],
     );
     expect(second.rows[0].reclaimed).toBe(false);
-    expect(await quotaOf(ws.orgId)).toBe(20);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(20);
 
     const missing = await postgres.query<{ reclaimed: boolean }>(
       "select private.reclaim_expired_attachment($1) as reclaimed",
@@ -1571,68 +1444,21 @@ describe("attachment helper functions", () => {
       [ws.orgId, QUOTA - 1000],
     );
 
-    const first = new pg.Client({
+    const loserError = await runConcurrentQuotaRace({
       connectionString: databaseUrl,
-      application_name: "s08-p2-race-winner",
+      monitor: postgres,
+      firstApplicationName: "s08-p2-race-winner",
+      secondApplicationName: "s08-p2-race-loser",
+      organizationId: ws.orgId,
+      userId: ws.customerId,
+      firstFilename: "race-a.txt",
+      secondFilename: "race-b.txt",
+      contentType: "text/plain",
+      sizeBytes: 600,
     });
-    const second = new pg.Client({
-      connectionString: databaseUrl,
-      application_name: "s08-p2-race-loser",
-    });
-    await first.connect();
-    await second.connect();
-    try {
-      await first.query("begin");
-      await first.query("set local role tcktr_app");
-      await setClaims(first, ws.customerId);
-      const firstId = randomUUID();
-      await first.query(
-        `insert into public.message_attachments
-           (id, organization_id, uploaded_by, storage_path, original_filename,
-            content_type, size_bytes, status)
-         values ($1, $2, $3, $4, 'race-a.txt', 'text/plain', 600, 'pending')`,
-        [firstId, ws.orgId, ws.customerId, firstId],
-      );
+    expect(sqlState(loserError)).toBe("53000");
 
-      await second.query("begin");
-      await second.query("set local role tcktr_app");
-      await setClaims(second, ws.customerId);
-      const secondId = randomUUID();
-      const secondInsert = failureOf(
-        second.query(
-          `insert into public.message_attachments
-             (id, organization_id, uploaded_by, storage_path, original_filename,
-              content_type, size_bytes, status)
-           values ($1, $2, $3, $4, 'race-b.txt', 'text/plain', 600, 'pending')`,
-          [secondId, ws.orgId, ws.customerId, secondId],
-        ),
-      );
-
-      // Wait until the second connection is blocked on the organization row lock.
-      for (let attempt = 0; attempt < 100; attempt += 1) {
-        const waiting = await postgres.query<{ waiting: boolean }>(
-          `select exists (
-             select 1 from pg_stat_activity
-              where application_name = 's08-p2-race-loser'
-                and wait_event_type = 'Lock'
-           ) as waiting`,
-        );
-        if (waiting.rows[0].waiting) break;
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
-
-      await first.query("commit");
-      const loserError = await secondInsert;
-      expect(sqlState(loserError)).toBe("53000");
-      await second.query("rollback");
-    } finally {
-      await first.query("rollback").catch(() => undefined);
-      await second.query("rollback").catch(() => undefined);
-      await first.end();
-      await second.end();
-    }
-
-    expect(await quotaOf(ws.orgId)).toBe(QUOTA - 400);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(QUOTA - 400);
   });
 
   it("installs the private bucket and exact Branch B storage policies", async () => {

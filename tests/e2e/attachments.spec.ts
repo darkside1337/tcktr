@@ -1,6 +1,13 @@
-import type { Locator, Page } from "@playwright/test";
+import {
+  attachmentRow,
+  downloadLink,
+  expectAttachmentHref,
+  expectDownload,
+  selectFiles,
+  textPayload,
+  type UploadPayload,
+} from "../support/attachment-ui";
 import { expectNoBlockingAxe } from "../support/axe";
-import { waitForHydration } from "../support/hydration";
 import { expect, test, type E2eUser, type Run } from "../support/run";
 
 const PNG_1X1 = Buffer.from(
@@ -16,32 +23,6 @@ const TXT_BYTES = Buffer.from("Hello from the attachment journey.\n", "utf8");
 const UPLOAD_FAILED_NOTICE = "The file could not be uploaded. Try again.";
 const TYPE_REJECTION_NOTICE =
   "This file type is not supported. Use PNG, JPEG, WebP, GIF, PDF, TXT, CSV or MD.";
-
-type UploadPayload = {
-  name: string;
-  mimeType: string;
-  buffer: Buffer;
-};
-
-function attachmentRow(scope: Page | Locator, name: string): Locator {
-  return scope
-    .locator("[data-attachment-file]")
-    .filter({ hasText: name })
-    .first();
-}
-
-function downloadLink(scope: Page | Locator, name: string): Locator {
-  return scope.getByRole("link", {
-    name: new RegExp(
-      `^Download ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\(`,
-    ),
-  });
-}
-
-async function selectFiles(input: Locator, files: UploadPayload[]) {
-  await waitForHydration(input);
-  await input.setInputFiles(files);
-}
 
 const VALID_NOTE: UploadPayload = {
   name: "note.txt",
@@ -62,6 +43,8 @@ const VALID_PDF: UploadPayload = {
 };
 
 test.describe("S-08 attachment journeys", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
   let run: Run;
   let owner: E2eUser;
   let agent: E2eUser;
@@ -98,7 +81,6 @@ test.describe("S-08 attachment journeys", () => {
     request,
   }) => {
     await run.signIn(request, page.context(), customer);
-    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/o/${orgSlug}/tickets/new`);
 
     await expect(
@@ -128,16 +110,10 @@ test.describe("S-08 attachment journeys", () => {
 
     const publicNoteHref = await publicNoteLink.getAttribute("href");
     const publicPngHref = await publicPngLink.getAttribute("href");
-    expect(publicNoteHref).toMatch(
-      /^\/api\/attachments\/[0-9a-f-]+\/download$/,
-    );
-    expect(publicPngHref).toMatch(/^\/api\/attachments\/[0-9a-f-]+\/download$/);
+    expectAttachmentHref(publicNoteHref);
+    expectAttachmentHref(publicPngHref);
 
-    const downloadPromise = page.waitForEvent("download");
-    await publicNoteLink.click();
-    const download = await downloadPromise;
-    expect(download.suggestedFilename()).toBe("note.txt");
-    expect(await download.failure()).toBeNull();
+    await expectDownload(page, publicNoteLink, "note.txt");
 
     const redirect = await page
       .context()
@@ -199,7 +175,7 @@ test.describe("S-08 attachment journeys", () => {
     const internalLink = downloadLink(internalEntry, "triage.pdf");
     await expect(internalLink).toBeVisible();
     const internalHref = await internalLink.getAttribute("href");
-    expect(internalHref).toMatch(/^\/api\/attachments\/[0-9a-f-]+\/download$/);
+    expectAttachmentHref(internalHref);
     const internalResponse = await page
       .context()
       .request.get(internalHref as string);
@@ -245,7 +221,6 @@ test.describe("S-08 attachment journeys", () => {
     request,
   }) => {
     await run.signIn(request, page.context(), customer);
-    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/o/${orgSlug}/tickets/new`);
 
     const fileInput = page.getByLabel("Add files");
@@ -292,7 +267,6 @@ test.describe("S-08 attachment journeys", () => {
     request,
   }) => {
     await run.signIn(request, page.context(), customer);
-    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/o/${orgSlug}/tickets/new`);
 
     let abortedFirstPut = false;
@@ -342,7 +316,6 @@ test.describe("S-08 attachment journeys", () => {
     });
 
     await run.signIn(request, page.context(), agent);
-    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/o/${orgSlug}/tickets/1`);
 
     await page.getByRole("tab", { name: "Internal note" }).click();
@@ -350,11 +323,7 @@ test.describe("S-08 attachment journeys", () => {
       .locator("#reply-panel-internal")
       .getByLabel("Add files");
     await selectFiles(internalInput, [
-      {
-        name: "triage.txt",
-        mimeType: "text/plain",
-        buffer: Buffer.from("Internal triage file.\n", "utf8"),
-      },
+      textPayload("triage.txt", "Internal triage file.\n"),
     ]);
     const internalRow = attachmentRow(
       page.locator("#reply-panel-internal"),
@@ -429,7 +398,6 @@ test.describe("S-08 attachment journeys", () => {
     };
 
     await run.signIn(request, page.context(), customer);
-    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/o/${orgSlug}/tickets/new`);
 
     const createInput = page.getByLabel("Add files");
@@ -447,11 +415,7 @@ test.describe("S-08 attachment journeys", () => {
 
     const replyInput = page.getByLabel("Add files");
     await selectFiles(replyInput, [
-      {
-        name: "reply.txt",
-        mimeType: "text/plain",
-        buffer: Buffer.from("A reply file.\n", "utf8"),
-      },
+      textPayload("reply.txt", "A reply file.\n"),
       { ...rejectedFile, name: "reply.zip" },
     ]);
     await expect(attachmentRow(page, "reply.txt")).toContainText("Uploaded");
@@ -468,11 +432,7 @@ test.describe("S-08 attachment journeys", () => {
       .locator("#reply-panel-internal")
       .getByLabel("Add files");
     await selectFiles(internalInput, [
-      {
-        name: "internal.txt",
-        mimeType: "text/plain",
-        buffer: Buffer.from("An internal file.\n", "utf8"),
-      },
+      textPayload("internal.txt", "An internal file.\n"),
       { ...rejectedFile, name: "internal.zip" },
     ]);
     const internalPanel = page.locator("#reply-panel-internal");

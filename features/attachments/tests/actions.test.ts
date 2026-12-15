@@ -192,77 +192,94 @@ describe("requestAttachmentUploadAction", () => {
     expect(mocks.createAttachmentUpload).not.toHaveBeenCalled();
   });
 
-  it("maps every copy-contract notice and code", async () => {
-    const reasons = [
-      "type",
-      "size",
-      "too-many",
-      "total-size",
-      "signature",
-    ] as const;
-    for (const reason of reasons) {
-      mocks.createAttachmentUpload.mockRejectedValueOnce(
-        new AttachmentRejectedError(reason),
-      );
+  it.each([
+    [
+      "rejected type",
+      new AttachmentRejectedError("type"),
+      {
+        status: "error",
+        code: "rejected",
+        reason: "type",
+        notice: NOTICES.type,
+      },
+    ],
+    [
+      "rejected size",
+      new AttachmentRejectedError("size"),
+      {
+        status: "error",
+        code: "rejected",
+        reason: "size",
+        notice: NOTICES.size,
+      },
+    ],
+    [
+      "rejected too-many",
+      new AttachmentRejectedError("too-many"),
+      {
+        status: "error",
+        code: "rejected",
+        reason: "too-many",
+        notice: NOTICES["too-many"],
+      },
+    ],
+    [
+      "rejected total-size",
+      new AttachmentRejectedError("total-size"),
+      {
+        status: "error",
+        code: "rejected",
+        reason: "total-size",
+        notice: NOTICES["total-size"],
+      },
+    ],
+    [
+      "rejected signature",
+      new AttachmentRejectedError("signature"),
+      {
+        status: "error",
+        code: "rejected",
+        reason: "signature",
+        notice: NOTICES.signature,
+      },
+    ],
+    [
+      "quota",
+      new QuotaExceededError(),
+      { status: "error", code: "quota", notice: NOTICES.quota },
+    ],
+    [
+      "unauthenticated",
+      new UnauthenticatedError(),
+      {
+        status: "error",
+        code: "unauthenticated",
+        notice: NOTICES.session,
+      },
+    ],
+    [
+      "forbidden",
+      new ForbiddenError(),
+      { status: "error", code: "forbidden", notice: NOTICES.upload },
+    ],
+    [
+      "not-found",
+      new NotFoundError(),
+      { status: "error", code: "failed", notice: NOTICES.upload },
+    ],
+  ] as const)(
+    "maps every copy-contract notice and code: %s",
+    async (_label, error, expected) => {
+      mocks.createAttachmentUpload.mockRejectedValue(error);
       expect(
         await requestAttachmentUploadAction({
           orgSlug: "northwind",
           file: validFile(),
         }),
-      ).toEqual({
-        status: "error",
-        code: "rejected",
-        reason,
-        notice: NOTICES[reason],
-      });
-    }
-
-    mocks.createAttachmentUpload.mockRejectedValueOnce(
-      new QuotaExceededError(),
-    );
-    expect(
-      await requestAttachmentUploadAction({
-        orgSlug: "northwind",
-        file: validFile(),
-      }),
-    ).toEqual({ status: "error", code: "quota", notice: NOTICES.quota });
-
-    mocks.createAttachmentUpload.mockRejectedValueOnce(
-      new UnauthenticatedError(),
-    );
-    expect(
-      await requestAttachmentUploadAction({
-        orgSlug: "northwind",
-        file: validFile(),
-      }),
-    ).toEqual({
-      status: "error",
-      code: "unauthenticated",
-      notice: NOTICES.session,
-    });
-
-    mocks.createAttachmentUpload.mockRejectedValueOnce(new ForbiddenError());
-    expect(
-      await requestAttachmentUploadAction({
-        orgSlug: "northwind",
-        file: validFile(),
-      }),
-    ).toEqual({
-      status: "error",
-      code: "forbidden",
-      notice: NOTICES.upload,
-    });
-
-    mocks.createAttachmentUpload.mockRejectedValueOnce(new NotFoundError());
-    expect(
-      await requestAttachmentUploadAction({
-        orgSlug: "northwind",
-        file: validFile(),
-      }),
-    ).toEqual({ status: "error", code: "failed", notice: NOTICES.upload });
-
-    expect(mocks.revalidatePath).not.toHaveBeenCalled();
-  });
+      ).toEqual(expected);
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    },
+  );
 
   it("rejects unresolved or suspended membership as forbidden", async () => {
     mocks.resolveOrganizationForClaims.mockResolvedValueOnce(null);
@@ -288,7 +305,7 @@ describe("requestAttachmentUploadAction", () => {
 });
 
 describe("verifyAttachmentUploadAction", () => {
-  it("returns the uploaded summary and maps errors without revalidating", async () => {
+  it("returns the uploaded summary without revalidating", async () => {
     expect(
       await verifyAttachmentUploadAction({
         orgSlug: "northwind",
@@ -300,76 +317,67 @@ describe("verifyAttachmentUploadAction", () => {
       ORGANIZATION_ID,
       ATTACHMENT_ID,
     );
-
-    mocks.verifyAttachmentUpload.mockRejectedValueOnce(
-      new AttachmentRejectedError("signature"),
-    );
-    expect(
-      await verifyAttachmentUploadAction({
-        orgSlug: "northwind",
-        attachmentId: ATTACHMENT_ID,
-      }),
-    ).toEqual({
-      status: "error",
-      code: "rejected",
-      reason: "signature",
-      notice: NOTICES.signature,
-    });
-
-    mocks.verifyAttachmentUpload.mockRejectedValueOnce(
-      new AttachmentRejectedError("size"),
-    );
-    expect(
-      await verifyAttachmentUploadAction({
-        orgSlug: "northwind",
-        attachmentId: ATTACHMENT_ID,
-      }),
-    ).toEqual({
-      status: "error",
-      code: "rejected",
-      reason: "size",
-      notice: NOTICES.size,
-    });
-
-    mocks.verifyAttachmentUpload.mockRejectedValueOnce(
-      new UnauthenticatedError(),
-    );
-    expect(
-      await verifyAttachmentUploadAction({
-        orgSlug: "northwind",
-        attachmentId: ATTACHMENT_ID,
-      }),
-    ).toEqual({
-      status: "error",
-      code: "unauthenticated",
-      notice: NOTICES.session,
-    });
-
-    mocks.verifyAttachmentUpload.mockRejectedValueOnce(new ForbiddenError());
-    expect(
-      await verifyAttachmentUploadAction({
-        orgSlug: "northwind",
-        attachmentId: ATTACHMENT_ID,
-      }),
-    ).toEqual({ status: "error", code: "forbidden", notice: NOTICES.upload });
-
-    mocks.verifyAttachmentUpload.mockRejectedValueOnce(new NotFoundError());
-    expect(
-      await verifyAttachmentUploadAction({
-        orgSlug: "northwind",
-        attachmentId: ATTACHMENT_ID,
-      }),
-    ).toEqual({ status: "error", code: "not-found", notice: NOTICES.upload });
-
-    mocks.verifyAttachmentUpload.mockRejectedValueOnce(new Error("boom"));
-    expect(
-      await verifyAttachmentUploadAction({
-        orgSlug: "northwind",
-        attachmentId: ATTACHMENT_ID,
-      }),
-    ).toEqual({ status: "error", code: "failed", notice: NOTICES.upload });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [
+      "rejected signature",
+      new AttachmentRejectedError("signature"),
+      {
+        status: "error",
+        code: "rejected",
+        reason: "signature",
+        notice: NOTICES.signature,
+      },
+    ],
+    [
+      "rejected size",
+      new AttachmentRejectedError("size"),
+      {
+        status: "error",
+        code: "rejected",
+        reason: "size",
+        notice: NOTICES.size,
+      },
+    ],
+    [
+      "unauthenticated",
+      new UnauthenticatedError(),
+      {
+        status: "error",
+        code: "unauthenticated",
+        notice: NOTICES.session,
+      },
+    ],
+    [
+      "forbidden",
+      new ForbiddenError(),
+      { status: "error", code: "forbidden", notice: NOTICES.upload },
+    ],
+    [
+      "not-found",
+      new NotFoundError(),
+      { status: "error", code: "not-found", notice: NOTICES.upload },
+    ],
+    [
+      "unknown failure",
+      new Error("boom"),
+      { status: "error", code: "failed", notice: NOTICES.upload },
+    ],
+  ] as const)(
+    "maps errors without revalidating: %s",
+    async (_label, error, expected) => {
+      mocks.verifyAttachmentUpload.mockRejectedValue(error);
+      expect(
+        await verifyAttachmentUploadAction({
+          orgSlug: "northwind",
+          attachmentId: ATTACHMENT_ID,
+        }),
+      ).toEqual(expected);
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    },
+  );
 
   it("parses malformed input before auth", async () => {
     for (const input of [
@@ -389,7 +397,7 @@ describe("verifyAttachmentUploadAction", () => {
 });
 
 describe("removeAttachmentUploadAction", () => {
-  it("removes and maps errors without revalidating", async () => {
+  it("removes without revalidating", async () => {
     expect(
       await removeAttachmentUploadAction({
         orgSlug: "northwind",
@@ -401,46 +409,47 @@ describe("removeAttachmentUploadAction", () => {
       ORGANIZATION_ID,
       ATTACHMENT_ID,
     );
-
-    mocks.removeAttachmentUpload.mockRejectedValueOnce(
-      new UnauthenticatedError(),
-    );
-    expect(
-      await removeAttachmentUploadAction({
-        orgSlug: "northwind",
-        attachmentId: ATTACHMENT_ID,
-      }),
-    ).toEqual({
-      status: "error",
-      code: "unauthenticated",
-      notice: NOTICES.session,
-    });
-
-    mocks.removeAttachmentUpload.mockRejectedValueOnce(new ForbiddenError());
-    expect(
-      await removeAttachmentUploadAction({
-        orgSlug: "northwind",
-        attachmentId: ATTACHMENT_ID,
-      }),
-    ).toEqual({ status: "error", code: "forbidden", notice: NOTICES.remove });
-
-    mocks.removeAttachmentUpload.mockRejectedValueOnce(new NotFoundError());
-    expect(
-      await removeAttachmentUploadAction({
-        orgSlug: "northwind",
-        attachmentId: ATTACHMENT_ID,
-      }),
-    ).toEqual({ status: "error", code: "not-found", notice: NOTICES.remove });
-
-    mocks.removeAttachmentUpload.mockRejectedValueOnce(new Error("boom"));
-    expect(
-      await removeAttachmentUploadAction({
-        orgSlug: "northwind",
-        attachmentId: ATTACHMENT_ID,
-      }),
-    ).toEqual({ status: "error", code: "failed", notice: NOTICES.remove });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [
+      "unauthenticated",
+      new UnauthenticatedError(),
+      {
+        status: "error",
+        code: "unauthenticated",
+        notice: NOTICES.session,
+      },
+    ],
+    [
+      "forbidden",
+      new ForbiddenError(),
+      { status: "error", code: "forbidden", notice: NOTICES.remove },
+    ],
+    [
+      "not-found",
+      new NotFoundError(),
+      { status: "error", code: "not-found", notice: NOTICES.remove },
+    ],
+    [
+      "unknown failure",
+      new Error("boom"),
+      { status: "error", code: "failed", notice: NOTICES.remove },
+    ],
+  ] as const)(
+    "maps errors without revalidating: %s",
+    async (_label, error, expected) => {
+      mocks.removeAttachmentUpload.mockRejectedValue(error);
+      expect(
+        await removeAttachmentUploadAction({
+          orgSlug: "northwind",
+          attachmentId: ATTACHMENT_ID,
+        }),
+      ).toEqual(expected);
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    },
+  );
 
   it("parses malformed input before auth", async () => {
     for (const input of [

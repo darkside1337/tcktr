@@ -43,7 +43,10 @@ import {
   type TicketUpdateInput,
 } from "./schemas";
 import { canTransitionStatus } from "./domain/transitions";
-import { bindAttachmentsInTransaction } from "../attachments/mutations";
+import {
+  attachmentRejectionFromFailure,
+  bindAttachmentsInTransaction,
+} from "../attachments/mutations";
 import { getMessageAttachmentSummaries } from "../attachments/queries";
 import type { AttachmentSummary } from "../attachments/schemas";
 
@@ -53,7 +56,6 @@ export type CreatedTicket = {
   subject: string;
   status: "open";
   createdAt: Date;
-  messageId: string;
   attachments: AttachmentSummary[];
 };
 
@@ -63,6 +65,7 @@ export type TicketInsertInput = {
   subject: string;
   description: string;
   idempotencyKey: string;
+  attachmentIds?: readonly string[];
 };
 
 type PostgresFailure = { code?: string; constraint?: string; message?: string };
@@ -206,8 +209,7 @@ type ReplayRow = {
 };
 
 function toCreatedTicket(
-  row: ReplayRow,
-  attachments: AttachmentSummary[],
+  row: ReplayRow & { attachments: AttachmentSummary[] },
 ): CreatedTicket {
   return {
     id: row.id,
@@ -215,8 +217,7 @@ function toCreatedTicket(
     subject: row.subject,
     status: row.status as "open",
     createdAt: new Date(row.created_at),
-    messageId: row.message_id ?? "",
-    attachments,
+    attachments: row.attachments,
   };
 }
 
@@ -334,14 +335,28 @@ export async function insertTicketWithInitialMessage(
     )
   `);
 
+  let attachments: AttachmentSummary[] = [];
+  if (input.attachmentIds && input.attachmentIds.length > 0) {
+    await bindAttachmentsInTransaction(tx, {
+      organizationId: input.organizationId,
+      messageId: initialMessage.id,
+      attachmentIds: input.attachmentIds,
+    });
+    const attachmentsByMessage = await getMessageAttachmentSummaries(
+      tx,
+      input.organizationId,
+      [initialMessage.id],
+    );
+    attachments = attachmentsByMessage.get(initialMessage.id) ?? [];
+  }
+
   return {
     id: ticket.id,
     number: ticket.number,
     subject: ticket.subject,
     status: "open",
     createdAt: new Date(ticket.created_at),
-    messageId: initialMessage.id,
-    attachments: [],
+    attachments,
   };
 }
 
@@ -379,56 +394,30 @@ export async function createTicket(
         parsed.idempotencyKey,
       );
       if (replay) {
-        return toCreatedTicket(replay, replay.attachments);
+        return toCreatedTicket(replay);
       }
 
       // A replay consumes no slot; a rate-limited first submission writes
       // nothing and allocates no number.
       await consumeRateLimit(tx, TICKET_CREATE_RATE_LIMIT);
 
-      const created = await insertTicketWithInitialMessage(tx, {
+      return insertTicketWithInitialMessage(tx, {
         organizationId: target.data,
         customerUserId,
         subject: parsed.subject,
         description: parsed.description,
         idempotencyKey: parsed.idempotencyKey,
+        attachmentIds: parsed.attachmentIds,
       });
-      if (parsed.attachmentIds && parsed.attachmentIds.length > 0) {
-        await bindAttachmentsInTransaction(tx, {
-          organizationId: target.data,
-          messageId: created.messageId,
-          attachmentIds: parsed.attachmentIds,
-        });
-        const attachmentsByMessage = await getMessageAttachmentSummaries(
-          tx,
-          target.data,
-          [created.messageId],
-        );
-        return {
-          ...created,
-          attachments: attachmentsByMessage.get(created.messageId) ?? [],
-        };
-      }
-      return created;
     });
   } catch (error) {
     // Only the ticket's idempotency index proves a concurrent winner. A
     // (organisation, number) collision is a bug and is never mapped to replay.
     const failure = postgresFailure(error);
     if (failure.code === "23514") {
-      if (
-        failure.constraint === "message_attachments_count_limit" ||
-        /count limit/i.test(failure.message ?? "")
-      ) {
-        throw new AttachmentRejectedError("too-many");
-      }
-      if (
-        failure.constraint === "message_attachments_total_size_limit" ||
-        /total size/i.test(failure.message ?? "")
-      ) {
-        throw new AttachmentRejectedError("total-size");
-      }
-      throw new AttachmentRejectedError("signature");
+      throw new AttachmentRejectedError(
+        attachmentRejectionFromFailure(failure),
+      );
     }
     if (
       failure.code === "23505" &&
@@ -444,7 +433,7 @@ export async function createTicket(
         );
       });
       if (replay) {
-        return toCreatedTicket(replay, replay.attachments);
+        return toCreatedTicket(replay);
       }
     }
 

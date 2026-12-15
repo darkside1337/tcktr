@@ -8,36 +8,23 @@ import {
   inspectStoredObject,
   mintDownloadUrl,
 } from "../index";
-
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
-
-function requiredEnv(name: string) {
-  const value = process.env[name];
-  if (!value) {
-    throw new Error(`${name} is required for storage integration tests`);
-  }
-  return value;
-}
-
-function assertLocal(name: string, value: string) {
-  const url = new URL(value);
-  const host = url.hostname.replace(/^\[|\]$/g, "");
-  if (!LOCAL_HOSTS.has(host)) {
-    throw new Error(
-      `${name} points at non-local host ${host}; storage tests only run locally`,
-    );
-  }
-  return url;
-}
+import {
+  insertPendingAttachment,
+  makeRunId,
+} from "../../../tests/support/attachments";
+import {
+  deleteRunAttachmentObjects,
+  deleteRunOwnedRows,
+  findRunAttachmentPaths,
+} from "../../../tests/support/cleanup";
+import { requiredEnv } from "../../../tests/support/env";
 
 const supabaseUrl = requiredEnv("NEXT_PUBLIC_SUPABASE_URL").replace(/\/+$/, "");
-assertLocal("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
 const publishableKey = requiredEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
 const secretKey = requiredEnv("SUPABASE_SECRET_KEY");
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
-assertLocal("DIRECT_DATABASE_URL", directDatabaseUrl);
 const storageUrl = `${new URL(supabaseUrl).origin}/storage/v1`;
-const RUN_ID = randomUUID().replace(/-/g, "").slice(0, 10);
+const RUN_ID = makeRunId();
 
 const admin = createClient(supabaseUrl, secretKey, {
   auth: { autoRefreshToken: false, persistSession: false },
@@ -146,23 +133,16 @@ async function insertPending(input: {
   filename?: string;
   createdAt?: Date;
 }) {
-  await postgres.query(
-    `insert into public.message_attachments
-       (id, organization_id, uploaded_by, storage_path, original_filename,
-        content_type, size_bytes, status, created_at)
-     values ($1, $2, $3, $4, $5, $6, $7, 'pending', $8)`,
-    [
-      input.path,
-      organizationId,
-      input.uploadedBy,
-      input.path,
-      input.filename ?? "probe.png",
-      input.contentType ?? "image/png",
-      input.sizeBytes ?? 1024,
-      input.createdAt ?? new Date(),
-    ],
-  );
-  createdPaths.push(input.path);
+  await insertPendingAttachment(postgres, {
+    id: input.path,
+    organizationId,
+    uploadedBy: input.uploadedBy,
+    filename: input.filename ?? "probe.png",
+    contentType: input.contentType ?? "image/png",
+    sizeBytes: input.sizeBytes ?? 1024,
+    createdAt: input.createdAt ?? new Date(),
+    onInserted: (id) => createdPaths.push(id),
+  });
 }
 
 function decodeJwt(token: string): Record<string, unknown> {
@@ -219,29 +199,20 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
-    if (createdPaths.length > 0) {
-      await admin.storage.from(ATTACHMENTS_BUCKET).remove(createdPaths);
-    }
+    const owned = {
+      organizationIds: organizationId ? [organizationId] : [],
+      userIds: createdUserIds,
+    };
+    const dbPaths = postgres
+      ? await findRunAttachmentPaths(postgres, owned).catch(() => [])
+      : [];
+    // Best-effort, as before: storage removal errors do not skip row cleanup.
+    await deleteRunAttachmentObjects(admin, [
+      ...dbPaths,
+      ...createdPaths,
+    ]).catch(() => undefined);
     if (organizationId) {
-      await postgres.query(
-        "delete from public.message_attachments where organization_id = $1",
-        [organizationId],
-      );
-      await postgres.query(
-        "delete from public.organization_slugs where organization_id = $1",
-        [organizationId],
-      );
-      await postgres.query(
-        "delete from public.memberships where organization_id = $1",
-        [organizationId],
-      );
-      await postgres.query("delete from public.organizations where id = $1", [
-        organizationId,
-      ]);
-      await postgres.query(
-        "delete from public.profiles where id = any($1::uuid[])",
-        [createdUserIds],
-      );
+      await deleteRunOwnedRows(postgres, owned);
     }
     for (const userId of createdUserIds) {
       await admin.auth.admin.deleteUser(userId);

@@ -11,10 +11,7 @@ import {
   vi,
 } from "vitest";
 import { getPool } from "../../../lib/db/client";
-import {
-  withUserTransaction,
-  type VerifiedClaims,
-} from "../../../lib/db/with-user-transaction";
+import { withUserTransaction } from "../../../lib/db/with-user-transaction";
 import {
   AttachmentRejectedError,
   ForbiddenError,
@@ -23,7 +20,17 @@ import {
   UnauthenticatedError,
   ValidationError,
 } from "../../../lib/observability/errors";
+import {
+  claimsFor,
+  failureOf,
+  insertPendingAttachment,
+  makeRunId,
+  quotaOf,
+  runConcurrentQuotaRace,
+  sqlState,
+} from "../../../tests/support/attachments";
 import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
+import { requiredEnv } from "../../../tests/support/env";
 import {
   bindAttachmentsInTransaction,
   createAttachmentUpload,
@@ -52,15 +59,10 @@ vi.mock("../../../lib/storage", async (importOriginal) => {
   };
 });
 
-const databaseUrl = process.env.DATABASE_URL;
-const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
-if (!databaseUrl || !directDatabaseUrl) {
-  throw new Error(
-    "integration tests need DATABASE_URL and DIRECT_DATABASE_URL",
-  );
-}
+const databaseUrl = requiredEnv("DATABASE_URL");
+const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 
-const RUN_ID = randomUUID().replace(/-/g, "").slice(0, 10);
+const RUN_ID = makeRunId();
 const MAX_FILE = 10_485_760;
 const QUOTA = 524_288_000;
 
@@ -82,10 +84,6 @@ type Workspace = {
   publicMessageId: string;
   internalMessageId: string;
 };
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 async function seedWorkspace(): Promise<Workspace> {
   slugCounter += 1;
@@ -184,39 +182,47 @@ async function cleanup() {
   profileIds.length = 0;
 }
 
-async function quotaOf(orgId: string): Promise<number> {
-  const result = await postgres.query<{ storage_used_bytes: string }>(
-    "select storage_used_bytes from public.organizations where id = $1",
-    [orgId],
-  );
-  return Number(result.rows[0].storage_used_bytes);
-}
-
 async function seedVerifiedPending(
   ws: Workspace,
   uploadedBy: string,
   options: { sizeBytes?: number; filename?: string; contentType?: string } = {},
 ): Promise<string> {
   const id = randomUUID();
-  await postgres.query(
-    `insert into public.message_attachments
-       (id, organization_id, uploaded_by, storage_path, original_filename,
-        content_type, size_bytes, status)
-     values ($1, $2, $3, $4, $5, $6, $7, 'pending')`,
-    [
-      id,
-      ws.orgId,
-      uploadedBy,
-      id,
-      options.filename ?? "verified.txt",
-      options.contentType ?? "text/plain",
-      options.sizeBytes ?? 10,
-    ],
-  );
+  await insertPendingAttachment(postgres, {
+    id,
+    organizationId: ws.orgId,
+    uploadedBy,
+    filename: options.filename ?? "verified.txt",
+    contentType: options.contentType ?? "text/plain",
+    sizeBytes: options.sizeBytes ?? 10,
+  });
   await postgres.query(
     "update public.message_attachments set verified_at = now() where id = $1",
     [id],
   );
+  return id;
+}
+
+async function seedStalePending(
+  ws: Workspace,
+  uploadedBy: string,
+  options: { filename: string; sizeBytes: number; verified?: boolean },
+): Promise<string> {
+  const id = randomUUID();
+  await postgres.query(
+    `insert into public.message_attachments
+       (id, organization_id, uploaded_by, storage_path, original_filename,
+        content_type, size_bytes, status, created_at)
+     values ($1, $2, $3, $4, $5, 'text/plain', $6, 'pending',
+             now() - interval '25 hours')`,
+    [id, ws.orgId, uploadedBy, id, options.filename, options.sizeBytes],
+  );
+  if (options.verified) {
+    await postgres.query(
+      "update public.message_attachments set verified_at = now() where id = $1",
+      [id],
+    );
+  }
   return id;
 }
 
@@ -248,6 +254,14 @@ async function attachmentRow(id: string) {
   return result.rows[0];
 }
 
+// Plain stub for delete injections that are never asserted on; asserted
+// delete/inspect mocks stay per-test vi.fn()s below.
+async function noopDeleteObject(): Promise<void> {}
+
+function okInspect(sizeBytes: number) {
+  return vi.fn(async () => ({ status: "ok" as const, sizeBytes }));
+}
+
 async function createIntent(
   ws: Workspace,
   userId: string,
@@ -269,7 +283,7 @@ async function createIntent(
       existingAttachmentIds: [],
       ...overrides,
     },
-    { deleteObject: deps?.deleteObject ?? vi.fn(async () => undefined) },
+    { deleteObject: deps?.deleteObject ?? noopDeleteObject },
   );
 }
 
@@ -302,7 +316,7 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: [],
         },
-        { deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: noopDeleteObject },
       ),
     ).rejects.toMatchObject({
       name: "AttachmentRejectedError",
@@ -318,7 +332,7 @@ describe("createAttachmentUpload", () => {
           sizeBytes: MAX_FILE + 1,
           existingAttachmentIds: [],
         },
-        { deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: noopDeleteObject },
       ),
     ).rejects.toMatchObject({ reason: "size" });
     await expect(
@@ -331,11 +345,11 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 0,
           existingAttachmentIds: [],
         },
-        { deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: noopDeleteObject },
       ),
     ).rejects.toMatchObject({ reason: "size" });
 
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
 
   it("checks count and combined size against caller-supplied existing ids before insert", async () => {
@@ -355,7 +369,7 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: existing,
         },
-        { deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: noopDeleteObject },
       ),
     ).rejects.toMatchObject({ reason: "too-many" });
 
@@ -372,7 +386,7 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 6 * 1024 * 1024,
           existingAttachmentIds: [a.attachmentId, b.attachmentId],
         },
-        { deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: noopDeleteObject },
       ),
     ).rejects.toMatchObject({ reason: "total-size" });
 
@@ -396,7 +410,7 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: six,
         },
-        { deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: noopDeleteObject },
       ),
     ).rejects.toMatchObject({
       name: "AttachmentRejectedError",
@@ -412,10 +426,10 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: [...six.slice(0, 5), "not-a-uuid"],
         },
-        { deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: noopDeleteObject },
       ),
     ).rejects.toBeInstanceOf(ValidationError);
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
 
   it("rejects invalid, other-user and non-pending existing attachment ids as ValidationError", async () => {
@@ -431,7 +445,7 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: [mine.attachmentId],
         },
-        { deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: noopDeleteObject },
       ),
     ).rejects.toBeInstanceOf(ValidationError);
 
@@ -450,7 +464,7 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: [nonPending],
         },
-        { deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: noopDeleteObject },
       ),
     ).rejects.toBeInstanceOf(ValidationError);
   });
@@ -471,23 +485,18 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: [],
         },
-        { deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: noopDeleteObject },
       ),
     ).rejects.toBeInstanceOf(QuotaExceededError);
-    expect(await quotaOf(ws.orgId)).toBe(QUOTA - 5);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(QUOTA - 5);
   });
 
   it("reaps expired rows lazily at intent: delete failure holds quota and does not fail the intent, then success releases", async () => {
     const ws = await seedWorkspace();
-    const oldId = randomUUID();
-    await postgres.query(
-      `insert into public.message_attachments
-         (id, organization_id, uploaded_by, storage_path, original_filename,
-          content_type, size_bytes, status, created_at)
-       values ($1, $2, $3, $4, 'old.txt', 'text/plain', 30, 'pending',
-               now() - interval '25 hours')`,
-      [oldId, ws.orgId, ws.customerAId, oldId],
-    );
+    const oldId = await seedStalePending(ws, ws.customerAId, {
+      filename: "old.txt",
+      sizeBytes: 30,
+    });
 
     const failingDelete = vi.fn(async () => {
       throw new Error("storage delete failed");
@@ -500,7 +509,7 @@ describe("createAttachmentUpload", () => {
     );
     expect(failingDelete).toHaveBeenCalledWith(oldId);
     expect((await attachmentRow(oldId))?.status).toBe("expired");
-    expect(await quotaOf(ws.orgId)).toBe(40);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(40);
 
     const succeedingDelete = vi.fn(async () => undefined);
     const second = await createIntent(
@@ -511,7 +520,7 @@ describe("createAttachmentUpload", () => {
     );
     expect(succeedingDelete).toHaveBeenCalledWith(oldId);
     expect((await attachmentRow(oldId))?.status).toBe("reclaimed");
-    expect(await quotaOf(ws.orgId)).toBe(30);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(30);
     expect(first.attachmentId).not.toBe(second.attachmentId);
   });
 
@@ -526,7 +535,7 @@ describe("createAttachmentUpload", () => {
       existingAttachmentIds: [],
     });
     expect(extra.attachmentId).toBeTruthy();
-    expect(await quotaOf(ws.orgId)).toBe(60);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(60);
   });
 
   it("can reserve beyond five for independent intents; bind remains authoritative", async () => {
@@ -591,7 +600,7 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: [],
         },
-        { deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: noopDeleteObject },
       ),
     ).rejects.toBeInstanceOf(UnauthenticatedError);
     await expect(
@@ -604,7 +613,7 @@ describe("createAttachmentUpload", () => {
           sizeBytes: 10,
           existingAttachmentIds: [],
         },
-        { deleteObject: vi.fn(async () => undefined) },
+        { deleteObject: noopDeleteObject },
       ),
     ).rejects.toBeInstanceOf(ForbiddenError);
   });
@@ -625,92 +634,21 @@ describe("createAttachmentUpload", () => {
       "update public.organizations set storage_used_bytes = $2 where id = $1",
       [ws.orgId, QUOTA - 1000],
     );
-    const first = new pg.Client({
+    const error = await runConcurrentQuotaRace({
       connectionString: databaseUrl,
-      application_name: "s08-p2-mut-race-a",
+      monitor: postgres,
+      firstApplicationName: "s08-p2-mut-race-a",
+      secondApplicationName: "s08-p2-mut-race-b",
+      organizationId: ws.orgId,
+      userId: ws.customerAId,
+      firstFilename: "race-a.txt",
+      secondFilename: "race-b.txt",
+      contentType: "text/plain",
+      sizeBytes: 600,
     });
-    const second = new pg.Client({
-      connectionString: databaseUrl,
-      application_name: "s08-p2-mut-race-b",
-    });
-    await first.connect();
-    await second.connect();
-    try {
-      await first.query("begin");
-      await first.query("set local role tcktr_app");
-      await first.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({ sub: ws.customerAId, role: "authenticated" }),
-      ]);
-      await first.query(
-        "select set_config('request.jwt.claim.sub', $1, true)",
-        [ws.customerAId],
-      );
-      const firstId = randomUUID();
-      await first.query(
-        `insert into public.message_attachments
-           (id, organization_id, uploaded_by, storage_path, original_filename, content_type, size_bytes, status)
-         values ($1, $2, $3, $4, 'race-a.txt', 'text/plain', 600, 'pending')`,
-        [firstId, ws.orgId, ws.customerAId, firstId],
-      );
-
-      await second.query("begin");
-      await second.query("set local role tcktr_app");
-      await second.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({ sub: ws.customerAId, role: "authenticated" }),
-      ]);
-      await second.query(
-        "select set_config('request.jwt.claim.sub', $1, true)",
-        [ws.customerAId],
-      );
-      const secondId = randomUUID();
-      const secondInsert = second
-        .query(
-          `insert into public.message_attachments
-             (id, organization_id, uploaded_by, storage_path, original_filename, content_type, size_bytes, status)
-           values ($1, $2, $3, $4, 'race-b.txt', 'text/plain', 600, 'pending')`,
-          [secondId, ws.orgId, ws.customerAId, secondId],
-        )
-        .catch((error: unknown) => error);
-
-      for (let attempt = 0; attempt < 100; attempt += 1) {
-        const waiting = await postgres.query<{ waiting: boolean }>(
-          `select exists (
-             select 1 from pg_stat_activity
-              where application_name = 's08-p2-mut-race-b'
-                and wait_event_type = 'Lock'
-           ) as waiting`,
-        );
-        if (waiting.rows[0].waiting) break;
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
-      await first.query("commit");
-      const error = await secondInsert;
-      expect(error).toBeInstanceOf(Error);
-      let code: unknown;
-      let current: unknown = error;
-      for (let depth = 0; depth < 6 && current; depth += 1) {
-        if (
-          typeof current === "object" &&
-          current !== null &&
-          "code" in current
-        ) {
-          code = (current as { code?: unknown }).code;
-          break;
-        }
-        current =
-          current instanceof Error
-            ? current.cause
-            : (current as { cause?: unknown }).cause;
-      }
-      expect(code).toBe("53000");
-      await second.query("rollback");
-    } finally {
-      await first.query("rollback").catch(() => undefined);
-      await second.query("rollback").catch(() => undefined);
-      await first.end();
-      await second.end();
-    }
-    expect(await quotaOf(ws.orgId)).toBe(QUOTA - 400);
+    expect(error).toBeInstanceOf(Error);
+    expect(sqlState(error)).toBe("53000");
+    expect(await quotaOf(postgres, ws.orgId)).toBe(QUOTA - 400);
   });
 });
 
@@ -718,15 +656,12 @@ describe("verifyAttachmentUpload", () => {
   it("shrinks size, verifies idempotently and returns summaries after bind", async () => {
     const ws = await seedWorkspace();
     const created = await createIntent(ws, ws.customerAId, { sizeBytes: 20 });
-    const inspect = vi.fn(async () => ({
-      status: "ok" as const,
-      sizeBytes: 8,
-    }));
+    const inspect = okInspect(8);
     const summary = await verifyAttachmentUpload(
       claimsFor(ws.customerAId),
       ws.orgId,
       created.attachmentId,
-      { inspectObject: inspect, deleteObject: vi.fn(async () => undefined) },
+      { inspectObject: inspect, deleteObject: noopDeleteObject },
     );
     expect(summary).toEqual({
       id: created.attachmentId,
@@ -734,14 +669,14 @@ describe("verifyAttachmentUpload", () => {
       contentType: "text/plain",
       sizeBytes: 8,
     });
-    expect(await quotaOf(ws.orgId)).toBe(8);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(8);
     expect(inspect).toHaveBeenCalledTimes(1);
 
     const duplicate = await verifyAttachmentUpload(
       claimsFor(ws.customerAId),
       ws.orgId,
       created.attachmentId,
-      { inspectObject: inspect, deleteObject: vi.fn(async () => undefined) },
+      { inspectObject: inspect, deleteObject: noopDeleteObject },
     );
     expect(duplicate).toEqual(summary);
     expect(inspect).toHaveBeenCalledTimes(1);
@@ -757,7 +692,7 @@ describe("verifyAttachmentUpload", () => {
       claimsFor(ws.customerAId),
       ws.orgId,
       created.attachmentId,
-      { inspectObject: inspect, deleteObject: vi.fn(async () => undefined) },
+      { inspectObject: inspect, deleteObject: noopDeleteObject },
     );
     expect(afterBind).toEqual(summary);
     expect(inspect).toHaveBeenCalledTimes(1);
@@ -785,7 +720,7 @@ describe("verifyAttachmentUpload", () => {
     expect((await attachmentRow(wrongType.attachmentId))?.status).toBe(
       "reclaimed",
     );
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
 
     const tooLarge = await createIntent(ws, ws.customerAId, { sizeBytes: 10 });
     const deleteB = vi.fn(async () => undefined);
@@ -804,26 +739,28 @@ describe("verifyAttachmentUpload", () => {
       ),
     ).rejects.toMatchObject({ reason: "size" });
     expect(deleteB).toHaveBeenCalled();
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
 
     const missing = await createIntent(ws, ws.customerAId, { sizeBytes: 10 });
     const deleteC = vi.fn(async () => undefined);
-    const missingError = await verifyAttachmentUpload(
-      claimsFor(ws.customerAId),
-      ws.orgId,
-      missing.attachmentId,
-      {
-        inspectObject: vi.fn(async () => ({ status: "missing" as const })),
-        deleteObject: deleteC,
-      },
-    ).catch((error: unknown) => error);
+    const missingError = await failureOf(
+      verifyAttachmentUpload(
+        claimsFor(ws.customerAId),
+        ws.orgId,
+        missing.attachmentId,
+        {
+          inspectObject: vi.fn(async () => ({ status: "missing" as const })),
+          deleteObject: deleteC,
+        },
+      ),
+    );
     expect(missingError).toBeInstanceOf(Error);
     expect(missingError).not.toBeInstanceOf(AttachmentRejectedError);
     expect(deleteC).toHaveBeenCalled();
     expect((await attachmentRow(missing.attachmentId))?.status).toBe(
       "reclaimed",
     );
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
 
   it("holds quota on delete failure (expired) and releases it on a later successful reap", async () => {
@@ -846,7 +783,7 @@ describe("verifyAttachmentUpload", () => {
       ),
     ).rejects.toMatchObject({ reason: "signature" });
     expect((await attachmentRow(created.attachmentId))?.status).toBe("expired");
-    expect(await quotaOf(ws.orgId)).toBe(10);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(10);
 
     const successDelete = vi.fn(async () => undefined);
     const summary = await reapAttachments({ deleteObject: successDelete });
@@ -855,33 +792,25 @@ describe("verifyAttachmentUpload", () => {
     expect((await attachmentRow(created.attachmentId))?.status).toBe(
       "reclaimed",
     );
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
 
   it("expires/reclaims stale rows older than 24 hours and rejects not-found/expired", async () => {
     const ws = await seedWorkspace();
-    const staleId = randomUUID();
-    await postgres.query(
-      `insert into public.message_attachments
-         (id, organization_id, uploaded_by, storage_path, original_filename,
-          content_type, size_bytes, status, created_at)
-       values ($1, $2, $3, $4, 'stale.txt', 'text/plain', 10, 'pending',
-               now() - interval '25 hours')`,
-      [staleId, ws.orgId, ws.customerAId, staleId],
-    );
-    const inspect = vi.fn(async () => ({
-      status: "ok" as const,
+    const staleId = await seedStalePending(ws, ws.customerAId, {
+      filename: "stale.txt",
       sizeBytes: 10,
-    }));
+    });
+    const inspect = okInspect(10);
     await expect(
       verifyAttachmentUpload(claimsFor(ws.customerAId), ws.orgId, staleId, {
         inspectObject: inspect,
-        deleteObject: vi.fn(async () => undefined),
+        deleteObject: noopDeleteObject,
       }),
     ).rejects.toBeInstanceOf(NotFoundError);
     expect(inspect).not.toHaveBeenCalled();
     expect((await attachmentRow(staleId))?.status).toBe("reclaimed");
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
 
     await expect(
       verifyAttachmentUpload(claimsFor(ws.customerAId), ws.orgId, staleId, {
@@ -900,25 +829,14 @@ describe("verifyAttachmentUpload", () => {
 
   it("discards stale verified pending rows instead of returning uploaded", async () => {
     const ws = await seedWorkspace();
-    const staleId = randomUUID();
-    await postgres.query(
-      `insert into public.message_attachments
-         (id, organization_id, uploaded_by, storage_path, original_filename,
-          content_type, size_bytes, status, created_at)
-       values ($1, $2, $3, $4, 'stale-verified.txt', 'text/plain', 10, 'pending',
-               now() - interval '25 hours')`,
-      [staleId, ws.orgId, ws.customerAId, staleId],
-    );
-    await postgres.query(
-      "update public.message_attachments set verified_at = now() where id = $1",
-      [staleId],
-    );
-    expect(await quotaOf(ws.orgId)).toBe(10);
-
-    const inspect = vi.fn(async () => ({
-      status: "ok" as const,
+    const staleId = await seedStalePending(ws, ws.customerAId, {
+      filename: "stale-verified.txt",
       sizeBytes: 10,
-    }));
+      verified: true,
+    });
+    expect(await quotaOf(postgres, ws.orgId)).toBe(10);
+
+    const inspect = okInspect(10);
     const deleteObject = vi.fn(async () => undefined);
     await expect(
       verifyAttachmentUpload(claimsFor(ws.customerAId), ws.orgId, staleId, {
@@ -929,25 +847,14 @@ describe("verifyAttachmentUpload", () => {
     expect(inspect).not.toHaveBeenCalled();
     expect(deleteObject).toHaveBeenCalledWith(staleId);
     expect((await attachmentRow(staleId))?.status).toBe("reclaimed");
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
 
-    const staleDeleteFails = randomUUID();
-    await postgres.query(
-      `insert into public.message_attachments
-         (id, organization_id, uploaded_by, storage_path, original_filename,
-          content_type, size_bytes, status, created_at)
-       values ($1, $2, $3, $4, 'stale-verified-del.txt', 'text/plain', 20, 'pending',
-               now() - interval '25 hours')`,
-      [staleDeleteFails, ws.orgId, ws.customerAId, staleDeleteFails],
-    );
-    await postgres.query(
-      "update public.message_attachments set verified_at = now() where id = $1",
-      [staleDeleteFails],
-    );
-    const failingInspect = vi.fn(async () => ({
-      status: "ok" as const,
+    const staleDeleteFails = await seedStalePending(ws, ws.customerAId, {
+      filename: "stale-verified-del.txt",
       sizeBytes: 20,
-    }));
+      verified: true,
+    });
+    const failingInspect = okInspect(20);
     await expect(
       verifyAttachmentUpload(
         claimsFor(ws.customerAId),
@@ -963,14 +870,14 @@ describe("verifyAttachmentUpload", () => {
     ).rejects.toBeInstanceOf(NotFoundError);
     expect(failingInspect).not.toHaveBeenCalled();
     expect((await attachmentRow(staleDeleteFails))?.status).toBe("expired");
-    expect(await quotaOf(ws.orgId)).toBe(20);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(20);
 
     const reaped = await reapAttachments({
-      deleteObject: vi.fn(async () => undefined),
+      deleteObject: noopDeleteObject,
     });
     expect(reaped).toEqual({ attempted: 1, reclaimed: 1, failed: 0 });
     expect((await attachmentRow(staleDeleteFails))?.status).toBe("reclaimed");
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
 
   it("returns NotFound when another user or tenant tries to verify, and requires auth", async () => {
@@ -1014,7 +921,7 @@ describe("removeAttachmentUpload", () => {
     expect((await attachmentRow(created.attachmentId))?.status).toBe(
       "reclaimed",
     );
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
 
     await removeAttachmentUpload(
       claimsFor(ws.customerAId),
@@ -1023,7 +930,7 @@ describe("removeAttachmentUpload", () => {
       { deleteObject },
     );
     expect(deleteObject).toHaveBeenCalledTimes(1);
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
 
   it("leaves the row pending and quota held when delete fails, then succeeds on retry", async () => {
@@ -1042,20 +949,20 @@ describe("removeAttachmentUpload", () => {
       ),
     ).rejects.toThrow();
     expect((await attachmentRow(created.attachmentId))?.status).toBe("pending");
-    expect(await quotaOf(ws.orgId)).toBe(15);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(15);
 
     await removeAttachmentUpload(
       claimsFor(ws.customerAId),
       ws.orgId,
       created.attachmentId,
       {
-        deleteObject: vi.fn(async () => undefined),
+        deleteObject: noopDeleteObject,
       },
     );
     expect((await attachmentRow(created.attachmentId))?.status).toBe(
       "reclaimed",
     );
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
 
   it("treats available and missing rows as NotFound and requires auth", async () => {
@@ -1098,15 +1005,10 @@ describe("removeAttachmentUpload", () => {
 describe("reapAttachments", () => {
   it("retries failed deletes and treats concurrent reapers as idempotent success", async () => {
     const ws = await seedWorkspace();
-    const oldId = randomUUID();
-    await postgres.query(
-      `insert into public.message_attachments
-         (id, organization_id, uploaded_by, storage_path, original_filename,
-          content_type, size_bytes, status, created_at)
-       values ($1, $2, $3, $4, 'old.txt', 'text/plain', 30, 'pending',
-               now() - interval '25 hours')`,
-      [oldId, ws.orgId, ws.customerAId, oldId],
-    );
+    const oldId = await seedStalePending(ws, ws.customerAId, {
+      filename: "old.txt",
+      sizeBytes: 30,
+    });
 
     const partial = await reapAttachments({
       deleteObject: vi.fn(async () => {
@@ -1115,12 +1017,11 @@ describe("reapAttachments", () => {
     });
     expect(partial).toEqual({ attempted: 1, reclaimed: 0, failed: 1 });
     expect((await attachmentRow(oldId))?.status).toBe("expired");
-    expect(await quotaOf(ws.orgId)).toBe(30);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(30);
 
-    const deleting = vi.fn(async () => undefined);
     const [first, second] = await Promise.all([
-      reapAttachments({ deleteObject: deleting }),
-      reapAttachments({ deleteObject: deleting }),
+      reapAttachments({ deleteObject: noopDeleteObject }),
+      reapAttachments({ deleteObject: noopDeleteObject }),
     ]);
     expect(first.attempted).toBe(1);
     expect(second.attempted).toBe(1);
@@ -1128,7 +1029,7 @@ describe("reapAttachments", () => {
     expect(second.failed).toBe(0);
     expect([first.reclaimed, second.reclaimed].sort()).toEqual([0, 1]);
     expect((await attachmentRow(oldId))?.status).toBe("reclaimed");
-    expect(await quotaOf(ws.orgId)).toBe(0);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
 });
 
@@ -1182,13 +1083,14 @@ describe("bindAttachmentsInTransaction", () => {
     expect(row?.message_id).toBe(ws.publicMessageId);
 
     const unverified = randomUUID();
-    await postgres.query(
-      `insert into public.message_attachments
-         (id, organization_id, uploaded_by, storage_path, original_filename,
-          content_type, size_bytes, status)
-       values ($1, $2, $3, $4, 'unverified.txt', 'text/plain', 10, 'pending')`,
-      [unverified, ws.orgId, ws.customerAId, unverified],
-    );
+    await insertPendingAttachment(postgres, {
+      id: unverified,
+      organizationId: ws.orgId,
+      uploadedBy: ws.customerAId,
+      filename: "unverified.txt",
+      contentType: "text/plain",
+      sizeBytes: 10,
+    });
     await expect(
       withUserTransaction(claimsFor(ws.customerAId), (tx) =>
         bindAttachmentsInTransaction(tx, {
@@ -1385,7 +1287,6 @@ describe("message binding and attachment reads", () => {
       idempotencyKey,
       attachmentIds: [firstId],
     });
-    expect(created.messageId).toBeTruthy();
     expect(created.attachments).toEqual([
       {
         id: firstId,
@@ -1394,15 +1295,16 @@ describe("message binding and attachment reads", () => {
         sizeBytes: 10,
       },
     ]);
-    const bound = await attachmentRow(firstId);
-    expect(bound?.status).toBe("available");
-    expect(bound?.message_id).toBe(created.messageId);
 
     const thread = await listPublicMessages(
       claimsFor(ws.customerAId),
       ws.orgId,
       created.id,
     );
+    expect(thread[0]?.id).toBeTruthy();
+    const bound = await attachmentRow(firstId);
+    expect(bound?.status).toBe("available");
+    expect(bound?.message_id).toBe(thread[0]?.id);
     expect(thread[0]?.attachments).toEqual(created.attachments);
 
     const secondId = await seedVerifiedPending(ws, ws.customerAId, {
@@ -1430,13 +1332,14 @@ describe("message binding and attachment reads", () => {
   it("createTicket rolls back ticket, message and audit when an attachment cannot bind", async () => {
     const ws = await seedWorkspace();
     const unverifiedId = randomUUID();
-    await postgres.query(
-      `insert into public.message_attachments
-         (id, organization_id, uploaded_by, storage_path, original_filename,
-          content_type, size_bytes, status)
-       values ($1, $2, $3, $4, 'unverified.txt', 'text/plain', 10, 'pending')`,
-      [unverifiedId, ws.orgId, ws.customerAId, unverifiedId],
-    );
+    await insertPendingAttachment(postgres, {
+      id: unverifiedId,
+      organizationId: ws.orgId,
+      uploadedBy: ws.customerAId,
+      filename: "unverified.txt",
+      contentType: "text/plain",
+      sizeBytes: 10,
+    });
     const before = await postgres.query<{
       tickets: string;
       messages: string;
@@ -1470,7 +1373,7 @@ describe("message binding and attachment reads", () => {
     expect(after.rows[0]).toEqual(before.rows[0]);
     expect((await attachmentRow(unverifiedId))?.status).toBe("pending");
     expect((await attachmentRow(unverifiedId))?.message_id).toBeNull();
-    expect(await quotaOf(ws.orgId)).toBe(10);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(10);
   });
 
   it("createReply binds attachments, rolls back on rejection and replays original attachments", async () => {
@@ -1525,13 +1428,14 @@ describe("message binding and attachment reads", () => {
     expect((await attachmentRow(secondId))?.message_id).toBeNull();
 
     const unverifiedId = randomUUID();
-    await postgres.query(
-      `insert into public.message_attachments
-         (id, organization_id, uploaded_by, storage_path, original_filename,
-          content_type, size_bytes, status)
-       values ($1, $2, $3, $4, 'bad.txt', 'text/plain', 10, 'pending')`,
-      [unverifiedId, ws.orgId, ws.customerAId, unverifiedId],
-    );
+    await insertPendingAttachment(postgres, {
+      id: unverifiedId,
+      organizationId: ws.orgId,
+      uploadedBy: ws.customerAId,
+      filename: "bad.txt",
+      contentType: "text/plain",
+      sizeBytes: 10,
+    });
     const before = await postgres.query<{ messages: string; audits: string }>(
       `select
          (select count(*)::text from public.messages where organization_id = $1) as messages,

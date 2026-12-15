@@ -22,7 +22,10 @@ import { nextCustomerReplyStatus } from "../tickets/domain/transitions";
 import type { TicketStatus } from "../tickets/schemas";
 import type { ThreadMessage } from "./queries";
 import { replyInputSchema, type ReplyInput } from "./schemas";
-import { bindAttachmentsInTransaction } from "../attachments/mutations";
+import {
+  attachmentRejectionFromFailure,
+  bindAttachmentsInTransaction,
+} from "../attachments/mutations";
 import { getMessageAttachmentSummaries } from "../attachments/queries";
 import type { AttachmentSummary } from "../attachments/schemas";
 
@@ -311,11 +314,10 @@ export async function insertReply(
     }
   }
 
-  const attachmentsByMessage = await getMessageAttachmentSummaries(
-    tx,
-    organizationId,
-    [message.id],
-  );
+  const attachmentsByMessage =
+    input.attachmentIds && input.attachmentIds.length > 0
+      ? await getMessageAttachmentSummaries(tx, organizationId, [message.id])
+      : null;
   return {
     message: toThreadMessage(
       {
@@ -326,7 +328,7 @@ export async function insertReply(
         display_name: author.isDeleted ? null : author.displayName,
         is_deleted: author.isDeleted,
       },
-      attachmentsByMessage.get(message.id) ?? [],
+      attachmentsByMessage?.get(message.id) ?? [],
     ),
     reopened,
   };
@@ -364,19 +366,9 @@ export async function createReply(
     // a fresh one.
     const failure = postgresFailure(error);
     if (failure.code === "23514") {
-      if (
-        failure.constraint === "message_attachments_count_limit" ||
-        /count limit/i.test(failure.message ?? "")
-      ) {
-        throw new AttachmentRejectedError("too-many");
-      }
-      if (
-        failure.constraint === "message_attachments_total_size_limit" ||
-        /total size/i.test(failure.message ?? "")
-      ) {
-        throw new AttachmentRejectedError("total-size");
-      }
-      throw new AttachmentRejectedError("signature");
+      throw new AttachmentRejectedError(
+        attachmentRejectionFromFailure(failure),
+      );
     }
     if (
       failure.code === "23505" &&

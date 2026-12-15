@@ -12,7 +12,10 @@ vi.mock("../queries", () => ({
   getAttachmentDownload: mocks.getAttachmentDownload,
 }));
 
-import { GET } from "../../../app/api/attachments/[attachmentId]/download/route";
+import {
+  GET,
+  dynamic,
+} from "../../../app/api/attachments/[attachmentId]/download/route";
 
 const ATTACHMENT_ID = "d9000000-0000-4000-8000-000000000001";
 const claims = { sub: "u1", claims: { sub: "u1", role: "authenticated" } };
@@ -114,9 +117,7 @@ describe("attachment download Route Handler", () => {
     expect(response.body).toBeNull();
   });
 
-  it("exports a force-dynamic route", async () => {
-    const route =
-      await import("../../../app/api/attachments/[attachmentId]/download/route");
-    expect(route.dynamic).toBe("force-dynamic");
+  it("exports a force-dynamic route", () => {
+    expect(dynamic).toBe("force-dynamic");
   });
 });

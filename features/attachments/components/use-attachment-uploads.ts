@@ -16,18 +16,20 @@ import {
   validateAttachmentBatch,
   validateAttachmentFile,
 } from "../domain/validation";
-import type { AttachmentRejectionReason } from "../../../lib/observability/errors";
-import type {
-  AttachmentRemoveActionResult,
-  AttachmentUploadActionResult,
-  AttachmentUploadTarget,
-  AttachmentVerifyActionResult,
+import {
+  ATTACHMENT_EXTENSION_CONTENT_TYPES,
+  type AttachmentRemoveActionResult,
+  type AttachmentUploadActionResult,
+  type AttachmentUploadTarget,
+  type AttachmentVerifyActionResult,
 } from "../schemas";
 import {
   ATTACHMENT_REMOVE_FAILED_COPY,
   ATTACHMENT_UPLOAD_FAILED_COPY,
   attachmentRejectionNotice,
   attachmentUploadedAnnouncement,
+  clampProgress,
+  type AttachmentFailureReason,
 } from "./attachment-copy";
 import {
   attachmentDraftSummary,
@@ -56,12 +58,6 @@ type SessionInfo = {
   apikey: string;
 };
 
-const EXTENSION_CONTENT_TYPE: Record<string, string> = {
-  ".txt": "text/plain",
-  ".csv": "text/csv",
-  ".md": "text/markdown",
-};
-
 function resolveContentType(file: File): string {
   const declared = file.type.split(";")[0]?.trim().toLowerCase() ?? "";
   if (declared) {
@@ -71,7 +67,11 @@ function resolveContentType(file: File): string {
   if (!match) {
     return "";
   }
-  return EXTENSION_CONTENT_TYPE[`.${match[1].toLowerCase()}`] ?? "";
+  return (
+    (ATTACHMENT_EXTENSION_CONTENT_TYPES as Record<string, string>)[
+      `.${match[1].toLowerCase()}`
+    ] ?? ""
+  );
 }
 
 function newRowKey(): string {
@@ -113,11 +113,7 @@ export function useAttachmentUploads({
     return () => {
       mountedRef.current = false;
       for (const xhr of xhrs.values()) {
-        try {
-          xhr.abort();
-        } catch {
-          // The request already finished.
-        }
+        abortXhr(xhr);
       }
       xhrs.clear();
     };
@@ -152,25 +148,25 @@ export function useAttachmentUploads({
     );
   }
 
+  function abortXhr(xhr: XMLHttpRequest) {
+    try {
+      xhr.abort();
+    } catch {
+      // The request already finished.
+    }
+  }
+
   function abortRow(key: string) {
     const xhr = xhrRef.current.get(key);
     if (xhr) {
       xhrRef.current.delete(key);
-      try {
-        xhr.abort();
-      } catch {
-        // The request already finished.
-      }
+      abortXhr(xhr);
     }
   }
 
   function abortAll() {
     for (const xhr of xhrRef.current.values()) {
-      try {
-        xhr.abort();
-      } catch {
-        // The request already finished.
-      }
+      abortXhr(xhr);
     }
     xhrRef.current.clear();
   }
@@ -185,6 +181,31 @@ export function useAttachmentUploads({
     abortRow(key);
     updateFiles((current) => current.filter((row) => row.key !== key));
     triggerSessionExpired();
+  }
+
+  async function removeServerAttachment(
+    attachmentId: string,
+  ): Promise<AttachmentRemoveActionResult> {
+    try {
+      return await removeAttachmentUploadAction({ orgSlug, attachmentId });
+    } catch {
+      return {
+        status: "error",
+        code: "failed",
+        notice: ATTACHMENT_REMOVE_FAILED_COPY,
+      };
+    }
+  }
+
+  function cleanupServerAttachment(attachmentId: string) {
+    void removeServerAttachment(attachmentId);
+  }
+
+  function markTransientFailure(key: string, attachmentId?: string) {
+    const row = getRow(key);
+    if (!row) return;
+    patchRow(key, transientFailureRow(row, attachmentId));
+    announce(ATTACHMENT_UPLOAD_FAILED_COPY);
   }
 
   function getClient(): SupabaseClient {
@@ -249,10 +270,7 @@ export function useAttachmentUploads({
         if (!getRow(key)) return;
         const loaded = typeof event.loaded === "number" ? event.loaded : 0;
         const total = file.size > 0 ? file.size : 1;
-        const progress = Math.max(
-          0,
-          Math.min(100, Math.round((loaded / total) * 100)),
-        );
+        const progress = clampProgress((loaded / total) * 100);
         updateFiles((current) =>
           current.map((row) =>
             row.key === key && row.status === "uploading"
@@ -285,9 +303,11 @@ export function useAttachmentUploads({
     });
   }
 
-  function failIntent(
+  function failUploadError(
     key: string,
-    result: Extract<AttachmentUploadActionResult, { status: "error" }>,
+    result:
+      | Extract<AttachmentUploadActionResult, { status: "error" }>
+      | Extract<AttachmentVerifyActionResult, { status: "error" }>,
   ) {
     const row = getRow(key);
     if (!row) return;
@@ -295,37 +315,15 @@ export function useAttachmentUploads({
       handleSessionExpiredForRow(key);
       return;
     }
-    if (result.code === "rejected" || result.code === "quota") {
-      const reason: AttachmentRejectionReason | "quota" | undefined =
-        result.code === "quota" ? "quota" : result.reason;
-      if (reason) {
-        const notice = attachmentRejectionNotice(reason);
-        patchRow(key, rejectedRow(row, reason));
-        announce(notice);
-      } else {
-        const notice = result.notice || ATTACHMENT_UPLOAD_FAILED_COPY;
-        patchRow(key, rejectedRowWithNotice(row, notice));
-        announce(notice);
-      }
-      return;
-    }
-    patchRow(key, transientFailureRow(row));
-    announce(ATTACHMENT_UPLOAD_FAILED_COPY);
-  }
-
-  function failVerify(
-    key: string,
-    result: Extract<AttachmentVerifyActionResult, { status: "error" }>,
-  ) {
-    const row = getRow(key);
-    if (!row) return;
-    if (result.code === "unauthenticated") {
-      handleSessionExpiredForRow(key);
-      return;
-    }
-    if (result.code === "rejected" && result.reason) {
-      const notice = attachmentRejectionNotice(result.reason);
-      patchRow(key, rejectedRow(row, result.reason));
+    const reason: AttachmentFailureReason | undefined =
+      result.code === "quota"
+        ? "quota"
+        : result.code === "rejected"
+          ? result.reason
+          : undefined;
+    if (reason) {
+      const notice = attachmentRejectionNotice(reason);
+      patchRow(key, rejectedRow(row, reason));
       announce(notice);
       return;
     }
@@ -335,8 +333,7 @@ export function useAttachmentUploads({
       announce(notice);
       return;
     }
-    patchRow(key, transientFailureRow(row));
-    announce(ATTACHMENT_UPLOAD_FAILED_COPY);
+    markTransientFailure(key);
   }
 
   async function runUpload(key: string) {
@@ -365,32 +362,19 @@ export function useAttachmentUploads({
     } catch {
       const row = getRow(key);
       if (!row || row.busy) return;
-      patchRow(key, transientFailureRow(row));
-      announce(ATTACHMENT_UPLOAD_FAILED_COPY);
+      markTransientFailure(key);
       return;
     }
 
     const rowAfterIntent = getRow(key);
-    if (!rowAfterIntent) {
+    if (!rowAfterIntent || rowAfterIntent.busy) {
       if (intent.status === "upload") {
-        void removeAttachmentUploadAction({
-          orgSlug,
-          attachmentId: intent.attachmentId,
-        }).catch(() => undefined);
-      }
-      return;
-    }
-    if (rowAfterIntent.busy) {
-      if (intent.status === "upload") {
-        void removeAttachmentUploadAction({
-          orgSlug,
-          attachmentId: intent.attachmentId,
-        }).catch(() => undefined);
+        cleanupServerAttachment(intent.attachmentId);
       }
       return;
     }
     if (intent.status === "error") {
-      failIntent(key, intent);
+      failUploadError(key, intent);
       return;
     }
 
@@ -407,8 +391,7 @@ export function useAttachmentUploads({
       if (isAbortError(error)) return;
       const row = getRow(key);
       if (!row || row.busy) return;
-      patchRow(key, transientFailureRow(row, intent.attachmentId));
-      announce(ATTACHMENT_UPLOAD_FAILED_COPY);
+      markTransientFailure(key, intent.attachmentId);
       return;
     }
 
@@ -425,17 +408,13 @@ export function useAttachmentUploads({
     } catch {
       const row = getRow(key);
       if (!row || row.busy) return;
-      patchRow(key, transientFailureRow(row, intent.attachmentId));
-      announce(ATTACHMENT_UPLOAD_FAILED_COPY);
+      markTransientFailure(key, intent.attachmentId);
       return;
     }
     const rowAfterVerify = getRow(key);
     if (!rowAfterVerify) {
       if (verified.status === "uploaded") {
-        void removeAttachmentUploadAction({
-          orgSlug,
-          attachmentId: verified.attachment.id,
-        }).catch(() => undefined);
+        cleanupServerAttachment(verified.attachment.id);
       }
       return;
     }
@@ -448,12 +427,15 @@ export function useAttachmentUploads({
       );
       return;
     }
-    failVerify(key, verified);
+    failUploadError(key, verified);
   }
 
   function addFiles(selected: File[]) {
     if (selected.length === 0) return;
     const working = [...filesRef.current];
+    const existingSizes = working
+      .filter((row) => row.status !== "rejected")
+      .map((row) => ({ sizeBytes: row.sizeBytes }));
     const started: string[] = [];
 
     for (const file of selected) {
@@ -480,12 +462,7 @@ export function useAttachmentUploads({
       });
       const rejection =
         fileRejection ??
-        validateAttachmentBatch(
-          working
-            .filter((row) => row.status !== "rejected")
-            .map((row) => ({ sizeBytes: row.sizeBytes })),
-          { contentType, sizeBytes },
-        );
+        validateAttachmentBatch(existingSizes, { contentType, sizeBytes });
 
       if (rejection) {
         const rejected = rejectedRow(base, rejection);
@@ -495,6 +472,7 @@ export function useAttachmentUploads({
       }
 
       working.push(base);
+      existingSizes.push({ sizeBytes });
       started.push(key);
     }
 
@@ -519,19 +497,7 @@ export function useAttachmentUploads({
         return;
       }
 
-      let result: AttachmentRemoveActionResult;
-      try {
-        result = await removeAttachmentUploadAction({
-          orgSlug,
-          attachmentId: row.attachmentId,
-        });
-      } catch {
-        result = {
-          status: "error",
-          code: "failed",
-          notice: ATTACHMENT_REMOVE_FAILED_COPY,
-        };
-      }
+      const result = await removeServerAttachment(row.attachmentId);
       if (!getRow(key)) return;
       if (
         result.status === "removed" ||
@@ -567,19 +533,7 @@ export function useAttachmentUploads({
     patchRow(key, { busy: true });
     try {
       if (row.attachmentId) {
-        let result: AttachmentRemoveActionResult;
-        try {
-          result = await removeAttachmentUploadAction({
-            orgSlug,
-            attachmentId: row.attachmentId,
-          });
-        } catch {
-          result = {
-            status: "error",
-            code: "failed",
-            notice: ATTACHMENT_REMOVE_FAILED_COPY,
-          };
-        }
+        const result = await removeServerAttachment(row.attachmentId);
         if (!getRow(key)) return;
         if (result.status === "error") {
           if (result.code === "unauthenticated") {
@@ -624,16 +578,10 @@ export function useAttachmentUploads({
     await Promise.all(
       rows.map(async (row) => {
         if (!row.attachmentId) return;
-        try {
-          const result = await removeAttachmentUploadAction({
-            orgSlug,
-            attachmentId: row.attachmentId,
-          });
-          if (result.status === "error" && result.code === "unauthenticated") {
-            triggerSessionExpired();
-          }
-        } catch {
-          // Best effort on cancel: the lazy reaper recovers the rest.
+        // Best effort on cancel: the lazy reaper recovers the rest.
+        const result = await removeServerAttachment(row.attachmentId);
+        if (result.status === "error" && result.code === "unauthenticated") {
+          triggerSessionExpired();
         }
       }),
     );

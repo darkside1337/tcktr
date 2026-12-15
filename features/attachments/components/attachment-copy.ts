@@ -1,7 +1,22 @@
-import type { AttachmentRejectionReason } from "../../../lib/observability/errors";
-import { ATTACHMENT_CONTENT_TYPES } from "../schemas";
+import {
+  ATTACHMENT_CONTENT_TYPES,
+  ATTACHMENT_DOWNLOAD_HREF_PREFIX,
+  ATTACHMENT_EXTENSION_CONTENT_TYPES,
+} from "../schemas";
 
-export type AttachmentFailureReason = AttachmentRejectionReason | "quota";
+export {
+  ATTACHMENT_QUOTA_COPY,
+  ATTACHMENT_REMOVE_FAILED_COPY,
+  ATTACHMENT_SESSION_EXPIRED_COPY,
+  ATTACHMENT_SIGNATURE_COPY,
+  ATTACHMENT_SIZE_COPY,
+  ATTACHMENT_TOO_MANY_COPY,
+  ATTACHMENT_TOTAL_SIZE_COPY,
+  ATTACHMENT_TYPE_COPY,
+  ATTACHMENT_UPLOAD_FAILED_COPY,
+  attachmentRejectionNotice,
+} from "../notices";
+export type { AttachmentFailureReason } from "../notices";
 
 export const ATTACHMENT_LIMITS_COPY =
   "Up to 5 files, 10 MB each, 25 MB combined.";
@@ -10,50 +25,12 @@ export const ATTACHMENT_REMOVE_LABEL = "Remove";
 export const ATTACHMENT_RETRY_LABEL = "Try again";
 export const ATTACHMENT_UPLOADED_LABEL = "Uploaded";
 export const ATTACHMENT_HELD_HELPER = "Wait for the uploads to finish.";
-export const ATTACHMENT_SESSION_EXPIRED_COPY =
-  "Your session has expired. Sign in again and try again.";
-export const ATTACHMENT_TYPE_COPY =
-  "This file type is not supported. Use PNG, JPEG, WebP, GIF, PDF, TXT, CSV or MD.";
-export const ATTACHMENT_SIZE_COPY = "Each file must be 10 MB or smaller.";
-export const ATTACHMENT_TOO_MANY_COPY =
-  "You can add up to 5 files per message.";
-export const ATTACHMENT_TOTAL_SIZE_COPY =
-  "Files on one message can total 25 MB at most.";
-export const ATTACHMENT_SIGNATURE_COPY =
-  "This file's contents do not match its type.";
-export const ATTACHMENT_QUOTA_COPY =
-  "The organisation has reached its 500 MB storage limit. You can send without this file.";
-export const ATTACHMENT_UPLOAD_FAILED_COPY =
-  "The file could not be uploaded. Try again.";
-export const ATTACHMENT_REMOVE_FAILED_COPY =
-  "The file could not be removed. Try again.";
 
 // The MIME list plus the extensions browsers sometimes leave untyped.
 export const ATTACHMENT_INPUT_ACCEPT = [
   ...ATTACHMENT_CONTENT_TYPES,
-  ".txt",
-  ".csv",
-  ".md",
+  ...Object.keys(ATTACHMENT_EXTENSION_CONTENT_TYPES),
 ].join(",");
-
-export function attachmentRejectionNotice(
-  reason: AttachmentFailureReason,
-): string {
-  switch (reason) {
-    case "type":
-      return ATTACHMENT_TYPE_COPY;
-    case "size":
-      return ATTACHMENT_SIZE_COPY;
-    case "too-many":
-      return ATTACHMENT_TOO_MANY_COPY;
-    case "total-size":
-      return ATTACHMENT_TOTAL_SIZE_COPY;
-    case "signature":
-      return ATTACHMENT_SIGNATURE_COPY;
-    case "quota":
-      return ATTACHMENT_QUOTA_COPY;
-  }
-}
 
 function trimDecimal(value: number): string {
   return (Math.round(value * 10) / 10).toFixed(1).replace(/\.0$/, "");
@@ -81,7 +58,7 @@ export function attachmentUploadedAnnouncement(name: string): string {
 }
 
 export function attachmentDownloadHref(id: string): string {
-  return `/api/attachments/${id}/download`;
+  return `${ATTACHMENT_DOWNLOAD_HREF_PREFIX}/${id}/download`;
 }
 
 export function attachmentDownloadLabel(name: string, size: string): string {

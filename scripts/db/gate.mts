@@ -229,6 +229,24 @@ function normalize(value: string | null) {
   return value == null ? null : value.replace(/\s+/g, " ").trim();
 }
 
+function normalizePolicy(policy: {
+  name: string;
+  permissive: string;
+  roles: string;
+  cmd: string;
+  qual: string | null;
+  with_check: string | null;
+}) {
+  return {
+    name: policy.name,
+    permissive: policy.permissive,
+    roles: policy.roles,
+    cmd: policy.cmd,
+    using: normalize(policy.qual),
+    check: normalize(policy.with_check),
+  };
+}
+
 function sorted(values: unknown[]) {
   return values.map((value) => JSON.stringify(value)).sort();
 }
@@ -423,7 +441,6 @@ async function collect(client: pg.Client) {
              allowed_mime_types
       from storage.buckets
       where id = 'attachments'
-      order by id
     `)
   ).rows;
 
@@ -574,15 +591,19 @@ function assertChecks(
       );
     }
   }
+  const seenAllowedAuthenticatedRoutines = new Set<string>();
   for (const row of data.routineGrants) {
     if (row.grantee === "authenticated") {
+      const key = `${row.schema}.${row.name}`;
       if (
         row.privilege !== "EXECUTE" ||
-        !allowedAuthenticatedRoutineKeys.has(`${row.schema}.${row.name}`)
+        !allowedAuthenticatedRoutineKeys.has(key)
       ) {
         failures.push(
           `grants: authenticated must not have ${row.privilege} on ${row.schema}.${row.name}`,
         );
+      } else {
+        seenAllowedAuthenticatedRoutines.add(key);
       }
       continue;
     }
@@ -597,14 +618,9 @@ function assertChecks(
     }
   }
   for (const entry of allowedAuthenticatedRoutines) {
-    const granted = data.routineGrants.some(
-      (row) =>
-        row.grantee === "authenticated" &&
-        row.schema === entry.schema &&
-        row.name === entry.name &&
-        row.privilege === "EXECUTE",
-    );
-    if (!granted) {
+    if (
+      !seenAllowedAuthenticatedRoutines.has(`${entry.schema}.${entry.name}`)
+    ) {
       failures.push(
         `grants: authenticated must have EXECUTE on ${entry.schema}.${entry.name}`,
       );
@@ -616,6 +632,10 @@ function assertChecks(
     data.schemaPrivileges.find(
       (row) => row.role === role && row.schema === schema,
     );
+  // P-17 residual trust: tcktr_app has no CREATE on schema public, so only
+  // the P-16 definer trigger can nest an organizations quota update (depth>=2);
+  // claimed direct writes are rejected at depth<=1, and the null-claims path is
+  // the trusted postgres fixture/migration path.
   const appPublic = schemaPrivilege("tcktr_app", "public");
   const appPrivate = schemaPrivilege("tcktr_app", "private");
   if (!appPublic?.usage)
@@ -626,10 +646,6 @@ function assertChecks(
     failures.push("grants: tcktr_app must have USAGE on schema private");
   if (appPrivate?.create)
     failures.push("grants: tcktr_app must not have CREATE on schema private");
-  // P-17 residual trust: tcktr_app has no CREATE on schema public, so only
-  // the P-16 definer trigger can nest an organizations quota update (depth>=2);
-  // claimed direct writes are rejected at depth<=1, and the null-claims path is
-  // the trusted postgres fixture/migration path.
   const authenticatedPrivate = schemaPrivilege("authenticated", "private");
   if (!authenticatedPrivate?.usage) {
     failures.push(
@@ -783,7 +799,7 @@ function assertChecks(
     );
   } else {
     const bucket = data.storageBucket[0];
-    if (bucket.id !== "attachments" || bucket.name !== "attachments") {
+    if (bucket.name !== "attachments") {
       failures.push(
         `storage: bucket id/name is ${bucket.id}/${bucket.name}, expected attachments/attachments`,
       );
@@ -808,17 +824,12 @@ function assertChecks(
     }
   }
 
-  const normalizedStoragePolicies = data.storagePolicies.map((policy) => ({
-    name: policy.name,
-    permissive: policy.permissive,
-    roles: policy.roles,
-    cmd: policy.cmd,
-    using: normalize(policy.qual),
-    check: normalize(policy.with_check),
-  }));
+  const normalizedStoragePolicies = data.storagePolicies.map((policy) =>
+    normalizePolicy(policy),
+  );
   if (
-    JSON.stringify(normalizedStoragePolicies) !==
-    JSON.stringify(expectedStoragePolicies)
+    JSON.stringify(sorted(normalizedStoragePolicies)) !==
+    JSON.stringify(sorted(expectedStoragePolicies))
   ) {
     failures.push(
       `storage: storage.objects policies are ${JSON.stringify(normalizedStoragePolicies)}, expected ${JSON.stringify(expectedStoragePolicies)}`,
@@ -842,12 +853,7 @@ function assertChecks(
     policies: sorted(
       policies.map((policy) => ({
         table: policy.table,
-        name: policy.name,
-        permissive: policy.permissive,
-        roles: policy.roles,
-        cmd: policy.cmd,
-        using: normalize(policy.qual),
-        check: normalize(policy.with_check),
+        ...normalizePolicy(policy),
       })),
     ),
     functions: sorted(

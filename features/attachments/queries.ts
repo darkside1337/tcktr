@@ -7,7 +7,7 @@ import {
   type VerifiedClaims,
 } from "../../lib/db/with-user-transaction";
 import { mintDownloadUrl } from "../../lib/storage";
-import type { AttachmentContentType, AttachmentSummary } from "./schemas";
+import { toAttachmentSummary, type AttachmentSummary } from "./schemas";
 
 export type AttachmentDownload = {
   signedUrl: string;
@@ -67,6 +67,13 @@ export async function getAttachmentDownload(
   };
 }
 
+export function uuidList(ids: readonly string[]) {
+  return sql.join(
+    ids.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+}
+
 type MessageAttachmentRow = {
   id: string;
   message_id: string;
@@ -86,10 +93,7 @@ export async function getMessageAttachmentSummaries(
   if (messageIds.length === 0) {
     return grouped;
   }
-  const ids = sql.join(
-    messageIds.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  );
+  const ids = uuidList(messageIds);
   const rows = await tx.execute<MessageAttachmentRow>(
     sql`select id, message_id, original_filename, content_type, size_bytes
           from public.message_attachments
@@ -101,12 +105,7 @@ export async function getMessageAttachmentSummaries(
   );
   for (const row of rows) {
     const list = grouped.get(row.message_id) ?? [];
-    list.push({
-      id: row.id,
-      originalFilename: row.original_filename,
-      contentType: row.content_type as AttachmentContentType,
-      sizeBytes: Number(row.size_bytes),
-    });
+    list.push(toAttachmentSummary(row));
     grouped.set(row.message_id, list);
   }
   return grouped;

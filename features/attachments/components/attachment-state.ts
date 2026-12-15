@@ -1,9 +1,9 @@
-import type { AttachmentRejectionReason } from "../../../lib/observability/errors";
 import type { AttachmentSummary } from "../schemas";
 import {
   ATTACHMENT_REMOVE_FAILED_COPY,
   ATTACHMENT_UPLOAD_FAILED_COPY,
   attachmentRejectionNotice,
+  type AttachmentFailureReason,
 } from "./attachment-copy";
 
 export type AttachmentFileStatus = "uploading" | "uploaded" | "rejected";
@@ -20,22 +20,12 @@ export type AttachmentFileState = {
   attachmentId?: string;
 };
 
-export type AttachmentDeterministicReason = AttachmentRejectionReason | "quota";
-
 // Deterministic rejections keep no server id and only offer Remove.
 export function rejectedRow(
   row: AttachmentFileState,
-  reason: AttachmentDeterministicReason,
+  reason: AttachmentFailureReason,
 ): AttachmentFileState {
-  return {
-    ...row,
-    status: "rejected",
-    progress: 0,
-    notice: attachmentRejectionNotice(reason),
-    retryable: false,
-    busy: false,
-    attachmentId: undefined,
-  };
+  return rejectedRowWithNotice(row, attachmentRejectionNotice(reason));
 }
 
 export function rejectedRowWithNotice(
@@ -111,18 +101,28 @@ export function removeFailedUploadingRow(
   };
 }
 
+function collectAttachmentIds(
+  rows: readonly AttachmentFileState[],
+  include: (row: AttachmentFileState) => boolean,
+  excludeKey?: string,
+): string[] {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (row.key === excludeKey) continue;
+    if (!include(row) || !row.attachmentId || seen.has(row.attachmentId)) {
+      continue;
+    }
+    seen.add(row.attachmentId);
+    ids.push(row.attachmentId);
+  }
+  return ids;
+}
+
 export function hiddenAttachmentIds(
   rows: readonly AttachmentFileState[],
 ): string[] {
-  const ids: string[] = [];
-  for (const row of rows) {
-    if (row.status === "uploaded" && row.attachmentId) {
-      if (!ids.includes(row.attachmentId)) {
-        ids.push(row.attachmentId);
-      }
-    }
-  }
-  return ids;
+  return collectAttachmentIds(rows, (row) => row.status === "uploaded");
 }
 
 // The draft's own server rows: uploading or uploaded, never rejected rows.
@@ -130,40 +130,27 @@ export function serverAttachmentIds(
   rows: readonly AttachmentFileState[],
   excludeKey?: string,
 ): string[] {
-  const ids: string[] = [];
-  for (const row of rows) {
-    if (row.key === excludeKey) continue;
-    if (
-      (row.status === "uploading" || row.status === "uploaded") &&
-      row.attachmentId &&
-      !ids.includes(row.attachmentId)
-    ) {
-      ids.push(row.attachmentId);
-    }
-  }
-  return ids;
+  return collectAttachmentIds(
+    rows,
+    (row) => row.status === "uploading" || row.status === "uploaded",
+    excludeKey,
+  );
 }
 
 export function attachmentDraftSummary(rows: readonly AttachmentFileState[]): {
   uploading: boolean;
   uploadingCount: number;
   hiddenIds: string[];
-  nonRejectedSizes: number[];
 } {
   let uploadingCount = 0;
-  const nonRejectedSizes: number[] = [];
   for (const row of rows) {
     if (row.status === "uploading") {
       uploadingCount += 1;
-    }
-    if (row.status !== "rejected") {
-      nonRejectedSizes.push(row.sizeBytes);
     }
   }
   return {
     uploading: uploadingCount > 0,
     uploadingCount,
     hiddenIds: hiddenAttachmentIds(rows),
-    nonRejectedSizes,
   };
 }

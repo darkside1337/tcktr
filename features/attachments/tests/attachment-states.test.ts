@@ -500,7 +500,6 @@ describe("AttachmentField", () => {
     expect(summary.uploading).toBe(true);
     expect(summary.uploadingCount).toBe(1);
     expect(summary.hiddenIds).toEqual(["11111111-1111-4111-8111-111111111111"]);
-    expect(summary.nonRejectedSizes).toEqual([2000, 1000]);
     expect(serverAttachmentIds(rows)).toEqual([
       "11111111-1111-4111-8111-111111111111",
       "33333333-3333-4333-8333-333333333333",

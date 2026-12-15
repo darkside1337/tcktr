@@ -115,15 +115,5 @@ export function matchesMagicBytes(
   if (TEXT_TYPES.has(contentType)) {
     return matchesText(bytes, options?.trailingBytesTruncated === true);
   }
-  const allowedBinary = new Set([
-    "image/png",
-    "image/jpeg",
-    "image/webp",
-    "image/gif",
-    "application/pdf",
-  ]);
-  if (!allowedBinary.has(contentType)) {
-    return false;
-  }
   return matchesBinary(contentType, bytes);
 }

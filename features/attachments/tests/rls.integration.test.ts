@@ -3,44 +3,31 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
+import { withUserTransaction } from "../../../lib/db/with-user-transaction";
 import {
-  withUserTransaction,
-  type VerifiedClaims,
-} from "../../../lib/db/with-user-transaction";
-import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
+  claimsFor,
+  insertPendingAttachment,
+  makeRunId,
+  PNG_BYTES,
+} from "../../../tests/support/attachments";
+import {
+  deleteRunAttachmentObjects,
+  deleteRunOwnedRows,
+  findRunAttachmentPaths,
+} from "../../../tests/support/cleanup";
+import { requiredEnv } from "../../../tests/support/env";
 
-function requiredEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) {
-    throw new Error(`RLS integration tests need ${name}`);
-  }
-  return value;
-}
-const databaseUrl = requiredEnv("DATABASE_URL");
+requiredEnv("DATABASE_URL");
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 const supabaseUrl = requiredEnv("NEXT_PUBLIC_SUPABASE_URL");
 const publishableKey = requiredEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
 const secretKey = requiredEnv("SUPABASE_SECRET_KEY");
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
-for (const [name, value] of [
-  ["NEXT_PUBLIC_SUPABASE_URL", supabaseUrl],
-  ["DIRECT_DATABASE_URL", directDatabaseUrl],
-] as const) {
-  const host = new URL(value).hostname.replace(/^\[|\]$/g, "");
-  if (!LOCAL_HOSTS.has(host)) {
-    throw new Error(`${name} must be local for attachment RLS tests`);
-  }
-}
 
-const RUN_ID = randomUUID().replace(/-/g, "").slice(0, 10);
+const RUN_ID = makeRunId();
 const storageUrl = `${new URL(supabaseUrl).origin}/storage/v1`;
 const admin = createClient(supabaseUrl, secretKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
-
-const PNG_BYTES = new Uint8Array([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01,
-]);
 
 type AuthUser = {
   id: string;
@@ -74,10 +61,6 @@ const ids: Record<string, string> = {
 };
 
 let users: Record<"staff" | "customerA" | "customerB" | "other", AuthUser>;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 async function createAuthUser(
   key: string,
@@ -116,19 +99,15 @@ async function insertAttachment(input: {
   messageId?: string;
   createdAt?: Date;
 }) {
-  await postgres.query(
-    `insert into public.message_attachments
-       (id, organization_id, uploaded_by, storage_path, original_filename,
-        content_type, size_bytes, status, created_at)
-     values ($1, $2, $3, $4, 'probe.png', 'image/png', 10, 'pending', $5)`,
-    [
-      input.id,
-      ids.orgA,
-      input.uploadedBy,
-      input.id,
-      input.createdAt ?? new Date(),
-    ],
-  );
+  await insertPendingAttachment(postgres, {
+    id: input.id,
+    organizationId: ids.orgA,
+    uploadedBy: input.uploadedBy,
+    filename: "probe.png",
+    contentType: "image/png",
+    sizeBytes: 10,
+    createdAt: input.createdAt ?? new Date(),
+  });
   if (input.status !== "pending") {
     await postgres.query(
       "update public.message_attachments set verified_at = now() where id = $1",
@@ -333,9 +312,15 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
-    if (uploadedPaths.length > 0) {
-      await admin.storage.from("attachments").remove(uploadedPaths);
-    }
+    const owned = { organizationIds, userIds: profileIds };
+    const dbPaths = postgres
+      ? await findRunAttachmentPaths(postgres, owned).catch(() => [])
+      : [];
+    // Best-effort, as before: storage removal errors do not skip row cleanup.
+    await deleteRunAttachmentObjects(admin, [
+      ...dbPaths,
+      ...uploadedPaths,
+    ]).catch(() => undefined);
     if (postgres) {
       await deleteRunOwnedRows(postgres, {
         organizationIds,
