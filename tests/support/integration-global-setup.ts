@@ -120,7 +120,10 @@ function mergeJournal(
     ),
   };
   for (const delta of deltas) {
-    merged.organizationIds = union(merged.organizationIds, delta.organizationIds);
+    merged.organizationIds = union(
+      merged.organizationIds,
+      delta.organizationIds,
+    );
     merged.userIds = union(merged.userIds, delta.userIds);
     merged.profileIds = union(merged.profileIds, delta.profileIds);
     merged.authUserIds = union(merged.authUserIds, delta.authUserIds);
@@ -130,10 +133,7 @@ function mergeJournal(
     );
     for (const [table, ids] of Object.entries(delta.trackedIds ?? {})) {
       const key = table as TrackedTable;
-      merged.trackedIds[key] = union(
-        [...(merged.trackedIds[key] ?? [])],
-        ids,
-      );
+      merged.trackedIds[key] = union([...(merged.trackedIds[key] ?? [])], ids);
     }
   }
   return merged;

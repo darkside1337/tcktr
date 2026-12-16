@@ -239,7 +239,9 @@ describe("integration marker crash sweep", () => {
 
     await sweepIntegrationMarkers(markersDir);
 
-    expect(existsSync(join(markersDir, `${journalOnly.id}.journal`))).toBe(false);
+    expect(existsSync(join(markersDir, `${journalOnly.id}.journal`))).toBe(
+      false,
+    );
     expect(
       await count(
         "select count(*)::int as count from public.profiles where id = $1",
