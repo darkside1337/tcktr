@@ -1,9 +1,9 @@
-# Spike C — Storage, quota & Realtime notifications (storage half)
+# Spike C — Storage, quota & Realtime notifications
 
 **C storage verdict:** PASS (local only)
 **TQ-19 result: Branch B**
-**C Realtime verdict:** NOT RUN — S-09 owns the Realtime half
-**Run:** 2026-12-15
+**C Realtime verdict:** PASS (local only)
+**Run:** 2026-12-15 (storage) · 2026-12-16 (Realtime)
 **Project:** local Supabase stack only (`127.0.0.1:54321`); no hosted Storage, no hosted database and no hosted proof claimed
 **Endpoint:** Storage `http://127.0.0.1:54321/storage/v1` (storage-api `1.106.5`); database `127.0.0.1:54322`
 
@@ -11,7 +11,7 @@
 
 Does a production-shaped signed upload work without a `storage.objects` `INSERT` policy for `authenticated` (`TQ-19` run (a)) or only with one (`TQ-19` run (b))? What is the exact caller/upload wire shape for P3, the signed-upload token TTL, reuse/overwrite behaviour, direct unsigned `PUT` rejection, private-bucket denial, signed download and the `HEAD` + ranged `GET` behaviour `inspectStoredObject` depends on?
 
-This records only the storage half of Spike C. The Realtime publication/channel half is S-09's work and is not claimed here.
+The storage half is recorded below. The Realtime publication/channel half was run later by S-09 and is recorded in [C Realtime half](#c-realtime-half-s-09-t1) at the end of this file.
 
 ## Setup
 
@@ -108,8 +108,102 @@ The test performs cleanup in `finally`: drops the temporary policy, empties and 
 ## What is local and what is unclaimed
 
 - **Local only:** all Storage transport, TQ-19, TTL/reuse, direct-PUT, private-denial, signed-download and inspection evidence above, on the local stack with the temporary `spike-c-<uuid>` bucket.
-- **Unclaimed:** hosted Storage behaviour, hosted proof for TQ-19 or quota, and the entire Realtime half of Spike C (publication/private channels/two-user delivery), which belongs to S-09. No product code, migration, bucket-policy migration or Realtime config was changed in this phase.
+- **Unclaimed:** hosted Storage behaviour and hosted proof for TQ-19 or quota. The Realtime half of Spike C is recorded separately above. No product code, migration, bucket-policy migration or Realtime config was changed in this phase.
+
+## C Realtime half (S-09 T1)
+
+**Verdict:** PASS (local only)
+**Run:** 2026-12-16
+**Project:** local Supabase stack only (`127.0.0.1:54321` Realtime, `127.0.0.1:54322` database); no hosted project
+**Test:** [realtime.integration.test.ts](../../features/notifications/tests/realtime.integration.test.ts) (local-only guard)
+**Fixture:** throwaway SQL in `/tmp/opencode/s-09-t1-fixture.sql`, applied and reverted during the spike (never committed; T2 owns the durable migration)
+
+### Question
+
+Can `public.notifications` join `supabase_realtime`, do two users receive only their own rows through the browser-shaped supabase-js client, what exactly does the `postgres_changes` event carry, does a private channel for `postgres_changes` need a `realtime.messages` policy, is a removed member's re-query empty, and does re-querying after re-subscribing recover a missed row?
+
+### Setup
+
+- `supabase/config.jsonc` has `realtime.enabled: true` (T0). The Supabase CLI is 3.6.0 and exposes no private-channels config key; `private` is a per-channel client option (`config.private`).
+- `supabase_realtime` already existed with zero member tables (T0 probe: `/tmp/opencode/s-09-t0-publication-probe.txt`), and `wal_level = logical`.
+- The fixture added `public.notifications` to the publication, granted `authenticated` SELECT on it, granted EXECUTE on the four `private` helpers the candidate policy calls, created a SELECT policy shaped like the planned one (`recipient = current_user_id`, active staff/customer, ticket visibility), and (for the private-channel probe) a throwaway `realtime.messages` SELECT policy. Everything was reverted afterwards; a follow-up query showed the publication empty again, only the two original `notifications` policies, no `realtime.messages` policies, no `authenticated` grants and the original function ACLs.
+- Three confirmed, signed-in users were created through the local admin API: Alice and Bob active staff (`owner`/`agent`) in one organisation, Carol an active customer (the ticket's customer). The test wrote notifications as `postgres` and read them as the users.
+
+### Publication membership
+
+`alter publication supabase_realtime add table public.notifications` succeeded (the publication is owned by `postgres`), and `pg_publication_tables` listed `supabase_realtime public.notifications`. The test asserts that membership, so a missing publication fails instead of silently passing.
+
+Realtime does not watch the publication instantly: its poller runs on a roughly three-minute cycle (`ReplicationPoller's publication went from 0 to 3 tables` / `from 3 to 0 tables` lines in `/tmp/opencode/s-09-t1-realtime-container.log`), and a delivery attempt before the poll received nothing. Restarting the Realtime container makes discovery immediate; the recorded green run below restarts it after applying the fixture. T2's migration therefore needs Realtime to pick the change up (poll or restart) before delivery works locally.
+
+### Two-user delivery
+
+Both users subscribed with `postgres_changes` `INSERT` on `public.notifications`, filter `recipient_user_id=eq.<their id>`, `wait: true`:
+
+| Insert for | Alice received | Bob received |
+| ---------- | -------------- | ------------ |
+| Alice      | 1              | 0            |
+| Bob        | still 1        | 1            |
+
+So the recipient filter and RLS both hold: neither user sees the other's row. A customer's row was visible to Carol through the ordinary REST re-query, and after her membership status changed to `removed` the same re-query returned `[]`.
+
+### Observed event payload
+
+Recorded verbatim from the delivered INSERT:
+
+```json
+{
+  "schema": "public",
+  "table": "notifications",
+  "commit_timestamp": "2026-12-16T13:43:55.737Z",
+  "eventType": "INSERT",
+  "new": {
+    "id": "<uuid>",
+    "type": "ticket.assigned",
+    "payload": { "ticketId": "<uuid>", "eventId": "<uuid>" },
+    "read_at": null,
+    "ticket_id": "<uuid>",
+    "created_at": "2026-12-16T13:43:55.737366+00:00",
+    "organization_id": "<uuid>",
+    "recipient_user_id": "<uuid>"
+  },
+  "old": {},
+  "errors": null
+}
+```
+
+Postgres Changes sends the full notification row, not identifiers only: `new` has every column, including the `payload` jsonb (which itself holds only `ticketId` and `eventId`). No message body or internal-note text exists in the row, but the client must still treat the event as a refresh signal and never render it (ADR-0009). `old` is empty for INSERT and `errors` is `null`.
+
+### Private channels and `realtime.messages`
+
+`realtime.messages` has RLS enabled and no policies. Subscribing to a channel with `config.private: true` for `postgres_changes`:
+
+| `realtime.messages` policy           | Subscribe result | Delivery         |
+| ------------------------------------ | ---------------- | ---------------- |
+| none                                 | `CHANNEL_ERROR`  | none             |
+| throwaway SELECT for `authenticated` | `SUBSCRIBED`     | INSERT delivered |
+
+The Realtime log for the failure: `Unauthorized: You do not have permissions to read from this Channel topic: <topic>`. So yes: a private channel needs a `realtime.messages` policy (the join itself is rejected without one); a public channel needs none. The probe used `using (true)`, so the minimal safe policy shape is not claimed here.
+
+### Reconnect refetch
+
+After Alice's channel was unsubscribed, a notification was written, then Alice re-subscribed. The re-query returned both the earlier row and the missed one. A late WAL event for the missed row also arrived after re-subscribing, so events are not a reliable gap indicator: the client must re-query on every (re)subscribe and treat every event as an idempotent refresh signal.
+
+### Evidence
+
+| Run                         | Command                                                                                                | Result                                                                                                                                                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Red, no fixture             | `pnpm exec vitest run --project integration features/notifications/tests/realtime.integration.test.ts` | 5 failed (publication empty, channel errors, REST `42501`) — `/tmp/opencode/s-09-t1-red.log`                                                                                                                         |
+| Green, fixture applied      | same                                                                                                   | 5 passed after restarting the Realtime container — `/tmp/opencode/s-09-t1-green-final.log`                                                                                                                           |
+| Full suite, fixture applied | `pnpm run test:integration -- features/notifications/tests/realtime.integration.test.ts`               | 412/413 passed; the one failure is the attachment helper allowlist test reacting to the fixture's temporary `authenticated` EXECUTE grants, not to a product change — `/tmp/opencode/s-09-t1-verify-integration.log` |
+
+Note: with the literal `--`, Vitest receives the path after `--` as a pass-through argument, so the command runs the whole integration project instead of filtering to one file.
+
+### What is local and what is unclaimed
+
+- **Local only:** publication membership, two-user filtered delivery, the payload above, the private-channel policy requirement, the removed-member re-query and reconnect refetch, all against the local stack.
+- **Unclaimed:** hosted Realtime; automatic transport reconnection after a network drop (the test re-subscribes explicitly); channel auth refresh at JWT expiry; the minimal `realtime.messages` policy (the probe used `using (true)`); delivery to a member removed after the channel joined (only the re-query authority is proven); and `postgres_changes` for tables other than `notifications`.
+- **Depends on T2:** the committed test needs the publication membership, the `authenticated` SELECT policy and grant, and (if T4 uses private channels) the `realtime.messages` policy from T2's migration; it fails until they exist.
 
 ## References
 
-[SPEC §12](../SPEC.md#12-storage-design--baseline--od-12-d2), [§20 Spike C](../SPEC.md#spike-c--storage-quota--realtime-notifications), [§21 TQ-09/TQ-19](../SPEC.md#21-open-technical-questions), [ADR-0008](../adr/0008-attachment-lifecycle-and-upload.md), [ADR-0011](../adr/0011-quota-failure-direction.md), [S-08 plan P0](../plans/S-08.md), [spike-c-storage.integration.test.ts](../../lib/storage/tests/spike-c-storage.integration.test.ts).
+[SPEC §12](../SPEC.md#12-storage-design--baseline--od-12-d2), [§20 Spike C](../SPEC.md#spike-c--storage-quota--realtime-notifications), [§21 TQ-09/TQ-19](../SPEC.md#21-open-technical-questions), [ADR-0008](../adr/0008-attachment-lifecycle-and-upload.md), [ADR-0011](../adr/0011-quota-failure-direction.md), [ADR-0009](../adr/0009-notification-delivery.md), [S-08 plan P0](../plans/S-08.md), [S-09 plan T1](../plans/S-09.md), [spike-c-storage.integration.test.ts](../../lib/storage/tests/spike-c-storage.integration.test.ts), [realtime.integration.test.ts](../../features/notifications/tests/realtime.integration.test.ts).
