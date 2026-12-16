@@ -73,7 +73,8 @@ export default async function OrganizationLayout({
         />
         <main
           id="main-content"
-          className="mx-auto flex min-h-0 w-full max-w-[880px] flex-1 flex-col"
+          data-shell="customer"
+          className="group/shell mx-auto flex min-h-0 w-full max-w-[880px] flex-1 flex-col"
         >
           {children}
         </main>
@@ -122,7 +123,8 @@ export default async function OrganizationLayout({
         </aside>
         <main
           id="main-content"
-          className="flex min-h-0 min-w-0 flex-1 flex-col"
+          data-shell="staff"
+          className="group/shell flex min-h-0 min-w-0 flex-1 flex-col"
         >
           {children}
         </main>

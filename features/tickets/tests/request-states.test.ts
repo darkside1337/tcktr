@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import Loading from "../../../app/o/[orgSlug]/tickets/[ticketNumber]/loading";
 import { Badge } from "../../../components/ui/badge";
 import { formatRelativeTime } from "../../../lib/time/relative-time";
 import { MessageEntry } from "../../conversations/components/message-entry";
@@ -425,6 +426,15 @@ describe("P-11 request detail states", () => {
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain("Loading the ticket");
     expect(html).not.toContain("Loading your request");
+  });
+
+  it("holds the staff detail grid and padded content in the loading fallback", () => {
+    const detail = renderToStaticMarkup(createElement(RequestDetailLoading));
+    const route = renderToStaticMarkup(createElement(Loading));
+
+    expect(detail).toContain('data-slot="ticket-detail-loading-rail"');
+    expect(detail).toContain("group-data-[shell=staff]/shell:xl:grid-cols");
+    expect(route).toContain("group-data-[shell=staff]/shell:md:px-8");
   });
 });
 
