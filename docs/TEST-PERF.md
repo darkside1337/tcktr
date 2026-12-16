@@ -127,7 +127,30 @@ before step 13. CI-capable figures are marked unmeasured rather than estimated.
 | E2E         | `pnpm test:e2e` local default (workers 4) | unmeasured                                | one run flaked: 158 passed, 1 failed (209.4 s)      | see Unresolved 5 |
 | E2E         | CI runner (4 vCPU)                        | unmeasured                                | unmeasured                                          | unmeasured       |
 
-## E2E soak results
+## Phase 3 final before/after
+
+Measured on the same developer machine at the Phase 3 tip. Phase 0 baseline is
+the table at the top of this document.
+
+| Suite       | Command                                   | Phase 0 baseline             | Phase 3 final                                 | Tests                 |
+| ----------- | ----------------------------------------- | ---------------------------- | --------------------------------------------- | --------------------- |
+| Unit        | `pnpm test:unit`                          | 1.91 s (range 1.9–2.9 s)     | 1.72 s duration (2.06 s wall)                 | 671 passed / 44 files |
+| Integration | `pnpm test:integration`                   | 46.18 s (range 46.2–50.0 s)  | 39.0 s wall (38.72 s duration)                | 456 passed / 34 files |
+| E2E         | `CI=1 pnpm test:e2e` (workers 2)          | 5.9 min (354 s at workers 1) | 206 s median (205–210 s over three soak runs) | 159 passed each       |
+| E2E         | `pnpm test:e2e` local default (workers 4) | unmeasured                   | 203 s (one clean run)                         | 159 passed            |
+
+E2E retains `fullyParallel: false`, `retries: 0`, Run isolation and the 5 s
+expect timeout. The integration baseline had 455 tests; the 456th is the
+Phase 2 S-09 Realtime test, not a Phase 3 addition.
+
+### Phase 3 soak results
+
+Three consecutive full `CI=1 pnpm test:e2e` runs (workers 2): 206 s, 210 s and
+205 s; 159/159 passed in every run with zero failures and zero auth
+rate-limit errors. One full local `pnpm test:e2e` (workers 4) also passed
+159/159 in 203 s with zero failures and zero auth rate-limit errors.
+
+## Phase 2 E2E soak results
 
 Three consecutive full `CI=1 pnpm test:e2e` runs with `fullyParallel: false`,
 `retries: 0` and workers 2: 159/159 passed in 214.59 s, 211.41 s and
@@ -145,14 +168,68 @@ recreated both slots during the run. There was no stale-slot blocker.
 
 ## Unresolved
 
-1. E2E wall time comes from a single run; run-to-run variance is unmeasured.
-2. The bell's cost is below noise at page-load level; any remaining cost (Realtime
-   join, re-render after `SUBSCRIBED`, contention at higher worker counts) is
-   unmeasured.
-3. No CI timing exists yet; CI figures (including 4-vCPU runner timings) will be
+1. No CI timing exists yet; CI figures (including 4-vCPU runner timings) will be
    added when a workflow run is available.
-4. The Realtime integration file dominates the integration suite (~16 s of
-   ~39 s test time); planned work is in the audit plan, not yet applied.
-5. One extra local-default (workers 4) e2e run flaked once on `ECONNRESET`
-   from `next dev` during `POST /api/test/session`; the worker count was not
-   lowered. The three required `CI=1` soak runs at workers 2 passed cleanly.
+2. The bell's cost is below noise at page-load level; any remaining cost
+   (Realtime join, re-render after `SUBSCRIBED`, contention at higher worker
+   counts) is unmeasured.
+3. The Realtime integration file still dominates the integration suite (15.85 s
+   of 38.72 s test time in the final run). The Phase 2 step-8 wait hardening is
+   applied, but further reduction is not yet applied.
+4. One earlier local-default (workers 4) e2e run flaked once on `ECONNRESET`
+   from `next dev` during `POST /api/test/session`. The final local run passed
+   159/159 in 203 s with the worker count unchanged at 4; the earlier flake was
+   not reproduced and its root cause is still unaddressed.
+
+## PR description
+
+```markdown
+## Summary
+
+Speeds up the Tcktr test suite without changing product code, removing or
+weakening tests, adding skips, or enabling retries. E2E keeps
+`fullyParallel: false`, `retries: 0`, Run isolation, the 5 s expect timeout and
+no CI sharding or per-worker databases.
+
+Phase 1–2: batch cleanup and share the worker pool, reuse the signed-in session
+per user, trim unused seeds, gate fixed holds with routes, harden Realtime
+waits, batch the notification RLS matrix, record ticket writes by allowlist,
+run auth in its own project, cache browsers/Next build, raise the local auth
+rate limit and narrow audit-trigger locks/fan-out resets, and scale E2E workers
+by environment (2 under CI, 4 locally).
+
+Phase 3: move the phone notification sheet test to the Pixel 7 mobile project
+and assert the pointer is coarse; replace `networkidle` waits with targeted
+expectations (and `expect.poll` on tracked writes); batch 30 notification
+inserts into one multi-row INSERT; narrow the failed-first-load route to the
+resolved notification action ids and count aborts; seed invitation fixtures
+through `run.seedInvitation` where helpers preserve the rows and side effects.
+
+## Measured results (local machine, 12 logical cores)
+
+| Suite       | Phase 0 baseline            | Final                                    | Tests                 |
+| ----------- | --------------------------- | ---------------------------------------- | --------------------- |
+| Unit        | 1.91 s (1.9–2.9 s range)    | 1.72 s duration (2.06 s wall)            | 671 passed / 44 files |
+| Integration | 46.18 s (46.2–50.0 s range) | 39.0 s wall (38.72 s duration)           | 456 passed / 34 files |
+| E2E         | 5.9 min (354 s, workers 1)  | 206 s median (205–210 s, workers 2 soak) | 159 passed each       |
+| E2E local   | unmeasured                  | 203 s (workers 4, one clean run)         | 159 passed            |
+
+Soak: three consecutive full `CI=1 pnpm test:e2e` runs passed 159/159 in
+206 s, 210 s and 205 s with zero failures and zero auth rate-limit errors. One
+full local `pnpm test:e2e` (workers 4) passed 159/159 in 203 s with zero
+failures and zero auth rate-limit errors.
+
+## Validation
+
+- `pnpm test:unit` — 44 files, 671 passed.
+- `pnpm test:integration` — 34 files, 456 passed.
+- `CI=1 pnpm test:e2e` × 3 — 159 passed each; local `pnpm test:e2e` — 159 passed.
+- Formatting checked on changed files; no product code or config changed in
+  Phase 3.
+
+## Follow-ups
+
+- CI timings still need a workflow run.
+- Realtime integration remains the slowest integration file (~15.85 s).
+- The earlier one-off local workers-4 `ECONNRESET` flake was not reproduced.
+```
