@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
-import { waitForHydration } from "../support/hydration";
+import { waitForHydration, waitForPageHydration } from "../support/hydration";
 import { expect, test, type E2eUser, type Run } from "../support/run";
 import { trackTicketWrites } from "../support/server-actions";
 import type {
@@ -99,43 +99,6 @@ function railPriorityAnnouncement(page: Page): Locator {
 // caller's exact count assertion runs.
 async function awaitWritesSettled(page: Page) {
   await page.waitForLoadState("networkidle");
-}
-
-// A handler-bearing element inside main is the page-hydrated proxy for the
-// rail controls in the same tree: hydration attaches React props to the
-// client subtree, and acting before that replays the event against
-// mount-time defaults. The composer textarea is a proxy on open tickets;
-// the main-scan poll also covers closed tickets, whose rail editors are
-// unmounted and which have no composer.
-async function waitForPageHydration(page: Page) {
-  await expect
-    .poll(
-      () =>
-        page.locator("main").evaluate((root) => {
-          const hasHandler = (element: Element) =>
-            Object.entries(element).some(([key, value]) => {
-              if (
-                !key.startsWith("__reactProps$") ||
-                value === null ||
-                typeof value !== "object"
-              ) {
-                return false;
-              }
-              const props = value as Record<string, unknown>;
-              return (
-                typeof props.onClick === "function" ||
-                typeof props.onChange === "function" ||
-                typeof props.onSubmit === "function"
-              );
-            });
-          return (
-            hasHandler(root) ||
-            Array.from(root.querySelectorAll("*")).some(hasHandler)
-          );
-        }),
-      { timeout: 15_000 },
-    )
-    .toBe(true);
 }
 
 test.describe("S-07 status transitions and conflict surface", () => {

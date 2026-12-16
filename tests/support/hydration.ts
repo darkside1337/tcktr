@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect } from "./run";
 
 // A full page load is interactive to Playwright before React has hydrated the
@@ -18,6 +18,41 @@ export async function waitForHydration(select: Locator) {
             return typeof props?.onChange === "function";
           }),
         ),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+}
+
+// Hydration proxy: a handler-bearing element inside main. The first update
+// after hydration attaches React props to the client subtree; acting before
+// that replays the event against mount-time defaults.
+export async function waitForPageHydration(page: Page) {
+  await expect
+    .poll(
+      () =>
+        page.locator("main").evaluate((root) => {
+          const hasHandler = (element: Element) =>
+            Object.entries(element).some(([key, value]) => {
+              if (
+                !key.startsWith("__reactProps$") ||
+                value === null ||
+                typeof value !== "object"
+              ) {
+                return false;
+              }
+              const props = value as Record<string, unknown>;
+              return (
+                typeof props.onClick === "function" ||
+                typeof props.onChange === "function" ||
+                typeof props.onSubmit === "function" ||
+                typeof props.action === "function"
+              );
+            });
+          return (
+            hasHandler(root) ||
+            Array.from(root.querySelectorAll("*")).some(hasHandler)
+          );
+        }),
       { timeout: 15_000 },
     )
     .toBe(true);

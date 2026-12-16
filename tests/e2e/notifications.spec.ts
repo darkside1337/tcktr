@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { expectNoBlockingAxe } from "../support/axe";
+import { waitForPageHydration } from "../support/hydration";
 import { expect, test, type E2eUser, type Run } from "../support/run";
 
 // P-18 journey: the bell on every authenticated screen, the panel states, the
@@ -53,39 +54,6 @@ async function openBell(page: Page): Promise<Locator> {
 // The bell's one polite region sits beside the trigger in the header.
 function bellStatus(page: Page): Locator {
   return page.locator("[data-notification-live]");
-}
-
-// Hydration proxy: a handler-bearing element inside main.
-async function waitForPageHydration(page: Page) {
-  await expect
-    .poll(
-      () =>
-        page.locator("main").evaluate((root) => {
-          const hasHandler = (element: Element) =>
-            Object.entries(element).some(([key, value]) => {
-              if (
-                !key.startsWith("__reactProps$") ||
-                value === null ||
-                typeof value !== "object"
-              ) {
-                return false;
-              }
-              const props = value as Record<string, unknown>;
-              return (
-                typeof props.onClick === "function" ||
-                typeof props.onChange === "function" ||
-                typeof props.onSubmit === "function" ||
-                typeof props.action === "function"
-              );
-            });
-          return (
-            hasHandler(root) ||
-            Array.from(root.querySelectorAll("*")).some(hasHandler)
-          );
-        }),
-      { timeout: 15_000 },
-    )
-    .toBe(true);
 }
 
 async function openRailAssignee(page: Page) {

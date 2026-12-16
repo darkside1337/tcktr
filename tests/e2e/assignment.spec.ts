@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expectNoBlockingAxe } from "../support/axe";
-import { waitForHydration } from "../support/hydration";
+import { waitForHydration, waitForPageHydration } from "../support/hydration";
 import { expect, test, type E2eUser, type Run } from "../support/run";
 import { trackTicketWrites } from "../support/server-actions";
 
@@ -29,39 +29,6 @@ function assigneeRadio(scope: Page | Locator, label: string): Locator {
 
 async function chooseAssignee(scope: Page | Locator, label: string) {
   await assigneeTile(scope, label).click();
-}
-
-// Hydration proxy: a handler-bearing element inside main (the composer
-// textarea on an open ticket, the closed-notice form otherwise).
-async function waitForPageHydration(page: Page) {
-  await expect
-    .poll(
-      () =>
-        page.locator("main").evaluate((root) => {
-          const hasHandler = (element: Element) =>
-            Object.entries(element).some(([key, value]) => {
-              if (
-                !key.startsWith("__reactProps$") ||
-                value === null ||
-                typeof value !== "object"
-              ) {
-                return false;
-              }
-              const props = value as Record<string, unknown>;
-              return (
-                typeof props.onClick === "function" ||
-                typeof props.onChange === "function" ||
-                typeof props.onSubmit === "function"
-              );
-            });
-          return (
-            hasHandler(root) ||
-            Array.from(root.querySelectorAll("*")).some(hasHandler)
-          );
-        }),
-      { timeout: 15_000 },
-    )
-    .toBe(true);
 }
 
 // Escape must not commit, so there is no action response to await when the
