@@ -154,6 +154,10 @@ test.describe("S-09 notifications journey", () => {
     browser,
     request,
   }) => {
+    // Three browser contexts, two live arrivals and two axe scans: the 30s
+    // default is tight in dev mode even when delivery is instant.
+    test.setTimeout(90_000);
+
     const baseURL = process.env.NEXT_PUBLIC_APP_URL;
     expect(baseURL).toBeTruthy();
 

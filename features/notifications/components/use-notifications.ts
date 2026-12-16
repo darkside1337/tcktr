@@ -210,27 +210,50 @@ export function useNotifications({
     );
 
     let subscribed = false;
-    channel.subscribe((state) => {
-      if (state !== "SUBSCRIBED") {
+    let cancelled = false;
+    void (async () => {
+      // A channel's join carries the socket's access token at subscribe time.
+      // The browser client starts anonymous until it reads the cookie session,
+      // so subscribing immediately joins as anon and the private channel is
+      // rejected. Wait for the session, hand its token to Realtime, then join.
+      const { data } = await client.auth.getSession();
+      if (cancelled) {
         return;
       }
-      // The first join is covered by the mount query; a later one is a
-      // reconnect and may have missed events, so it always re-queries.
-      if (subscribed) {
-        void refresh({ announce: false });
+      if (data.session) {
+        await client.realtime.setAuth(data.session.access_token);
+        if (cancelled) {
+          return;
+        }
       }
-      subscribed = true;
-    });
+      channel.subscribe((state) => {
+        if (state !== "SUBSCRIBED") {
+          return;
+        }
+        // The join lands after the mount query, so anything written in that
+        // gap is re-read here. The mount baseline keeps old rows silent, so
+        // the first join may announce; a reconnect is silent.
+        void refresh({ announce: !subscribed });
+        subscribed = true;
+      });
+    })();
 
     const { data } = client.auth.onAuthStateChange((event, session) => {
       // Channel auth expires with the JWT; a refreshed session re-authorizes
-      // the socket without dropping the subscription.
-      if ((event === "TOKEN_REFRESHED" || event === "SIGNED_IN") && session) {
+      // the socket without dropping the subscription. INITIAL_SESSION covers
+      // the cookie session this client reads just after construction.
+      if (
+        (event === "INITIAL_SESSION" ||
+          event === "TOKEN_REFRESHED" ||
+          event === "SIGNED_IN") &&
+        session
+      ) {
         client.realtime.setAuth(session.access_token);
       }
     });
 
     return () => {
+      cancelled = true;
       data.subscription.unsubscribe();
       void client.removeChannel(channel);
     };

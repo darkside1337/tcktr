@@ -8,9 +8,13 @@ const RESOLVED_SUBJECT = "Invoice copy";
 const CLOSED_SUBJECT = "Old request";
 
 // P-10 now carries polite regions in the rail controls and the conversation
-// footer, so staff reply reads are scoped to the live reply composer.
+// footer, so staff reply reads are scoped to the live reply composer. The
+// header bell's own polite region is excluded here: P-18 owns its announcement
+// in notifications.spec.ts, and a page-wide read would otherwise match both.
 function politeStatus(scope: Page | Locator) {
-  return scope.locator('[role="status"][aria-live="polite"]');
+  return scope.locator(
+    '[role="status"][aria-live="polite"]:not([data-notification-live])',
+  );
 }
 
 const CONVERSATION = 'section[aria-label="Conversation"]';

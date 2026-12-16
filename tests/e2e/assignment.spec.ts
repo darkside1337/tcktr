@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expectNoBlockingAxe } from "../support/axe";
 import { waitForHydration } from "../support/hydration";
 import { expect, test, type E2eUser, type Run } from "../support/run";
+import { trackTicketWrites } from "../support/server-actions";
 
 const UNASSIGNED_SUBJECT = "Printer is offline";
 const TEAMMATE_SUBJECT = "Renewal receipt";
@@ -258,12 +259,7 @@ test.describe("S-06 assignment journey", () => {
     await run.signIn(request, page.context(), agent);
     await page.goto(`/o/${orgSlug}/tickets/1`);
 
-    const writes: string[] = [];
-    page.on("request", (posted) => {
-      if (posted.method() === "POST" && posted.headers()["next-action"]) {
-        writes.push(posted.url());
-      }
-    });
+    const writes = trackTicketWrites(page);
 
     await openRailAssignee(page);
     const editor = page.locator('[data-rail-editor="assignee"]');

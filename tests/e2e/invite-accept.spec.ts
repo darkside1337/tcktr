@@ -940,10 +940,15 @@ test.describe("P-06 invitation acceptance", () => {
     const card = page.locator("#auth-card");
     expect(Math.round((await box(card)).width)).toBe(400);
 
-    // Keyboard: the skip link is first, then the accept action, then the exit.
+    // Keyboard: the skip link is first, then the bell the verified session
+    // adds to the header, then the accept action, then the exit.
     await page.keyboard.press("Tab");
     await expect(
       page.getByRole("link", { name: "Skip to sign-in" }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("button", { name: /^Notifications/ }),
     ).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(

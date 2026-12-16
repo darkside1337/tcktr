@@ -3,6 +3,7 @@ import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
 import { waitForHydration } from "../support/hydration";
 import { expect, test, type E2eUser, type Run } from "../support/run";
+import { trackTicketWrites } from "../support/server-actions";
 import type {
   TicketPriority,
   TicketStatus,
@@ -89,16 +90,6 @@ function railPriorityAnnouncement(page: Page): Locator {
   return page.locator(
     '[data-ticket-rail] [data-priority-control] [role="status"][aria-live="polite"]',
   );
-}
-
-function trackNextActionWrites(page: Page): string[] {
-  const writes: string[] = [];
-  page.on("request", (posted) => {
-    if (posted.method() === "POST" && posted.headers()["next-action"]) {
-      writes.push(posted.url());
-    }
-  });
-  return writes;
 }
 
 // Blur, Escape and a held Enter must not commit, so there is no action
@@ -578,7 +569,7 @@ test.describe("S-07 status transitions and conflict surface", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/o/${orgSlug}/tickets/1`);
 
-    const writes = trackNextActionWrites(page);
+    const writes = trackTicketWrites(page);
     const announcement = railStatusAnnouncement(page);
 
     // Expanding the editor focuses the checked tile. Radio semantics: an
@@ -629,7 +620,7 @@ test.describe("S-07 status transitions and conflict surface", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/o/${orgSlug}/tickets/1`);
 
-    const writes = trackNextActionWrites(page);
+    const writes = trackTicketWrites(page);
     await openRailEditor(page, "status");
     await chooseTile(
       page.locator('[data-rail-editor="status"]'),
@@ -929,7 +920,7 @@ test.describe("S-07 status transitions and conflict surface", () => {
     const textarea = composer.locator("#reply-body-public");
     await waitForHydration(textarea);
     await waitForPageHydration(page);
-    const writes = trackNextActionWrites(page);
+    const writes = trackTicketWrites(page);
     await run.pg.query(
       "update public.tickets set version = version + 1 where id = $1",
       [ticketIds[1]],
@@ -1010,7 +1001,7 @@ test.describe("S-07 status transitions and conflict surface", () => {
     await expect(page.locator("[data-detail-radiogroup]")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /reopen/i })).toHaveCount(0);
 
-    const writes = trackNextActionWrites(page);
+    const writes = trackTicketWrites(page);
     await run.pg.query(
       "update public.tickets set version = version + 1 where id = $1",
       [ticketIds[1]],
