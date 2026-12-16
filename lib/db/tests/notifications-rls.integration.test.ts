@@ -67,6 +67,20 @@ const ids = {
   notificationOutsider: run.uuid(),
 } as const;
 
+// Explicit list, not derived: the fixture contract shared by the tracking loop
+// and the policy-agreement test.
+const notificationIds = [
+  ids.notificationStaff1,
+  ids.notificationStaff2,
+  ids.notificationCustomer,
+  ids.notificationCustomerUnviewable,
+  ids.notificationNullTicket,
+  ids.notificationSuspended,
+  ids.notificationRemoved,
+  ids.notificationCrossTenant,
+  ids.notificationOutsider,
+];
+
 const orgASlug = run.slug("rls-a");
 const orgBSlug = run.slug("rls-b");
 
@@ -114,17 +128,7 @@ beforeAll(async () => {
   for (const id of [ids.ticketA, ids.ticketA2, ids.ticketB]) {
     run.track("tickets", id);
   }
-  for (const id of [
-    ids.notificationStaff1,
-    ids.notificationStaff2,
-    ids.notificationCustomer,
-    ids.notificationCustomerUnviewable,
-    ids.notificationNullTicket,
-    ids.notificationSuspended,
-    ids.notificationRemoved,
-    ids.notificationCrossTenant,
-    ids.notificationOutsider,
-  ]) {
+  for (const id of notificationIds) {
     run.track("notifications", id);
   }
 
@@ -255,6 +259,20 @@ function sorted(values: readonly string[]): string[] {
   return [...values].sort();
 }
 
+async function asAuthenticated<T>(
+  userId: string,
+  action: () => Promise<T>,
+): Promise<T> {
+  await postgres.query("begin");
+  try {
+    await postgres.query("set local role authenticated");
+    await setClaims(postgres, userId);
+    return await action();
+  } finally {
+    await postgres.query("rollback");
+  }
+}
+
 describe("notifications RLS", () => {
   it("shows an active recipient only their own rows, including the NULL-ticket branch", async () => {
     expect(sorted(await visibleIds(staff1))).toEqual(
@@ -283,33 +301,16 @@ describe("notifications RLS", () => {
 
   it("agrees with the tcktr_app policy for every user and notification", async () => {
     const users = userIds();
-    const notifications = [
-      ids.notificationStaff1,
-      ids.notificationStaff2,
-      ids.notificationCustomer,
-      ids.notificationCustomerUnviewable,
-      ids.notificationNullTicket,
-      ids.notificationSuspended,
-      ids.notificationRemoved,
-      ids.notificationCrossTenant,
-      ids.notificationOutsider,
-    ];
 
     for (const userId of users) {
-      for (const notificationId of notifications) {
-        await postgres.query("begin");
-        let authenticatedVerdict: boolean;
-        try {
-          await postgres.query("set local role authenticated");
-          await setClaims(postgres, userId);
+      for (const notificationId of notificationIds) {
+        const authenticatedVerdict = await asAuthenticated(userId, async () => {
           const result = await postgres.query<{ allowed: boolean }>(
             "select private.can_read_notification($1) as allowed",
             [notificationId],
           );
-          authenticatedVerdict = result.rows[0]?.allowed === true;
-        } finally {
-          await postgres.query("rollback");
-        }
+          return result.rows[0]?.allowed === true;
+        });
 
         const appVerdict = await withUserTransaction(
           claimsFor(userId),
@@ -324,10 +325,9 @@ describe("notifications RLS", () => {
           },
         );
 
-        expect(
-          { userId, notificationId, verdict: authenticatedVerdict },
-          `${userId} ${notificationId}`,
-        ).toMatchObject({ verdict: appVerdict });
+        expect(authenticatedVerdict, `${userId} ${notificationId}`).toBe(
+          appVerdict,
+        );
       }
     }
   });
@@ -355,20 +355,6 @@ describe("notifications RLS", () => {
   });
 
   it("lets authenticated SELECT but never INSERT or UPDATE", async () => {
-    async function asAuthenticated<T>(
-      userId: string,
-      action: () => Promise<T>,
-    ): Promise<T> {
-      await postgres.query("begin");
-      try {
-        await postgres.query("set local role authenticated");
-        await setClaims(postgres, userId);
-        return await action();
-      } finally {
-        await postgres.query("rollback");
-      }
-    }
-
     const selected = await asAuthenticated(staff1.id, () =>
       postgres.query<{ id: string }>(
         "select id from public.notifications where id = $1",
