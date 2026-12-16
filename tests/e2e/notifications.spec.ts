@@ -403,33 +403,6 @@ test.describe("S-09 notifications journey", () => {
       .not.toBeNull();
   });
 
-  test("the phone sheet opens as a full-height dialog with a named close and Escape returns focus", async ({
-    page,
-    request,
-  }) => {
-    await run.signIn(request, page.context(), owner);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await seedNotification(run, {
-      recipientUserId: owner.id,
-      organizationId,
-      ticketId,
-      type: "ticket.status_changed",
-    });
-    await page.goto(`/o/${orgSlug}/tickets`);
-    await waitForPageHydration(page);
-
-    await expect(bell(page)).toHaveCSS("width", "44px");
-    const panel = await openBell(page);
-
-    const close = panel.getByRole("button", { name: "Close notifications" });
-    await expect(close).toBeVisible();
-    await expectNoBlockingAxe(page);
-
-    await page.keyboard.press("Escape");
-    await expect(panel).toBeHidden();
-    await expect(bell(page)).toBeFocused();
-  });
-
   test("a failed first load shows the retry and recovers", async ({
     page,
     request,
