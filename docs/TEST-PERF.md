@@ -158,6 +158,17 @@ Three consecutive full `CI=1 pnpm test:e2e` runs with `fullyParallel: false`,
 confirmed the raised local limit (`GOTRUE_RATE_LIMIT_OTP=300`, mapped from
 `sign_in_sign_ups`).
 
+## Workers 6 experiment (rejected)
+
+A full local run with the default raised to 6 workers failed: 150/159 passed
+in 3.8 min. The nine failures were 5 s expect timeouts under load, spread
+across attachments (1), invite-accept (5), mobile-attachments (2) and
+status-transitions (1) - for example an upload row stuck at
+`data-status="uploading"` and accept-invitation navigations that never left the
+invite URL. There were no 429s and no reproducible shared-state collision; one
+`next dev` server cannot serve six Chromium workers within the 5 s expect
+budget. The local default stays at 4.
+
 ## Realtime replication-slot check after `db:reset`
 
 Before reset, `pg_replication_slots` had two active slots
@@ -180,6 +191,9 @@ recreated both slots during the run. There was no stale-slot blocker.
    from `next dev` during `POST /api/test/session`. The final local run passed
    159/159 in 203 s with the worker count unchanged at 4; the earlier flake was
    not reproduced and its root cause is still unaddressed.
+5. Six local workers is rejected for now: 150/159 passed, with nine
+   load-induced 5 s expect timeouts. Making it work would need dev-server
+   throughput work or a timeout policy change, not a worker-count change.
 
 ## PR description
 
