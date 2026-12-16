@@ -100,7 +100,6 @@ jobs:
     name: Browser journeys
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: static
     steps:
       - uses: actions/checkout@v4
 
@@ -115,6 +114,24 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+
+      # Keyed on the lockfile, which pins @playwright/test: a browser upgrade
+      # can never be served from a stale cache.
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: playwright-${{ runner.os }}-
+
+      # Only .next/cache (Turbopack/dev compile output), never .next itself.
+      - name: Cache Next.js build cache
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+
       - run: pnpm exec playwright install --with-deps chromium
 
       - name: Start the local Supabase stack
