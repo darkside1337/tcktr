@@ -45,7 +45,9 @@ export default defineConfig({
     timezoneId: "UTC",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
-    video: "retain-on-failure",
+    // Video is encoded for every attempt and discarded on pass; the trace
+    // already carries DOM snapshots and network for failures.
+    video: "off",
   },
   projects: [
     {
