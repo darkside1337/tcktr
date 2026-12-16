@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { requireUser } from "../../lib/auth/server";
 import { UnauthenticatedError } from "../../lib/observability/errors";
+import { organizationIdSchema } from "../organizations/schemas";
 import { markAllNotificationsRead, markNotificationRead } from "./mutations";
 import {
   getUnreadCount,
@@ -68,7 +68,7 @@ export async function markNotificationReadAction(id: string): Promise<boolean> {
 export async function markAllNotificationsReadAction(
   organizationId: string,
 ): Promise<number> {
-  const parsed = z.uuid().safeParse(organizationId);
+  const parsed = organizationIdSchema.safeParse(organizationId);
   if (!parsed.success) {
     return 0;
   }

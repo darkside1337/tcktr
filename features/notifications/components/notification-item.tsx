@@ -30,18 +30,15 @@ export function NotificationItem({
   className,
 }: NotificationItemProps) {
   const unread = notification.readAt === null;
-  const Glyph = hasGlyph(notification.type)
-    ? TYPE_GLYPHS[notification.type]
-    : Bell;
+  const knownType = hasGlyph(notification.type);
+  const Glyph = knownType ? TYPE_GLYPHS[notification.type] : Bell;
 
   return (
     <li>
       <Link
         href={notification.href}
         data-notification-id={notification.id}
-        data-notification-kind={
-          hasGlyph(notification.type) ? notification.type : "generic"
-        }
+        data-notification-kind={knownType ? notification.type : "generic"}
         data-unread={unread ? "true" : "false"}
         onClick={onSelect ? () => onSelect(notification.id) : undefined}
         className={cn(

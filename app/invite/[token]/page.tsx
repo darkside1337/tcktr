@@ -105,6 +105,13 @@ function AccountDetails({
   );
 }
 
+async function notificationBellFor(claims: { sub: string }) {
+  const unreadCount = await getUnreadCount();
+  return (
+    <NotificationBell userId={claims.sub} initialUnreadCount={unreadCount} />
+  );
+}
+
 export default async function InvitePage({ params }: InvitePageProps) {
   const { token } = await params;
 
@@ -114,20 +121,14 @@ export default async function InvitePage({ params }: InvitePageProps) {
   // renders exactly as before and no login redirect is added.
   if (!invitationTokenSchema.safeParse(token).success) {
     const malformedClaims = await getVerifiedClaims();
-    const malformedUnreadCount = malformedClaims
-      ? await getUnreadCount()
-      : null;
     return (
       <StateCard
         title={INVALID_TITLE}
         lead={INVALID_LEAD}
         actions={
-          malformedClaims && malformedUnreadCount !== null ? (
-            <NotificationBell
-              userId={malformedClaims.sub}
-              initialUnreadCount={malformedUnreadCount}
-            />
-          ) : undefined
+          malformedClaims
+            ? await notificationBellFor(malformedClaims)
+            : undefined
         }
       />
     );
@@ -145,10 +146,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
   }
 
   // The bell appears only for a verified session.
-  const unreadCount = await getUnreadCount();
-  const notificationBell = (
-    <NotificationBell userId={claims.sub} initialUnreadCount={unreadCount} />
-  );
+  const notificationBell = await notificationBellFor(claims);
 
   if (!preview) {
     return (
