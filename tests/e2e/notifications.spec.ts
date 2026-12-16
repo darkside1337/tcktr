@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expectNoBlockingAxe } from "../support/axe";
 import { waitForPageHydration } from "../support/hydration";
@@ -7,6 +9,45 @@ import { expect, test, type E2eUser, type Run } from "../support/run";
 // P-18 journey: the bell on every authenticated screen, the panel states, the
 // live arrival, mark-one/mark-all and the removed member's empty re-query.
 // Run at T5: the data layer (T3) owns the queries and actions this drives.
+
+type ServerReference = { filename?: string; exportedName?: string };
+type ServerReferenceManifest = { node: Record<string, ServerReference> };
+
+const NOTIFICATION_LOAD_ACTIONS = new Set([
+  "features/notifications/actions.ts#listNotificationsAction",
+  "features/notifications/actions.ts#getUnreadCountAction",
+]);
+
+let notificationLoadActionIds: Set<string> | undefined;
+
+function notificationLoadIds(): Set<string> {
+  if (notificationLoadActionIds) {
+    return notificationLoadActionIds;
+  }
+  const manifestPath = join(
+    process.cwd(),
+    ".next/dev/server/server-reference-manifest.json",
+  );
+  const manifest = JSON.parse(
+    readFileSync(manifestPath, "utf8"),
+  ) as ServerReferenceManifest;
+  const ids = new Set(
+    Object.entries(manifest.node)
+      .filter(([, reference]) =>
+        NOTIFICATION_LOAD_ACTIONS.has(
+          `${reference.filename ?? ""}#${reference.exportedName ?? ""}`,
+        ),
+      )
+      .map(([id]) => id),
+  );
+  if (ids.size !== NOTIFICATION_LOAD_ACTIONS.size) {
+    throw new Error(
+      `Expected ${NOTIFICATION_LOAD_ACTIONS.size} notification load action ids in ${manifestPath}, found ${ids.size}.`,
+    );
+  }
+  notificationLoadActionIds = ids;
+  return notificationLoadActionIds;
+}
 
 type NotificationSeed = {
   recipientUserId: string;
@@ -447,13 +488,17 @@ test.describe("S-09 notifications journey", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
 
     let blocked = true;
-    await page.route("**/*", async (route) => {
+    let aborted = 0;
+    await page.route(`**/o/${orgSlug}/tickets`, async (route) => {
       const posted = route.request();
+      const action = posted.headers()["next-action"];
       if (
         blocked &&
         posted.method() === "POST" &&
-        posted.headers()["next-action"]
+        action &&
+        notificationLoadIds().has(action)
       ) {
+        aborted += 1;
         await route.abort("failed");
         return;
       }
@@ -470,6 +515,7 @@ test.describe("S-09 notifications journey", () => {
     await expect(
       panel.getByText("Your alerts are unchanged. Nothing was lost."),
     ).toBeVisible();
+    await expect.poll(() => aborted).toBeGreaterThanOrEqual(1);
     await expectNoBlockingAxe(page);
 
     blocked = false;
