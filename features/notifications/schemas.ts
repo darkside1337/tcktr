@@ -1,0 +1,24 @@
+import { z } from "zod";
+
+// Browser-safe: no server-only, database or Node imports. The panel and the
+// actions share these parsers.
+
+// Keyset cursor: the last row already rendered, so a page boundary never
+// skips a row that shares its created_at.
+export const notificationCursorSchema = z.object({
+  createdAt: z.iso.datetime(),
+  id: z.uuid(),
+});
+
+export type NotificationCursor = z.infer<typeof notificationCursorSchema>;
+
+export const listNotificationsInputSchema = z.object({
+  limit: z.number().int().positive(),
+  before: notificationCursorSchema.optional(),
+});
+
+export type ListNotificationsInput = z.infer<
+  typeof listNotificationsInputSchema
+>;
+
+export const notificationIdSchema = z.uuid();
