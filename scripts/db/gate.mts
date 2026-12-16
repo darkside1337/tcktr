@@ -63,6 +63,7 @@ const expectedPolicies = [
   "messages_insert",
   "messages_select",
   "notifications_select",
+  "notifications_select_authenticated",
   "notifications_update",
   "organization_slugs_select",
   "organizations_select",
@@ -74,11 +75,18 @@ const expectedPolicies = [
   "tickets_update",
 ];
 
+// SPEC §8.9 mandates one SELECT policy for authenticated on notifications; it
+// is the only policy allowed to target a role other than tcktr_app.
+const policyRoleExceptions: Record<string, string> = {
+  notifications_select_authenticated: "{authenticated}",
+};
+
 const expectedFunctions = [
   "accept_invitation",
   "assign_ticket_number",
   "attachment_orphan_paths",
   "can_access_attachment",
+  "can_read_notification",
   "can_upload_attachment",
   "can_view_ticket",
   "consume_rate_limit",
@@ -88,6 +96,7 @@ const expectedFunctions = [
   "enforce_ticket_change_audit",
   "enforce_ticket_membership_roles",
   "enforce_ticket_status_transitions",
+  "enqueue_notifications",
   "ensure_profile",
   "expire_pending_attachments",
   "is_active_admin_or_owner",
@@ -100,6 +109,7 @@ const expectedFunctions = [
   "record_organization_slug",
   "reject_audit_mutation",
   "set_updated_at",
+  "user_can_view_ticket",
 ];
 
 const expectedTriggers = [
@@ -178,11 +188,17 @@ const deniedRoles = [
 ];
 const allowedAuthenticatedRoutines = [
   { schema: "private", name: "can_access_attachment" },
+  { schema: "private", name: "can_read_notification" },
   { schema: "private", name: "can_upload_attachment" },
 ];
 const allowedAuthenticatedRoutineKeys = new Set(
   allowedAuthenticatedRoutines.map((entry) => `${entry.schema}.${entry.name}`),
 );
+// Internal-only helpers are never granted to an API role. They are exempt from
+// the no-user-id invariant (SPEC §6.5 scopes it to routines granted to
+// authenticated/anon) and from the tcktr_app EXECUTE assertion, and the checks
+// below assert they stay ungranted instead.
+const internalOnlyRoutines = new Set(["private.user_can_view_ticket"]);
 const expectedStorageMimeTypes = [
   "image/png",
   "image/jpeg",
@@ -574,6 +590,14 @@ function assertChecks(
     }
   }
   for (const row of data.tableGrants) {
+    // SPEC §8.9: authenticated may SELECT notifications, and nothing else.
+    if (
+      row.grantee === "authenticated" &&
+      row.table === "notifications" &&
+      row.privilege === "SELECT"
+    ) {
+      continue;
+    }
     if (deniedRoles.includes(row.grantee)) {
       failures.push(
         `grants: ${row.grantee} must not have ${row.privilege} on public.${row.table}`,
@@ -695,8 +719,9 @@ function assertChecks(
       );
     }
     if (
-      (fn.args ?? "").match(/\b(p_)?user_id\b/i) ||
-      (fn.args ?? "").match(/\buser_id\b/i)
+      !internalOnlyRoutines.has(`private.${fn.name}`) &&
+      ((fn.args ?? "").match(/\b(p_)?user_id\b/i) ||
+        (fn.args ?? "").match(/\buser_id\b/i))
     ) {
       failures.push(`functions: private.${fn.name} accepts a user-id argument`);
     }
@@ -705,12 +730,19 @@ function assertChecks(
     (row) => row.grantee === "tcktr_app",
   );
   for (const fn of expectedFunctions) {
+    const key = `private.${fn}`;
     const granted = appRoutineGrants.some(
       (row) =>
         row.schema === "private" &&
         row.name === fn &&
         row.privilege === "EXECUTE",
     );
+    if (internalOnlyRoutines.has(key)) {
+      if (granted) {
+        failures.push(`grants: tcktr_app must not have EXECUTE on ${key}`);
+      }
+      continue;
+    }
     if (!granted) {
       failures.push(`grants: tcktr_app must have EXECUTE on private.${fn}`);
     }
@@ -724,9 +756,10 @@ function assertChecks(
     );
   }
   for (const policy of policies) {
-    if (policy.roles !== "{tcktr_app}") {
+    const expectedRoles = policyRoleExceptions[policy.name] ?? "{tcktr_app}";
+    if (policy.roles !== expectedRoles) {
       failures.push(
-        `policies: ${policy.name} targets ${policy.roles}, expected {tcktr_app}`,
+        `policies: ${policy.name} targets ${policy.roles}, expected ${expectedRoles}`,
       );
     }
   }

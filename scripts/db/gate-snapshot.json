@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "hash": "4e91a16e5061ee9eaf8f012e5e388c02cdcb1966e2a15056f3ab455611a1ef82",
+  "hash": "07ae94a241c65d501206a29acc8fadeb9c205d6fdd6204e50b30fdad520f8b88",
   "counts": {
     "tables": 10,
-    "policies": 22,
-    "functions": 25,
+    "policies": 23,
+    "functions": 28,
     "triggers": 13,
-    "grants": 59,
+    "grants": 63,
     "indexes": 38,
     "privateTables": 1,
     "storagePolicies": 2

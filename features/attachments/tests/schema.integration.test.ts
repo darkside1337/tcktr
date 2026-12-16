@@ -1625,6 +1625,7 @@ describe("attachment helper functions", () => {
     );
     expect(authenticatedGrants.rows.map((row) => row.routine_name)).toEqual([
       "can_access_attachment",
+      "can_read_notification",
       "can_upload_attachment",
     ]);
   });
