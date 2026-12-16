@@ -34,7 +34,16 @@ jobs:
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm lint
+      - run: mkdir -p test-reports
       - run: pnpm test:unit
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-unit-report
+          path: test-reports/vitest-junit.xml
+          retention-days: 7
+          if-no-files-found: ignore
 
   database:
     name: Integration and schema gates
@@ -73,7 +82,16 @@ jobs:
 
       - run: pnpm db:gate
       - run: pnpm db:gate:selftest
+      - run: mkdir -p test-reports
       - run: pnpm test:integration
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-integration-report
+          path: test-reports/vitest-junit.xml
+          retention-days: 7
+          if-no-files-found: ignore
 
       - if: always()
         run: pnpm exec supabase stop --no-backup
@@ -113,7 +131,9 @@ jobs:
 
       - run: pnpm test:e2e
 
-      - if: failure()
+      # Always upload: the junit report and html report are the timing
+      # history, and only exist now that the reporters are configured.
+      - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-artifacts
@@ -121,6 +141,7 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+          if-no-files-found: ignore
 
       - if: always()
         run: pnpm exec supabase stop --no-backup

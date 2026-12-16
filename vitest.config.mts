@@ -21,6 +21,13 @@ export default defineConfig({
   },
   test: {
     allowOnly: false,
+    // CI writes a junit report for artifact-based timing analysis; locally the
+    // default reporter already prints per-file durations.
+    // Own directory: Playwright clears test-results/ at the start of every run.
+    reporters: process.env.CI
+      ? ["default", ["junit", { outputFile: "test-reports/vitest-junit.xml" }]]
+      : ["default"],
+    slowTestThreshold: 1000,
     coverage: {
       provider: "v8",
       reporter: ["text", "html", "lcov"],
