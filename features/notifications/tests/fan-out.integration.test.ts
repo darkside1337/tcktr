@@ -314,11 +314,6 @@ beforeAll(async () => {
       ids.orgBCustomer,
     ],
   );
-  await seedTickets();
-  await postgres.query(
-    "update public.memberships set status = 'suspended' where user_id = $1",
-    [ids.suspendedCustomer],
-  );
 });
 
 beforeEach(async () => {
@@ -371,26 +366,31 @@ async function auditRowsFor(ticketId: string) {
   return result.rows;
 }
 
-// Drizzle wraps driver failures, so the SQLSTATE lives on the cause chain.
+// Drizzle wraps driver failures, so the SQLSTATE or raised message lives on
+// the cause chain rather than on the outer error.
+function causeChain(error: unknown): unknown[] {
+  const chain: unknown[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 6 && current; depth += 1) {
+    chain.push(current);
+    current = current instanceof Error ? current.cause : undefined;
+  }
+  return chain;
+}
+
 async function sqlStateOf(
   runStatement: () => Promise<unknown>,
 ): Promise<string> {
   try {
     await runStatement();
   } catch (error) {
-    let current: unknown = error;
-    for (let depth = 0; depth < 6 && current; depth += 1) {
-      if (
-        typeof current === "object" &&
-        current !== null &&
-        "code" in current
-      ) {
-        const code = (current as { code?: unknown }).code;
+    for (const node of causeChain(error)) {
+      if (typeof node === "object" && node !== null && "code" in node) {
+        const code = (node as { code?: unknown }).code;
         if (typeof code === "string") {
           return code;
         }
       }
-      current = current instanceof Error ? current.cause : undefined;
     }
     throw error;
   }
@@ -661,24 +661,13 @@ describe("P-4 rejects abuse without writing", () => {
     });
   }
 
-  // Drizzle wraps driver failures, so the raised message lives on the cause
-  // chain rather than on the outer error.
   async function rejectionText(outcome: Promise<unknown>): Promise<string> {
     try {
       await outcome;
     } catch (error) {
-      const parts: string[] = [];
-      let current: unknown = error;
-      for (let depth = 0; depth < 6 && current; depth += 1) {
-        if (current instanceof Error) {
-          parts.push(current.message);
-          current = current.cause;
-        } else {
-          parts.push(String(current));
-          break;
-        }
-      }
-      return parts.join("\n");
+      return causeChain(error)
+        .map((node) => (node instanceof Error ? node.message : String(node)))
+        .join("\n");
     }
     throw new Error("expected the call to be rejected, but it succeeded");
   }

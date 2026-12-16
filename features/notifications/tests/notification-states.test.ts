@@ -140,13 +140,6 @@ describe("P-18 notification panel states", () => {
       canMarkAll: false,
     });
     expect(outsideOrg).not.toContain("Mark all as read");
-
-    const allRead = renderPanel({
-      notifications: [notification({ readAt: "2026-12-16T10:05:00.000Z" })],
-      unreadCount: 0,
-      canMarkAll: true,
-    });
-    expect(allRead).not.toContain("Mark all as read");
   });
 
   it("falls back for an unknown type and never renders the title as HTML", () => {

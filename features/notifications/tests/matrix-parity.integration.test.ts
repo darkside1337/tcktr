@@ -151,12 +151,16 @@ const seeded: Seeded[] = scenarios.map((scenario) => ({
   eventId: run.uuid(),
 }));
 
+function isReplyKind(kind: string): boolean {
+  return (
+    kind === "ticket.reply_public_customer" ||
+    kind === "ticket.reply_public_staff"
+  );
+}
+
 for (const scenario of seeded) {
   run.track("tickets", scenario.ticketId);
-  if (
-    scenario.kind === "ticket.reply_public_customer" ||
-    scenario.kind === "ticket.reply_public_staff"
-  ) {
+  if (isReplyKind(scenario.kind)) {
     run.track("messages", scenario.eventId);
   } else {
     run.track("audit_events", scenario.eventId);
@@ -226,10 +230,7 @@ beforeAll(async () => {
       ],
     );
 
-    if (
-      scenario.kind === "ticket.reply_public_customer" ||
-      scenario.kind === "ticket.reply_public_staff"
-    ) {
+    if (isReplyKind(scenario.kind)) {
       await postgres.query(
         `insert into public.messages
            (id, organization_id, ticket_id, author_user_id, visibility, body)
