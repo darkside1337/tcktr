@@ -34,6 +34,11 @@ const RUN_IDS_DIR = ".test-runs";
 // exit without waiting for idle sockets.
 let workerPool: pg.Pool | undefined;
 
+type StoredCookie = Awaited<
+  ReturnType<APIRequestContext["storageState"]>
+>["cookies"][number];
+const sessionCookies = new Map<string, StoredCookie[]>();
+
 function poolFor(connectionString: string): pg.Pool {
   workerPool ??= new pg.Pool({
     connectionString,
@@ -305,14 +310,20 @@ export class Run {
     context: BrowserContext,
     user: E2eUser,
   ) {
-    const response = await request.post("/api/test/session", {
-      data: { email: user.email, password: user.password },
-    });
-    expect(response.ok()).toBeTruthy();
-
-    const state = await request.storageState();
+    // One real GoTrue sign-in per user per worker; later sign-ins for the same
+    // user only replay the saved cookies (valid for the local 1h JWT expiry).
+    let cookies = sessionCookies.get(user.id);
+    if (!cookies) {
+      const response = await request.post("/api/test/session", {
+        data: { email: user.email, password: user.password },
+      });
+      expect(response.ok()).toBeTruthy();
+      const state = await request.storageState();
+      cookies = state.cookies;
+      sessionCookies.set(user.id, cookies);
+    }
     await context.clearCookies();
-    await context.addCookies(state.cookies);
+    await context.addCookies(cookies);
   }
 
   async cleanup() {
