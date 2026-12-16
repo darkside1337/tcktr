@@ -303,31 +303,40 @@ describe("notifications RLS", () => {
     const users = userIds();
 
     for (const userId of users) {
-      for (const notificationId of notificationIds) {
-        const authenticatedVerdict = await asAuthenticated(userId, async () => {
+      const authenticatedVerdicts = await asAuthenticated(userId, async () => {
+        const verdicts = new Map<string, boolean>();
+        for (const notificationId of notificationIds) {
           const result = await postgres.query<{ allowed: boolean }>(
             "select private.can_read_notification($1) as allowed",
             [notificationId],
           );
-          return result.rows[0]?.allowed === true;
-        });
+          verdicts.set(notificationId, result.rows[0]?.allowed === true);
+        }
+        return verdicts;
+      });
 
-        const appVerdict = await withUserTransaction(
-          claimsFor(userId),
-          async (tx) => {
+      const appVerdicts = await withUserTransaction(
+        claimsFor(userId),
+        async (tx) => {
+          const verdicts = new Map<string, boolean>();
+          for (const notificationId of notificationIds) {
             const rows = await tx.execute<{ visible: boolean }>(
               sql`select exists(
                     select 1 from public.notifications where id = ${notificationId}
                   ) as visible`,
               "objects",
             );
-            return rows[0]?.visible === true;
-          },
-        );
+            verdicts.set(notificationId, rows[0]?.visible === true);
+          }
+          return verdicts;
+        },
+      );
 
-        expect(authenticatedVerdict, `${userId} ${notificationId}`).toBe(
-          appVerdict,
-        );
+      for (const notificationId of notificationIds) {
+        expect(
+          authenticatedVerdicts.get(notificationId),
+          `${userId} ${notificationId}`,
+        ).toBe(appVerdicts.get(notificationId));
       }
     }
   });
