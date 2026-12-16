@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { SQL, sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import pg from "pg";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
 import {
   withUserTransaction,
@@ -91,6 +91,9 @@ for (const organizationId of organizationIds) {
 let postgres: pg.Client;
 let abuseEventId: string;
 let orgBEventId: string;
+let baselineAuditIds: string[] = [];
+let baselineMessageIds: string[] = [];
+let baselineNotificationIds: string[] = [];
 
 function claimsFor(sub: string): VerifiedClaims {
   return { sub, claims: { sub, role: "authenticated" } };
@@ -169,36 +172,7 @@ async function seedTickets(): Promise<void> {
   );
 }
 
-async function resetFixture(): Promise<void> {
-  await postgres.query(
-    "alter table public.audit_events disable trigger audit_events_append_only",
-  );
-  try {
-    await postgres.query(
-      "delete from public.audit_events where organization_id = any($1::uuid[])",
-      [organizationIds],
-    );
-  } finally {
-    await postgres.query(
-      "alter table public.audit_events enable trigger audit_events_append_only",
-    );
-  }
-  await postgres.query(
-    "delete from public.notifications where organization_id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from public.messages where organization_id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from public.tickets where organization_id = any($1::uuid[])",
-    [organizationIds],
-  );
-  await postgres.query(
-    "delete from private.rate_limit_counters where user_id = any($1::uuid[])",
-    [profileIds],
-  );
+async function seedFixture(): Promise<void> {
   // The ticket trigger rejects a customer who is already inactive, so the
   // fixture is seeded while active and suspended afterwards.
   await postgres.query(
@@ -256,6 +230,67 @@ async function resetFixture(): Promise<void> {
     "update public.memberships set status = 'suspended' where user_id = $1",
     [ids.suspendedCustomer],
   );
+
+  const auditIds = await postgres.query<{ id: string }>(
+    "select id from public.audit_events where organization_id = any($1::uuid[])",
+    [organizationIds],
+  );
+  baselineAuditIds = auditIds.rows.map((row) => row.id);
+  const messageIds = await postgres.query<{ id: string }>(
+    "select id from public.messages where organization_id = any($1::uuid[])",
+    [organizationIds],
+  );
+  baselineMessageIds = messageIds.rows.map((row) => row.id);
+  const notificationIds = await postgres.query<{ id: string }>(
+    "select id from public.notifications where organization_id = any($1::uuid[])",
+    [organizationIds],
+  );
+  baselineNotificationIds = notificationIds.rows.map((row) => row.id);
+}
+
+// Deletes only the rows a test added and restores the baseline ticket state.
+// The append-only trigger is bypassed transaction-locally with replica mode
+// instead of catalogue DDL, so nothing is locked for other test files.
+async function clearTestRows(): Promise<void> {
+  const resetTickets = baselineTickets.map(
+    ({ id, assignee_user_id, status }) => ({ id, assignee_user_id, status }),
+  );
+  await postgres.query("begin");
+  try {
+    await postgres.query("set local session_replication_role = replica");
+    await postgres.query(
+      "delete from public.notifications where organization_id = any($1::uuid[]) and not (id = any($2::uuid[]))",
+      [organizationIds, baselineNotificationIds],
+    );
+    await postgres.query(
+      "delete from public.messages where organization_id = any($1::uuid[]) and not (id = any($2::uuid[]))",
+      [organizationIds, baselineMessageIds],
+    );
+    await postgres.query(
+      "delete from public.audit_events where organization_id = any($1::uuid[]) and not (id = any($2::uuid[]))",
+      [organizationIds, baselineAuditIds],
+    );
+    await postgres.query(
+      `update public.tickets t
+          set assignee_user_id = x.assignee_user_id,
+              status = x.status,
+              priority = 'normal',
+              version = 1
+         from json_to_recordset($1::json) as x(
+           id uuid, assignee_user_id uuid, status text
+         )
+        where t.id = x.id`,
+      [JSON.stringify(resetTickets)],
+    );
+    await postgres.query(
+      "delete from private.rate_limit_counters where user_id = any($1::uuid[])",
+      [profileIds],
+    );
+    await postgres.query("commit");
+  } catch (error) {
+    await postgres.query("rollback").catch(() => undefined);
+    throw error;
+  }
 }
 
 beforeAll(async () => {
@@ -314,10 +349,11 @@ beforeAll(async () => {
       ids.orgBCustomer,
     ],
   );
+  await seedFixture();
 });
 
-beforeEach(async () => {
-  await resetFixture();
+afterEach(async () => {
+  await clearTestRows();
 });
 
 afterAll(async () => {

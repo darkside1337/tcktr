@@ -74,8 +74,6 @@ type DeleteClause = {
 type DeleteSpec = {
   table: TrackedTable;
   clauses: readonly DeleteClause[];
-  // audit_events is append-only, so its trigger is suspended around the delete.
-  trigger?: string;
 };
 
 // FK order: children before the organizations and profiles they reference.
@@ -90,7 +88,6 @@ const DELETES: readonly DeleteSpec[] = [
   },
   {
     table: "audit_events",
-    trigger: "audit_events_append_only",
     clauses: [
       { column: "id", cast: "uuid", source: "tracked" },
       { column: "organization_id", cast: "uuid", source: "organizations" },
@@ -257,56 +254,53 @@ function deleteStatement(spec: DeleteSpec): string {
 }
 
 // Deletes every row a run owns, in FK order. audit_events is append-only, so
-// its trigger is suspended for the delete and always restored afterwards.
+// the whole delete runs in one transaction with `session_replication_role =
+// replica`: that disables the append-only trigger without catalogue DDL, and
+// is scoped to this transaction and the run's own ids. Replica mode also
+// disables FK check triggers, so the child-before-parent order in DELETES is
+// what keeps referential integrity intact (no parent is removed while a child
+// of another run could reference it; the delete clauses are run-scoped).
 export async function deleteRunOwnedRows(db: pg.Client, owned: RunOwnedIds) {
   const organizationIds = [...owned.organizationIds];
   const userIds = [...owned.userIds];
   const trackedIds = owned.trackedIds;
 
-  // Sequential on purpose: a failure stops later deletes.
-  for (const spec of DELETES) {
-    const values = spec.clauses.map((clause) =>
-      clause.source === "tracked"
-        ? idsFor(trackedIds, spec.table)
-        : clause.source === "organizations"
-          ? organizationIds
-          : userIds,
-    );
+  await db.query("begin");
+  try {
+    await db.query("set local session_replication_role = replica");
 
-    // An empty id list matches nothing; skipping it avoids a round trip for
-    // every table a run never touched (and the trigger DDL below).
-    if (!values.some((value) => value.length > 0)) {
-      continue;
-    }
-
-    if (spec.trigger === undefined) {
-      await db.query(deleteStatement(spec), values);
-      continue;
-    }
-
-    await db.query("begin");
-    try {
-      await db.query(
-        `alter table public.${spec.table} disable trigger ${spec.trigger}`,
+    // Sequential on purpose: a failure stops later deletes.
+    for (const spec of DELETES) {
+      const values = spec.clauses.map((clause) =>
+        clause.source === "tracked"
+          ? idsFor(trackedIds, spec.table)
+          : clause.source === "organizations"
+            ? organizationIds
+            : userIds,
       );
-      await db.query(deleteStatement(spec), values);
-      await db.query(
-        `alter table public.${spec.table} enable trigger ${spec.trigger}`,
-      );
-      await db.query("commit");
-    } catch (error) {
-      await db.query("rollback").catch(() => undefined);
-      throw error;
-    }
-  }
 
-  // The private limiter table is not a tracked public table. Its counters are
-  // deleted by the run's user ids after the public rows, so a rerun starts with
-  // an empty window for these users.
-  if (userIds.length > 0) {
-    await db.query(
-      "delete from private.rate_limit_counters where user_id = any($1::uuid[])",
-      [userIds],
-    );
+      // An empty id list matches nothing; skipping it avoids a round trip for
+      // every table a run never touched.
+      if (!values.some((value) => value.length > 0)) {
+        continue;
+      }
+
+      await db.query(deleteStatement(spec), values);
+    }
+
+    // The private limiter table is not a tracked public table. Its counters
+    // are deleted by the run's user ids after the public rows, so a rerun
+    // starts with an empty window for these users.
+    if (userIds.length > 0) {
+      await db.query(
+        "delete from private.rate_limit_counters where user_id = any($1::uuid[])",
+        [userIds],
+      );
+    }
+
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback").catch(() => undefined);
+    throw error;
   }
 }
