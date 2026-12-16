@@ -29,3 +29,4 @@ Number records sequentially in the order listed in SPEC §19. Keep an existing n
 | ADR-0019 | Ticket creation, numbering and rate limits                         | [Ticket creation, numbering and rate limits](0019-ticket-creation-numbering-and-rate-limits.md)             |
 | ADR-0020 | Table-wide grants for the shared application role                  | [Table-wide grants for the shared application role](0020-table-wide-grants-for-shared-app-role.md)          |
 | ADR-0021 | Authenticated direct attachment uploads and daily cleanup          | [Authenticated direct attachment uploads and daily cleanup](0021-authenticated-direct-attachment-upload.md) |
+| ADR-0022 | Notification Realtime delivery                                     | [Notification Realtime delivery](0022-notification-realtime-delivery.md)                                    |
