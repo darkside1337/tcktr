@@ -90,13 +90,13 @@ test.describe("P-08 staff queue", () => {
     );
     expect(Math.round(footBox.height)).toBe(56);
 
-    // The bell is drawn, carries no placeholder number, and is not silently
-    // inert: it is disabled with a reason.
-    const bell = page.getByRole("button", { name: "Notifications" });
+    // The bell is drawn, carries no placeholder number, and is live: S-09
+    // replaced the disabled reason with the real panel and its count.
+    const bell = page.getByRole("button", { name: /^Notifications/ });
     await expect(bell).toBeVisible();
-    await expect(bell).toHaveAccessibleName("Notifications");
-    await expect(bell).toHaveAttribute("aria-disabled", "true");
-    await expect(bell).toHaveAttribute(
+    await expect(bell).toHaveAccessibleName("Notifications, no unread alerts");
+    await expect(bell).not.toHaveAttribute("aria-disabled", "true");
+    await expect(bell).not.toHaveAttribute(
       "aria-describedby",
       "notifications-reason",
     );
@@ -495,7 +495,7 @@ test.describe("P-08 staff queue", () => {
     });
     expect(menuHitArea).toBe(true);
     const bellBox = await box(
-      page.getByRole("button", { name: "Notifications" }),
+      page.getByRole("button", { name: /^Notifications/ }),
     );
     expect(Math.round(bellBox.height)).toBe(44);
     const accountBox = await box(

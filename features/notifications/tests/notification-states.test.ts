@@ -1,0 +1,183 @@
+import { createElement, type ComponentProps } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { NotificationItem } from "../components/notification-item";
+import { NotificationPanel } from "../components/notification-panel";
+import type { NotificationDto } from "../queries";
+
+// P-18 is an overlay, not a route: these are the pure states the panel renders
+// inside either shell (popover at desktop, sheet at 390). Interactive states
+// (open/close, focus, mark read) are Playwright's in tests/e2e/notifications.
+
+const HEADING = createElement(
+  "h2",
+  { className: "text-base font-semibold" },
+  "Notifications",
+);
+
+function notification(
+  overrides: Partial<NotificationDto> = {},
+): NotificationDto {
+  return {
+    id: "11111111-1111-4111-8111-111111111111",
+    type: "ticket.reply_public_staff",
+    title: "New reply on TCK-7",
+    organizationName: "Northwind",
+    ticketNumber: 7,
+    href: "/o/northwind/tickets/7",
+    createdAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+    readAt: null,
+    ...overrides,
+  };
+}
+
+function renderPanel(
+  overrides: Partial<ComponentProps<typeof NotificationPanel>> = {},
+): string {
+  return renderToStaticMarkup(
+    createElement(NotificationPanel, {
+      title: HEADING,
+      notifications: [],
+      unreadCount: 0,
+      status: "ready",
+      ...overrides,
+    }),
+  );
+}
+
+function renderItem(overrides: Partial<NotificationDto> = {}): string {
+  return renderToStaticMarkup(
+    createElement(NotificationItem, { notification: notification(overrides) }),
+  );
+}
+
+function titleTag(html: string): string {
+  return /<span[^>]*data-notification-title[^>]*>/.exec(html)?.[0] ?? "";
+}
+
+describe("P-18 notification panel states", () => {
+  it("renders the heading, the unread meta and mark-all while unread alerts exist", () => {
+    const html = renderPanel({
+      notifications: [notification()],
+      unreadCount: 2,
+      canMarkAll: true,
+    });
+
+    expect(html).toContain("Notifications");
+    expect(html).toContain("2 unread");
+    expect(html).toContain("Mark all as read");
+    expect(html).toContain("New reply on TCK-7");
+    expect(html).toContain("Northwind");
+    expect(html).toContain('href="/o/northwind/tickets/7"');
+    expect(html).toContain('aria-label="Alerts"');
+    expect(html).toMatch(/<time[^>]*(?:dateTime|datetime)="[^"]+"/);
+    expect(html).toContain("Alerts disappear when you leave an organisation.");
+  });
+
+  it("reads no unread alerts once every alert is read", () => {
+    const html = renderPanel({
+      notifications: [notification({ readAt: "2026-12-16T10:05:00.000Z" })],
+      unreadCount: 0,
+      canMarkAll: true,
+    });
+
+    expect(html).toContain("No unread alerts");
+    expect(html).not.toContain("Mark all as read");
+  });
+
+  it("renders an unread alert with a dot and a medium title, a read alert with neither", () => {
+    const unread = renderItem();
+    expect(unread).toContain('data-unread="true"');
+    expect(unread).toContain("data-unread-dot");
+    expect(titleTag(unread)).toContain("font-medium");
+    expect(titleTag(unread)).not.toContain("text-muted-foreground");
+
+    const read = renderItem({ readAt: "2026-12-16T10:05:00.000Z" });
+    expect(read).toContain('data-unread="false"');
+    expect(read).not.toContain("data-unread-dot");
+    expect(titleTag(read)).toContain("text-muted-foreground");
+    expect(titleTag(read)).not.toContain("font-medium");
+  });
+
+  it("renders the empty panel", () => {
+    const html = renderPanel();
+
+    expect(html).toContain("You’re up to date");
+    expect(html).toContain(
+      "Alerts about your tickets and your access appear here.",
+    );
+  });
+
+  it("renders the failure panel with a retry", () => {
+    const html = renderPanel({ status: "error" });
+
+    expect(html).toContain("Notifications could not be loaded");
+    expect(html).toContain("Your alerts are unchanged. Nothing was lost.");
+    expect(html).toContain("Try again");
+  });
+
+  it("announces one polite first load and marks the list busy", () => {
+    const html = renderPanel({ status: "loading" });
+
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain("Loading notifications");
+  });
+
+  it("renders mark all only inside an organisation route with unread alerts", () => {
+    const insideOrg = renderPanel({
+      notifications: [notification()],
+      unreadCount: 1,
+      canMarkAll: true,
+    });
+    expect(insideOrg).toContain("Mark all as read");
+
+    const outsideOrg = renderPanel({
+      notifications: [notification()],
+      unreadCount: 1,
+      canMarkAll: false,
+    });
+    expect(outsideOrg).not.toContain("Mark all as read");
+
+    const allRead = renderPanel({
+      notifications: [notification({ readAt: "2026-12-16T10:05:00.000Z" })],
+      unreadCount: 0,
+      canMarkAll: true,
+    });
+    expect(allRead).not.toContain("Mark all as read");
+  });
+
+  it("falls back for an unknown type and never renders the title as HTML", () => {
+    const html = renderItem({
+      type: "ticket.mystery",
+      title: "<script>alert(1)</script>",
+    });
+
+    expect(html).toContain('data-notification-kind="generic"');
+    expect(html).not.toContain("<script>alert(1)</script>");
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+  });
+
+  it("maps a known type to its own glyph", () => {
+    const html = renderItem({ type: "ticket.assigned" });
+
+    expect(html).toContain('data-notification-kind="ticket.assigned"');
+    expect(html).not.toContain('data-notification-kind="generic"');
+  });
+
+  it("clamps a future timestamp to just now", () => {
+    const html = renderItem({
+      createdAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+    });
+
+    expect(html).toContain("just now");
+  });
+
+  it("truncates a long title rather than growing the row", () => {
+    const longTitle = "A very long alert title ".repeat(20);
+    const html = renderItem({ title: longTitle });
+
+    expect(html).toContain(longTitle);
+    expect(titleTag(html)).toContain("truncate");
+  });
+});

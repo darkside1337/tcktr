@@ -6,6 +6,8 @@ import { AuthShell } from "../../../components/shared/auth-shell";
 import { InviteDetails } from "../../../components/shared/invite-details";
 import { SwitchAccountAction } from "../../../features/auth/components/switch-account-action";
 import { AcceptInvitation } from "../../../features/invitations/components/accept-invitation";
+import { NotificationBell } from "../../../features/notifications/components/notification-bell";
+import { getUnreadCount } from "../../../features/notifications/queries";
 import {
   ACCEPTANCE_OUTCOMES,
   acceptanceTitle,
@@ -50,14 +52,16 @@ function OrganisationsAction() {
 function InviteCard({
   title,
   lead,
+  actions,
   children,
 }: {
   title: string;
   lead: string;
+  actions?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   return (
-    <AuthShell>
+    <AuthShell actions={actions}>
       <AuthCard title={title} lead={lead}>
         {children}
       </AuthCard>
@@ -65,9 +69,17 @@ function InviteCard({
   );
 }
 
-function StateCard({ title, lead }: { title: string; lead: string }) {
+function StateCard({
+  title,
+  lead,
+  actions,
+}: {
+  title: string;
+  lead: string;
+  actions?: React.ReactNode;
+}) {
   return (
-    <InviteCard title={title} lead={lead}>
+    <InviteCard title={title} lead={lead} actions={actions}>
       <OrganisationsAction />
     </InviteCard>
   );
@@ -112,8 +124,21 @@ export default async function InvitePage({ params }: InvitePageProps) {
     redirect("/login");
   }
 
+  // The bell appears only for a verified session; the invalid-token branch
+  // above returns before claims are read.
+  const unreadCount = await getUnreadCount();
+  const notificationBell = (
+    <NotificationBell userId={claims.sub} initialUnreadCount={unreadCount} />
+  );
+
   if (!preview) {
-    return <StateCard title={INVALID_TITLE} lead={INVALID_LEAD} />;
+    return (
+      <StateCard
+        title={INVALID_TITLE}
+        lead={INVALID_LEAD}
+        actions={notificationBell}
+      />
+    );
   }
 
   const inviteDetails = (
@@ -137,6 +162,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
       <StateCard
         title={acceptanceTitle(outcome, preview.organizationName)}
         lead={outcome.body}
+        actions={notificationBell}
       />
     );
   }
@@ -146,6 +172,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
       <StateCard
         title={acceptanceTitle(outcome, preview.organizationName)}
         lead={outcome.body}
+        actions={notificationBell}
       />
     );
   }
@@ -155,6 +182,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
       <StateCard
         title={acceptanceTitle(outcome, preview.organizationName)}
         lead={outcome.body}
+        actions={notificationBell}
       />
     );
   }
@@ -178,6 +206,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
       <InviteCard
         title={`This invitation is for ${preview.email}`}
         lead={`You are signed in as ${signedInEmail}. Use the invited account, or ask an administrator to send the invitation to your address.`}
+        actions={notificationBell}
       >
         {accountDetails}
       </InviteCard>
@@ -189,6 +218,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
       <InviteCard
         title="Verify your email address"
         lead={`This invitation is for ${preview.email}. Verify that address before accepting.`}
+        actions={notificationBell}
       >
         {accountDetails}
       </InviteCard>
@@ -206,6 +236,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
       <InviteCard
         title={acceptanceTitle(outcome, preview.organizationName)}
         lead={outcome.body}
+        actions={notificationBell}
       >
         {inviteDetails}
         <OrganisationsAction />
@@ -222,6 +253,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
             : "This membership is no longer active"
         }
         lead="Ask an owner or admin to restore access before accepting this invitation."
+        actions={notificationBell}
       >
         {inviteDetails}
         <OrganisationsAction />
@@ -236,6 +268,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
       <InviteCard
         title={`You are already a member of ${preview.organizationName}`}
         lead={`You already have the ${preview.role} role. Accepting this invitation marks it as used.`}
+        actions={notificationBell}
       >
         {inviteDetails}
         {acceptInvitation}
@@ -249,6 +282,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
       <InviteCard
         title={`Join ${preview.organizationName}`}
         lead={`You were removed from ${preview.organizationName}. Accepting this invitation restores your membership as ${role}.`}
+        actions={notificationBell}
       >
         {inviteDetails}
         {acceptInvitation}
@@ -261,6 +295,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
     <InviteCard
       title={`Join ${preview.organizationName}`}
       lead={`You have been invited as ${role}. Accept to join the organisation.`}
+      actions={notificationBell}
     >
       {inviteDetails}
       {acceptInvitation}

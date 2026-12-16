@@ -165,7 +165,8 @@ test.describe("P-09 customer landing and customer shell", () => {
     // Compact header controls keep the 44px coarse-pointer hit areas.
     expect(
       Math.round(
-        (await box(page.getByRole("button", { name: "Notifications" }))).height,
+        (await box(page.getByRole("button", { name: /^Notifications/ })))
+          .height,
       ),
     ).toBe(44);
     expect(

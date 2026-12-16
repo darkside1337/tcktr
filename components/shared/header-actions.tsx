@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useSignOut } from "@/lib/auth/use-sign-out";
 import {
   DropdownMenu,
@@ -58,12 +58,17 @@ export function HeaderActions({
   userName,
   variant = "compact",
   avatarOnly = false,
+  notificationBell,
 }: {
   userEmail: string;
   userName?: string;
   variant?: "compact" | "drawer";
   // The customer bar shows the avatar alone; the staff bar keeps the chevron.
   avatarOnly?: boolean;
+  // S-09's live bell, composed by the server shell that read the unread count.
+  // The drawer omits it: the bar already mounts one, and a second would open a
+  // second Realtime channel while the sheet is open.
+  notificationBell?: React.ReactNode;
 }) {
   const { pending: signingOut, signOut } = useSignOut();
   const initials = initialsFor(userName, userEmail);
@@ -129,18 +134,7 @@ export function HeaderActions({
 
   return (
     <>
-      <button
-        type="button"
-        aria-label="Notifications"
-        aria-disabled="true"
-        aria-describedby="notifications-reason"
-        className="inline-flex size-9 cursor-not-allowed items-center justify-center rounded-full text-disabled max-md:size-11"
-      >
-        <Bell aria-hidden="true" className="size-5" />
-      </button>
-      <span id="notifications-reason" className="sr-only">
-        Notifications arrive in a later release.
-      </span>
+      {notificationBell}
 
       <DropdownMenu>
         <DropdownMenuTrigger

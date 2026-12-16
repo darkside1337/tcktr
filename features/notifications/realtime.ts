@@ -6,6 +6,5 @@ export const NOTIFICATIONS_REALTIME_CHANNEL = "notifications";
 export const NOTIFICATIONS_REALTIME_FILTER_PREFIX = "recipient_user_id=eq.";
 
 export function notificationsRealtimeFilter(userId: string): string {
-  void userId;
-  throw new Error("not implemented");
+  return `${NOTIFICATIONS_REALTIME_FILTER_PREFIX}${userId}`;
 }

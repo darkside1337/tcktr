@@ -1,0 +1,563 @@
+import { randomUUID } from "node:crypto";
+import type { Locator, Page } from "@playwright/test";
+import { expectNoBlockingAxe } from "../support/axe";
+import { expect, test, type E2eUser, type Run } from "../support/run";
+
+// P-18 journey: the bell on every authenticated screen, the panel states, the
+// live arrival, mark-one/mark-all and the removed member's empty re-query.
+// Run at T5: the data layer (T3) owns the queries and actions this drives.
+
+type NotificationSeed = {
+  recipientUserId: string;
+  organizationId: string;
+  ticketId: string;
+  type: string;
+  readAt?: string;
+};
+
+async function seedNotification(
+  run: Run,
+  seed: NotificationSeed,
+): Promise<string> {
+  const id = randomUUID();
+  run.track("notifications", id);
+  await run.pg.query(
+    `insert into public.notifications
+       (id, recipient_user_id, organization_id, ticket_id, type, payload, read_at)
+     values ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
+    [
+      id,
+      seed.recipientUserId,
+      seed.organizationId,
+      seed.ticketId,
+      seed.type,
+      JSON.stringify({ ticketId: seed.ticketId, eventId: randomUUID() }),
+      seed.readAt ?? null,
+    ],
+  );
+  return id;
+}
+
+function bell(page: Page): Locator {
+  // The accessible name carries the count: "Notifications, 3 unread".
+  return page.getByRole("button", { name: /^Notifications/ });
+}
+
+async function openBell(page: Page): Promise<Locator> {
+  await bell(page).click();
+  const dialog = page.getByRole("dialog", { name: /^Notifications/ });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+// The bell's one polite region sits beside the trigger in the header.
+function bellStatus(page: Page): Locator {
+  return page.locator("[data-notification-live]");
+}
+
+// Hydration proxy: a handler-bearing element inside main.
+async function waitForPageHydration(page: Page) {
+  await expect
+    .poll(
+      () =>
+        page.locator("main").evaluate((root) => {
+          const hasHandler = (element: Element) =>
+            Object.entries(element).some(([key, value]) => {
+              if (
+                !key.startsWith("__reactProps$") ||
+                value === null ||
+                typeof value !== "object"
+              ) {
+                return false;
+              }
+              const props = value as Record<string, unknown>;
+              return (
+                typeof props.onClick === "function" ||
+                typeof props.onChange === "function" ||
+                typeof props.onSubmit === "function" ||
+                typeof props.action === "function"
+              );
+            });
+          return (
+            hasHandler(root) ||
+            Array.from(root.querySelectorAll("*")).some(hasHandler)
+          );
+        }),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+}
+
+async function openRailAssignee(page: Page) {
+  await waitForPageHydration(page);
+  await page
+    .locator("[data-ticket-rail]")
+    .getByRole("button", { name: "Change Assignee" })
+    .click();
+  await expect(page.locator('[data-rail-editor="assignee"]')).toBeVisible();
+}
+
+async function chooseAssignee(scope: Page | Locator, label: string) {
+  await scope
+    .locator(
+      '[data-detail-radiogroup="assigneeUserId"] label[data-detail-choice]',
+      {
+        hasText: label,
+      },
+    )
+    .click();
+}
+
+test.describe("S-09 notifications journey", () => {
+  let run: Run;
+  let owner: E2eUser;
+  let agent: E2eUser;
+  let customer: E2eUser;
+  let orgSlug: string;
+  let orgName: string;
+  let organizationId: string;
+  let ticketId: string;
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    owner = await run.createUser("notify-owner", "Omar Owner");
+    agent = await run.createUser("notify-agent", "Ada Agent");
+    customer = await run.createUser("notify-customer", "Cara Customer");
+
+    orgSlug = `e2e-${run.id}-notify`;
+    orgName = `E2E ${run.id} Notify`;
+    organizationId = await run.seedOrganization({
+      name: orgName,
+      slug: orgSlug,
+      members: [
+        { userId: owner.id, role: "owner" },
+        { userId: agent.id, role: "agent" },
+        { userId: customer.id, role: "customer" },
+      ],
+    });
+
+    ticketId = await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject: "Printer is offline",
+    });
+    await run.seedMessage({
+      ticketId,
+      authorUserId: customer.id,
+      visibility: "public",
+      body: "It will not print anything.",
+    });
+  });
+
+  test("two users observe an assignment and a reply, and the live arrival never steals focus", async ({
+    browser,
+    request,
+  }) => {
+    const baseURL = process.env.NEXT_PUBLIC_APP_URL;
+    expect(baseURL).toBeTruthy();
+
+    const adminContext = await browser.newContext({ baseURL });
+    const agentContext = await browser.newContext({ baseURL });
+    const customerContext = await browser.newContext({ baseURL });
+    const adminPage = await adminContext.newPage();
+    const agentPage = await agentContext.newPage();
+    const customerPage = await customerContext.newPage();
+
+    try {
+      await adminPage.setViewportSize({ width: 1440, height: 900 });
+      await agentPage.setViewportSize({ width: 1440, height: 900 });
+      await customerPage.setViewportSize({ width: 1440, height: 900 });
+
+      await test.step("the agent watches the ticket they are about to be assigned", async () => {
+        await run.signIn(request, agentContext, agent);
+        await agentPage.goto(`/o/${orgSlug}/tickets/1`);
+        await expect(
+          agentPage.getByRole("heading", {
+            level: 1,
+            name: "Printer is offline",
+          }),
+        ).toBeVisible();
+        await expect(bell(agentPage)).toHaveAccessibleName(
+          "Notifications, no unread alerts",
+        );
+        // Focus the reply box: the live arrival must not move it.
+        await agentPage.waitForLoadState("networkidle");
+        await agentPage.locator("#reply-body-public").focus();
+        await expect(agentPage.locator("#reply-body-public")).toBeFocused();
+      });
+
+      await test.step("the owner assigns the agent from the rail", async () => {
+        await run.signIn(request, adminContext, owner);
+        await adminPage.goto(`/o/${orgSlug}/tickets/1`);
+        await openRailAssignee(adminPage);
+        await chooseAssignee(
+          adminPage.locator('[data-rail-editor="assignee"]'),
+          "Ada Agent",
+        );
+        await expect(
+          adminPage.locator("[data-assignee-control]").getByRole("status"),
+        ).toHaveText("Assigned to Ada Agent");
+      });
+
+      await test.step("the agent's bell increments live, announces politely and keeps focus", async () => {
+        await expect(bell(agentPage)).toHaveAccessibleName(
+          "Notifications, 1 unread",
+          { timeout: 30_000 },
+        );
+        await expect(bellStatus(agentPage)).toHaveText(/^New alert: .+/);
+        await expect(agentPage.locator("#reply-body-public")).toBeFocused();
+      });
+
+      await test.step("the agent opens the alert and lands on the staff ticket", async () => {
+        const panel = await openBell(agentPage);
+        const row = panel.locator('a[data-unread="true"]').first();
+        await expect(row).toHaveAttribute(
+          "href",
+          new RegExp(`^/o/${orgSlug}/tickets/1(?:[?#]|$)`),
+        );
+        await row.click();
+        await expect(panel).toBeHidden();
+        await expect(bell(agentPage)).toHaveAccessibleName(
+          "Notifications, no unread alerts",
+        );
+      });
+
+      await test.step("the agent replies and the customer's bell arrives live", async () => {
+        // A fresh load carries the ticket version the assignment bumped.
+        await agentPage.goto(`/o/${orgSlug}/tickets/1`);
+        await waitForPageHydration(agentPage);
+        await run.signIn(request, customerContext, customer);
+        await customerPage.goto(`/o/${orgSlug}/tickets/1`);
+        await expect(bell(customerPage)).toHaveAccessibleName(
+          "Notifications, no unread alerts",
+        );
+        // Let the mount query and the Realtime join settle before the reply,
+        // or the arrival could land before the subscription exists.
+        await customerPage.waitForLoadState("networkidle");
+
+        await agentPage
+          .locator("#reply-body-public")
+          .fill("We are looking into the printer.");
+        await agentPage.getByRole("button", { name: "Send reply" }).click();
+        await expect(
+          agentPage.locator("[data-reply-composer-live]").getByRole("status"),
+        ).toHaveText("Reply sent");
+
+        await expect(bell(customerPage)).toHaveAccessibleName(
+          "Notifications, 1 unread",
+          { timeout: 30_000 },
+        );
+        await expect(bellStatus(customerPage)).toHaveText(/^New alert: .+/);
+
+        const panel = await openBell(customerPage);
+        const row = panel.locator('a[data-unread="true"]').first();
+        await row.click();
+        await customerPage.waitForURL((url) =>
+          url.pathname.startsWith(`/o/${orgSlug}/tickets/1`),
+        );
+        await expect(
+          customerPage.getByText("We are looking into the printer."),
+        ).toBeVisible();
+      });
+
+      await test.step("the panel passes an axe scan", async () => {
+        await openBell(customerPage);
+        await expectNoBlockingAxe(customerPage);
+        await customerPage.keyboard.press("Escape");
+        await expect(
+          customerPage.getByRole("dialog", { name: /^Notifications/ }),
+        ).toBeHidden();
+      });
+    } finally {
+      await adminContext.close();
+      await agentContext.close();
+      await customerContext.close();
+    }
+  });
+
+  test("the panel renders unread and read alerts and mark-all clears every dot", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), owner);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const unreadId = await seedNotification(run, {
+      recipientUserId: owner.id,
+      organizationId,
+      ticketId,
+      type: "ticket.assigned",
+    });
+    const readId = await seedNotification(run, {
+      recipientUserId: owner.id,
+      organizationId,
+      ticketId,
+      type: "ticket.reply_public_staff",
+      readAt: new Date().toISOString(),
+    });
+    await page.goto(`/o/${orgSlug}/tickets`);
+    await waitForPageHydration(page);
+
+    await expect(bell(page)).toHaveAccessibleName("Notifications, 1 unread");
+    const panel = await openBell(page);
+
+    await expect(panel.getByText("1 unread")).toBeVisible();
+    await expect(
+      panel.locator(`a[data-notification-id="${unreadId}"]`),
+    ).toHaveAttribute("data-unread", "true");
+    await expect(
+      panel.locator(`a[data-notification-id="${unreadId}"] [data-unread-dot]`),
+    ).toHaveCount(1);
+    await expect(
+      panel.locator(`a[data-notification-id="${readId}"]`),
+    ).toHaveAttribute("data-unread", "false");
+    await expect(
+      panel.locator(`a[data-notification-id="${readId}"] [data-unread-dot]`),
+    ).toHaveCount(0);
+
+    await expectNoBlockingAxe(page);
+
+    await panel.getByRole("button", { name: "Mark all as read" }).click();
+    await expect(panel.locator("[data-unread-dot]")).toHaveCount(0);
+    await expect(panel.getByText("No unread alerts")).toBeVisible();
+    await expect(bell(page)).toHaveAccessibleName(
+      "Notifications, no unread alerts",
+    );
+
+    // The persisted rows agree with the optimistic panel.
+    await expect
+      .poll(async () => {
+        const { rows } = await run.pg.query<{ unread: string }>(
+          `select count(*) as unread from public.notifications
+            where id = any($1::uuid[]) and read_at is null`,
+          [[unreadId, readId]],
+        );
+        return rows[0].unread;
+      })
+      .toBe("0");
+  });
+
+  test("selecting an alert marks it read, closes the panel and keeps the ticket", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), owner);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const id = await seedNotification(run, {
+      recipientUserId: owner.id,
+      organizationId,
+      ticketId,
+      type: "ticket.reply_public_staff",
+    });
+    await page.goto(`/o/${orgSlug}/tickets`);
+    await waitForPageHydration(page);
+
+    const panel = await openBell(page);
+    await panel.locator(`a[data-notification-id="${id}"]`).click();
+    await expect(panel).toBeHidden();
+    await page.waitForURL((url) =>
+      url.pathname.startsWith(`/o/${orgSlug}/tickets/1`),
+    );
+    await expect(bell(page)).toHaveAccessibleName(
+      "Notifications, no unread alerts",
+    );
+
+    await expect
+      .poll(async () => {
+        const { rows } = await run.pg.query<{ read_at: string | null }>(
+          "select read_at from public.notifications where id = $1",
+          [id],
+        );
+        return rows[0].read_at;
+      })
+      .not.toBeNull();
+  });
+
+  test("the phone sheet opens as a full-height dialog with a named close and Escape returns focus", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), owner);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedNotification(run, {
+      recipientUserId: owner.id,
+      organizationId,
+      ticketId,
+      type: "ticket.status_changed",
+    });
+    await page.goto(`/o/${orgSlug}/tickets`);
+    await waitForPageHydration(page);
+
+    await expect(bell(page)).toHaveCSS("width", "44px");
+    const panel = await openBell(page);
+
+    const close = panel.getByRole("button", { name: "Close notifications" });
+    await expect(close).toBeVisible();
+    await expectNoBlockingAxe(page);
+
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(bell(page)).toBeFocused();
+  });
+
+  test("a failed first load shows the retry and recovers", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), owner);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    let blocked = true;
+    await page.route("**/*", async (route) => {
+      const posted = route.request();
+      if (
+        blocked &&
+        posted.method() === "POST" &&
+        posted.headers()["next-action"]
+      ) {
+        await route.abort("failed");
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto(`/o/${orgSlug}/tickets`);
+    await waitForPageHydration(page);
+    const panel = await openBell(page);
+
+    await expect(
+      panel.getByText("Notifications could not be loaded"),
+    ).toBeVisible();
+    await expect(
+      panel.getByText("Your alerts are unchanged. Nothing was lost."),
+    ).toBeVisible();
+    await expectNoBlockingAxe(page);
+
+    blocked = false;
+    await panel.getByRole("button", { name: "Try again" }).click();
+    await expect(panel.getByText("You’re up to date")).toBeVisible();
+  });
+
+  test("the bell is on the organisation picker and mark-all stays inside an organisation", async ({
+    page,
+    request,
+  }) => {
+    // Two organisations keep the picker instead of redirecting into one.
+    const secondOrg = `e2e-${run.id}-notify-second`;
+    await run.seedOrganization({
+      name: `E2E ${run.id} Notify Second`,
+      slug: secondOrg,
+      members: [{ userId: owner.id, role: "owner" }],
+    });
+    await seedNotification(run, {
+      recipientUserId: owner.id,
+      organizationId,
+      ticketId,
+      type: "ticket.assigned",
+    });
+
+    await run.signIn(request, page.context(), owner);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/organisations");
+    await waitForPageHydration(page);
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Choose an organisation" }),
+    ).toBeVisible();
+    await expect(bell(page)).toHaveAccessibleName("Notifications, 1 unread");
+
+    const panel = await openBell(page);
+    await expect(panel.locator("a[data-unread]").first()).toBeVisible();
+    await expect(
+      panel.getByRole("button", { name: "Mark all as read" }),
+    ).toHaveCount(0);
+    await expectNoBlockingAxe(page);
+
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(bell(page)).toBeFocused();
+  });
+
+  test("a verified session on the invite page gets the bell, and a removed member reloads to no data", async ({
+    page,
+    request,
+  }) => {
+    const inviter = await run.createUser("notify-inviter", "Ina Inviter");
+    const inviteOrg = `e2e-${run.id}-notify-invite`;
+    const inviteOrgId = await run.seedOrganization({
+      name: `E2E ${run.id} Notify Invite`,
+      slug: inviteOrg,
+      members: [{ userId: inviter.id, role: "owner" }],
+    });
+    const invitation = await run.seedInvitation({
+      organizationId: inviteOrgId,
+      email: customer.email,
+      role: "customer",
+      invitedBy: inviter.id,
+    });
+    await seedNotification(run, {
+      recipientUserId: customer.id,
+      organizationId,
+      ticketId,
+      type: "ticket.reply_public_staff",
+    });
+
+    await run.signIn(request, page.context(), customer);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await page.goto(`/invite/${invitation.token}`);
+    await waitForPageHydration(page);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: `Join E2E ${run.id} Notify Invite`,
+      }),
+    ).toBeVisible();
+    await expect(bell(page)).toHaveAccessibleName("Notifications, 1 unread");
+    const invitePanel = await openBell(page);
+    await expect(
+      invitePanel.getByRole("button", { name: "Mark all as read" }),
+    ).toHaveCount(0);
+    await expectNoBlockingAxe(page);
+    await page.keyboard.press("Escape");
+
+    // A member who still sees the alert now, but not after removal.
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await waitForPageHydration(page);
+    await expect(bell(page)).toHaveAccessibleName("Notifications, 1 unread");
+    const orgPanel = await openBell(page);
+    await expect(orgPanel.locator("a[data-unread]").first()).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    const membership = await run.pg.query<{ id: string }>(
+      `select id from public.memberships
+        where organization_id = $1 and user_id = $2`,
+      [organizationId, customer.id],
+    );
+    await run.pg.query(
+      "update public.memberships set status = 'removed' where id = $1",
+      [membership.rows[0].id],
+    );
+
+    // The organisation route no longer resolves, and the picker's bell has
+    // nothing to show: the re-query under RLS is authoritative.
+    const response = await page.reload();
+    expect(response?.status()).toBe(404);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "This page does not exist",
+      }),
+    ).toBeVisible();
+
+    await page.goto("/organisations");
+    await waitForPageHydration(page);
+    await expect(bell(page)).toHaveAccessibleName(
+      "Notifications, no unread alerts",
+    );
+    const emptied = await openBell(page);
+    await expect(emptied.getByText("You’re up to date")).toBeVisible();
+    await expect(emptied.locator("a[data-unread]")).toHaveCount(0);
+    await expectNoBlockingAxe(page);
+  });
+});
