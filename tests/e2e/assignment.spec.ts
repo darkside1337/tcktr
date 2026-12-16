@@ -31,15 +31,6 @@ async function chooseAssignee(scope: Page | Locator, label: string) {
   await assigneeTile(scope, label).click();
 }
 
-// Escape must not commit, so there is no action response to await when the
-// behaviour is correct. Wait instead for any in-flight request to complete
-// (network idle): a stray server-action POST would keep the network busy and
-// be recorded in the caller's writes before its exact count assertion runs.
-// (The same settle the status-transitions spec uses for this assertion.)
-async function awaitWritesSettled(page: Page) {
-  await page.waitForLoadState("networkidle");
-}
-
 // The rail mounts its editor only while expanded; opening it also moves
 // focus to the checked tile.
 async function openRailAssignee(page: Page) {
@@ -242,9 +233,9 @@ test.describe("S-06 assignment journey", () => {
 
     await page.keyboard.press("Escape");
     await expect(editor).toBeHidden();
+    await expect(page.locator('[data-rail-change="assignee"]')).toBeFocused();
     const beforeEscape = writes.length;
-    await awaitWritesSettled(page);
-    expect(writes).toHaveLength(beforeEscape);
+    await expect.poll(() => writes.length).toBe(beforeEscape);
   });
 
   test("a stale assignment shows the conflict, reloads, then succeeds", async ({

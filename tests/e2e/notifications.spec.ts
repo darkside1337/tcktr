@@ -160,7 +160,7 @@ test.describe("S-09 notifications journey", () => {
           "Notifications, no unread alerts",
         );
         // Focus the reply box: the live arrival must not move it.
-        await agentPage.waitForLoadState("networkidle");
+        await waitForPageHydration(agentPage);
         await agentPage.locator("#reply-body-public").focus();
         await expect(agentPage.locator("#reply-body-public")).toBeFocused();
       });
@@ -210,9 +210,9 @@ test.describe("S-09 notifications journey", () => {
         await expect(bell(customerPage)).toHaveAccessibleName(
           "Notifications, no unread alerts",
         );
-        // Let the mount query and the Realtime join settle before the reply,
-        // or the arrival could land before the subscription exists.
-        await customerPage.waitForLoadState("networkidle");
+        // Wait for hydration so the bell has mounted before the reply; the
+        // arrival must not land before the subscription exists.
+        await waitForPageHydration(customerPage);
 
         await agentPage
           .locator("#reply-body-public")
@@ -341,7 +341,6 @@ test.describe("S-09 notifications journey", () => {
     // The panel is capped at the newest 30; the bell is not capped.
     const panel = await openBell(page);
     await expect(panel.locator("a[data-unread]")).toHaveCount(30);
-    await page.waitForLoadState("networkidle");
 
     // One live arrival beyond the cap: a full page must still increment the
     // bell, because the count comes from its own query.

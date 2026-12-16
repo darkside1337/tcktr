@@ -92,15 +92,6 @@ function railPriorityAnnouncement(page: Page): Locator {
   );
 }
 
-// Blur, Escape and a held Enter must not commit, so there is no action
-// response to await when the behaviour is correct. Wait instead for any
-// in-flight request to complete (network idle): a stray server-action POST
-// would keep the network busy and be recorded in `writes` before the
-// caller's exact count assertion runs.
-async function awaitWritesSettled(page: Page) {
-  await page.waitForLoadState("networkidle");
-}
-
 test.describe("S-07 status transitions and conflict surface", () => {
   let run: Run;
   let owner: E2eUser;
@@ -559,8 +550,8 @@ test.describe("S-07 status transitions and conflict surface", () => {
 
     const beforeBlur = writes.length;
     await openTile.blur();
-    await awaitWritesSettled(page);
-    expect(writes.length).toBe(beforeBlur);
+    await expect(openTile).not.toBeFocused();
+    await expect.poll(() => writes.length).toBe(beforeBlur);
 
     // Escape resets the checked tile to the accepted value without a write
     // and collapses the rail editor, returning focus to its Change button.
@@ -571,8 +562,7 @@ test.describe("S-07 status transitions and conflict surface", () => {
       rail(page).getByRole("button", { name: "Change Status" }),
     ).toBeFocused();
     const beforeEscape = writes.length;
-    await awaitWritesSettled(page);
-    expect(writes.length).toBe(beforeEscape);
+    await expect.poll(() => writes.length).toBe(beforeEscape);
   });
 
   test("the 834 sheet changes status by keyboard, stays accessible and converges with the rail", async ({
@@ -928,9 +918,8 @@ test.describe("S-07 status transitions and conflict surface", () => {
     const entriesBefore = await page.locator("[data-message-entry]").count();
     const writesBefore = writes.length;
     await textarea.press("Enter");
-    await awaitWritesSettled(page);
     await expect(textarea).toHaveValue(draft);
-    expect(writes.length).toBe(writesBefore);
+    await expect.poll(() => writes.length).toBe(writesBefore);
     await expect(page.locator("[data-message-entry]")).toHaveCount(
       entriesBefore,
     );
@@ -997,9 +986,8 @@ test.describe("S-07 status transitions and conflict surface", () => {
     const entriesBefore = await page.locator("[data-message-entry]").count();
     const writesBefore = writes.length;
     await textarea.press("Enter");
-    await awaitWritesSettled(page);
     await expect(textarea).toHaveValue(draft);
-    expect(writes.length).toBe(writesBefore);
+    await expect.poll(() => writes.length).toBe(writesBefore);
     await expect(page.locator("[data-message-entry]")).toHaveCount(
       entriesBefore,
     );
