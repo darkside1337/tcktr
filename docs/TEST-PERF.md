@@ -11,11 +11,11 @@ Raw junit reports are committed next to this file:
 
 ## Baseline (2026-12-16, branch `chore/test-suite-speed`, from `3959885`)
 
-| Suite | Command | Wall time | Tests | Files |
-| --- | --- | --- | --- | --- |
-| Unit | `pnpm test:unit` | 1.91 s (range 1.9–2.9 s over three runs) | 671 | 44 |
-| Integration | `pnpm test:integration` | 46.18 s (range 46.2–50.0 s over two runs) | 455 | 34 |
-| E2E | `pnpm test:e2e` | 5.9 min (354 s; junit test time 348.2 s) | 159 passed | 23 |
+| Suite       | Command                 | Wall time                                 | Tests      | Files |
+| ----------- | ----------------------- | ----------------------------------------- | ---------- | ----- |
+| Unit        | `pnpm test:unit`        | 1.91 s (range 1.9–2.9 s over three runs)  | 671        | 44    |
+| Integration | `pnpm test:integration` | 46.18 s (range 46.2–50.0 s over two runs) | 455        | 34    |
+| E2E         | `pnpm test:e2e`         | 5.9 min (354 s; junit test time 348.2 s)  | 159 passed | 23    |
 
 E2E ran at `workers: 1`, `fullyParallel: false`, `retries: 0` against `next dev`.
 
@@ -100,12 +100,12 @@ resolved from the dev server-reference manifest, the same technique
 `tests/support/server-actions.ts` uses); nothing in the product changed. Time
 was measured from navigation start to 300 ms of network quiet.
 
-| Route | normal (median) | blocked (median) | delta |
-| --- | --- | --- | --- |
-| `/tickets` | 829 ms | 812 ms | +17 ms |
-| `/tickets/1` | 789 ms | 810 ms | −21 ms |
-| `/settings` | 694 ms | 753 ms | −59 ms |
-| `/invitations` | 743 ms | 778 ms | −35 ms |
+| Route          | normal (median) | blocked (median) | delta  |
+| -------------- | --------------- | ---------------- | ------ |
+| `/tickets`     | 829 ms          | 812 ms           | +17 ms |
+| `/tickets/1`   | 789 ms          | 810 ms           | −21 ms |
+| `/settings`    | 694 ms          | 753 ms           | −59 ms |
+| `/invitations` | 743 ms          | 778 ms           | −35 ms |
 
 Conclusion: blocking the bell's refreshes shows no measurable page-load cost;
 the deltas flip sign and sit inside noise. The earlier static estimate that the
@@ -113,13 +113,46 @@ bell costs 20–90 s across the suite is **not confirmed** by this measurement.
 The websocket join was left connected in both conditions, so this measures the
 refresh queries, not the Realtime join.
 
+## Phase 2 before/after
+
+Measured on the same developer machine after steps 13–14. Baselines are from
+the table above; integration was additionally measured at 42.21 s (456 tests)
+before step 13. CI-capable figures are marked unmeasured rather than estimated.
+
+| Suite       | Condition                                 | Before                                    | After                                               | Tests            |
+| ----------- | ----------------------------------------- | ----------------------------------------- | --------------------------------------------------- | ---------------- |
+| Unit        | `pnpm test:unit`                          | 1.91 s (range 1.9–2.9 s)                  | 1.73 s duration (2.01 s wall)                       | 671 passed       |
+| Integration | `pnpm test:integration`                   | 46.18 s baseline (42.21 s before step 13) | 39.4 s median (38.7–40.5 s over three runs)         | 456 passed       |
+| E2E         | `CI=1 pnpm test:e2e` (workers 2)          | 5.9 min at workers 1 (354 s)              | 3.5 min median (211.4–214.6 s over three soak runs) | 159 passed each  |
+| E2E         | `pnpm test:e2e` local default (workers 4) | unmeasured                                | one run flaked: 158 passed, 1 failed (209.4 s)      | see Unresolved 5 |
+| E2E         | CI runner (4 vCPU)                        | unmeasured                                | unmeasured                                          | unmeasured       |
+
+## E2E soak results
+
+Three consecutive full `CI=1 pnpm test:e2e` runs with `fullyParallel: false`,
+`retries: 0` and workers 2: 159/159 passed in 214.59 s, 211.41 s and
+212.54 s. Zero failures and zero auth rate-limit errors. The auth service
+confirmed the raised local limit (`GOTRUE_RATE_LIMIT_OTP=300`, mapped from
+`sign_in_sign_ups`).
+
+## Realtime replication-slot check after `db:reset`
+
+Before reset, `pg_replication_slots` had two active slots
+(`supabase_realtime_messages_replication_slot_` and
+`supabase_realtime_replication_slot_`). After `pnpm db:reset` it had zero
+slots; `realtime.integration.test.ts` still passed (6 tests, 16.48 s) and
+recreated both slots during the run. There was no stale-slot blocker.
+
 ## Unresolved
 
 1. E2E wall time comes from a single run; run-to-run variance is unmeasured.
 2. The bell's cost is below noise at page-load level; any remaining cost (Realtime
    join, re-render after `SUBSCRIBED`, contention at higher worker counts) is
    unmeasured.
-3. No CI timing exists yet; CI figures will be added when a workflow run is
-   available.
-4. The Realtime integration file dominates the integration suite (~18 s of
-   32 s test time); planned work is in the audit plan, not yet applied.
+3. No CI timing exists yet; CI figures (including 4-vCPU runner timings) will be
+   added when a workflow run is available.
+4. The Realtime integration file dominates the integration suite (~16 s of
+   ~39 s test time); planned work is in the audit plan, not yet applied.
+5. One extra local-default (workers 4) e2e run flaked once on `ECONNRESET`
+   from `next dev` during `POST /api/test/session`; the worker count was not
+   lowered. The three required `CI=1` soak runs at workers 2 passed cleanly.
