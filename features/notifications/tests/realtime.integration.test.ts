@@ -1,11 +1,14 @@
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createIntegrationRun,
   type AuthenticatedTestUser,
 } from "../../../tests/support/integration-run";
-import { notificationsRealtimeTopic } from "../realtime";
+import {
+  notificationsRealtimeFilter,
+  notificationsRealtimeTopic,
+} from "../realtime";
 
 // Spike C (Realtime half) for S-09. Local-only evidence for the
 // supabase_realtime publication, two-user delivery through the browser-shaped
@@ -124,7 +127,7 @@ async function subscribeToNotifications(
       event: "INSERT",
       schema: "public",
       table: "notifications",
-      filter: `recipient_user_id=eq.${userId}`,
+      filter: notificationsRealtimeFilter(userId),
     },
     (payload) => {
       events.push(payload as unknown as PostgresChangeEvent);
@@ -149,20 +152,6 @@ async function subscribeToNotifications(
   });
 
   return { channel, events, status };
-}
-
-async function waitFor(
-  predicate: () => boolean,
-  timeoutMs = 15000,
-): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (predicate()) {
-      return true;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  return predicate();
 }
 
 function settle(ms = 1500): Promise<void> {
@@ -254,12 +243,18 @@ describe("Spike C Realtime half", () => {
       expect(bobProbe.status).toBe("SUBSCRIBED");
 
       const toAlice = await insertNotification(alice.id);
-      expect(await waitFor(() => aliceProbe.events.length > 0)).toBe(true);
+      await vi.waitFor(
+        () => expect(aliceProbe.events.length).toBeGreaterThan(0),
+        { timeout: 15_000, interval: 100 },
+      );
       await settle();
       expect(bobProbe.events).toHaveLength(0);
 
       const toBob = await insertNotification(bob.id);
-      expect(await waitFor(() => bobProbe.events.length > 0)).toBe(true);
+      await vi.waitFor(
+        () => expect(bobProbe.events.length).toBeGreaterThan(0),
+        { timeout: 15_000, interval: 100 },
+      );
       await settle();
       expect(aliceProbe.events).toHaveLength(1);
 
@@ -328,7 +323,10 @@ describe("Spike C Realtime half", () => {
     });
     expect(first.status).toBe("SUBSCRIBED");
     const seen = await insertNotification(alice.id);
-    expect(await waitFor(() => first.events.length > 0)).toBe(true);
+    await vi.waitFor(() => expect(first.events.length).toBeGreaterThan(0), {
+      timeout: 15_000,
+      interval: 100,
+    });
     await first.channel.unsubscribe();
 
     // Written while no channel is connected. Whether the WAL event still
@@ -370,7 +368,10 @@ describe("Spike C Realtime half", () => {
     try {
       expect(probe.status).toBe("SUBSCRIBED");
       await insertNotification(alice.id);
-      expect(await waitFor(() => probe.events.length > 0)).toBe(true);
+      await vi.waitFor(() => expect(probe.events.length).toBeGreaterThan(0), {
+        timeout: 15_000,
+        interval: 100,
+      });
     } finally {
       await probe.channel.unsubscribe();
     }
