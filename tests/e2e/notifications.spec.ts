@@ -39,6 +39,41 @@ async function seedNotification(
   return id;
 }
 
+async function seedNotifications(
+  run: Run,
+  seeds: NotificationSeed[],
+): Promise<string[]> {
+  const rows = seeds.map((seed) => ({
+    id: randomUUID(),
+    ...seed,
+  }));
+  const placeholders = rows
+    .map((_, index) => {
+      const offset = index * 7;
+      return `($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}::jsonb, $${offset + 7})`;
+    })
+    .join(", ");
+  const values = rows.flatMap((row) => [
+    row.id,
+    row.recipientUserId,
+    row.organizationId,
+    row.ticketId,
+    row.type,
+    JSON.stringify({ ticketId: row.ticketId, eventId: randomUUID() }),
+    row.readAt ?? null,
+  ]);
+  await run.pg.query(
+    `insert into public.notifications
+       (id, recipient_user_id, organization_id, ticket_id, type, payload, read_at)
+     values ${placeholders}`,
+    values,
+  );
+  for (const row of rows) {
+    run.track("notifications", row.id);
+  }
+  return rows.map((row) => row.id);
+}
+
 function bell(page: Page): Locator {
   // The accessible name carries the count: "Notifications, 3 unread".
   return page.getByRole("button", { name: /^Notifications/ });
@@ -325,15 +360,17 @@ test.describe("S-09 notifications journey", () => {
 
     // Fill the newest page with read alerts: no short page can prove the
     // user-global total, so the bell must reconcile from its own count query.
-    for (let index = 0; index < 30; index += 1) {
-      await seedNotification(run, {
+    const readAt = new Date().toISOString();
+    await seedNotifications(
+      run,
+      Array.from({ length: 30 }, () => ({
         recipientUserId: owner.id,
         organizationId,
         ticketId,
         type: "ticket.assigned",
-        readAt: new Date().toISOString(),
-      });
-    }
+        readAt,
+      })),
+    );
 
     await page.goto(`/o/${orgSlug}/tickets`);
     await waitForPageHydration(page);
