@@ -605,32 +605,16 @@ export async function assignTicketInTransaction(
     throw new ConflictError("Ticket version conflict");
   }
 
-  const auditRows = await tx.execute<{ id: string }>(
-    sql`
-    insert into public.audit_events
-      (organization_id, ticket_id, actor_user_id, actor_type, entity_type,
-       entity_id, event_type, payload)
-    values (
-      ${organizationId},
-      ${ticketId},
-      ${userId},
-      'user',
-      'ticket',
-      ${ticketId},
-      ${targetUserId === null ? "ticket.unassigned" : "ticket.assigned"},
-      jsonb_build_object(
-        'from_assignee_user_id', ${currentAssignee}::uuid,
-        'to_assignee_user_id', ${targetUserId}::uuid
-      )
-    )
-    returning id
-  `,
-    "objects",
-  );
-  const eventId = auditRows[0]?.id;
-  if (!eventId) {
-    throw new Error("assignment audit insert returned no row");
-  }
+  const eventId = await insertTicketAuditEvent(tx, {
+    organizationId,
+    ticketId,
+    actorUserId: userId,
+    eventType: targetUserId === null ? "ticket.unassigned" : "ticket.assigned",
+    payload: sql`jsonb_build_object(
+      'from_assignee_user_id', ${currentAssignee}::uuid,
+      'to_assignee_user_id', ${targetUserId}::uuid
+    )`,
+  });
 
   // Unassigning has no matrix row; only a real assignment fans out, and P-4
   // itself drops a self-assignment.
