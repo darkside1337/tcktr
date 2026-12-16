@@ -19,6 +19,8 @@ type AppHeaderProps = {
   userName?: string;
   // The rail, rendered by the layout, shown inside the phone navigation sheet.
   navigation: React.ReactNode;
+  // S-09's live bell, composed by the layout that read the unread count.
+  notificationBell?: React.ReactNode;
 };
 
 // The reverse lockup is white and disappears on the light canvas, so light
@@ -53,6 +55,7 @@ export function AppHeader({
   userEmail,
   userName,
   navigation,
+  notificationBell,
 }: AppHeaderProps) {
   return (
     <header className="flex h-14 w-full shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-4 max-md:gap-1.5">
@@ -107,7 +110,11 @@ export function AppHeader({
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
-        <HeaderActions userEmail={userEmail} userName={userName} />
+        <HeaderActions
+          userEmail={userEmail}
+          userName={userName}
+          notificationBell={notificationBell}
+        />
       </div>
     </header>
   );

@@ -4,6 +4,7 @@ import { TcktrLogo } from "./tcktr-logo";
 type AuthShellProps = {
   width?: "card" | "state";
   skipLabel?: string;
+  actions?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
   className?: string;
@@ -12,6 +13,7 @@ type AuthShellProps = {
 export function AuthShell({
   width = "card",
   skipLabel = "Skip to sign-in",
+  actions,
   children,
   footer,
   className,
@@ -19,7 +21,7 @@ export function AuthShell({
   return (
     <main
       className={cn(
-        "flex min-h-svh w-full flex-col bg-background px-4 py-8 text-foreground md:px-6 md:py-12",
+        "relative flex min-h-svh w-full flex-col bg-background px-4 py-8 text-foreground md:px-6 md:py-12",
         className,
       )}
     >
@@ -29,6 +31,11 @@ export function AuthShell({
       >
         {skipLabel}
       </a>
+      {actions ? (
+        <div className="absolute top-4 right-4 z-10 flex items-center gap-1 md:top-6 md:right-6">
+          {actions}
+        </div>
+      ) : null}
       <div
         className={cn(
           "m-auto flex w-full flex-col gap-6",

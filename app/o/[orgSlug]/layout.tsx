@@ -3,6 +3,8 @@ import { AppHeader } from "../../../components/shared/app-header";
 import { CustomerHeader } from "../../../components/shared/customer-header";
 import { HeaderActions } from "../../../components/shared/header-actions";
 import { SidebarNav } from "../../../components/shared/sidebar-nav";
+import { NotificationBell } from "../../../features/notifications/components/notification-bell";
+import { getUnreadCount } from "../../../features/notifications/queries";
 import { getVerifiedClaims, getVerifiedUser } from "../../../lib/auth/server";
 import {
   isAdministratorRole,
@@ -31,10 +33,12 @@ export default async function OrganizationLayout({
     redirect(`/login?next=${next}`);
   }
 
-  // The membership lookup and the Auth user read are independent.
-  const [resolved, user] = await Promise.all([
+  // The membership lookup, the Auth user read and the bell's count are
+  // independent. The count is user-global; RLS decides what it can see.
+  const [resolved, user, unreadCount] = await Promise.all([
     resolveOrganization(orgSlug),
     getVerifiedUser(),
+    getUnreadCount(),
   ]);
 
   if (!resolved) {
@@ -54,6 +58,15 @@ export default async function OrganizationLayout({
   const userName = typeof fullName === "string" ? fullName : undefined;
   const organizationSlug = resolved.organization.slug;
   const roleLabel = ROLE_LABELS[resolved.membership.role];
+  // Mark-all is organisation-scoped, so the bell carries this organisation
+  // only inside its route; the count and the list stay user-global.
+  const notificationBell = (
+    <NotificationBell
+      userId={claims.sub}
+      initialUnreadCount={unreadCount}
+      organizationId={resolved.organization.id}
+    />
+  );
 
   if (isCustomer) {
     return (
@@ -70,6 +83,7 @@ export default async function OrganizationLayout({
           roleLabel={roleLabel}
           userEmail={user?.email ?? ""}
           userName={userName}
+          notificationBell={notificationBell}
         />
         <main
           id="main-content"
@@ -97,6 +111,7 @@ export default async function OrganizationLayout({
         roleLabel={roleLabel}
         userEmail={user?.email ?? ""}
         userName={userName}
+        notificationBell={notificationBell}
         navigation={
           <SidebarNav
             organizationSlug={organizationSlug}
