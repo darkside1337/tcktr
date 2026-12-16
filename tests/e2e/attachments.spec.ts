@@ -568,9 +568,13 @@ test.describe("S-08 attachment journeys", () => {
     await page.goto(`/o/${orgSlug}/tickets/new`);
 
     const uploadRoute = /\/storage\/v1\/object\/attachments\//;
+    let releaseUpload!: () => void;
+    const uploadHeld = new Promise<void>((resolve) => {
+      releaseUpload = resolve;
+    });
     await page.route(uploadRoute, async (route) => {
       if (route.request().method() === "POST") {
-        await new Promise((resolve) => setTimeout(resolve, 2_500));
+        await uploadHeld;
       }
       await route.continue();
     });
@@ -585,6 +589,7 @@ test.describe("S-08 attachment journeys", () => {
       "uploading",
     );
 
+    releaseUpload();
     await expect(attachmentRow(page, "note.txt")).toContainText("Uploaded");
     await page.unroute(uploadRoute);
   });

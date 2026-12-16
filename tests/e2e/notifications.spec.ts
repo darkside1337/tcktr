@@ -79,7 +79,6 @@ async function chooseAssignee(scope: Page | Locator, label: string) {
 test.describe("S-09 notifications journey", () => {
   let run: Run;
   let owner: E2eUser;
-  let agent: E2eUser;
   let customer: E2eUser;
   let orgSlug: string;
   let orgName: string;
@@ -89,7 +88,6 @@ test.describe("S-09 notifications journey", () => {
   test.beforeEach(async ({ run: fixture }) => {
     run = fixture;
     owner = await run.createUser("notify-owner", "Omar Owner");
-    agent = await run.createUser("notify-agent", "Ada Agent");
     customer = await run.createUser("notify-customer", "Cara Customer");
 
     orgSlug = `e2e-${run.id}-notify`;
@@ -99,7 +97,6 @@ test.describe("S-09 notifications journey", () => {
       slug: orgSlug,
       members: [
         { userId: owner.id, role: "owner" },
-        { userId: agent.id, role: "agent" },
         { userId: customer.id, role: "customer" },
       ],
     });
@@ -128,6 +125,15 @@ test.describe("S-09 notifications journey", () => {
 
     const baseURL = process.env.NEXT_PUBLIC_APP_URL;
     expect(baseURL).toBeTruthy();
+
+    const agent = await run.createUser("notify-agent", "Ada Agent");
+    const membership = await run.pg.query<{ id: string }>(
+      `insert into public.memberships (organization_id, user_id, role, status)
+       values ($1, $2, $3, $4)
+       returning id`,
+      [organizationId, agent.id, "agent", "active"],
+    );
+    run.track("memberships", membership.rows[0].id);
 
     const adminContext = await browser.newContext({ baseURL });
     const agentContext = await browser.newContext({ baseURL });

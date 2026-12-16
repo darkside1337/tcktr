@@ -332,9 +332,13 @@ test.describe("P-06 invitation acceptance", () => {
         await recordJoinedConfirmation(inviteePage, `You've joined ${orgName}`);
 
         // Hold the Server Action so the accepting state is observable.
+        let releaseAccept!: () => void;
+        const acceptHeld = new Promise<void>((resolve) => {
+          releaseAccept = resolve;
+        });
         await inviteePage.route(/\/invite\/[^/]+$/, async (route) => {
           if (route.request().method() === "POST") {
-            await new Promise((resolve) => setTimeout(resolve, 800));
+            await acceptHeld;
           }
           await route.continue();
         });
@@ -355,6 +359,7 @@ test.describe("P-06 invitation acceptance", () => {
         ).toBeEnabled();
         await expect(facts.getByText(orgName, { exact: true })).toBeVisible();
 
+        releaseAccept();
         await expect(inviteePage).toHaveURL(
           new RegExp(`/o/${orgSlug}/tickets`),
         );

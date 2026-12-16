@@ -1,23 +1,8 @@
 import { expectNoBlockingAxe } from "../support/axe";
 import { box, settle } from "../support/geometry";
-import { expect, test, type E2eUser, type Run } from "../support/run";
+import { expect, test } from "../support/run";
 
 test.describe("mobile smoke", () => {
-  let run: Run;
-  let owner: E2eUser;
-  let orgSlug: string;
-
-  test.beforeEach(async ({ run: fixture }) => {
-    run = fixture;
-    owner = await run.createUser("mobile-owner", "Mobile Owner");
-    orgSlug = `e2e-${run.id}-mobile`;
-    await run.seedOrganization({
-      name: `E2E ${run.id} Mobile`,
-      slug: orgSlug,
-      members: [{ userId: owner.id, role: "owner" }],
-    });
-  });
-
   test("signed out /login is touch-sized and axe clean", async ({ page }) => {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     expect(supabaseUrl).toBeTruthy();
@@ -49,7 +34,15 @@ test.describe("mobile smoke", () => {
   test("signed in, the phone chrome opens both sheets and returns focus", async ({
     page,
     request,
+    run,
   }) => {
+    const owner = await run.createUser("mobile-owner", "Mobile Owner");
+    const orgSlug = `e2e-${run.id}-mobile`;
+    await run.seedOrganization({
+      name: `E2E ${run.id} Mobile`,
+      slug: orgSlug,
+      members: [{ userId: owner.id, role: "owner" }],
+    });
     await run.signIn(request, page.context(), owner);
     const response = await page.goto(`/o/${orgSlug}/tickets`);
     expect(response?.status()).toBe(200);
