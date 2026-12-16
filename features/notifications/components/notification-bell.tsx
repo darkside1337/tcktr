@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Bell, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "../../../components/ui/button";
@@ -18,6 +18,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "../../../components/ui/sheet";
+import { useCompactViewport } from "../../../components/shared/use-compact-viewport";
 import { NotificationPanel } from "./notification-panel";
 import { useNotifications } from "./use-notifications";
 
@@ -32,30 +33,6 @@ type NotificationBellProps = {
 // Presentation follows the viewport: a 380px popover at tablet and desktop
 // widths and a full-height sheet below 768px. The same panel content renders
 // in both shells. The trigger is owned here; the shell never sees the hook.
-function useCompactSheet(closeSheet: () => void) {
-  const [compact, setCompact] = useState(false);
-  const settled = useRef(false);
-
-  useEffect(() => {
-    const query = window.matchMedia("(max-width: 767px)");
-    const update = () => {
-      setCompact(query.matches);
-      // The first update only reveals the real viewport after hydration, so a
-      // panel opened in that window keeps its open state. Later crossings
-      // close it, so an open popover cannot reappear as a sheet.
-      if (settled.current) {
-        closeSheet();
-      }
-      settled.current = true;
-    };
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, [closeSheet]);
-
-  return compact;
-}
-
 export function NotificationBell({
   userId,
   initialUnreadCount,
@@ -64,7 +41,7 @@ export function NotificationBell({
 }: NotificationBellProps) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
-  const compact = useCompactSheet(close);
+  const compact = useCompactViewport(close);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const {
