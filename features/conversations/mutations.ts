@@ -28,6 +28,7 @@ import {
 } from "../attachments/mutations";
 import { getMessageAttachmentSummaries } from "../attachments/queries";
 import type { AttachmentSummary } from "../attachments/schemas";
+import { fanOutTicketNotifications } from "../notifications/mutations";
 
 export type PostedReply = { message: ThreadMessage; reopened: boolean };
 
@@ -312,6 +313,16 @@ export async function insertReply(
            and id = ${ticketId}
       `);
     }
+
+    // The reply is the only notification for a reopening reply: the status
+    // audit above is a side effect and never gets status fan-out.
+    await fanOutTicketNotifications(tx, {
+      ticketId,
+      kind: isStaff
+        ? "ticket.reply_public_staff"
+        : "ticket.reply_public_customer",
+      eventId: message.id,
+    });
   }
 
   const attachmentsByMessage =

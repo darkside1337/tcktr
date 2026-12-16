@@ -10,8 +10,10 @@ export const NOTIFICATION_KINDS = [
 
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
-// The active members a fan-out can address. A null member is inactive,
-// suspended, removed or deleted and is skipped.
+// The active members a fan-out can address. A null customer is inactive,
+// suspended, removed or deleted and is skipped. The assignee is the ticket's
+// raw assignee even when inactive: a ticket assigned to a suspended member is
+// not "unassigned", so the all-staff branch never applies to it.
 export type NotificationAudience = {
   customerUserId: string | null;
   assigneeUserId: string | null;
@@ -51,8 +53,71 @@ export function resolveRecipients(
   audience: NotificationAudience,
   actorUserId: string,
 ): string[] {
-  void kind;
-  void audience;
-  void actorUserId;
-  throw new Error("not implemented");
+  const row = MATRIX[kind];
+  const recipients = new Set<string>();
+  const activeStaff = new Set(audience.activeStaffUserIds);
+
+  for (const recipientClass of row.recipients) {
+    if (recipientClass === "customer") {
+      if (audience.customerUserId !== null) {
+        recipients.add(audience.customerUserId);
+      }
+    } else if (recipientClass === "assignee") {
+      if (
+        audience.assigneeUserId !== null &&
+        activeStaff.has(audience.assigneeUserId)
+      ) {
+        recipients.add(audience.assigneeUserId);
+      }
+    } else if (audience.assigneeUserId === null) {
+      // The unassigned branch addresses every active staff member; an
+      // assignee who is merely inactive still counts as assigned.
+      for (const staffUserId of activeStaff) {
+        recipients.add(staffUserId);
+      }
+    }
+  }
+
+  if (row.excludesActor) {
+    recipients.delete(actorUserId);
+  }
+
+  return [...recipients].sort();
+}
+
+// Visible copy is derived server-side from the row's type and ticket number;
+// FLOWS P-18 owns the rendered wording. An unknown historical type falls back
+// to a generic line instead of leaking the raw column.
+export function notificationTitle(
+  type: string,
+  ticketNumber: number | null,
+): string {
+  const reference = ticketNumber === null ? null : `TCK-${ticketNumber}`;
+
+  switch (type) {
+    case "ticket.assigned":
+      return reference
+        ? `You were assigned ${reference}`
+        : "You were assigned a ticket";
+    case "ticket.reply_public_customer":
+    case "ticket.reply_public_staff":
+      return reference ? `New reply on ${reference}` : "New reply";
+    case "ticket.status_changed":
+      return reference
+        ? `Status changed on ${reference}`
+        : "Ticket status changed";
+    default:
+      return reference ? `Update on ${reference}` : "You have a new alert";
+  }
+}
+
+// One canonical ticket route; the page chooses the staff or customer view by
+// role. Org-level rows (no ticket) fall back to the organisation root.
+export function notificationHref(
+  organizationSlug: string,
+  ticketNumber: number | null,
+): string {
+  return ticketNumber === null
+    ? `/o/${organizationSlug}`
+    : `/o/${organizationSlug}/tickets/${ticketNumber}`;
 }

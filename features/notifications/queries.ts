@@ -1,5 +1,9 @@
 import "server-only";
 
+import { sql } from "drizzle-orm";
+import { getVerifiedClaims } from "../../lib/auth/server";
+import { withUserTransaction } from "../../lib/db/with-user-transaction";
+import { notificationHref, notificationTitle } from "./domain";
 import type { ListNotificationsInput } from "./schemas";
 
 // One alert as P-18 renders it. `type` is the row column: new rows use
@@ -15,14 +19,71 @@ export type NotificationDto = {
   readAt: string | null;
 };
 
+type NotificationRow = {
+  id: string;
+  type: string;
+  organization_name: string;
+  organization_slug: string;
+  ticket_number: number | null;
+  created_at: Date | string;
+  read_at: Date | string | null;
+};
+
 // Newest first, under the caller's RLS; `before` is a keyset cursor.
 export async function listNotifications(
   input: ListNotificationsInput,
 ): Promise<NotificationDto[]> {
-  void input;
-  throw new Error("not implemented");
+  const claims = await getVerifiedClaims();
+  if (!claims) {
+    return [];
+  }
+
+  const before = input.before ?? null;
+  const rows = await withUserTransaction(claims, (tx) =>
+    tx.execute<NotificationRow>(
+      sql`select n.id, n.type, n.created_at, n.read_at,
+                 o.name as organization_name, o.slug as organization_slug,
+                 t.number as ticket_number
+            from public.notifications n
+            join public.organizations o on o.id = n.organization_id
+            left join public.tickets t on t.id = n.ticket_id
+           where ${
+             before === null
+               ? sql`true`
+               : sql`(n.created_at, n.id) <
+                     (${before.createdAt}::timestamptz, ${before.id}::uuid)`
+           }
+           order by n.created_at desc, n.id desc
+           limit ${input.limit}`,
+      "objects",
+    ),
+  );
+
+  return rows.map((row) => ({
+    id: row.id,
+    type: row.type,
+    title: notificationTitle(row.type, row.ticket_number),
+    organizationName: row.organization_name,
+    ticketNumber: row.ticket_number,
+    href: notificationHref(row.organization_slug, row.ticket_number),
+    createdAt: new Date(row.created_at).toISOString(),
+    readAt: row.read_at === null ? null : new Date(row.read_at).toISOString(),
+  }));
 }
 
 export async function getUnreadCount(): Promise<number> {
-  throw new Error("not implemented");
+  const claims = await getVerifiedClaims();
+  if (!claims) {
+    return 0;
+  }
+
+  const rows = await withUserTransaction(claims, (tx) =>
+    tx.execute<{ total: number }>(
+      sql`select count(*)::int as total
+            from public.notifications
+           where read_at is null`,
+      "objects",
+    ),
+  );
+  return rows[0]?.total ?? 0;
 }

@@ -1,23 +1,71 @@
 "use server";
 
-import type { NotificationDto } from "./queries";
-import type { ListNotificationsInput } from "./schemas";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireUser } from "../../lib/auth/server";
+import { UnauthenticatedError } from "../../lib/observability/errors";
+import { markAllNotificationsRead, markNotificationRead } from "./mutations";
+import { listNotifications, type NotificationDto } from "./queries";
+import {
+  listNotificationsInputSchema,
+  notificationIdSchema,
+  type ListNotificationsInput,
+} from "./schemas";
+
+const SESSION_EXPIRED_NOTICE =
+  "Your session has expired. Sign in again and try again.";
+
+// Input is parsed before any session lookup. The action signatures carry the
+// plain value, so a missing session surfaces as the standard notice error.
+async function requireSession(): Promise<void> {
+  try {
+    await requireUser();
+  } catch (error) {
+    if (error instanceof UnauthenticatedError) {
+      throw new UnauthenticatedError(SESSION_EXPIRED_NOTICE);
+    }
+    throw error;
+  }
+}
 
 export async function listNotificationsAction(
   input: ListNotificationsInput,
 ): Promise<NotificationDto[]> {
-  void input;
-  throw new Error("not implemented");
+  const parsed = listNotificationsInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return [];
+  }
+
+  await requireSession();
+  return listNotifications(parsed.data);
 }
 
 export async function markNotificationReadAction(id: string): Promise<boolean> {
-  void id;
-  throw new Error("not implemented");
+  const parsed = notificationIdSchema.safeParse(id);
+  if (!parsed.success) {
+    return false;
+  }
+
+  await requireSession();
+  const changed = await markNotificationRead(parsed.data);
+  if (changed) {
+    revalidatePath("/", "layout");
+  }
+  return changed;
 }
 
 export async function markAllNotificationsReadAction(
   organizationId: string,
 ): Promise<number> {
-  void organizationId;
-  throw new Error("not implemented");
+  const parsed = z.uuid().safeParse(organizationId);
+  if (!parsed.success) {
+    return 0;
+  }
+
+  await requireSession();
+  const marked = await markAllNotificationsRead(parsed.data);
+  if (marked > 0) {
+    revalidatePath("/", "layout");
+  }
+  return marked;
 }

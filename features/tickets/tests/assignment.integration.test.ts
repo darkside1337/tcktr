@@ -508,8 +508,11 @@ describe("assignment feature operation", () => {
           },
         },
       ]);
-      // Temporary: S-09 owns notification fan-out, so assignment writes none.
-      expect(await notificationCount(ticketId)).toBe(0);
+      // S-09: assignment notifies the new assignee, never the actor, so a
+      // self-assignment writes zero.
+      expect(await notificationCount(ticketId)).toBe(
+        targetId === ids.adminA ? 0 : 1,
+      );
     },
   );
 
@@ -539,8 +542,8 @@ describe("assignment feature operation", () => {
         to_assignee_user_id: ids.agentB,
       },
     });
-    // Temporary: S-09 owns notification fan-out, so assignment writes none.
-    expect(await notificationCount(ids.ticketReassign)).toBe(0);
+    // S-09: the new assignee is notified; the previous one is not.
+    expect(await notificationCount(ids.ticketReassign)).toBe(1);
   });
 
   it("unassigns with exactly one unassigned event and a JSON null target", async () => {
@@ -565,7 +568,7 @@ describe("assignment feature operation", () => {
         to_assignee_user_id: null,
       },
     });
-    // Temporary: S-09 owns notification fan-out, so assignment writes none.
+    // S-09: unassigning has no matrix row.
     expect(await notificationCount(ids.ticketUnassign)).toBe(0);
   });
 
@@ -620,6 +623,8 @@ describe("assignment feature operation", () => {
         },
       }),
     ]);
+    // S-09: the actor never receives their own assignment notification.
+    expect(await notificationCount(ids.ticketAgentSelf)).toBe(0);
 
     const unassigned = await assignTicket(
       claimsFor(ids.agentA),
@@ -642,6 +647,7 @@ describe("assignment feature operation", () => {
         },
       }),
     ]);
+    expect(await notificationCount(ids.ticketAgentUnassignSelf)).toBe(0);
   });
 });
 

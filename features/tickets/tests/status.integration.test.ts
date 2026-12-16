@@ -381,13 +381,29 @@ async function messageCount(ticketId: string): Promise<number> {
   return Number(result.rows[0].total);
 }
 
-// S-09/P-4 owns notification fan-out; zero rows is a temporary limit.
+// S-09 fan-out: notifications are written in the triggering transaction.
 async function notificationCount(ticketId: string): Promise<number> {
   const result = await postgres.query<{ total: string }>(
     "select count(*)::text as total from public.notifications where ticket_id = $1",
     [ticketId],
   );
   return Number(result.rows[0].total);
+}
+
+async function notificationTypeCounts(
+  ticketId: string,
+): Promise<Record<string, number>> {
+  const result = await postgres.query<{ type: string; total: string }>(
+    `select type, count(*)::text as total
+       from public.notifications
+      where ticket_id = $1
+      group by type
+      order by type`,
+    [ticketId],
+  );
+  return Object.fromEntries(
+    result.rows.map((row) => [row.type, Number(row.total)]),
+  );
 }
 
 function statusInput(status: Status, version: number) {
@@ -455,7 +471,9 @@ describe("updateTicket approved staff transitions", () => {
           created_at: expect.any(Date),
         },
       ]);
-      expect(await notificationCount(ticketId)).toBe(0);
+      // S-09: the customer is the only matrix recipient of a status change on
+      // this unassigned ticket (the actor is staff, not the customer).
+      expect(await notificationCount(ticketId)).toBe(1);
     },
   );
 });
@@ -720,6 +738,8 @@ describe("updateTicket priority behavior", () => {
             created_at: expect.any(Date),
           },
         ]);
+        // Permanent: SPEC §13 has no priority row, so a priority change
+        // notifies nobody (S-09 confirmed decision 1).
         expect(await notificationCount(ticketId)).toBe(0);
       }
     },
@@ -742,6 +762,7 @@ describe("updateTicket priority behavior", () => {
     });
     expect(await ticketState(ids.ticketOpen)).toEqual(before);
     expect(await auditRowsFor(ids.ticketOpen)).toHaveLength(0);
+    // Permanent: no priority row exists in the matrix.
     expect(await notificationCount(ids.ticketOpen)).toBe(0);
   });
 
@@ -866,7 +887,12 @@ describe("reply-driven customer reopen guard", () => {
           created_at: expect.any(Date),
         },
       ]);
-      expect(await notificationCount(ticketId)).toBe(0);
+      // S-09: the reply notifies staff (the ticket is unassigned, so every
+      // active staff member), and the reopen's status side effect adds no
+      // second, status-kind notification.
+      expect(await notificationTypeCounts(ticketId)).toEqual({
+        "ticket.reply_public_customer": 3,
+      });
     },
   );
 
@@ -1113,7 +1139,9 @@ describe("updateTicket concurrency and atomicity", () => {
         event_type: "ticket.status_changed",
         payload: { from_status: "open", to_status: winner.status },
       });
-      expect(await notificationCount(ids.ticketRace)).toBe(0);
+      // S-09: the winning status change notifies the customer (the ticket is
+      // unassigned in this fixture).
+      expect(await notificationCount(ids.ticketRace)).toBe(1);
     } finally {
       await Promise.all(pools.map((pool) => pool.end()));
     }

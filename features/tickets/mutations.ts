@@ -49,6 +49,7 @@ import {
 } from "../attachments/mutations";
 import { getMessageAttachmentSummaries } from "../attachments/queries";
 import type { AttachmentSummary } from "../attachments/schemas";
+import { fanOutTicketNotifications } from "../notifications/mutations";
 
 export type CreatedTicket = {
   id: string;
@@ -170,8 +171,9 @@ async function insertTicketAuditEvent(
     eventType: string;
     payload: SQL;
   },
-): Promise<void> {
-  await tx.execute(sql`
+): Promise<string> {
+  const rows = await tx.execute<{ id: string }>(
+    sql`
     insert into public.audit_events
       (organization_id, ticket_id, actor_user_id, actor_type, entity_type,
        entity_id, event_type, payload)
@@ -185,7 +187,15 @@ async function insertTicketAuditEvent(
       ${eventType},
       ${payload}
     )
-  `);
+    returning id
+  `,
+    "objects",
+  );
+  const eventId = rows[0]?.id;
+  if (!eventId) {
+    throw new Error("ticket audit insert returned no row");
+  }
+  return eventId;
 }
 
 async function isActiveCustomer(
@@ -595,7 +605,8 @@ export async function assignTicketInTransaction(
     throw new ConflictError("Ticket version conflict");
   }
 
-  await tx.execute(sql`
+  const auditRows = await tx.execute<{ id: string }>(
+    sql`
     insert into public.audit_events
       (organization_id, ticket_id, actor_user_id, actor_type, entity_type,
        entity_id, event_type, payload)
@@ -612,7 +623,24 @@ export async function assignTicketInTransaction(
         'to_assignee_user_id', ${targetUserId}::uuid
       )
     )
-  `);
+    returning id
+  `,
+    "objects",
+  );
+  const eventId = auditRows[0]?.id;
+  if (!eventId) {
+    throw new Error("assignment audit insert returned no row");
+  }
+
+  // Unassigning has no matrix row; only a real assignment fans out, and P-4
+  // itself drops a self-assignment.
+  if (targetUserId !== null) {
+    await fanOutTicketNotifications(tx, {
+      ticketId,
+      kind: "ticket.assigned",
+      eventId,
+    });
+  }
 
   return {
     assignee: targetAssignee,
@@ -745,7 +773,7 @@ export async function updateTicketInTransaction(
       throw new VersionConflictError();
     }
 
-    await insertTicketAuditEvent(tx, {
+    const statusEventId = await insertTicketAuditEvent(tx, {
       organizationId,
       ticketId,
       actorUserId: userId,
@@ -754,6 +782,14 @@ export async function updateTicketInTransaction(
         'from_status', ${currentStatus}::text,
         'to_status', ${targetStatus}::text
       )`,
+    });
+
+    // Only an explicit status mutation fans out. A reply-driven reopen writes
+    // its own status audit and must not notify twice.
+    await fanOutTicketNotifications(tx, {
+      ticketId,
+      kind: "ticket.status_changed",
+      eventId: statusEventId,
     });
 
     return {
