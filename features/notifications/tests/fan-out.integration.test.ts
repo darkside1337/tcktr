@@ -60,6 +60,9 @@ const ids = {
   ticketDirectInsert: run.uuid(),
   ticketReopen: run.uuid(),
   ticketOrgB: run.uuid(),
+  abuseWrongTypeEvent: run.uuid(),
+  abuseInternalMessage: run.uuid(),
+  abuseOtherAuthorMessage: run.uuid(),
 } as const;
 
 const profileIds = [
@@ -224,6 +227,31 @@ async function resetFixture(): Promise<void> {
     events.rows.find((row) => row.ticket_id === ids.ticketAbuse)?.id ?? "";
   orgBEventId =
     events.rows.find((row) => row.ticket_id === ids.ticketOrgB)?.id ?? "";
+  // Kind-binding abuse fixtures: a same-ticket audit event of the wrong type,
+  // an internal-note message and a public message by another author.
+  await postgres.query(
+    `insert into public.audit_events
+       (id, organization_id, ticket_id, actor_user_id, actor_type, entity_type,
+        entity_id, event_type, payload)
+     values ($1, $2, $3, $4, 'user', 'ticket', $3,
+             'ticket.status_changed', '{}'::jsonb)`,
+    [ids.abuseWrongTypeEvent, ids.orgA, ids.ticketAbuse, ids.adminA],
+  );
+  await postgres.query(
+    `insert into public.messages
+       (id, organization_id, ticket_id, author_user_id, visibility, body)
+     values
+       ($1, $3, $4, $5, 'internal', 'Internal note'),
+       ($2, $3, $4, $6, 'public', 'Written by another author')`,
+    [
+      ids.abuseInternalMessage,
+      ids.abuseOtherAuthorMessage,
+      ids.orgA,
+      ids.ticketAbuse,
+      ids.agentA,
+      ids.agentB,
+    ],
+  );
   await postgres.query(
     "update public.memberships set status = 'suspended' where user_id = $1",
     [ids.suspendedCustomer],
@@ -730,6 +758,51 @@ describe("P-4 rejects abuse without writing", () => {
     expect(
       await rejectionText(
         enqueueAs(ids.adminA, ids.ticketAbuse, "ticket.assigned", run.uuid()),
+      ),
+    ).toContain("notification event does not belong to the ticket");
+
+    expect(await notificationCount(ids.ticketAbuse)).toBe(0);
+  });
+
+  it("rejects a reply kind whose event is an internal note", async () => {
+    expect(
+      await rejectionText(
+        enqueueAs(
+          ids.agentA,
+          ids.ticketAbuse,
+          "ticket.reply_public_staff",
+          ids.abuseInternalMessage,
+        ),
+      ),
+    ).toContain("notification event does not belong to the ticket");
+
+    expect(await notificationCount(ids.ticketAbuse)).toBe(0);
+  });
+
+  it("rejects a reply kind whose message was written by another user", async () => {
+    expect(
+      await rejectionText(
+        enqueueAs(
+          ids.agentA,
+          ids.ticketAbuse,
+          "ticket.reply_public_staff",
+          ids.abuseOtherAuthorMessage,
+        ),
+      ),
+    ).toContain("notification event does not belong to the ticket");
+
+    expect(await notificationCount(ids.ticketAbuse)).toBe(0);
+  });
+
+  it("rejects an audit event whose type does not match the kind", async () => {
+    expect(
+      await rejectionText(
+        enqueueAs(
+          ids.adminA,
+          ids.ticketAbuse,
+          "ticket.assigned",
+          ids.abuseWrongTypeEvent,
+        ),
       ),
     ).toContain("notification event does not belong to the ticket");
 

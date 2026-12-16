@@ -237,13 +237,20 @@ beforeAll(async () => {
         [scenario.eventId, ids.org, scenario.ticketId, scenario.actor],
       );
     } else {
+      // P-4 binds the audit event type to the kind, so the fixture seeds the
+      // exact type the scenario enqueues.
       await postgres.query(
         `insert into public.audit_events
            (id, organization_id, ticket_id, actor_user_id, actor_type,
             entity_type, entity_id, event_type, payload)
-         values ($1, $2, $3, $4, 'user', 'ticket', $3,
-                 'ticket.status_changed', '{}'::jsonb)`,
-        [scenario.eventId, ids.org, scenario.ticketId, scenario.actor],
+         values ($1, $2, $3, $4, 'user', 'ticket', $3, $5, '{}'::jsonb)`,
+        [
+          scenario.eventId,
+          ids.org,
+          scenario.ticketId,
+          scenario.actor,
+          scenario.kind,
+        ],
       );
     }
   }

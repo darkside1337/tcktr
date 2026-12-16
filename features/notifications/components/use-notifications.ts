@@ -10,9 +10,9 @@ import {
 } from "../actions";
 import type { NotificationDto } from "../queries";
 import {
-  NOTIFICATIONS_REALTIME_CHANNEL,
   NOTIFICATIONS_REALTIME_TABLE,
   notificationsRealtimeFilter,
+  notificationsRealtimeTopic,
 } from "../realtime";
 
 export const NOTIFICATIONS_PAGE_SIZE = 30;
@@ -192,11 +192,8 @@ export function useNotifications({
   const instanceId = useId();
   useEffect(() => {
     const client = notificationClient();
-    const topic = `${NOTIFICATIONS_REALTIME_CHANNEL}-${instanceId.replace(
-      /[^a-zA-Z0-9_-]/g,
-      "",
-    )}`;
-    // Private: T2's realtime.messages policy authorizes the channel read.
+    const topic = notificationsRealtimeTopic(userId, instanceId);
+    // Private: the realtime.messages policy authorizes only this user's topic.
     const channel = client.channel(topic, { config: { private: true } });
 
     channel.on(

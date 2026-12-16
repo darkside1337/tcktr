@@ -5,16 +5,16 @@ import {
   createIntegrationRun,
   type AuthenticatedTestUser,
 } from "../../../tests/support/integration-run";
+import { notificationsRealtimeTopic } from "../realtime";
 
 // Spike C (Realtime half) for S-09. Local-only evidence for the
 // supabase_realtime publication, two-user delivery through the browser-shaped
 // supabase-js client, the observed postgres_changes payload, private-channel
 // authorization, a removed member's re-query and reconnect refetching.
 //
-// The publication membership and the candidate authenticated SELECT policy are
-// applied by the throwaway local fixture /tmp/opencode/s-09-t1-fixture.sql (T2
-// owns the durable migration). Without that fixture this file fails on the
-// first assertion by design: a missing publication must never pass silently.
+// The durable migrations own the publication membership, the notifications
+// SELECT policy and the realtime.messages topic policy. A missing publication
+// or policy fails here by design: it must never pass silently.
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
 function requiredEnv(name: string): string {
@@ -101,15 +101,23 @@ async function insertNotification(recipientUserId: string): Promise<{
 async function subscribeToNotifications(
   client: SupabaseClient,
   userId: string,
-  options: { name: string; privateChannel?: boolean },
+  options: {
+    name: string;
+    privateChannel?: boolean;
+    topic?: string;
+    statusTimeoutMs?: number;
+  },
 ): Promise<ChannelProbe> {
   const events: PostgresChangeEvent[] = [];
-  const channel = client.channel(`s09-t1-${run.id}-${options.name}`, {
-    config: {
-      private: options.privateChannel ?? false,
-      postgres_changes_options: { wait: true, timeout: 10000 },
+  const channel = client.channel(
+    options.topic ?? `s09-t1-${run.id}-${options.name}`,
+    {
+      config: {
+        private: options.privateChannel ?? false,
+        postgres_changes_options: { wait: true, timeout: 10000 },
+      },
     },
-  });
+  );
   channel.on(
     "postgres_changes",
     {
@@ -124,7 +132,10 @@ async function subscribeToNotifications(
   );
 
   const status = await new Promise<string>((resolve) => {
-    const timer = setTimeout(() => resolve("LOCAL_TIMEOUT"), 25000);
+    const timer = setTimeout(
+      () => resolve("LOCAL_TIMEOUT"),
+      options.statusTimeoutMs ?? 25000,
+    );
     channel.subscribe((state) => {
       if (
         state === "SUBSCRIBED" ||
@@ -350,10 +361,11 @@ describe("Spike C Realtime half", () => {
     }
   });
 
-  it("delivers postgres_changes on a private channel", async () => {
+  it("delivers postgres_changes on the caller's own private topic", async () => {
     const probe = await subscribeToNotifications(alice.client, alice.id, {
       name: "alice-private",
       privateChannel: true,
+      topic: notificationsRealtimeTopic(alice.id, `s09t1${run.id}`),
     });
     try {
       expect(probe.status).toBe("SUBSCRIBED");
@@ -361,6 +373,35 @@ describe("Spike C Realtime half", () => {
       expect(await waitFor(() => probe.events.length > 0)).toBe(true);
     } finally {
       await probe.channel.unsubscribe();
+    }
+  });
+
+  it("rejects a private channel whose topic is not the caller's", async () => {
+    const foreign = await subscribeToNotifications(alice.client, alice.id, {
+      name: "alice-private-foreign",
+      privateChannel: true,
+      topic: notificationsRealtimeTopic(bob.id, `s09t1${run.id}`),
+      statusTimeoutMs: 8000,
+    });
+    const unrelated = await subscribeToNotifications(alice.client, alice.id, {
+      name: "alice-private-unrelated",
+      privateChannel: true,
+      topic: `s09-t1-${run.id}-not-a-notification-topic`,
+      statusTimeoutMs: 8000,
+    });
+    try {
+      console.log(
+        `private topic denials: foreign=${foreign.status} unrelated=${unrelated.status}`,
+      );
+      expect(foreign.status).not.toBe("SUBSCRIBED");
+      expect(unrelated.status).not.toBe("SUBSCRIBED");
+      await insertNotification(alice.id);
+      await settle();
+      expect(foreign.events).toHaveLength(0);
+      expect(unrelated.events).toHaveLength(0);
+    } finally {
+      await foreign.channel.unsubscribe();
+      await unrelated.channel.unsubscribe();
     }
   });
 });

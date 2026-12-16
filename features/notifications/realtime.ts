@@ -8,3 +8,16 @@ export const NOTIFICATIONS_REALTIME_FILTER_PREFIX = "recipient_user_id=eq.";
 export function notificationsRealtimeFilter(userId: string): string {
   return `${NOTIFICATIONS_REALTIME_FILTER_PREFIX}${userId}`;
 }
+
+// Private-channel topic family: the realtime.messages policy only authorizes
+// topics that start with `notifications-<auth.uid()>-`, so the user id is part
+// of the topic and the instance suffix keeps one channel per mounted bell.
+export function notificationsRealtimeTopic(
+  userId: string,
+  instanceId: string,
+): string {
+  return `${NOTIFICATIONS_REALTIME_CHANNEL}-${userId}-${instanceId.replace(
+    /[^a-zA-Z0-9_-]/g,
+    "",
+  )}`;
+}

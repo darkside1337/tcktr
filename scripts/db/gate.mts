@@ -229,6 +229,20 @@ const expectedStoragePolicies = [
     check: null,
   },
 ];
+// SPEC §13: one realtime.messages SELECT policy, scoped to the caller's own
+// notification topic. Exact inventory: a widened qual, an extra policy or a
+// dropped policy all fail.
+const expectedRealtimePolicies = [
+  {
+    name: "realtime_messages_select_authenticated",
+    permissive: "PERMISSIVE",
+    roles: "{authenticated}",
+    cmd: "SELECT",
+    using:
+      "((extension = 'broadcast'::text) AND starts_with(topic, (('notifications-'::text || (( SELECT auth.uid() AS uid))::text) || '-'::text)))",
+    check: null,
+  },
+];
 const relevantGrantees = new Set([
   "tcktr_app",
   "anon",
@@ -474,6 +488,16 @@ async function collect(client: pg.Client) {
     `)
   ).rows;
 
+  const realtimePolicies = (
+    await client.query(`
+      select policyname as name, permissive, roles::text as roles, cmd,
+             qual, with_check
+      from pg_policies
+      where schemaname = 'realtime' and tablename = 'messages'
+      order by 1
+    `)
+  ).rows;
+
   return {
     tables,
     roles,
@@ -492,6 +516,7 @@ async function collect(client: pg.Client) {
     privatePrimaryKeys,
     storageBucket,
     storagePolicies,
+    realtimePolicies,
   };
 }
 
@@ -880,6 +905,21 @@ function assertChecks(
     );
   }
 
+  // 4c. realtime.messages policy inventory (SPEC §13): exactly one SELECT for
+  // authenticated, scoped to the caller's notification topic. No INSERT or
+  // presence policy exists.
+  const normalizedRealtimePolicies = data.realtimePolicies.map((policy) =>
+    normalizePolicy(policy),
+  );
+  if (
+    JSON.stringify(sorted(normalizedRealtimePolicies)) !==
+    JSON.stringify(sorted(expectedRealtimePolicies))
+  ) {
+    failures.push(
+      `realtime: realtime.messages policies are ${JSON.stringify(normalizedRealtimePolicies)}, expected ${JSON.stringify(expectedRealtimePolicies)}`,
+    );
+  }
+
   // 5. Normalized snapshot.
   const relevantTableGrants = data.tableGrants.filter((row) =>
     relevantGrantees.has(row.grantee),
@@ -941,6 +981,7 @@ function assertChecks(
       })),
     ),
     storagePolicies: sorted(normalizedStoragePolicies),
+    realtimePolicies: sorted(normalizedRealtimePolicies),
   };
   const hash = createHash("sha256")
     .update(JSON.stringify(canonical))
@@ -958,6 +999,7 @@ function assertChecks(
     indexes: data.indexes.length,
     privateTables: privateTables.length,
     storagePolicies: data.storagePolicies.length,
+    realtimePolicies: data.realtimePolicies.length,
   };
 
   if (!skipSnapshot) {

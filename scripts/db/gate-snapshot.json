@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "hash": "07ae94a241c65d501206a29acc8fadeb9c205d6fdd6204e50b30fdad520f8b88",
+  "hash": "412b78fc12b42f09483fd075211868d598e83377617a08c4c45c20b72bb4fb7b",
   "counts": {
     "tables": 10,
     "policies": 23,
@@ -9,7 +9,8 @@
     "grants": 63,
     "indexes": 38,
     "privateTables": 1,
-    "storagePolicies": 2
+    "storagePolicies": 2,
+    "realtimePolicies": 1
   },
   "tables": [
     "audit_events",
