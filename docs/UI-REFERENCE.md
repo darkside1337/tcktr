@@ -422,13 +422,13 @@ No route; a panel opened from the bell on every authenticated screen · all memb
 
 The two overlays are prototype surfaces, not screens; they exist so the bell can open a 380 px fragment in the prototype. The panels on the composites are the drawn truth.
 
-**Composition.** `AppHeader` bell (badge plus accessible name) → `NotificationPanel` 380 wide anchored under the bell → `NotificationItem` rows → Mark all read as a `QuietAction`.
+**Composition.** `AppHeader` bell (badge plus accessible name) → `NotificationPanel` 380 wide anchored under the bell → `NotificationItem` rows → Mark all read as a `QuietAction`. The same panel content renders in the phone sheet.
 
-**Geometry.** Panel 380 by 327 at x 1028, y 64 — eight pixels below the header's bottom edge, right-aligned to the content. Rows are inset so focus rings are not clipped. The empty panel is shorter; the phone sheet is full height.
+**Geometry.** Panel 380 by 327 at x 1028, y 64 — eight pixels below the header's bottom edge (`sideOffset` 8), right-aligned to the content and capped at the viewport height. Rows are inset so focus rings are not clipped. The empty panel is shorter; the phone sheet is full height.
 
-**At 390.** The panel becomes a full-height sheet at 390 by 844. No phone overlay frame is used.
+**At 390.** The panel becomes a full-height sheet at 390 by 844, full width from the right edge. No phone overlay frame is used.
 
-**Code-time.** The panel is a dialog-style popover: focus moves in, is trapped, Escape closes it, and focus returns to the bell. The accessible name carries the count — "Notifications, 3 unread" — and the empty state reads "Notifications, no unread alerts". Mark all read stays available while unread exist. Alert rows go to P-10 for staff and P-11 for customers by role. Alerts for a lost organisation disappear. Live arrival is announced politely. Failure is an `InlineNotice` inside the panel with retry. Read and live-arrival states are copy rows.
+**Code-time.** The panel is a dialog-style popover at 768 px and wider and a sheet below it: focus moves in, is trapped, Escape closes it, and focus returns to the bell. The accessible name carries the count — "Notifications, 3 unread" — and the empty state reads "Notifications, no unread alerts"; the sheet's close control is named "Close notifications". Mark all read stays available while unread exist, but only inside `/o/[orgSlug]` (the unread count and list are user-global, so the count is reconciled by re-query rather than zeroed). The bell renders on every authenticated screen, including `/organisations` and a verified-session `/invite/[token]`; `/login` has none. Alert rows go to P-10 for staff and P-11 for customers by role, and selecting one marks it read and closes the panel. Alerts for a lost organisation disappear. Live arrival is announced through one polite live region and never moves focus. Loading is three skeleton rows with `aria-busy` and one polite "Loading notifications"; failure is an `InlineNotice` inside the panel with retry. Read and live-arrival states are copy rows.
 
 **Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-18 and §5.1; [DESIGN §Components](DESIGN.md#components) for `NotificationPanel`, `NotificationItem`; [ADR 0009](adr/0009-notification-delivery.md).
 
