@@ -1,4 +1,8 @@
-import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
+import {
+  createClient,
+  type RealtimeChannel,
+  type SupabaseClient,
+} from "@supabase/supabase-js";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -44,6 +48,7 @@ function assertLocalValue(name: string, value: string): void {
 
 const supabaseUrl = requiredEnv("NEXT_PUBLIC_SUPABASE_URL").replace(/\/+$/, "");
 assertLocalValue("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
+const publishableKey = requiredEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 assertLocalValue("DIRECT_DATABASE_URL", directDatabaseUrl);
 
@@ -154,8 +159,45 @@ async function subscribeToNotifications(
   return { channel, events, status };
 }
 
-function settle(ms = 1500): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+async function waitForEvent(
+  probe: ChannelProbe,
+  notificationId: string,
+): Promise<void> {
+  await vi.waitFor(
+    () =>
+      expect(
+        probe.events.some((event) => event.new.id === notificationId),
+      ).toBe(true),
+    { timeout: 15_000, interval: 100 },
+  );
+}
+
+// Fail fast when the local Realtime service is down instead of letting each
+// case burn its full status timeout.
+async function assertRealtimeHealthy(client: SupabaseClient): Promise<void> {
+  const channel = client.channel(`s09-t1-${run.id}-health`);
+  try {
+    const state = await new Promise<string>((resolve) => {
+      const timer = setTimeout(() => resolve("LOCAL_TIMEOUT"), 5_000);
+      channel.subscribe((status) => {
+        if (
+          status === "SUBSCRIBED" ||
+          status === "CHANNEL_ERROR" ||
+          status === "TIMED_OUT"
+        ) {
+          clearTimeout(timer);
+          resolve(status);
+        }
+      });
+    });
+    if (state !== "SUBSCRIBED") {
+      throw new Error(
+        `Realtime health probe failed (${state}); the local Supabase Realtime service is unavailable`,
+      );
+    }
+  } finally {
+    await channel.unsubscribe(1_000);
+  }
 }
 
 beforeAll(async () => {
@@ -165,6 +207,8 @@ beforeAll(async () => {
   alice = await run.createAuthenticatedUser({ key: "alice-staff" });
   bob = await run.createAuthenticatedUser({ key: "bob-staff" });
   carol = await run.createAuthenticatedUser({ key: "carol-customer" });
+
+  await assertRealtimeHealthy(alice.client);
 
   run.trackOrganization(ids.organization);
   run.track("organization_slugs", ids.slug);
@@ -243,20 +287,22 @@ describe("Spike C Realtime half", () => {
       expect(bobProbe.status).toBe("SUBSCRIBED");
 
       const toAlice = await insertNotification(alice.id);
-      await vi.waitFor(
-        () => expect(aliceProbe.events.length).toBeGreaterThan(0),
-        { timeout: 15_000, interval: 100 },
-      );
-      await settle();
-      expect(bobProbe.events).toHaveLength(0);
+      await waitForEvent(aliceProbe, toAlice.id);
 
+      // toBob is also the ordered sentinel on Bob's channel: any leak of
+      // Alice's insert to Bob would arrive before Bob's own insert.
       const toBob = await insertNotification(bob.id);
-      await vi.waitFor(
-        () => expect(bobProbe.events.length).toBeGreaterThan(0),
-        { timeout: 15_000, interval: 100 },
-      );
-      await settle();
-      expect(aliceProbe.events).toHaveLength(1);
+      await waitForEvent(bobProbe, toBob.id);
+      expect(bobProbe.events.map((item) => item.new.id)).toEqual([toBob.id]);
+
+      // Alice's sentinel proves Bob's insert never reached her, and that her
+      // first event was not duplicated.
+      const aliceSentinel = await insertNotification(alice.id);
+      await waitForEvent(aliceProbe, aliceSentinel.id);
+      expect(aliceProbe.events.map((item) => item.new.id)).toEqual([
+        toAlice.id,
+        aliceSentinel.id,
+      ]);
 
       const event = aliceProbe.events[0];
       expect(event.schema).toBe("public");
@@ -304,17 +350,24 @@ describe("Spike C Realtime half", () => {
     expect(before.error).toBeNull();
     expect(before.data?.map((row) => row.id)).toEqual([notification.id]);
 
-    await postgres.query(
-      `update public.memberships set status = 'removed' where id = $1`,
-      [ids.membershipCarol],
-    );
+    try {
+      await postgres.query(
+        `update public.memberships set status = 'removed' where id = $1`,
+        [ids.membershipCarol],
+      );
 
-    const after = await carol.client
-      .from("notifications")
-      .select("id")
-      .eq("id", notification.id);
-    expect(after.error).toBeNull();
-    expect(after.data).toEqual([]);
+      const after = await carol.client
+        .from("notifications")
+        .select("id")
+        .eq("id", notification.id);
+      expect(after.error).toBeNull();
+      expect(after.data).toEqual([]);
+    } finally {
+      await postgres.query(
+        `update public.memberships set status = 'active' where id = $1`,
+        [ids.membershipCarol],
+      );
+    }
   });
 
   it("recovers a missed insert by re-querying after re-subscribing", async () => {
@@ -339,12 +392,15 @@ describe("Spike C Realtime half", () => {
     });
     try {
       expect(second.status).toBe("SUBSCRIBED");
-      await settle();
-      // A late WAL event for the missed row may still arrive; the client must
-      // not rely on that, which is why every event is only a refresh signal.
-      console.log(
-        `events received after re-subscribing: ${second.events.length}`,
+      // A sentinel inserted after re-subscribing orders any late WAL event for
+      // the missed row ahead of it: the client must not rely on that event,
+      // which is why every event is only a refresh signal.
+      const sentinel = await insertNotification(alice.id);
+      await waitForEvent(second, sentinel.id);
+      const lateEvents = second.events.filter(
+        (item) => item.new.id !== sentinel.id,
       );
+      console.log(`events received after re-subscribing: ${lateEvents.length}`);
 
       const refetched = await alice.client
         .from("notifications")
@@ -378,31 +434,55 @@ describe("Spike C Realtime half", () => {
   });
 
   it("rejects a private channel whose topic is not the caller's", async () => {
-    const foreign = await subscribeToNotifications(alice.client, alice.id, {
-      name: "alice-private-foreign",
-      privateChannel: true,
-      topic: notificationsRealtimeTopic(bob.id, `s09t1${run.id}`),
-      statusTimeoutMs: 8000,
+    // The erroring channels back off and rejoin on alice's socket; keep the
+    // sentinel observer on its own socket so their retries do not stall it.
+    const observerClient = createClient(supabaseUrl, publishableKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
     });
-    const unrelated = await subscribeToNotifications(alice.client, alice.id, {
-      name: "alice-private-unrelated",
-      privateChannel: true,
-      topic: `s09-t1-${run.id}-not-a-notification-topic`,
-      statusTimeoutMs: 8000,
-    });
+    let observer: ChannelProbe | undefined;
+    let foreign: ChannelProbe | undefined;
+    let unrelated: ChannelProbe | undefined;
     try {
+      const signedIn = await observerClient.auth.signInWithPassword({
+        email: alice.email,
+        password: alice.password,
+      });
+      expect(signedIn.error).toBeNull();
+      observer = await subscribeToNotifications(observerClient, alice.id, {
+        name: "alice-private-observer",
+      });
+
+      const denied = await Promise.all([
+        subscribeToNotifications(alice.client, alice.id, {
+          name: "alice-private-foreign",
+          privateChannel: true,
+          topic: notificationsRealtimeTopic(bob.id, `s09t1${run.id}`),
+        }),
+        subscribeToNotifications(alice.client, alice.id, {
+          name: "alice-private-unrelated",
+          privateChannel: true,
+          topic: `s09-t1-${run.id}-not-a-notification-topic`,
+        }),
+      ]);
+      foreign = denied[0];
+      unrelated = denied[1];
+
       console.log(
         `private topic denials: foreign=${foreign.status} unrelated=${unrelated.status}`,
       );
-      expect(foreign.status).not.toBe("SUBSCRIBED");
-      expect(unrelated.status).not.toBe("SUBSCRIBED");
+      expect(foreign.status).toBe("CHANNEL_ERROR");
+      expect(unrelated.status).toBe("CHANNEL_ERROR");
+      expect(observer.status).toBe("SUBSCRIBED");
       await insertNotification(alice.id);
-      await settle();
+      const sentinel = await insertNotification(alice.id);
+      await waitForEvent(observer, sentinel.id);
       expect(foreign.events).toHaveLength(0);
       expect(unrelated.events).toHaveLength(0);
     } finally {
-      await foreign.channel.unsubscribe();
-      await unrelated.channel.unsubscribe();
+      await foreign?.channel.unsubscribe();
+      await unrelated?.channel.unsubscribe();
+      await observer?.channel.unsubscribe();
+      await observerClient.realtime.disconnect();
     }
   });
 });
