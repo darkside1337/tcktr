@@ -1,0 +1,1296 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="455" failures="0" errors="0" time="38.125919308">
+    <testsuite name="features/attachments/tests/cleanup.integration.test.ts" timestamp="2026-12-16T19:23:47.432Z" hostname="fedora" tests="1" failures="0" errors="0" skipped="0" time="0.315164262">
+        <testcase classname="features/attachments/tests/cleanup.integration.test.ts" name="attachment cleanup job &gt; removes orphan storage objects, expires stale pending reservations, and leaves live objects untouched" time="0.156753484">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/attachments/tests/mutations.integration.test.ts" timestamp="2026-12-16T19:23:47.433Z" hostname="fedora" tests="30" failures="0" errors="0" skipped="0" time="1.161885172">
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="createAttachmentUpload &gt; rejects disallowed type and oversized files before reserving" time="0.032633269">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="createAttachmentUpload &gt; checks count and combined size against caller-supplied existing ids before insert" time="0.064938095">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="createAttachmentUpload &gt; maps more than five existing attachment ids to too-many before reserving" time="0.011144026">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="createAttachmentUpload &gt; rejects invalid, other-user and non-pending existing attachment ids as ValidationError" time="0.0250928">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="createAttachmentUpload &gt; maps quota exhaustion to QuotaExceededError without reserving" time="0.012135879">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="createAttachmentUpload &gt; reaps expired rows lazily at intent: delete failure holds quota and does not fail the intent, then success releases" time="0.022168233">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="createAttachmentUpload &gt; does not block independent drafts/panels with five pending attachments already held" time="0.033931981">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="createAttachmentUpload &gt; can reserve beyond five for independent intents; bind remains authoritative" time="0.042573722">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="createAttachmentUpload &gt; requires authentication and active membership" time="0.009522992">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="createAttachmentUpload &gt; returns the authenticated upload target for the pending reservation" time="0.012684771">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="createAttachmentUpload &gt; reserves quota atomically under two concurrent connections" time="0.05474115">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="verifyAttachmentUpload &gt; shrinks size, verifies idempotently and returns summaries after bind" time="0.026613063">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="verifyAttachmentUpload &gt; rejects type-mismatch, too-large and missing after deleting the object" time="0.032331058">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="verifyAttachmentUpload &gt; holds quota on delete failure (expired) and releases it on a later successful reap" time="0.017769442">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="verifyAttachmentUpload &gt; expires/reclaims stale rows older than 24 hours and rejects not-found/expired" time="0.017481152">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="verifyAttachmentUpload &gt; discards stale verified pending rows instead of returning uploaded" time="0.023598216">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="verifyAttachmentUpload &gt; returns NotFound when another user or tenant tries to verify, and requires auth" time="0.014011114">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="removeAttachmentUpload &gt; deletes the object and reclaims quota, then idempotently succeeds when already reclaimed" time="0.017186201">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="removeAttachmentUpload &gt; leaves the row pending and quota held when delete fails, then succeeds on retry" time="0.018092483">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="removeAttachmentUpload &gt; treats available and missing rows as NotFound and requires auth" time="0.020365409">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="reapAttachments &gt; retries failed deletes and treats concurrent reapers as idempotent success" time="0.016116058">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="bindAttachmentsInTransaction &gt; rejects malformed, duplicate and over-limit input" time="0.010375755">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="bindAttachmentsInTransaction &gt; binds a verified attachment and rejects unverified, missing and another user&apos;s attachment" time="0.022200713">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="bindAttachmentsInTransaction &gt; enforces count and total-size limits with distinct reasons" time="0.05871573">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="getAttachmentDownload &gt; authorises public and internal attachments by visibility and returns no storage path" time="0.03762254">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="message binding and attachment reads &gt; createTicket binds verified attachments, returns them and replays the original attachments" time="0.055731174">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="message binding and attachment reads &gt; createTicket rolls back ticket, message and audit when an attachment cannot bind" time="0.01691007">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="message binding and attachment reads &gt; createReply binds attachments, rolls back on rejection and replays original attachments" time="0.039590804">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="message binding and attachment reads &gt; message queries expose only available attachments with visibility boundaries" time="0.072467173">
+        </testcase>
+        <testcase classname="features/attachments/tests/mutations.integration.test.ts" name="storage boundary &gt; keeps lib/storage and actions free of domain queries and client-side secret-key upload minting" time="0.000450001">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/attachments/tests/rls.integration.test.ts" timestamp="2026-12-16T19:23:47.436Z" hostname="fedora" tests="6" failures="0" errors="0" skipped="0" time="0.775904981">
+        <testcase classname="features/attachments/tests/rls.integration.test.ts" name="message_attachments RLS visibility &gt; shows uploaders their own pending/expired/reclaimed rows and available rows by message visibility" time="0.024415298">
+        </testcase>
+        <testcase classname="features/attachments/tests/rls.integration.test.ts" name="storage objects RLS &gt; allows public attachment reads to the ticket customer and staff, denies other customers and tenants" time="0.020311798">
+        </testcase>
+        <testcase classname="features/attachments/tests/rls.integration.test.ts" name="storage objects RLS &gt; allows internal attachment reads to staff only and denies the ticket customer" time="0.011349797">
+        </testcase>
+        <testcase classname="features/attachments/tests/rls.integration.test.ts" name="storage objects RLS &gt; does not allow pending objects to be downloaded directly" time="0.008662881">
+        </testcase>
+        <testcase classname="features/attachments/tests/rls.integration.test.ts" name="storage objects RLS &gt; keeps the bucket private and rejects direct unsigned PUTs" time="0.02527749">
+        </testcase>
+        <testcase classname="features/attachments/tests/rls.integration.test.ts" name="storage objects RLS &gt; allows standard authenticated upload only for the caller&apos;s own pending path and denies delete/overwrite" time="0.053491547">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/attachments/tests/schema.integration.test.ts" timestamp="2026-12-16T19:23:47.437Z" hostname="fedora" tests="20" failures="0" errors="0" skipped="0" time="1.438700763">
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="attachment lifecycle and quota invariant &gt; tracks quota across pending, available, expired and reclaimed rows" time="0.103193286">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="attachment lifecycle and quota invariant &gt; reconciles drifted quota from the fix migration idempotently" time="0.052865406">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="attachment lifecycle and quota invariant &gt; rejects an over-cap reservation with SQLSTATE 53000" time="0.028926089">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="attachment lifecycle and quota invariant &gt; allows pending shrink but rejects growth and size changes on bind" time="0.033913431">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="attachment lifecycle and quota invariant &gt; enforces structural INSERT invariants" time="0.02090978">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="attachment lifecycle and quota invariant &gt; enforces transition and immutability rules" time="0.049518708">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="attachment lifecycle and quota invariant &gt; enforces bind requirements: verified, author, tenant, TTL and limits" time="0.143040842">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="attachment lifecycle and quota invariant &gt; enforces actor checks when claims are non-null and trusts null claims" time="0.11763357">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="reaper and concurrent lifecycle paths &gt; holds quota on a simulated delete failure and releases once on later success" time="0.042651042">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="reaper and concurrent lifecycle paths &gt; handles concurrent reapers idempotently without double release" time="0.032059347">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="reaper and concurrent lifecycle paths &gt; handles a concurrent verify and remove without double quota release" time="0.036413136">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="per-message bind serialization (P-16 follow-up) &gt; serializes concurrent binds at the count boundary so only one of two passes" time="0.11349748">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="per-message bind serialization (P-16 follow-up) &gt; serializes concurrent binds at the total-size boundary so only one of two passes" time="0.09193115">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="organization quota guard (P-17) &gt; rejects direct quota writes for claimed callers but allows nested and trusted paths" time="0.060236214">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="attachment helper functions &gt; P-6 returns visibility results and false for non-UUID or non-available names" time="0.18009252">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="attachment helper functions &gt; P-18 allows only the caller&apos;s fresh pending path within reserved size/MIME and false for non-UUID" time="0.161247615">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="attachment helper functions &gt; expires stale pending rows and reclaims idempotently with quota release" time="0.0379024">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="attachment helper functions &gt; keeps tcktr_app without DELETE on message_attachments" time="0.033980261">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="attachment helper functions &gt; reserves quota atomically across two concurrent connections" time="0.069786947">
+        </testcase>
+        <testcase classname="features/attachments/tests/schema.integration.test.ts" name="attachment helper functions &gt; installs the private bucket and exact Branch B storage policies" time="0.009645493">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/conversations/tests/mutations.integration.test.ts" timestamp="2026-12-16T19:23:47.439Z" hostname="fedora" tests="18" failures="0" errors="0" skipped="0" time="1.034948439">
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply authorization and validation &gt; rejects missing claims and malformed input before any write" time="0.018759785">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply authorization and validation &gt; hides another customer&apos;s ticket and another organisation&apos;s ticket" time="0.025590641">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply by staff &gt; adds a staff public reply on open, waiting and resolved without changing status" time="0.040873477">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply by staff &gt; adds an internal note without touching the ticket or the customer thread" time="0.018516584">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply by a customer &gt; leaves an open ticket&apos;s status and version unchanged" time="0.016853381">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply by a customer &gt; reopens waiting and resolved tickets with one status event and a version bump" time="0.02944679">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply by a customer &gt; rejects a customer&apos;s internal note" time="0.010848206">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply on a closed ticket &gt; rejects the closed matrix without writing anything" time="0.021427851">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply version conflicts &gt; rejects a stale customer reply with nothing written" time="0.013267852">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply version conflicts &gt; rejects a stale staff reply with nothing written" time="0.015102746">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply version conflicts &gt; checks closed before version and authorization before closed" time="0.023631116">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply version conflicts &gt; returns VersionConflictError before the limiter at the 30-message limit" time="0.172382232">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply idempotency and ordering &gt; replays one key without a second row, status change or audit event" time="0.022317343">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply idempotency and ordering &gt; replays a key after the ticket closes, proving replay before the closed guard" time="0.022741784">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply idempotency and ordering &gt; reads the thread in created_at, id order with seeded ties" time="0.023776907">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply rate limit &gt; allows 30 mixed messages, rejects the 31st and still replays an earlier key" time="0.170575498">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply concurrency and atomicity &gt; rejects a reply that loses the race with a close" time="0.325703147">
+        </testcase>
+        <testcase classname="features/conversations/tests/mutations.integration.test.ts" name="createReply concurrency and atomicity &gt; rolls the message, status, version and audit back when the audit insert fails" time="0.017013391">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/conversations/tests/queries.integration.test.ts" timestamp="2026-12-16T19:23:47.440Z" hostname="fedora" tests="8" failures="0" errors="0" skipped="0" time="0.09676894">
+        <testcase classname="features/conversations/tests/queries.integration.test.ts" name="listPublicMessages &gt; returns only public messages in created_at, id order" time="0.019386197">
+        </testcase>
+        <testcase classname="features/conversations/tests/queries.integration.test.ts" name="listPublicMessages &gt; never returns an internal note" time="0.005335052">
+        </testcase>
+        <testcase classname="features/conversations/tests/queries.integration.test.ts" name="listPublicMessages &gt; keeps another organisation&apos;s thread invisible" time="0.004900692">
+        </testcase>
+        <testcase classname="features/conversations/tests/queries.integration.test.ts" name="listPublicMessages &gt; returns nothing without a session" time="0.000241561">
+        </testcase>
+        <testcase classname="features/conversations/tests/queries.integration.test.ts" name="listThreadMessages &gt; returns public replies and internal notes to staff in created_at, id order" time="0.006685425">
+        </testcase>
+        <testcase classname="features/conversations/tests/queries.integration.test.ts" name="listThreadMessages &gt; returns only the public rows to a customer" time="0.005064583">
+        </testcase>
+        <testcase classname="features/conversations/tests/queries.integration.test.ts" name="listThreadMessages &gt; keeps another organisation&apos;s thread and a missing session empty" time="0.004611731">
+        </testcase>
+        <testcase classname="features/conversations/tests/queries.integration.test.ts" name="listThreadMessages &gt; keeps a deleted author without a membership row as Deleted User" time="0.003426168">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/invitations/tests/acceptance.integration.test.ts" timestamp="2026-12-16T19:23:47.441Z" hostname="fedora" tests="23" failures="0" errors="0" skipped="0" time="1.507154906">
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation &gt; accepts a pending invitation for a confirmed matching user" time="0.118785664">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.preview_invitation &gt; returns the invitation facts for a pending token without a membership" time="0.062005918">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.preview_invitation &gt; returns zero rows for an unknown token" time="0.001581114">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.preview_invitation &gt; returns facts and the state timestamps for expired, revoked and accepted invitations" time="0.177755974">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation rejections &gt; rejects a second acceptance and keeps one membership and one audit event" time="0.06289212">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation rejections &gt; rejects an unknown token with P0002 before reading identity" time="0.001582764">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation rejections &gt; rejects an expired invitation and changes nothing" time="0.060548964">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation rejections &gt; rejects a revoked invitation and changes nothing" time="0.061736168">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation rejections &gt; rejects an already accepted invitation" time="0.062337308">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation rejections &gt; rejects a verified address that does not match the invitation" time="0.060793615">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation rejections &gt; rejects an unconfirmed address" time="0.059636502">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation rejections &gt; rejects an active membership with a different role without changing it" time="0.061280406">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation rejections &gt; rejects a suspended membership" time="0.060738715">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation rejections &gt; rejects a deleted_user membership" time="0.061142116">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation rejections &gt; rejects an unauthenticated caller with 28000" time="0.059263461">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation membership matrix &gt; reuses an active membership with the same role without duplicating it" time="0.061637767">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation membership matrix &gt; reactivates a removed membership and updates its role when no live assignments remain" time="0.068005122">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation membership matrix &gt; rejects a removed membership with a non-closed assigned ticket and changes nothing" time="0.064566704">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation membership matrix &gt; creates an active admin membership with the invited role" time="0.060151504">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation membership matrix &gt; creates an active agent membership with the invited role" time="0.059899673">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="private.accept_invitation membership matrix &gt; creates an active customer membership with the invited role" time="0.060335634">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="function privileges &gt; denies direct calls as tcktr_login with 42501" time="0.008817131">
+        </testcase>
+        <testcase classname="features/invitations/tests/acceptance.integration.test.ts" name="function privileges &gt; is not executable by anon or authenticated" time="0.002312946">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/invitations/tests/mutations.integration.test.ts" timestamp="2026-12-16T19:23:47.444Z" hostname="fedora" tests="30" failures="0" errors="0" skipped="0" time="2.159253552">
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="createInvitation &gt; creates a pending invitation with a hash of the returned token and one created event" time="0.023280325">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="createInvitation &gt; lets an active admin create and keeps exactly one pending row per address" time="0.008211049">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="createInvitation &gt; normalizes the address before storing and comparing it" time="0.009856114">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="createInvitation &gt; refuses a agent caller without writing an invitation or an audit event" time="0.006553636">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="createInvitation &gt; refuses a customer caller without writing an invitation or an audit event" time="0.003708589">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="createInvitation &gt; refuses a suspended caller without writing an invitation or an audit event" time="0.007309497">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="createInvitation &gt; refuses a non-member and an unauthenticated caller" time="0.002800247">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="createInvitation &gt; refuses owner and malformed input before any write" time="0.001015842">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="regenerateInvitation &gt; revokes the previous row and returns a new token that accepts while the old one does not" time="0.105347121">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="regenerateInvitation &gt; maps an absent invitation in the organisation to not found" time="0.065658857">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="regenerateInvitation &gt; refuses an accepted or already revoked invitation" time="0.128581117">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="regenerateInvitation &gt; refuses an agent and an unauthenticated caller" time="0.061666677">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="regenerateInvitation &gt; validates the target ids before touching a row" time="0.000296911">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="regenerateInvitation &gt; returns the mapped conflict when another connection holds the row lock and accepts" time="0.374611434">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="invitation rate limit &gt; rejects the 21st invitation for one user without writing a row" time="0.096186339">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="invitation rate limit &gt; counts resend against the same bucket and keeps the old link valid when rejected" time="0.099975829">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="acceptInvitation &gt; creates an active customer membership and one accepted event" time="0.063719942">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="acceptInvitation &gt; creates an active admin membership with the invited role" time="0.062295769">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="acceptInvitation &gt; creates an active agent membership with the invited role" time="0.065116935">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="acceptInvitation &gt; reuses an active membership with the same role without duplicating it" time="0.065952488">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="acceptInvitation &gt; rejects an active membership in a different role without changing it" time="0.064550594">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="acceptInvitation &gt; reactivates a removed membership and updates its role when nothing is assigned" time="0.064103063">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="acceptInvitation &gt; blocks a removed membership with an open assigned ticket and allows a closed one" time="0.135241383">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="acceptInvitation &gt; rejects suspended and deleted_user memberships" time="0.123293634">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="acceptInvitation &gt; rejects an expired invitation" time="0.062164648">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="acceptInvitation &gt; rejects a revoked invitation" time="0.060134214">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="acceptInvitation &gt; rejects a second acceptance with the same token" time="0.061861798">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="acceptInvitation &gt; rejects a verified address that differs from the invitation" time="0.061386446">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="acceptInvitation &gt; rejects an unconfirmed address" time="0.061924058">
+        </testcase>
+        <testcase classname="features/invitations/tests/mutations.integration.test.ts" name="acceptInvitation &gt; maps an unknown token to not found, an invalid shape to validation and a missing session to unauthenticated" time="0.059874592">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/invitations/tests/queries.integration.test.ts" timestamp="2026-12-16T19:23:47.447Z" hostname="fedora" tests="18" failures="0" errors="0" skipped="0" time="0.119982436">
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="listInvitationsForClaims &gt; lists newest first with the inviter&apos;s display name and never a token hash" time="0.022627954">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="listInvitationsForClaims &gt; lets an active admin list and hides another organisation&apos;s invitations" time="0.009857954">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="listInvitationsForClaims &gt; returns nothing to a agent caller" time="0.002993727">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="listInvitationsForClaims &gt; returns nothing to a customer caller" time="0.002516876">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="listInvitationsForClaims &gt; returns nothing to a suspended caller" time="0.002629916">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="listInvitationsForClaims &gt; returns nothing to a nonmember caller" time="0.002584326">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="listInvitationsForClaims &gt; returns nothing without claims" time="0.00017923">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="countInvitationsForClaims &gt; counts every invitation in the organisation for an owner or admin" time="0.007052147">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="countInvitationsForClaims &gt; returns zero to a agent caller" time="0.001336683">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="countInvitationsForClaims &gt; returns zero to a customer caller" time="0.001125623">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="countInvitationsForClaims &gt; returns zero to a suspended caller" time="0.001053523">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="countInvitationsForClaims &gt; returns zero to a nonmember caller" time="0.001065432">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="countInvitationsForClaims &gt; returns zero without claims" time="0.000135201">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="getInvitationPreview &gt; returns the facts for a pending token without claims" time="0.00408485">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="getInvitationPreview &gt; returns the state timestamps for accepted, revoked and expired invitations" time="0.007391987">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="getInvitationPreview &gt; returns null for an unknown or malformed token" time="0.002866397">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="getViewerMembershipForClaims &gt; returns the caller&apos;s own active, suspended and removed membership" time="0.004864062">
+        </testcase>
+        <testcase classname="features/invitations/tests/queries.integration.test.ts" name="getViewerMembershipForClaims &gt; returns null for a non-member, another organisation and no claims" time="0.002289576">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/notifications/tests/fan-out.integration.test.ts" timestamp="2026-12-16T19:23:47.449Z" hostname="fedora" tests="18" failures="0" errors="0" skipped="0" time="0.496189724">
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="fan-out from the triggering mutations &gt; notifies the new assignee when another staff member assigns the ticket" time="0.044694426">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="fan-out from the triggering mutations &gt; writes nothing for a self-assignment or an unassignment" time="0.027416515">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="fan-out from the triggering mutations &gt; notifies the customer and the eligible assignee on an explicit status change" time="0.027493766">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="fan-out from the triggering mutations &gt; writes nothing for a priority change" time="0.020175038">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="fan-out from the triggering mutations &gt; notifies the assignee of a customer reply on an assigned ticket" time="0.024192568">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="fan-out from the triggering mutations &gt; notifies every active staff member of a customer reply when unassigned" time="0.03355059">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="fan-out from the triggering mutations &gt; notifies the customer of a staff reply and skips an inactive customer" time="0.045195247">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="fan-out from the triggering mutations &gt; writes nothing for an internal note" time="0.023403685">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="fan-out from the triggering mutations &gt; writes one row per event on a replayed reply" time="0.031830296">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="fan-out from the triggering mutations &gt; writes only the reply kind when a customer reply reopens a resolved ticket" time="0.027671726">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="fan-out from the triggering mutations &gt; rolls the ticket change and audit back when the fan-out fails" time="0.023733906">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="P-4 rejects abuse without writing &gt; rejects a non-member, an inactive member and a customer for a staff kind" time="0.023953797">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="P-4 rejects abuse without writing &gt; rejects a staff actor for the customer reply kind" time="0.01679751">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="P-4 rejects abuse without writing &gt; rejects an unknown kind and an event from another ticket" time="0.021424051">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="P-4 rejects abuse without writing &gt; rejects a reply kind whose event is an internal note" time="0.01659551">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="P-4 rejects abuse without writing &gt; rejects a reply kind whose message was written by another user" time="0.015358267">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="P-4 rejects abuse without writing &gt; rejects an audit event whose type does not match the kind" time="0.017734852">
+        </testcase>
+        <testcase classname="features/notifications/tests/fan-out.integration.test.ts" name="P-4 rejects abuse without writing &gt; denies a direct tcktr_app insert into notifications" time="0.015007976">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/notifications/tests/matrix-parity.integration.test.ts" timestamp="2026-12-16T19:23:47.451Z" hostname="fedora" tests="11" failures="0" errors="0" skipped="0" time="0.121824181">
+        <testcase classname="features/notifications/tests/matrix-parity.integration.test.ts" name="TS matrix vs P-4 &gt; assignment to another staff member resolves the same recipients" time="0.020336378">
+        </testcase>
+        <testcase classname="features/notifications/tests/matrix-parity.integration.test.ts" name="TS matrix vs P-4 &gt; self-assignment resolves the same recipients" time="0.003410398">
+        </testcase>
+        <testcase classname="features/notifications/tests/matrix-parity.integration.test.ts" name="TS matrix vs P-4 &gt; assignment to a suspended member resolves the same recipients" time="0.003067857">
+        </testcase>
+        <testcase classname="features/notifications/tests/matrix-parity.integration.test.ts" name="TS matrix vs P-4 &gt; status change with a customer and an as… resolves the same recipients" time="0.004892122">
+        </testcase>
+        <testcase classname="features/notifications/tests/matrix-parity.integration.test.ts" name="TS matrix vs P-4 &gt; status change where the assignee is the… resolves the same recipients" time="0.00409805">
+        </testcase>
+        <testcase classname="features/notifications/tests/matrix-parity.integration.test.ts" name="TS matrix vs P-4 &gt; status change with a suspended customer resolves the same recipients" time="0.00440963">
+        </testcase>
+        <testcase classname="features/notifications/tests/matrix-parity.integration.test.ts" name="TS matrix vs P-4 &gt; customer reply on an assigned ticket resolves the same recipients" time="0.0040024">
+        </testcase>
+        <testcase classname="features/notifications/tests/matrix-parity.integration.test.ts" name="TS matrix vs P-4 &gt; customer reply on an unassigned ticket resolves the same recipients" time="0.003993769">
+        </testcase>
+        <testcase classname="features/notifications/tests/matrix-parity.integration.test.ts" name="TS matrix vs P-4 &gt; customer reply where the assignee is su… resolves the same recipients" time="0.002713157">
+        </testcase>
+        <testcase classname="features/notifications/tests/matrix-parity.integration.test.ts" name="TS matrix vs P-4 &gt; staff reply to a customer resolves the same recipients" time="0.003751509">
+        </testcase>
+        <testcase classname="features/notifications/tests/matrix-parity.integration.test.ts" name="TS matrix vs P-4 &gt; staff reply to a suspended customer resolves the same recipients" time="0.002463026">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/notifications/tests/realtime.integration.test.ts" timestamp="2026-12-16T19:23:47.452Z" hostname="fedora" tests="6" failures="0" errors="0" skipped="0" time="20.250225249">
+        <testcase classname="features/notifications/tests/realtime.integration.test.ts" name="Spike C Realtime half &gt; public.notifications is a member of the supabase_realtime publication" time="0.003265107">
+        </testcase>
+        <testcase classname="features/notifications/tests/realtime.integration.test.ts" name="Spike C Realtime half &gt; delivers an insert to its recipient only, as the full row" time="3.929458466">
+            <system-out>
+observed postgres_changes INSERT payload: {
+  &quot;schema&quot;: &quot;public&quot;,
+  &quot;table&quot;: &quot;notifications&quot;,
+  &quot;commit_timestamp&quot;: &quot;2026-12-16T19:23:01.881Z&quot;,
+  &quot;eventType&quot;: &quot;INSERT&quot;,
+  &quot;new&quot;: {
+    &quot;id&quot;: &quot;6f623c49-3ada-4be3-89e0-b6b53808fabd&quot;,
+    &quot;type&quot;: &quot;ticket.assigned&quot;,
+    &quot;payload&quot;: {
+      &quot;eventId&quot;: &quot;4b701a95-6f44-42bc-baab-60f17aa0bd57&quot;,
+      &quot;ticketId&quot;: &quot;9dece4c7-15a7-484f-8289-9c045dbc82a6&quot;
+    },
+    &quot;read_at&quot;: null,
+    &quot;ticket_id&quot;: &quot;9dece4c7-15a7-484f-8289-9c045dbc82a6&quot;,
+    &quot;created_at&quot;: &quot;2026-12-16T19:23:01.881127+00:00&quot;,
+    &quot;organization_id&quot;: &quot;cf1ff094-7404-4932-96d9-a37d65441b6b&quot;,
+    &quot;recipient_user_id&quot;: &quot;ab9f620f-755d-41d5-9d21-8d1122f84402&quot;
+  },
+  &quot;old&quot;: {},
+  &quot;errors&quot;: null
+}
+
+            </system-out>
+        </testcase>
+        <testcase classname="features/notifications/tests/realtime.integration.test.ts" name="Spike C Realtime half &gt; hides a notification from a member removed after it was written" time="0.036342507">
+        </testcase>
+        <testcase classname="features/notifications/tests/realtime.integration.test.ts" name="Spike C Realtime half &gt; recovers a missed insert by re-querying after re-subscribing" time="2.031922128">
+            <system-out>
+events received after re-subscribing: 1
+
+            </system-out>
+        </testcase>
+        <testcase classname="features/notifications/tests/realtime.integration.test.ts" name="Spike C Realtime half &gt; delivers postgres_changes on the caller&apos;s own private topic" time="0.508857834">
+        </testcase>
+        <testcase classname="features/notifications/tests/realtime.integration.test.ts" name="Spike C Realtime half &gt; rejects a private channel whose topic is not the caller&apos;s" time="11.509069811">
+            <system-out>
+private topic denials: foreign=CHANNEL_ERROR unrelated=CHANNEL_ERROR
+
+            </system-out>
+        </testcase>
+    </testsuite>
+    <testsuite name="features/organizations/tests/mutations.integration.test.ts" timestamp="2026-12-16T19:23:47.453Z" hostname="fedora" tests="16" failures="0" errors="0" skipped="0" time="0.287404465">
+        <testcase classname="features/organizations/tests/mutations.integration.test.ts" name="createOrganization &gt; creates the organisation, sole owner, current slug row and audit event together" time="0.031878506">
+        </testcase>
+        <testcase classname="features/organizations/tests/mutations.integration.test.ts" name="createOrganization &gt; leaves no rows behind when a historical slug collision rolls the transaction back" time="0.016156768">
+        </testcase>
+        <testcase classname="features/organizations/tests/mutations.integration.test.ts" name="createOrganization &gt; maps a duplicate current slug to a slug ConflictError and keeps the first organisation" time="0.016816201">
+        </testcase>
+        <testcase classname="features/organizations/tests/mutations.integration.test.ts" name="createOrganization &gt; rejects invalid input with ValidationError before it reaches the database" time="0.012906061">
+        </testcase>
+        <testcase classname="features/organizations/tests/mutations.integration.test.ts" name="createOrganization &gt; rejects absent claims with UnauthenticatedError" time="0.010775376">
+        </testcase>
+        <testcase classname="features/organizations/tests/mutations.integration.test.ts" name="createOrganization &gt; rejects a malformed subject as unauthenticated and writes nothing" time="0.013776782">
+        </testcase>
+        <testcase classname="features/organizations/tests/mutations.integration.test.ts" name="updateOrganization &gt; renames an owner&apos;s organisation and changes its slug in one operation" time="0.024092328">
+        </testcase>
+        <testcase classname="features/organizations/tests/mutations.integration.test.ts" name="updateOrganization &gt; renames an admin&apos;s organisation and changes its slug" time="0.013900583">
+        </testcase>
+        <testcase classname="features/organizations/tests/mutations.integration.test.ts" name="updateOrganization &gt; renames without touching the slug or the history" time="0.014252964">
+        </testcase>
+        <testcase classname="features/organizations/tests/mutations.integration.test.ts" name="updateOrganization &gt; re-adopts the organisation&apos;s own historical slug without duplicating the row" time="0.017584693">
+        </testcase>
+        <testcase classname="features/organizations/tests/mutations.integration.test.ts" name="updateOrganization &gt; rejects another organisation&apos;s current slug and changes nothing" time="0.014973535">
+        </testcase>
+        <testcase classname="features/organizations/tests/mutations.integration.test.ts" name="updateOrganization &gt; rejects another organisation&apos;s historical slug and changes nothing" time="0.012968701">
+        </testcase>
+        <testcase classname="features/organizations/tests/mutations.integration.test.ts" name="updateOrganization &gt; rejects invalid input or an invalid target with ValidationError" time="0.010664006">
+        </testcase>
+        <testcase classname="features/organizations/tests/mutations.integration.test.ts" name="updateOrganization &gt; forbids an agent, customer, suspended member and non-member" time="0.016596539">
+        </testcase>
+        <testcase classname="features/organizations/tests/mutations.integration.test.ts" name="updateOrganization &gt; rejects absent claims with UnauthenticatedError" time="0.009877704">
+        </testcase>
+        <testcase classname="features/organizations/tests/mutations.integration.test.ts" name="updateOrganization &gt; rejects an empty or malformed subject as unauthenticated" time="0.012024949">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/organizations/tests/organization-slugs.integration.test.ts" timestamp="2026-12-16T19:23:47.455Z" hostname="fedora" tests="13" failures="0" errors="0" skipped="0" time="0.162511298">
+        <testcase classname="features/organizations/tests/organization-slugs.integration.test.ts" name="organisation slug history trigger &gt; records the new slug for an owner and keeps the previous row" time="0.023391786">
+        </testcase>
+        <testcase classname="features/organizations/tests/organization-slugs.integration.test.ts" name="organisation slug history trigger &gt; records the new slug for an active admin" time="0.011288107">
+        </testcase>
+        <testcase classname="features/organizations/tests/organization-slugs.integration.test.ts" name="organisation slug history trigger &gt; does not record history for a name-only update" time="0.009687613">
+        </testcase>
+        <testcase classname="features/organizations/tests/organization-slugs.integration.test.ts" name="organisation slug history trigger &gt; re-adopts the organisation&apos;s own historical slug without duplicating the row" time="0.009760963">
+        </testcase>
+        <testcase classname="features/organizations/tests/organization-slugs.integration.test.ts" name="organisation slug history trigger &gt; rejects another organisation&apos;s historical slug with 23505 and changes nothing" time="0.009071762">
+        </testcase>
+        <testcase classname="features/organizations/tests/organization-slugs.integration.test.ts" name="organisation slug history trigger &gt; rejects another organisation&apos;s current slug with 23505 and changes nothing" time="0.009046972">
+        </testcase>
+        <testcase classname="features/organizations/tests/organization-slugs.integration.test.ts" name="organisation slug history trigger &gt; does not let a agent update the slug" time="0.007766668">
+        </testcase>
+        <testcase classname="features/organizations/tests/organization-slugs.integration.test.ts" name="organisation slug history trigger &gt; does not let a customer update the slug" time="0.007915859">
+        </testcase>
+        <testcase classname="features/organizations/tests/organization-slugs.integration.test.ts" name="organisation slug history trigger &gt; does not let a suspended agent update the slug" time="0.007770459">
+        </testcase>
+        <testcase classname="features/organizations/tests/organization-slugs.integration.test.ts" name="organisation slug history trigger &gt; does not let a non-member update the slug" time="0.007752408">
+        </testcase>
+        <testcase classname="features/organizations/tests/organization-slugs.integration.test.ts" name="organisation slug history trigger &gt; denies direct INSERT, UPDATE and DELETE on organization_slugs with 42501" time="0.009976604">
+        </testcase>
+        <testcase classname="features/organizations/tests/organization-slugs.integration.test.ts" name="organisation slug history trigger &gt; refuses a direct call to the trigger function with 0A000" time="0.006820146">
+        </testcase>
+        <testcase classname="features/organizations/tests/organization-slugs.integration.test.ts" name="organisation slug history trigger &gt; still hides another organisation&apos;s history from the SELECT policy" time="0.007175897">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/organizations/tests/queries.integration.test.ts" timestamp="2026-12-16T19:23:47.456Z" hostname="fedora" tests="4" failures="0" errors="0" skipped="0" time="0.056882946">
+        <testcase classname="features/organizations/tests/queries.integration.test.ts" name="listOrganizationsForClaims &gt; lists only the caller&apos;s active memberships with their role" time="0.014692366">
+        </testcase>
+        <testcase classname="features/organizations/tests/queries.integration.test.ts" name="listOrganizationsForClaims &gt; returns nothing for a non-member" time="0.002092035">
+        </testcase>
+        <testcase classname="features/organizations/tests/queries.integration.test.ts" name="listOrganizationsForClaims &gt; omits a suspended membership" time="0.001426303">
+        </testcase>
+        <testcase classname="features/organizations/tests/queries.integration.test.ts" name="listOrganizationsForClaims &gt; returns nothing without a session" time="0.000202411">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/tickets/tests/assignment.integration.test.ts" timestamp="2026-12-16T19:23:47.456Z" hostname="fedora" tests="22" failures="0" errors="0" skipped="0" time="0.26396419">
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment eligibility &gt; rejects suspended, removed, deleted, customer, non-member and cross-tenant targets without writing" time="0.044789047">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment eligibility &gt; treats profile is_deleted as display provenance, not an eligibility switch" time="0.011085537">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment eligibility &gt; lists the same assignable staff as the fixture filtered through isEligibleAssignee" time="0.009658763">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment feature operation &gt; lets an admin assign an active staff target to b01bc744-06ca-4aa3-90ab-cd1994fa14a2" time="0.010822535">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment feature operation &gt; lets an admin assign an active staff target to 9eafdbc9-75f3-4080-a4f5-57577f29e0f4" time="0.00811142">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment feature operation &gt; lets an admin assign an active staff target to 64c4013c-c601-43f1-b392-d1ce704cc56b" time="0.008995932">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment feature operation &gt; reassigns agent A to agent B with exactly one assigned event" time="0.00860592">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment feature operation &gt; unassigns with exactly one unassigned event and a JSON null target" time="0.005320323">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment feature operation &gt; assigns a closed ticket without changing its status, resolution or priority" time="0.00817827">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment feature operation &gt; lets an agent self-assign an unassigned ticket and unassign themselves" time="0.012183329">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment authorization rejections &gt; forbids an agent assigning another user, unassigning another&apos;s ticket or taking it over" time="0.007563928">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment authorization rejections &gt; forbids a customer assigning their own ticket" time="0.002704446">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment authorization rejections &gt; hides a non-member, another tenant&apos;s ticket and another customer&apos;s ticket" time="0.005560254">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment authorization rejections &gt; rejects malformed input before writing anything" time="0.002228255">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment authorization rejections &gt; forbids an inactive caller and rejects null claims" time="0.001991845">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment CAS and idempotence &gt; rejects a stale seeded version without writing" time="0.002366606">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment CAS and idempotence &gt; rejects a stale version after a previous assignment" time="0.009968913">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment CAS and idempotence &gt; reports a version conflict before target eligibility" time="0.006619356">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment CAS and idempotence &gt; returns a no-op for the same assignee without an audit event" time="0.009562973">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment CAS and idempotence &gt; keeps the no-op path for a currently inactive assignee" time="0.004619191">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment CAS and idempotence &gt; serializes two connections submitting the same version: one wins, one conflicts" time="0.021405071">
+        </testcase>
+        <testcase classname="features/tickets/tests/assignment.integration.test.ts" name="assignment atomicity &gt; rolls the assignment and version back when the audit insert fails" time="0.006728976">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/tickets/tests/detail-queries.integration.test.ts" timestamp="2026-12-16T19:23:47.458Z" hostname="fedora" tests="8" failures="0" errors="0" skipped="0" time="0.099613987">
+        <testcase classname="features/tickets/tests/detail-queries.integration.test.ts" name="getTicketDetail &gt; returns the customer&apos;s own ticket with its timestamps" time="0.015653667">
+        </testcase>
+        <testcase classname="features/tickets/tests/detail-queries.integration.test.ts" name="getTicketDetail &gt; returns null for another customer&apos;s ticket and another organisation&apos;s ticket" time="0.003354538">
+        </testcase>
+        <testcase classname="features/tickets/tests/detail-queries.integration.test.ts" name="getTicketDetail &gt; returns null for an unknown number and without a session" time="0.001562444">
+        </testcase>
+        <testcase classname="features/tickets/tests/detail-queries.integration.test.ts" name="getTicketDetail &gt; returns only public messages, in order, with a deleted author mapped" time="0.008577881">
+        </testcase>
+        <testcase classname="features/tickets/tests/detail-queries.integration.test.ts" name="getTicketDetail &gt; returns no messages for another customer&apos;s ticket, another organisation or without a session" time="0.00430956">
+        </testcase>
+        <testcase classname="features/tickets/tests/detail-queries.integration.test.ts" name="getStaffTicketDetail &gt; returns the requester, assignee, priority, status and timestamps to staff" time="0.004870822">
+        </testcase>
+        <testcase classname="features/tickets/tests/detail-queries.integration.test.ts" name="getStaffTicketDetail &gt; maps a deleted requester and returns a null assignee when unassigned" time="0.004742152">
+        </testcase>
+        <testcase classname="features/tickets/tests/detail-queries.integration.test.ts" name="getStaffTicketDetail &gt; returns null for a customer, another organisation, an unknown number and no session" time="0.009197531">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/tickets/tests/list-tickets.integration.test.ts" timestamp="2026-12-16T19:23:47.459Z" hostname="fedora" tests="14" failures="0" errors="0" skipped="0" time="0.20521111">
+        <testcase classname="features/tickets/tests/list-tickets.integration.test.ts" name="listTickets &gt; returns the real empty result for an organisation with no tickets" time="0.019071815">
+        </testcase>
+        <testcase classname="features/tickets/tests/list-tickets.integration.test.ts" name="listTickets &gt; lists the organisation&apos;s tickets newest first with the row fields" time="0.006045545">
+        </testcase>
+        <testcase classname="features/tickets/tests/list-tickets.integration.test.ts" name="listTickets &gt; returns the assignee display name and null when unassigned" time="0.003857259">
+        </testcase>
+        <testcase classname="features/tickets/tests/list-tickets.integration.test.ts" name="listTickets &gt; applies status, priority and search filters" time="0.014848815">
+        </testcase>
+        <testcase classname="features/tickets/tests/list-tickets.integration.test.ts" name="listTickets &gt; filters by assignee, including unassigned, and searches a tck- number" time="0.010662216">
+        </testcase>
+        <testcase classname="features/tickets/tests/list-tickets.integration.test.ts" name="listTickets &gt; never returns another tenant&apos;s ticket" time="0.008144779">
+        </testcase>
+        <testcase classname="features/tickets/tests/list-tickets.integration.test.ts" name="listTickets &gt; returns exactly the filtered set for every filter and excludes the complement" time="0.031444795">
+        </testcase>
+        <testcase classname="features/tickets/tests/list-tickets.integration.test.ts" name="listTickets &gt; breaks the updated_at tie consistently across identical calls" time="0.006901576">
+        </testcase>
+        <testcase classname="features/tickets/tests/list-tickets.integration.test.ts" name="listTickets &gt; gives staff every ticket and each customer only their own" time="0.019901118">
+        </testcase>
+        <testcase classname="features/tickets/tests/list-tickets.integration.test.ts" name="listTickets &gt; returns nothing without a session" time="0.000474831">
+        </testcase>
+        <testcase classname="features/tickets/tests/list-tickets.integration.test.ts" name="listTickets &gt; summarises the same filtered queue for the header and pager" time="0.004918942">
+        </testcase>
+        <testcase classname="features/tickets/tests/list-tickets.integration.test.ts" name="listTickets &gt; paginates at the fixed page size" time="0.013602272">
+        </testcase>
+        <testcase classname="features/tickets/tests/list-tickets.integration.test.ts" name="listAssignableStaff &gt; lists the active staff in display-name order, excluding suspended and customers" time="0.003705779">
+        </testcase>
+        <testcase classname="features/tickets/tests/list-tickets.integration.test.ts" name="listAssignableStaff &gt; returns no assignable staff for a customer or a missing session" time="0.004661151">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/tickets/tests/mutations.integration.test.ts" timestamp="2026-12-16T19:23:47.461Z" hostname="fedora" tests="10" failures="0" errors="0" skipped="0" time="0.253084334">
+        <testcase classname="features/tickets/tests/mutations.integration.test.ts" name="createTicket &gt; creates one ticket, one public message, one ticket.created and advances the counter" time="0.039221383">
+        </testcase>
+        <testcase classname="features/tickets/tests/mutations.integration.test.ts" name="createTicket &gt; replays one idempotency key without writing a second row or moving the counter" time="0.018771205">
+        </testcase>
+        <testcase classname="features/tickets/tests/mutations.integration.test.ts" name="createTicket &gt; rejects the eleventh create in one hour and still replays an earlier key" time="0.073073164">
+        </testcase>
+        <testcase classname="features/tickets/tests/mutations.integration.test.ts" name="createTicket &gt; rolls the ticket, message, audit and counter back when the message insert fails" time="0.009232452">
+        </testcase>
+        <testcase classname="features/tickets/tests/mutations.integration.test.ts" name="createTicket &gt; gives two overlapping creates consecutive numbers on the serialized test pool" time="0.017933913">
+        </testcase>
+        <testcase classname="features/tickets/tests/mutations.integration.test.ts" name="createTicket &gt; refuses a direct insert for another customer with 42501" time="0.017500982">
+        </testcase>
+        <testcase classname="features/tickets/tests/mutations.integration.test.ts" name="createTicket &gt; fails closed for an unwrapped query as tcktr_login" time="0.010147854">
+        </testcase>
+        <testcase classname="features/tickets/tests/mutations.integration.test.ts" name="createTicket &gt; rethrows a number collision instead of mapping it to replay" time="0.012208169">
+        </testcase>
+        <testcase classname="features/tickets/tests/mutations.integration.test.ts" name="createTicket &gt; rejects missing claims, malformed input and a malformed organisation before any write" time="0.007438318">
+        </testcase>
+        <testcase classname="features/tickets/tests/mutations.integration.test.ts" name="createTicket &gt; refuses a staff caller, a non-member and an inactive customer" time="0.011462028">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/tickets/tests/numbering.integration.test.ts" timestamp="2026-12-16T19:23:47.462Z" hostname="fedora" tests="4" failures="0" errors="0" skipped="0" time="0.742831343">
+        <testcase classname="features/tickets/tests/numbering.integration.test.ts" name="ticket number allocation &gt; allocates the next number when the insert omits it and advances the counter" time="0.028244777">
+        </testcase>
+        <testcase classname="features/tickets/tests/numbering.integration.test.ts" name="ticket number allocation &gt; rejects a duplicate explicit (organisation, number) insert with 23505" time="0.024552908">
+        </testcase>
+        <testcase classname="features/tickets/tests/numbering.integration.test.ts" name="ticket number allocation &gt; allocates consecutive numbers for two overlapping connections and advances by two" time="0.334485478">
+        </testcase>
+        <testcase classname="features/tickets/tests/numbering.integration.test.ts" name="ticket number allocation &gt; waits for a held organisation row lock before assigning the next number" time="0.319560753">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/tickets/tests/queries.integration.test.ts" timestamp="2026-12-16T19:23:47.462Z" hostname="fedora" tests="11" failures="0" errors="0" skipped="0" time="0.807028706">
+        <testcase classname="features/tickets/tests/queries.integration.test.ts" name="RLS policy &gt; owner sees exactly the rows its role and tenant allow" time="0.112166358">
+        </testcase>
+        <testcase classname="features/tickets/tests/queries.integration.test.ts" name="RLS policy &gt; staff sees exactly the rows its role and tenant allow" time="0.106819595">
+        </testcase>
+        <testcase classname="features/tickets/tests/queries.integration.test.ts" name="RLS policy &gt; customer sees exactly the rows its role and tenant allow" time="0.105244071">
+        </testcase>
+        <testcase classname="features/tickets/tests/queries.integration.test.ts" name="RLS policy &gt; non-member sees exactly the rows its role and tenant allow" time="0.105879443">
+        </testcase>
+        <testcase classname="features/tickets/tests/queries.integration.test.ts" name="RLS policy &gt; anonymous sees exactly the rows its role and tenant allow" time="0.118574703">
+        </testcase>
+        <testcase classname="features/tickets/tests/queries.integration.test.ts" name="RLS policy &gt; owner A&apos;s ticket claim sees only organisation A and not the seeded second organisation" time="0.011108817">
+        </testcase>
+        <testcase classname="features/tickets/tests/queries.integration.test.ts" name="RLS policy &gt; an empty organisation returns zero ticket rows" time="0.02070963">
+        </testcase>
+        <testcase classname="features/tickets/tests/queries.integration.test.ts" name="RLS policy &gt; every organisation B row is invisible to owner A" time="0.103861158">
+        </testcase>
+        <testcase classname="features/tickets/tests/queries.integration.test.ts" name="RLS policy &gt; current_user_id resolves the injected claim under tcktr_app" time="0.008147889">
+        </testcase>
+        <testcase classname="features/tickets/tests/queries.integration.test.ts" name="RLS policy &gt; an unwrapped query as tcktr_login fails closed with 42501" time="0.00842358">
+        </testcase>
+        <testcase classname="features/tickets/tests/queries.integration.test.ts" name="RLS policy &gt; tcktr_login holds no direct SELECT privilege on tickets" time="0.000534012">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/tickets/tests/status-schema.integration.test.ts" timestamp="2026-12-16T19:23:47.463Z" hostname="fedora" tests="60" failures="0" errors="0" skipped="0" time="1.614198191">
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff open -&gt; open" time="0.026960934">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff open -&gt; in_progress" time="0.023160486">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff open -&gt; waiting_for_customer" time="0.022808504">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff open -&gt; resolved" time="0.023036025">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff open -&gt; closed" time="0.024599749">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff in_progress -&gt; open" time="0.022898585">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff in_progress -&gt; in_progress" time="0.019743007">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff in_progress -&gt; waiting_for_customer" time="0.022272503">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff in_progress -&gt; resolved" time="0.024728118">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff in_progress -&gt; closed" time="0.018919216">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff waiting_for_customer -&gt; open" time="0.02094171">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff waiting_for_customer -&gt; in_progress" time="0.019313086">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff waiting_for_customer -&gt; waiting_for_customer" time="0.018423484">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff waiting_for_customer -&gt; resolved" time="0.02068357">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff waiting_for_customer -&gt; closed" time="0.018253233">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff resolved -&gt; open" time="0.023213586">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff resolved -&gt; in_progress" time="0.020946099">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff resolved -&gt; waiting_for_customer" time="0.020087208">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff resolved -&gt; resolved" time="0.019188856">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff resolved -&gt; closed" time="0.021796352">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff closed -&gt; open" time="0.021716662">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff closed -&gt; in_progress" time="0.018608684">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff closed -&gt; waiting_for_customer" time="0.018272894">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff closed -&gt; resolved" time="0.019811337">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; staff closed -&gt; closed" time="0.020706139">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; rejects self-pair updates that change version" time="0.065660017">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket status transition mirror: all 25 staff pairs &gt; rejects self-pair updates that change organization or customer" time="0.028143727">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket INSERT validation mirror &gt; commits an active customer&apos;s open/normal/version-1 insert" time="0.018563964">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket INSERT validation mirror &gt; rejects an insert with non-initial status with 23514" time="0.019349426">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket INSERT validation mirror &gt; rejects an insert with non-initial priority with 23514" time="0.017558752">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket INSERT validation mirror &gt; rejects an insert with non-initial version with 23514" time="0.017689812">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="ticket INSERT validation mirror &gt; keeps the existing 42501 barriers for staff, another customer and a suspended customer" time="0.043634744">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="validation mirror: combined changes, version and ownership &gt; accepts a combined status and priority change with both audits" time="0.022507854">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="validation mirror: combined changes, version and ownership &gt; rejects a combined change when the new status is closed" time="0.017549362">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="validation mirror: combined changes, version and ownership &gt; rejects a combined change when the old status is closed" time="0.017510782">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="validation mirror: combined changes, version and ownership &gt; rejects a customer combined reply pair and priority change with 42501" time="0.019165445">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="validation mirror: combined changes, version and ownership &gt; rejects a distinct update without a version bump" time="0.017197711">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="validation mirror: combined changes, version and ownership &gt; rejects distinct updates that change customer or organization" time="0.027496325">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="validation mirror: customer reply pairs and priority &gt; accepts customer reply reopen from waiting_for_customer with audit and same-transaction public message" time="0.024390008">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="validation mirror: customer reply pairs and priority &gt; accepts customer reply reopen from resolved with audit and same-transaction public message" time="0.02519444">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="validation mirror: customer reply pairs and priority &gt; rejects a customer reply pair without a same-transaction public message even with a forged audit" time="0.023757807">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="validation mirror: customer reply pairs and priority &gt; rejects customer non-reply staff transitions and closed reopen with 42501" time="0.131507464">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="validation mirror: customer reply pairs and priority &gt; accepts a staff priority change on a non-closed ticket with one priority audit" time="0.019757247">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="validation mirror: customer reply pairs and priority &gt; rejects a priority change on a closed ticket with 23514" time="0.017261451">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="validation mirror: customer reply pairs and priority &gt; rejects a customer priority change on a non-closed ticket with 42501" time="0.018255534">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="deferred audit constraint trigger &gt; accepts one exact same-transaction event with created_at present" time="0.020312078">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="deferred audit constraint trigger &gt; rejects missing at commit with 23514 and rolls back" time="0.018385713">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="deferred audit constraint trigger &gt; rejects duplicated at commit with 23514 and rolls back" time="0.020407738">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="deferred audit constraint trigger &gt; rejects wrong from at commit with 23514 and rolls back" time="0.019999628">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="deferred audit constraint trigger &gt; rejects wrong to at commit with 23514 and rolls back" time="0.019578257">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="deferred audit constraint trigger &gt; rejects wrong event type at commit with 23514 and rolls back" time="0.019007425">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="deferred audit constraint trigger &gt; rejects extra payload keys at commit with 23514 and rolls back" time="0.020111848">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="deferred audit constraint trigger &gt; rejects bound to another ticket in the same org at commit with 23514 and rolls back" time="0.020316998">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="deferred audit constraint trigger &gt; rejects wrong entity id at commit with 23514 and rolls back" time="0.020781189">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="deferred audit constraint trigger &gt; rejects a wrong-actor audit insert with RLS 42501 before commit" time="0.018326754">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="deferred audit constraint trigger &gt; rejects a wrong-org audit insert before commit (RLS/FK)" time="0.019287226">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="deferred audit constraint trigger &gt; does not satisfy a later update with an identical audit from a prior transaction, even with matching created_at" time="0.031162175">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="repeat cycles across separate transactions &gt; commits repeated status cycles by the same actor and pair" time="0.066192098">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="repeat cycles across separate transactions &gt; commits repeated priority cycles by the same actor" time="0.074859788">
+        </testcase>
+        <testcase classname="features/tickets/tests/status-schema.integration.test.ts" name="repeat cycles across separate transactions &gt; commits repeated customer reply reopen cycles across transactions" time="0.057589697">
+        </testcase>
+    </testsuite>
+    <testsuite name="features/tickets/tests/status.integration.test.ts" timestamp="2026-12-16T19:23:47.468Z" hostname="fedora" tests="46" failures="0" errors="0" skipped="0" time="0.887135917">
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket approved staff transitions &gt; open -&gt; in_progress succeeds with version + 1, exact timestamps and one audit" time="0.037061919">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket approved staff transitions &gt; in_progress -&gt; open succeeds with version + 1, exact timestamps and one audit" time="0.01669535">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket approved staff transitions &gt; open -&gt; waiting_for_customer succeeds with version + 1, exact timestamps and one audit" time="0.014942665">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket approved staff transitions &gt; in_progress -&gt; waiting_for_customer succeeds with version + 1, exact timestamps and one audit" time="0.014376015">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket approved staff transitions &gt; waiting_for_customer -&gt; open succeeds with version + 1, exact timestamps and one audit" time="0.014910265">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket approved staff transitions &gt; open -&gt; resolved succeeds with version + 1, exact timestamps and one audit" time="0.015012336">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket approved staff transitions &gt; in_progress -&gt; resolved succeeds with version + 1, exact timestamps and one audit" time="0.014366914">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket approved staff transitions &gt; waiting_for_customer -&gt; resolved succeeds with version + 1, exact timestamps and one audit" time="0.014054054">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket approved staff transitions &gt; resolved -&gt; open succeeds with version + 1, exact timestamps and one audit" time="0.013739303">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket approved staff transitions &gt; resolved -&gt; closed succeeds with version + 1, exact timestamps and one audit" time="0.015557617">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket approved staff transitions &gt; closed -&gt; open succeeds with version + 1, exact timestamps and one audit" time="0.014477624">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; open -&gt; open is rejected with InvalidTicketChangeError and writes nothing" time="0.011987019">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; open -&gt; closed is rejected with InvalidTicketChangeError and writes nothing" time="0.009103912">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; in_progress -&gt; in_progress is rejected with InvalidTicketChangeError and writes nothing" time="0.009191191">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; in_progress -&gt; closed is rejected with InvalidTicketChangeError and writes nothing" time="0.009089041">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; waiting_for_customer -&gt; in_progress is rejected with InvalidTicketChangeError and writes nothing" time="0.00855041">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; waiting_for_customer -&gt; waiting_for_customer is rejected with InvalidTicketChangeError and writes nothing" time="0.009077471">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; waiting_for_customer -&gt; closed is rejected with InvalidTicketChangeError and writes nothing" time="0.009742114">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; resolved -&gt; in_progress is rejected with InvalidTicketChangeError and writes nothing" time="0.011807118">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; resolved -&gt; waiting_for_customer is rejected with InvalidTicketChangeError and writes nothing" time="0.009566593">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; resolved -&gt; resolved is rejected with InvalidTicketChangeError and writes nothing" time="0.009726583">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; closed -&gt; in_progress is rejected with InvalidTicketChangeError and writes nothing" time="0.009384493">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; closed -&gt; waiting_for_customer is rejected with InvalidTicketChangeError and writes nothing" time="0.009814373">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; closed -&gt; resolved is rejected with InvalidTicketChangeError and writes nothing" time="0.010005954">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; closed -&gt; closed is rejected with InvalidTicketChangeError and writes nothing" time="0.009856484">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; rejects a customer&apos;s status or priority attempt on their own ticket with ForbiddenError" time="0.011506657">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; checks eligibility before version for suspended and customer actors" time="0.014171864">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket rejected transitions &gt; rejects auth, tenant, role and malformed input errors without writing" time="0.012015049">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket stale versions &gt; rejects stale status, priority and invalid/closed targets with VersionConflictError first" time="0.015016546">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket priority behavior &gt; lets owner change priority on every non-closed status" time="0.025680791">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket priority behavior &gt; lets admin change priority on every non-closed status" time="0.023958768">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket priority behavior &gt; lets agent change priority on every non-closed status" time="0.023414436">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket priority behavior &gt; returns changed false with no write or audit when priority is unchanged" time="0.009369762">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket priority behavior &gt; rejects priority changes and unchanged priority on a closed ticket" time="0.009534033">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket repeat cycles &gt; commits repeated resolve/reopen cycles by the same actor in separate transactions" time="0.020489429">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket repeat cycles &gt; commits repeated priority cycles low/high/low/high in separate transactions" time="0.022904064">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="reply-driven customer reopen guard &gt; reopens waiting_for_customer on a public customer reply with version, audit and cleared timestamps" time="0.018960025">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="reply-driven customer reopen guard &gt; reopens resolved on a public customer reply with version, audit and cleared timestamps" time="0.018713575">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="reply-driven customer reopen guard &gt; refuses a customer reply on a closed ticket" time="0.01274656">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="reply version conflict and precedence &gt; returns VersionConflictError for stale replies with nothing written" time="0.016826221">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="reply version conflict and precedence &gt; checks closed before stale version and authorization before closed" time="0.01716486">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="reply version conflict and precedence &gt; replays an original reply before the closed and version checks" time="0.021491352">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="reply version conflict and precedence &gt; replays with an old version after the first reply advanced the ticket" time="0.022226973">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="reply version conflict and precedence &gt; returns VersionConflictError before the rate limiter at the 30-message limit" time="0.169327384">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket concurrency and atomicity &gt; serializes two connections submitting the same version: one wins, one conflicts" time="0.026853184">
+        </testcase>
+        <testcase classname="features/tickets/tests/status.integration.test.ts" name="updateTicket concurrency and atomicity &gt; rolls the status and priority update and version back when the audit insert fails" time="0.015837577">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/auth/tests/ensure-profile.integration.test.ts" timestamp="2026-12-16T19:23:47.472Z" hostname="fedora" tests="1" failures="0" errors="0" skipped="0" time="0.049240228">
+        <testcase classname="lib/auth/tests/ensure-profile.integration.test.ts" name="ensureProfile &gt; is idempotent and applies the display-name fallback order" time="0.021622661">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/db/tests/audit-append-only.integration.test.ts" timestamp="2026-12-16T19:23:47.472Z" hostname="fedora" tests="3" failures="0" errors="0" skipped="0" time="0.065208065">
+        <testcase classname="lib/db/tests/audit-append-only.integration.test.ts" name="audit_events append-only &gt; does not grant tcktr_app UPDATE or DELETE" time="0.001963644">
+        </testcase>
+        <testcase classname="lib/db/tests/audit-append-only.integration.test.ts" name="audit_events append-only &gt; denies tcktr_app UPDATE and DELETE at the privilege layer" time="0.021453301">
+        </testcase>
+        <testcase classname="lib/db/tests/audit-append-only.integration.test.ts" name="audit_events append-only &gt; raises 42501 from the trigger for the migration role and leaves it enabled" time="0.002257915">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/db/tests/inventory-crash-sweep.integration.test.ts" timestamp="2026-12-16T19:23:47.473Z" hostname="fedora" tests="3" failures="0" errors="0" skipped="0" time="0.17220748">
+        <testcase classname="lib/db/tests/inventory-crash-sweep.integration.test.ts" name="table inventory parity &gt; live public tables, cleanup inventories and the db gate agree" time="0.004641601">
+        </testcase>
+        <testcase classname="lib/db/tests/inventory-crash-sweep.integration.test.ts" name="integration marker crash sweep &gt; removes the crashed marker and every row and auth user it owned" time="0.042076531">
+        </testcase>
+        <testcase classname="lib/db/tests/inventory-crash-sweep.integration.test.ts" name="integration marker crash sweep &gt; rejects on an unparseable marker and leaves the file in place" time="0.001592914">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/db/tests/notifications-rls.integration.test.ts" timestamp="2026-12-16T19:23:47.473Z" hostname="fedora" tests="12" failures="0" errors="0" skipped="0" time="1.12736267">
+        <testcase classname="lib/db/tests/notifications-rls.integration.test.ts" name="notifications RLS &gt; shows an active recipient only their own rows, including the NULL-ticket branch" time="0.047660284">
+        </testcase>
+        <testcase classname="lib/db/tests/notifications-rls.integration.test.ts" name="notifications RLS &gt; hides cross-tenant rows, unviewable tickets and inactive members" time="0.057676888">
+        </testcase>
+        <testcase classname="lib/db/tests/notifications-rls.integration.test.ts" name="notifications RLS &gt; agrees with the tcktr_app policy for every user and notification" time="0.16783031">
+        </testcase>
+        <testcase classname="lib/db/tests/notifications-rls.integration.test.ts" name="notifications RLS &gt; marks read only the caller&apos;s own rows through tcktr_app" time="0.005896564">
+        </testcase>
+        <testcase classname="lib/db/tests/notifications-rls.integration.test.ts" name="notifications RLS &gt; lets authenticated SELECT but never INSERT or UPDATE" time="0.005744674">
+        </testcase>
+        <testcase classname="lib/db/tests/notifications-rls.integration.test.ts" name="notifications RLS &gt; publishes notifications to supabase_realtime" time="0.001145863">
+        </testcase>
+        <testcase classname="lib/db/tests/notifications-rls.integration.test.ts" name="notification operations under RLS &gt; lists the caller&apos;s rows newest first with a keyset cursor and server-derived DTO fields" time="0.007317998">
+        </testcase>
+        <testcase classname="lib/db/tests/notifications-rls.integration.test.ts" name="notification operations under RLS &gt; keeps the keyset cursor exact when rows share a millisecond" time="0.007477188">
+        </testcase>
+        <testcase classname="lib/db/tests/notifications-rls.integration.test.ts" name="notification operations under RLS &gt; counts unread rows for the caller only" time="0.005200452">
+        </testcase>
+        <testcase classname="lib/db/tests/notifications-rls.integration.test.ts" name="notification operations under RLS &gt; marks one own row read and leaves foreign rows alone" time="0.006884497">
+        </testcase>
+        <testcase classname="lib/db/tests/notifications-rls.integration.test.ts" name="notification operations under RLS &gt; marks every unread own row in one organisation only" time="0.005965484">
+        </testcase>
+        <testcase classname="lib/db/tests/notifications-rls.integration.test.ts" name="notification operations under RLS &gt; returns the neutral values without a session" time="0.001099093">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/db/tests/rls-write.integration.test.ts" timestamp="2026-12-16T19:23:47.474Z" hostname="fedora" tests="7" failures="0" errors="0" skipped="0" time="0.149579037">
+        <testcase classname="lib/db/tests/rls-write.integration.test.ts" name="RLS write policies &gt; memberships: an owner updates a member in their tenant, a foreign owner affects nothing" time="0.01672108">
+        </testcase>
+        <testcase classname="lib/db/tests/rls-write.integration.test.ts" name="RLS write policies &gt; invitations: an owner inserts into their tenant, an agent is rejected" time="0.007099657">
+        </testcase>
+        <testcase classname="lib/db/tests/rls-write.integration.test.ts" name="RLS write policies &gt; tickets: a customer creates their own ticket, but cannot create one for someone else" time="0.007101387">
+        </testcase>
+        <testcase classname="lib/db/tests/rls-write.integration.test.ts" name="RLS write policies &gt; messages: a customer posts a public reply, but cannot post an internal note" time="0.005676564">
+        </testcase>
+        <testcase classname="lib/db/tests/rls-write.integration.test.ts" name="RLS write policies &gt; message_attachments: a member uploads, verifies and binds in their tenant, a foreign tenant insert is rejected" time="0.018762745">
+        </testcase>
+        <testcase classname="lib/db/tests/rls-write.integration.test.ts" name="RLS write policies &gt; audit_events: staff append a ticket event, a customer cannot append a system event" time="0.004525051">
+        </testcase>
+        <testcase classname="lib/db/tests/rls-write.integration.test.ts" name="RLS write policies &gt; notifications: a recipient marks their own notification read, and a non-recipient affects nothing" time="0.004540361">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/db/tests/teardown.integration.test.ts" timestamp="2026-12-16T19:23:47.475Z" hostname="fedora" tests="1" failures="0" errors="0" skipped="0" time="0.173348404">
+        <testcase classname="lib/db/tests/teardown.integration.test.ts" name="global teardown backstop &gt; removes a crashed worker&apos;s memberships, profiles, organisation and auth user" time="0.048375825">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/db/tests/with-user-transaction.integration.test.ts" timestamp="2026-12-16T19:23:47.475Z" hostname="fedora" tests="7" failures="0" errors="0" skipped="0" time="0.08832937">
+        <testcase classname="lib/db/tests/with-user-transaction.integration.test.ts" name="request-scoped transaction &gt; fails closed without the wrapper" time="0.010623385">
+        </testcase>
+        <testcase classname="lib/db/tests/with-user-transaction.integration.test.ts" name="request-scoped transaction &gt; binds the tcktr_app role and both claim settings inside the callback" time="0.012137428">
+        </testcase>
+        <testcase classname="lib/db/tests/with-user-transaction.integration.test.ts" name="request-scoped transaction &gt; does not leak identity across sequential transactions on a max:1 pool" time="0.003696259">
+        </testcase>
+        <testcase classname="lib/db/tests/with-user-transaction.integration.test.ts" name="request-scoped transaction &gt; treats null claims as anonymous" time="0.007783809">
+        </testcase>
+        <testcase classname="lib/db/tests/with-user-transaction.integration.test.ts" name="request-scoped transaction &gt; exposes the role helpers to tcktr_app and resolves them from the claim" time="0.004713402">
+        </testcase>
+        <testcase classname="lib/db/tests/with-user-transaction.integration.test.ts" name="request-scoped transaction &gt; treats an empty-string or malformed subject as anonymous" time="0.002639946">
+        </testcase>
+        <testcase classname="lib/db/tests/with-user-transaction.integration.test.ts" name="request-scoped transaction &gt; rolls back every row written inside the callback when it throws" time="0.006666156">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/rate-limit/tests/rate-limit.integration.test.ts" timestamp="2026-12-16T19:23:47.476Z" hostname="fedora" tests="5" failures="0" errors="0" skipped="0" time="0.091757759">
+        <testcase classname="lib/rate-limit/tests/rate-limit.integration.test.ts" name="consumeRateLimit &gt; allows calls up to the limit and rejects the next with a retry inside the window" time="0.025690561">
+        </testcase>
+        <testcase classname="lib/rate-limit/tests/rate-limit.integration.test.ts" name="consumeRateLimit &gt; lets exactly one of two overlapping connections through at limit 1" time="0.02502534">
+        </testcase>
+        <testcase classname="lib/rate-limit/tests/rate-limit.integration.test.ts" name="consumeRateLimit &gt; rejects an unauthenticated caller with 28000 before writing" time="0.003288128">
+        </testcase>
+        <testcase classname="lib/rate-limit/tests/rate-limit.integration.test.ts" name="consumeRateLimit &gt; rejects a direct tcktr_login call with 42501" time="0.008915961">
+        </testcase>
+        <testcase classname="lib/rate-limit/tests/rate-limit.integration.test.ts" name="formatRetryAfterMinutes &gt; rounds up to whole minutes and never below one" time="0.000681262">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/storage/tests/spike-c-storage.integration.test.ts" timestamp="2026-12-16T19:23:47.476Z" hostname="fedora" tests="1" failures="0" errors="0" skipped="0" time="0.447003737">
+        <testcase classname="lib/storage/tests/spike-c-storage.integration.test.ts" name="Spike C local storage &gt; records the TQ-19 branch and storage semantics on a temporary bucket" time="0.445693274">
+            <system-out>
+SPIKE_C_EVIDENCE
+{
+  &quot;storageReachable&quot;: {
+    &quot;endpoint&quot;: &quot;http://127.0.0.1:54321/storage/v1&quot;,
+    &quot;bucketCount&quot;: 1
+  },
+  &quot;bucket&quot;: {
+    &quot;id&quot;: &quot;spike-c-610b88ae-7e23-4e6b-98f0-4909a1b5a3c7&quot;,
+    &quot;name&quot;: &quot;spike-c-610b88ae-7e23-4e6b-98f0-4909a1b5a3c7&quot;,
+    &quot;public&quot;: false,
+    &quot;fileSizeLimit&quot;: 10485760,
+    &quot;isSliceBucket&quot;: false
+  },
+  &quot;userJwt&quot;: {
+    &quot;role&quot;: &quot;authenticated&quot;,
+    &quot;aud&quot;: &quot;authenticated&quot;,
+    &quot;sub&quot;: &quot;225a6d36-7653-49c6-91c8-9be67daa83a3&quot;,
+    &quot;matchesCreatedUser&quot;: true
+  },
+  &quot;storageObjectPoliciesBefore&quot;: [],
+  &quot;runA&quot;: {
+    &quot;mintError&quot;: {
+      &quot;name&quot;: &quot;StorageApiError&quot;,
+      &quot;message&quot;: &quot;new row violates row-level security policy&quot;,
+      &quot;statusCode&quot;: &quot;403&quot;
+    },
+    &quot;passed&quot;: false
+  },
+  &quot;temporaryPolicy&quot;: {
+    &quot;name&quot;: &quot;spike_c_insert_9bad7f95855349548936b7482ecb91fd&quot;,
+    &quot;policiesDuring&quot;: [
+      {
+        &quot;policyname&quot;: &quot;spike_c_insert_9bad7f95855349548936b7482ecb91fd&quot;,
+        &quot;cmd&quot;: &quot;INSERT&quot;,
+        &quot;roles&quot;: &quot;{authenticated}&quot;
+      },
+      {
+        &quot;policyname&quot;: &quot;storage_attachments_insert&quot;,
+        &quot;cmd&quot;: &quot;INSERT&quot;,
+        &quot;roles&quot;: &quot;{authenticated}&quot;
+      },
+      {
+        &quot;policyname&quot;: &quot;storage_attachments_select&quot;,
+        &quot;cmd&quot;: &quot;SELECT&quot;,
+        &quot;roles&quot;: &quot;{authenticated}&quot;
+      }
+    ]
+  },
+  &quot;runB&quot;: {
+    &quot;mint&quot;: {
+      &quot;path&quot;: &quot;41e8c573-ee74-4260-aa4e-d4a189f0bc64&quot;,
+      &quot;token&quot;: {
+        &quot;format&quot;: &quot;jwt&quot;,
+        &quot;role&quot;: null,
+        &quot;iat&quot;: 1797449019,
+        &quot;exp&quot;: 1797456219,
+        &quot;ttlSeconds&quot;: 7200
+      },
+      &quot;signedUrlAbsolute&quot;: true,
+      &quot;signedUrlShape&quot;: &quot;http://127.0.0.1:54321/storage/v1/object/upload/sign/spike-c-610b88ae-7e23-4e6b-98f0-4909a1b5a3c7/41e8c573-ee74-4260-aa4e-d4a189f0bc64?token=&lt;redacted&gt;&quot;
+    },
+    &quot;upload&quot;: {
+      &quot;status&quot;: 200,
+      &quot;ok&quot;: true,
+      &quot;body&quot;: &quot;{\&quot;Key\&quot;:\&quot;spike-c-610b88ae-7e23-4e6b-98f0-4909a1b5a3c7/41e8c573-ee74-4260-aa4e-d4a189f0bc64\&quot;,\&quot;version\&quot;:\&quot;eb086244-cabb-4ba8-a092-64a74a17cd75\&quot;}&quot;,
+      &quot;headers&quot;: {
+        &quot;content-length&quot;: &quot;140&quot;,
+        &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+      }
+    },
+    &quot;storedBytesMatch&quot;: true,
+    &quot;passed&quot;: true
+  },
+  &quot;tq19&quot;: {
+    &quot;runANoInsertPolicy&quot;: &quot;fail&quot;,
+    &quot;runBTemporaryInsertPolicy&quot;: &quot;pass&quot;,
+    &quot;result&quot;: &quot;Branch B&quot;
+  },
+  &quot;otherUserTarget&quot;: {
+    &quot;path&quot;: &quot;cb349758-d235-4168-9827-3634812a0a5a&quot;,
+    &quot;signedUrlAbsolute&quot;: true
+  },
+  &quot;storageObjectPoliciesAfterDrop&quot;: [
+    {
+      &quot;policyname&quot;: &quot;storage_attachments_insert&quot;
+    },
+    {
+      &quot;policyname&quot;: &quot;storage_attachments_select&quot;
+    }
+  ],
+  &quot;tokenAndApikeyOnlyUpload&quot;: {
+    &quot;upload&quot;: {
+      &quot;status&quot;: 200,
+      &quot;ok&quot;: true,
+      &quot;body&quot;: &quot;{\&quot;Key\&quot;:\&quot;spike-c-610b88ae-7e23-4e6b-98f0-4909a1b5a3c7/b46cef79-a274-4b68-a066-b6b650819752\&quot;,\&quot;version\&quot;:\&quot;4cfe1789-6aaf-459b-9cd6-2ca9da42333e\&quot;}&quot;,
+      &quot;headers&quot;: {
+        &quot;content-length&quot;: &quot;140&quot;,
+        &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+      }
+    },
+    &quot;storedBytesMatch&quot;: true
+  },
+  &quot;requestShape&quot;: {
+    &quot;mintCaller&quot;: &quot;createClient(NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) after signInWithPassword; storage.from(bucket).createSignedUploadUrl(path, { upsert: false })&quot;,
+    &quot;minEndpoint&quot;: &quot;POST http://127.0.0.1:54321/storage/v1/object/upload/sign/spike-c-610b88ae-7e23-4e6b-98f0-4909a1b5a3c7/41e8c573-ee74-4260-aa4e-d4a189f0bc64&quot;,
+    &quot;mintHeaders&quot;: {
+      &quot;apikey&quot;: &quot;sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH&quot;,
+      &quot;authorization&quot;: &quot;Bearer &lt;real user JWT&gt;&quot;,
+      &quot;content-type&quot;: &quot;application/json&quot;
+    },
+    &quot;mintBody&quot;: &quot;{}&quot;,
+    &quot;uploadEndpoint&quot;: &quot;http://127.0.0.1:54321/storage/v1/object/upload/sign/spike-c-610b88ae-7e23-4e6b-98f0-4909a1b5a3c7/41e8c573-ee74-4260-aa4e-d4a189f0bc64?token=&lt;signed-upload-token&gt;&quot;,
+    &quot;uploadMethod&quot;: &quot;PUT&quot;,
+    &quot;uploadHeaders&quot;: {
+      &quot;apikey&quot;: &quot;sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH&quot;,
+      &quot;authorization&quot;: &quot;Bearer &lt;real user JWT&gt;&quot;,
+      &quot;x-upsert&quot;: &quot;false&quot;,
+      &quot;content-type&quot;: &quot;multipart/form-data; boundary=&lt;generated&gt;&quot;
+    },
+    &quot;uploadFormData&quot;: {
+      &quot;cacheControl&quot;: &quot;3600&quot;,
+      &quot;&quot;: &quot;File(name=\&quot;probe.png\&quot;, type=\&quot;image/png\&quot;, size=40)&quot;
+    }
+  },
+  &quot;directPutMatrix&quot;: {
+    &quot;unreservedUuid&quot;: {
+      &quot;status&quot;: 400,
+      &quot;ok&quot;: false,
+      &quot;body&quot;: &quot;{\&quot;statusCode\&quot;:\&quot;403\&quot;,\&quot;error\&quot;:\&quot;Unauthorized\&quot;,\&quot;message\&quot;:\&quot;new row violates row-level security policy\&quot;,\&quot;code\&quot;:\&quot;AccessDenied\&quot;}&quot;,
+      &quot;headers&quot;: {
+        &quot;content-length&quot;: &quot;120&quot;,
+        &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+      }
+    },
+    &quot;otherUserPath&quot;: {
+      &quot;status&quot;: 400,
+      &quot;ok&quot;: false,
+      &quot;body&quot;: &quot;{\&quot;statusCode\&quot;:\&quot;403\&quot;,\&quot;error\&quot;:\&quot;Unauthorized\&quot;,\&quot;message\&quot;:\&quot;new row violates row-level security policy\&quot;,\&quot;code\&quot;:\&quot;AccessDenied\&quot;}&quot;,
+      &quot;headers&quot;: {
+        &quot;content-length&quot;: &quot;120&quot;,
+        &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+      }
+    },
+    &quot;expiredOrConsumedPendingPath&quot;: {
+      &quot;status&quot;: 400,
+      &quot;ok&quot;: false,
+      &quot;body&quot;: &quot;{\&quot;statusCode\&quot;:\&quot;403\&quot;,\&quot;error\&quot;:\&quot;Unauthorized\&quot;,\&quot;message\&quot;:\&quot;new row violates row-level security policy\&quot;,\&quot;code\&quot;:\&quot;AccessDenied\&quot;}&quot;,
+      &quot;headers&quot;: {
+        &quot;content-length&quot;: &quot;120&quot;,
+        &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+      }
+    },
+    &quot;xUpsertTrue&quot;: {
+      &quot;status&quot;: 400,
+      &quot;ok&quot;: false,
+      &quot;body&quot;: &quot;{\&quot;statusCode\&quot;:\&quot;403\&quot;,\&quot;error\&quot;:\&quot;Unauthorized\&quot;,\&quot;message\&quot;:\&quot;new row violates row-level security policy\&quot;,\&quot;code\&quot;:\&quot;AccessDenied\&quot;}&quot;,
+      &quot;headers&quot;: {
+        &quot;content-length&quot;: &quot;120&quot;,
+        &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+      }
+    }
+  },
+  &quot;reuse&quot;: {
+    &quot;secondPutConsumedToken&quot;: {
+      &quot;status&quot;: 400,
+      &quot;ok&quot;: false,
+      &quot;body&quot;: &quot;{\&quot;statusCode\&quot;:\&quot;409\&quot;,\&quot;error\&quot;:\&quot;Duplicate\&quot;,\&quot;message\&quot;:\&quot;The resource already exists\&quot;,\&quot;code\&quot;:\&quot;KeyAlreadyExists\&quot;}&quot;,
+      &quot;headers&quot;: {
+        &quot;content-length&quot;: &quot;106&quot;,
+        &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+      }
+    },
+    &quot;secondPutConsumedTokenUpsertTrue&quot;: {
+      &quot;status&quot;: 400,
+      &quot;ok&quot;: false,
+      &quot;body&quot;: &quot;{\&quot;statusCode\&quot;:\&quot;409\&quot;,\&quot;error\&quot;:\&quot;Duplicate\&quot;,\&quot;message\&quot;:\&quot;The resource already exists\&quot;,\&quot;code\&quot;:\&quot;KeyAlreadyExists\&quot;}&quot;,
+      &quot;headers&quot;: {
+        &quot;content-length&quot;: &quot;106&quot;,
+        &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+      }
+    },
+    &quot;directPutXUpsertTrue&quot;: {
+      &quot;status&quot;: 400,
+      &quot;ok&quot;: false,
+      &quot;body&quot;: &quot;{\&quot;statusCode\&quot;:\&quot;403\&quot;,\&quot;error\&quot;:\&quot;Unauthorized\&quot;,\&quot;message\&quot;:\&quot;new row violates row-level security policy\&quot;,\&quot;code\&quot;:\&quot;AccessDenied\&quot;}&quot;,
+      &quot;headers&quot;: {
+        &quot;content-length&quot;: &quot;120&quot;,
+        &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+      }
+    },
+    &quot;storedBytesUnchanged&quot;: true
+  },
+  &quot;privateBucket&quot;: {
+    &quot;publicUrlShape&quot;: &quot;http://127.0.0.1:54321/storage/v1/object/public/spike-c-610b88ae-7e23-4e6b-98f0-4909a1b5a3c7/41e8c573-ee74-4260-aa4e-d4a189f0bc64?download=probe.png&quot;,
+    &quot;publicUrlNoAuth&quot;: {
+      &quot;status&quot;: 400,
+      &quot;ok&quot;: false,
+      &quot;body&quot;: &quot;{\&quot;statusCode\&quot;:\&quot;404\&quot;,\&quot;error\&quot;:\&quot;Bucket not found\&quot;,\&quot;message\&quot;:\&quot;Bucket not found\&quot;,\&quot;code\&quot;:\&quot;NoSuchBucket\&quot;}&quot;,
+      &quot;headers&quot;: {
+        &quot;content-length&quot;: &quot;98&quot;,
+        &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+      }
+    },
+    &quot;publicUrlAnonKeyOnly&quot;: {
+      &quot;status&quot;: 400,
+      &quot;ok&quot;: false,
+      &quot;body&quot;: &quot;{\&quot;statusCode\&quot;:\&quot;404\&quot;,\&quot;error\&quot;:\&quot;Bucket not found\&quot;,\&quot;message\&quot;:\&quot;Bucket not found\&quot;,\&quot;code\&quot;:\&quot;NoSuchBucket\&quot;}&quot;,
+      &quot;headers&quot;: {
+        &quot;content-length&quot;: &quot;98&quot;,
+        &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+      }
+    },
+    &quot;authenticatedDirectGet&quot;: {
+      &quot;status&quot;: 400,
+      &quot;ok&quot;: false,
+      &quot;body&quot;: &quot;{\&quot;statusCode\&quot;:\&quot;404\&quot;,\&quot;error\&quot;:\&quot;not_found\&quot;,\&quot;message\&quot;:\&quot;Object not found\&quot;,\&quot;code\&quot;:\&quot;NoSuchKey\&quot;}&quot;,
+      &quot;headers&quot;: {
+        &quot;content-length&quot;: &quot;88&quot;,
+        &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+      }
+    },
+    &quot;userMintDownload&quot;: {
+      &quot;error&quot;: {
+        &quot;message&quot;: &quot;Object not found&quot;,
+        &quot;statusCode&quot;: &quot;404&quot;
+      }
+    },
+    &quot;signedDownload&quot;: {
+      &quot;absolute&quot;: true,
+      &quot;signedUrlShape&quot;: &quot;http://127.0.0.1:54321/storage/v1/object/sign/spike-c-610b88ae-7e23-4e6b-98f0-4909a1b5a3c7/41e8c573-ee74-4260-aa4e-d4a189f0bc64?token=&lt;redacted&gt;&amp;download=probe.png&quot;,
+      &quot;token&quot;: {
+        &quot;format&quot;: &quot;jwt&quot;,
+        &quot;role&quot;: null,
+        &quot;iat&quot;: 1797449019,
+        &quot;exp&quot;: 1797449079,
+        &quot;ttlSeconds&quot;: 60
+      },
+      &quot;response&quot;: {
+        &quot;status&quot;: 200,
+        &quot;ok&quot;: true,
+        &quot;headers&quot;: {
+          &quot;accept-ranges&quot;: &quot;bytes&quot;,
+          &quot;content-disposition&quot;: &quot;attachment; filename=probe.png; filename*=UTF-8&apos;&apos;probe.png&quot;,
+          &quot;content-length&quot;: &quot;40&quot;,
+          &quot;content-type&quot;: &quot;image/png&quot;,
+          &quot;etag&quot;: &quot;\&quot;d251121ff4ef9cfb7df9391b3dabca8b\&quot;&quot;
+        },
+        &quot;byteLength&quot;: 40,
+        &quot;matchesUploadedBytes&quot;: true
+      }
+    }
+  },
+  &quot;inspection&quot;: {
+    &quot;head&quot;: {
+      &quot;status&quot;: 200,
+      &quot;ok&quot;: true,
+      &quot;headers&quot;: {
+        &quot;accept-ranges&quot;: &quot;bytes&quot;,
+        &quot;content-disposition&quot;: &quot;attachment; filename=probe.png; filename*=UTF-8&apos;&apos;probe.png&quot;,
+        &quot;content-length&quot;: &quot;40&quot;,
+        &quot;content-type&quot;: &quot;image/png&quot;,
+        &quot;etag&quot;: &quot;\&quot;d251121ff4ef9cfb7df9391b3dabca8b\&quot;&quot;
+      }
+    },
+    &quot;rangedGet&quot;: {
+      &quot;status&quot;: 206,
+      &quot;ok&quot;: true,
+      &quot;headers&quot;: {
+        &quot;accept-ranges&quot;: &quot;bytes&quot;,
+        &quot;content-disposition&quot;: &quot;attachment; filename=probe.png; filename*=UTF-8&apos;&apos;probe.png&quot;,
+        &quot;content-length&quot;: &quot;8&quot;,
+        &quot;content-range&quot;: &quot;bytes 0-7/40&quot;,
+        &quot;content-type&quot;: &quot;image/png&quot;,
+        &quot;etag&quot;: &quot;\&quot;d251121ff4ef9cfb7df9391b3dabca8b\&quot;&quot;
+      },
+      &quot;byteLength&quot;: 8,
+      &quot;prefixHex&quot;: &quot;89504e470d0a1a0a&quot;
+    }
+  }
+}
+
+            </system-out>
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/storage/tests/storage.integration.test.ts" timestamp="2026-12-16T19:23:47.477Z" hostname="fedora" tests="11" failures="0" errors="0" skipped="0" time="0.831593314">
+        <testcase classname="lib/storage/tests/storage.integration.test.ts" name="attachment bucket &gt; is private with the 10 MB limit and exact allowed MIME types" time="0.005583623">
+        </testcase>
+        <testcase classname="lib/storage/tests/storage.integration.test.ts" name="authenticated direct upload policy &gt; uploads directly with the user&apos;s session JWT and no signed URL" time="0.026213102">
+        </testcase>
+        <testcase classname="lib/storage/tests/storage.integration.test.ts" name="authenticated direct upload policy &gt; rejects upload after the reservation is rejected or deleted" time="0.026770764">
+        </testcase>
+        <testcase classname="lib/storage/tests/storage.integration.test.ts" name="authenticated direct upload policy &gt; enforces the reserved size in the INSERT policy and the 10 MB bucket cap" time="0.112087128">
+        </testcase>
+        <testcase classname="lib/storage/tests/storage.integration.test.ts" name="authenticated direct upload policy &gt; rejects uploading to another user&apos;s reservation path" time="0.011963258">
+        </testcase>
+        <testcase classname="lib/storage/tests/storage.integration.test.ts" name="authenticated direct upload policy &gt; does not overwrite an existing object with upsert false or true (no UPDATE policy)" time="0.034450063">
+        </testcase>
+        <testcase classname="lib/storage/tests/storage.integration.test.ts" name="authenticated direct upload policy &gt; rejects a MIME mismatch in the policy before the server verification" time="0.007650408">
+        </testcase>
+        <testcase classname="lib/storage/tests/storage.integration.test.ts" name="direct unsigned PUT matrix &gt; rejects unreserved, other-user and expired pending paths" time="0.019834087">
+        </testcase>
+        <testcase classname="lib/storage/tests/storage.integration.test.ts" name="signed download and inspection &gt; downloads through an absolute 60 s URL with attachment disposition" time="0.020389338">
+        </testcase>
+        <testcase classname="lib/storage/tests/storage.integration.test.ts" name="signed download and inspection &gt; inspects with HEAD and ranged GET: ok, too-large, type-mismatch and missing" time="0.140871586">
+        </testcase>
+        <testcase classname="lib/storage/tests/storage.integration.test.ts" name="signed download and inspection &gt; deletes an object and treats a missing object as confirmed deleted" time="0.035271234">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/tenant/tests/resolve-organization.integration.test.ts" timestamp="2026-12-16T19:23:47.478Z" hostname="fedora" tests="7" failures="0" errors="0" skipped="0" time="0.072420152">
+        <testcase classname="lib/tenant/tests/resolve-organization.integration.test.ts" name="resolveOrganizationForClaims &gt; resolves the current slug with the viewer&apos;s active membership" time="0.01704021">
+        </testcase>
+        <testcase classname="lib/tenant/tests/resolve-organization.integration.test.ts" name="resolveOrganizationForClaims &gt; resolves an old slug and exposes the canonical slug for the redirect" time="0.005065072">
+        </testcase>
+        <testcase classname="lib/tenant/tests/resolve-organization.integration.test.ts" name="resolveOrganizationForClaims &gt; returns null for an unknown slug" time="0.003220578">
+        </testcase>
+        <testcase classname="lib/tenant/tests/resolve-organization.integration.test.ts" name="resolveOrganizationForClaims &gt; returns null for a non-member" time="0.001955185">
+        </testcase>
+        <testcase classname="lib/tenant/tests/resolve-organization.integration.test.ts" name="resolveOrganizationForClaims &gt; returns null for a removed membership" time="0.001570354">
+        </testcase>
+        <testcase classname="lib/tenant/tests/resolve-organization.integration.test.ts" name="resolveOrganizationForClaims &gt; returns null for a suspended membership" time="0.001591064">
+        </testcase>
+        <testcase classname="lib/tenant/tests/resolve-organization.integration.test.ts" name="resolveOrganizationForClaims &gt; returns null without a session" time="0.00015525">
+        </testcase>
+    </testsuite>
+</testsuites>
