@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import pg from "pg";
@@ -38,6 +44,20 @@ export type IntegrationRunMarker = {
   trackedIds: TrackedIds;
   authUserIds: string[];
   attachmentPaths: string[];
+};
+
+/**
+ * One line of `.test-runs/integration/<runId>.journal`: the ids added by a
+ * single tracking call. The marker file holds the base snapshot; the sweep
+ * merges every journal line over it.
+ */
+export type IntegrationRunDelta = {
+  organizationIds?: string[];
+  userIds?: string[];
+  profileIds?: string[];
+  trackedIds?: TrackedIds;
+  authUserIds?: string[];
+  attachmentPaths?: string[];
 };
 
 /** Input for {@link IntegrationRun.createAuthenticatedUser}; env defaults apply when omitted. */
@@ -101,9 +121,10 @@ export async function deleteAuthUserIdempotent(id: string): Promise<void> {
  *
  * Create with {@link createIntegrationRun} at module/setup scope, track every
  * row/user/object the test creates, then `await run.cleanup()` in `afterAll`.
- * The marker is written immediately and rewritten synchronously on every
- * tracking change, so the integration global teardown can finish cleanup for
- * a crashed run. Tracking throws if the marker cannot be written.
+ * The marker is written immediately, and every tracking change appends one
+ * synchronous journal line next to it (O(1) instead of re-serializing the
+ * growing marker), so the integration global teardown can finish cleanup for
+ * a crashed run. Tracking throws if the journal cannot be written.
  */
 export class IntegrationRun {
   /** Random short id derived from `randomUUID()`; embedded in slugs and emails. */
@@ -114,6 +135,8 @@ export class IntegrationRun {
   readonly prefix?: string;
   /** Path of this run's crash-recovery marker file. */
   readonly markerPath: string;
+  /** Path of this run's append-only journal of tracked ids. */
+  readonly journalPath: string;
 
   private tracked = new Map<TrackedTable, Set<string>>();
   private organizationIds = new Set<string>();
@@ -129,6 +152,7 @@ export class IntegrationRun {
     this.prefix = cleanPrefix || undefined;
     this.emailPrefix = `e2e+${this.id}`;
     this.markerPath = join(INTEGRATION_MARKERS_DIR, `${this.id}.json`);
+    this.journalPath = join(INTEGRATION_MARKERS_DIR, `${this.id}.journal`);
     this.persistMarker();
   }
 
@@ -159,7 +183,11 @@ export class IntegrationRun {
     if (table === "profiles") {
       this.userIds.add(id);
     }
-    this.persistMarker();
+    this.appendDelta({
+      trackedIds: { [table]: [id] },
+      ...(table === "organizations" ? { organizationIds: [id] } : {}),
+      ...(table === "profiles" ? { userIds: [id], profileIds: [id] } : {}),
+    });
   }
 
   /** Tracks an organization id (also tracked as an `organizations` row). */
@@ -180,7 +208,7 @@ export class IntegrationRun {
   /** Tracks an auth user id for deletion through the Admin API at cleanup. */
   trackAuthUser(id: string): void {
     this.authIds.add(id);
-    this.persistMarker();
+    this.appendDelta({ authUserIds: [id] });
   }
 
   /**
@@ -189,7 +217,7 @@ export class IntegrationRun {
    */
   trackAttachmentPath(path: string = this.uuid()): string {
     this.attachmentPathSet.add(path);
-    this.persistMarker();
+    this.appendDelta({ attachmentPaths: [path] });
     return path;
   }
 
@@ -333,6 +361,7 @@ export class IntegrationRun {
       throw failure;
     }
     rmSync(this.markerPath, { force: true });
+    rmSync(this.journalPath, { force: true });
   }
 
   private addTracked(table: TrackedTable, id: string): void {
@@ -345,7 +374,12 @@ export class IntegrationRun {
     this.authIds.add(id);
     this.userIds.add(id);
     this.addTracked("profiles", id);
-    this.persistMarker();
+    this.appendDelta({
+      authUserIds: [id],
+      userIds: [id],
+      profileIds: [id],
+      trackedIds: { profiles: [id] },
+    });
   }
 
   private trackedSnapshot(): TrackedIds {
@@ -368,6 +402,14 @@ export class IntegrationRun {
       authUserIds: [...this.authIds],
       attachmentPaths: [...this.attachmentPathSet],
     };
+  }
+
+  // One small synchronous line per tracking call: the id is on disk before the
+  // call returns (same crash guarantee as rewriting the marker) but the write
+  // stays O(1) instead of re-serializing everything tracked so far.
+  private appendDelta(delta: IntegrationRunDelta): void {
+    mkdirSync(INTEGRATION_MARKERS_DIR, { recursive: true });
+    appendFileSync(this.journalPath, `${JSON.stringify(delta)}\n`);
   }
 
   // Synchronous temp-file + rename so a crash mid-write never leaves a torn

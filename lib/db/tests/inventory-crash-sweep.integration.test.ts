@@ -139,10 +139,12 @@ describe("integration marker crash sweep", () => {
       run.track("memberships", membership.rows[0].id);
     }
 
-    // Simulate the crashed run: its marker now sits in a stray directory,
-    // away from the run's own cleanup path.
+    // Simulate the crashed run: its marker snapshot and journal now sit in a
+    // stray directory, away from the run's own cleanup path.
     copyFileSync(run.markerPath, join(markersDir, `${run.id}.json`));
+    copyFileSync(run.journalPath, join(markersDir, `${run.id}.journal`));
     rmSync(run.markerPath, { force: true });
+    rmSync(run.journalPath, { force: true });
   });
 
   afterAll(async () => {
@@ -152,6 +154,7 @@ describe("integration marker crash sweep", () => {
     } finally {
       rmSync(markersDir, { recursive: true, force: true });
       rmSync(run.markerPath, { force: true });
+      rmSync(run.journalPath, { force: true });
     }
   });
 
@@ -169,6 +172,7 @@ describe("integration marker crash sweep", () => {
     await sweepIntegrationMarkers(markersDir);
 
     expect(existsSync(join(markersDir, `${run.id}.json`))).toBe(false);
+    expect(existsSync(join(markersDir, `${run.id}.journal`))).toBe(false);
     expect(
       await count(
         "select count(*)::int as count from public.profiles where id = $1",
@@ -213,6 +217,35 @@ describe("integration marker crash sweep", () => {
       }
     }
     expect(surviving).toEqual([]);
+  });
+
+  it("recovers a run from its journal alone", async () => {
+    const journalOnly = createIntegrationRun("journal-only");
+    const user = await journalOnly.createConfirmedUser("journal-only");
+    await postgres.query(
+      "insert into public.profiles (id, display_name) values ($1, $2)",
+      [user.id, "Journal Only Owner"],
+    );
+    journalOnly.trackProfile(user.id);
+
+    // Crash after the marker is gone but before the journal is: the journal
+    // alone must still recover every id.
+    copyFileSync(
+      journalOnly.journalPath,
+      join(markersDir, `${journalOnly.id}.journal`),
+    );
+    rmSync(journalOnly.markerPath, { force: true });
+    rmSync(journalOnly.journalPath, { force: true });
+
+    await sweepIntegrationMarkers(markersDir);
+
+    expect(existsSync(join(markersDir, `${journalOnly.id}.journal`))).toBe(false);
+    expect(
+      await count(
+        "select count(*)::int as count from public.profiles where id = $1",
+        [user.id],
+      ),
+    ).toBe(0);
   });
 
   it("rejects on an unparseable marker and leaves the file in place", async () => {

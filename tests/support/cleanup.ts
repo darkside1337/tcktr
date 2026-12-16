@@ -221,17 +221,30 @@ export async function deleteRunAttachmentObjects(
   admin: SupabaseClient,
   paths: readonly string[],
 ) {
-  for (const path of [...new Set(paths)]) {
-    const { error } = await admin.storage.from("attachments").remove([path]);
+  const unique = [...new Set(paths)];
+  // The storage API removes a whole batch in one request; one request per
+  // object was the dominant cost for attachment-heavy runs.
+  for (let index = 0; index < unique.length; index += 100) {
+    const batch = unique.slice(index, index + 100);
+    const { error } = await admin.storage.from("attachments").remove(batch);
     if (!error) {
       continue;
     }
-    if (isNotFoundStorageError(error)) {
-      continue;
+    if (!isNotFoundStorageError(error)) {
+      throw new Error(`Could not delete attachment objects: ${error.message}`);
     }
-    throw new Error(
-      `Could not delete attachment object ${path}: ${error.message}`,
-    );
+    // Retry individually so one already-deleted object cannot mask a real
+    // error in the rest of the batch.
+    for (const path of batch) {
+      const { error: pathError } = await admin.storage
+        .from("attachments")
+        .remove([path]);
+      if (pathError && !isNotFoundStorageError(pathError)) {
+        throw new Error(
+          `Could not delete attachment object ${path}: ${pathError.message}`,
+        );
+      }
+    }
   }
 }
 
@@ -260,12 +273,14 @@ export async function deleteRunOwnedRows(db: pg.Client, owned: RunOwnedIds) {
           : userIds,
     );
 
-    if (spec.trigger === undefined) {
-      await db.query(deleteStatement(spec), values);
+    // An empty id list matches nothing; skipping it avoids a round trip for
+    // every table a run never touched (and the trigger DDL below).
+    if (!values.some((value) => value.length > 0)) {
       continue;
     }
 
-    if (!values.some((value) => value.length > 0)) {
+    if (spec.trigger === undefined) {
+      await db.query(deleteStatement(spec), values);
       continue;
     }
 

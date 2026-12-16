@@ -16,6 +16,7 @@ import {
   createIntegrationAdminClient,
   deleteAuthUserIdempotent,
   INTEGRATION_MARKERS_DIR,
+  type IntegrationRunDelta,
   type IntegrationRunMarker,
 } from "./integration-run";
 
@@ -84,40 +85,141 @@ function parseMarker(raw: unknown): IntegrationRunMarker {
   };
 }
 
+function emptyMarker(runId: string): IntegrationRunMarker {
+  return {
+    runId,
+    organizationIds: [],
+    userIds: [],
+    profileIds: [],
+    trackedIds: {},
+    authUserIds: [],
+    attachmentPaths: [],
+  };
+}
+
+function union(current: string[], added: readonly string[] | undefined) {
+  return [...new Set([...current, ...(added ?? [])])];
+}
+
+function mergeJournal(
+  base: IntegrationRunMarker,
+  deltas: readonly IntegrationRunDelta[],
+): IntegrationRunMarker {
+  const merged: IntegrationRunMarker = {
+    ...base,
+    organizationIds: [...base.organizationIds],
+    userIds: [...base.userIds],
+    profileIds: [...base.profileIds],
+    authUserIds: [...base.authUserIds],
+    attachmentPaths: [...base.attachmentPaths],
+    trackedIds: Object.fromEntries(
+      Object.entries(base.trackedIds).map(([table, ids]) => [
+        table,
+        [...(ids ?? [])],
+      ]),
+    ),
+  };
+  for (const delta of deltas) {
+    merged.organizationIds = union(merged.organizationIds, delta.organizationIds);
+    merged.userIds = union(merged.userIds, delta.userIds);
+    merged.profileIds = union(merged.profileIds, delta.profileIds);
+    merged.authUserIds = union(merged.authUserIds, delta.authUserIds);
+    merged.attachmentPaths = union(
+      merged.attachmentPaths,
+      delta.attachmentPaths,
+    );
+    for (const [table, ids] of Object.entries(delta.trackedIds ?? {})) {
+      const key = table as TrackedTable;
+      merged.trackedIds[key] = union(
+        [...(merged.trackedIds[key] ?? [])],
+        ids,
+      );
+    }
+  }
+  return merged;
+}
+
+function readJournal(path: string): IntegrationRunDelta[] {
+  if (!existsSync(path)) {
+    return [];
+  }
+  const lines = readFileSync(path, "utf8").split("\n");
+  const deltas: IntegrationRunDelta[] = [];
+  for (const [index, line] of lines.entries()) {
+    if (line.trim() === "") {
+      continue;
+    }
+    try {
+      deltas.push(JSON.parse(line) as IntegrationRunDelta);
+    } catch (error) {
+      // A crash can tear the final append; a torn earlier line is corruption.
+      const tail = lines.slice(index + 1);
+      if (tail.every((rest) => rest.trim() === "")) {
+        continue;
+      }
+      throw new Error(
+        `journal line ${index + 1} is not valid JSON: ${errorMessage(error)}`,
+      );
+    }
+  }
+  return deltas;
+}
+
 /**
  * Sweeps crash-recovery markers in `.test-runs/integration/` left by crashed
- * or failed integration runs. Each marker's attachment objects, owned rows and
- * auth users are deleted (local stack only); the marker file is removed only
- * when that run cleans up completely. Every marker is attempted, failures and
- * unparseable markers are kept and reported together as one thrown error.
+ * or failed integration runs. A run is the union of its marker snapshot and
+ * its append-only journal (either file can survive alone). Each run's
+ * attachment objects, owned rows and auth users are deleted (local stack
+ * only); its files are removed only when it cleans up completely. Every run is
+ * attempted, failures and unparseable markers are kept and reported together
+ * as one thrown error.
  *
  * A missing/empty marker directory is a no-op and needs no env or database.
  */
 export async function sweepIntegrationMarkers(
   markersDir: string = INTEGRATION_MARKERS_DIR,
 ): Promise<void> {
-  const files = existsSync(markersDir)
-    ? readdirSync(markersDir)
-        .filter((file) => file.endsWith(".json"))
-        .sort()
-    : [];
-  if (files.length === 0) {
+  const entries = existsSync(markersDir) ? readdirSync(markersDir) : [];
+  const bases = new Set<string>();
+  for (const file of entries) {
+    if (file.startsWith(".")) {
+      continue;
+    }
+    if (file.endsWith(".json")) {
+      bases.add(file.slice(0, -".json".length));
+    } else if (file.endsWith(".journal")) {
+      bases.add(file.slice(0, -".journal".length));
+    }
+  }
+  if (bases.size === 0) {
     return;
   }
 
   const failures: string[] = [];
-  const markers: { file: string; marker: IntegrationRunMarker }[] = [];
-  for (const file of files) {
+  const markers: {
+    file: string;
+    journalFile: string;
+    marker: IntegrationRunMarker;
+  }[] = [];
+  for (const base of [...bases].sort()) {
+    const file = `${base}.json`;
+    const journalFile = `${base}.journal`;
     try {
+      const markerPath = join(markersDir, file);
+      const snapshot = existsSync(markerPath)
+        ? parseMarker(JSON.parse(readFileSync(markerPath, "utf8")) as unknown)
+        : emptyMarker(base);
       markers.push({
         file,
-        marker: parseMarker(
-          JSON.parse(readFileSync(join(markersDir, file), "utf8")) as unknown,
+        journalFile,
+        marker: mergeJournal(
+          snapshot,
+          readJournal(join(markersDir, journalFile)),
         ),
       });
     } catch (error) {
       failures.push(
-        `Could not read integration marker ${file}: ${errorMessage(error)}`,
+        `Could not read integration run ${base} (marker ${file}): ${errorMessage(error)}`,
       );
     }
   }
@@ -149,7 +251,7 @@ export async function sweepIntegrationMarkers(
   }
 
   try {
-    for (const { file, marker } of markers) {
+    for (const { file, journalFile, marker } of markers) {
       try {
         const userIds = [...new Set([...marker.userIds, ...marker.profileIds])];
         const organizationIds = new Set(marker.organizationIds);
@@ -189,7 +291,8 @@ export async function sweepIntegrationMarkers(
           throw new Error(authFailures.join("\n"));
         }
 
-        rmSync(join(markersDir, file));
+        rmSync(join(markersDir, file), { force: true });
+        rmSync(join(markersDir, journalFile), { force: true });
       } catch (error) {
         failures.push(
           `Could not clean integration run ${marker.runId} (${file}): ${errorMessage(error)}`,

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   test as base,
@@ -28,6 +28,20 @@ import {
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1"];
 const RUN_IDS_DIR = ".test-runs";
+
+// One pool per Playwright worker process: a Run lives for a single test, but
+// the worker process outlives hundreds of them. allowExitOnIdle lets the worker
+// exit without waiting for idle sockets.
+let workerPool: pg.Pool | undefined;
+
+function poolFor(connectionString: string): pg.Pool {
+  workerPool ??= new pg.Pool({
+    connectionString,
+    max: 1,
+    allowExitOnIdle: true,
+  });
+  return workerPool;
+}
 
 export type E2eUser = {
   id: string;
@@ -104,8 +118,7 @@ export class Run {
   private tracked = new Map<TrackedTable, Set<string>>();
   private userIds: string[] = [];
   private adminClient: SupabaseClient | undefined;
-  private pgClient: pg.Client | undefined;
-  private pgConnecting: Promise<pg.Client> | undefined;
+  private pgUsed = false;
   private pgFacade: pg.Client | undefined;
 
   async start() {
@@ -140,17 +153,14 @@ export class Run {
         get: (_target, property: string | symbol) => {
           if (property === "query") {
             return async (...args: unknown[]) => {
-              const client = await this.connectPg();
-              return (client.query as (...rest: unknown[]) => unknown)(...args);
-            };
-          }
-          if (property === "connect") {
-            return () => this.connectPg();
-          }
-          if (property === "end") {
-            return async () => {
-              const client = await this.connectPg();
-              return client.end();
+              if (!this.env) {
+                throw new Error(
+                  "Call run.start() before using the database client",
+                );
+              }
+              this.pgUsed = true;
+              const pool = poolFor(this.env.directDatabaseUrl);
+              return (pool.query as (...rest: unknown[]) => unknown)(...args);
             };
           }
           throw new Error(`run.pg.${String(property)} is not supported`);
@@ -309,55 +319,39 @@ export class Run {
     let failure: unknown;
     let rowsFailed = false;
 
-    try {
-      if (this.pgClient) {
-        try {
-          await this.pgConnecting;
-        } catch (error) {
-          failure ??= error;
-          rowsFailed = true;
-        }
-
-        if (this.pgConnecting) {
-          try {
-            await this.pgConnecting;
-            await this.deleteRows(this.pgClient);
-          } catch (error) {
-            failure ??= error;
-            rowsFailed = true;
-          }
-        }
-      }
-    } finally {
-      if (this.pgClient) {
-        try {
-          await this.pgClient.end();
-        } catch (error) {
-          failure ??= error;
-        }
+    if (this.pgUsed) {
+      try {
+        await this.deleteRows(this.pg);
+      } catch (error) {
+        failure ??= error;
+        rowsFailed = true;
       }
     }
 
     // If row deletion failed, keep the users: their email is the only handle
     // global teardown has to retry the rows on the next run.
     if (this.userIds.length > 0 && !rowsFailed) {
-      try {
-        for (const id of this.userIds) {
-          const { error } = await this.admin.auth.admin.deleteUser(id);
-          if (error) {
-            throw new Error(
-              `Could not delete e2e user ${id}: ${error.message}`,
-            );
-          }
+      const results = await Promise.allSettled(
+        this.userIds.map((id) => this.admin.auth.admin.deleteUser(id)),
+      );
+      results.forEach((result, index) => {
+        if (result.status === "rejected") {
+          failure ??= result.reason;
+          return;
         }
-      } catch (error) {
-        failure ??= error;
-      }
+        if (result.value.error) {
+          failure ??= new Error(
+            `Could not delete e2e user ${this.userIds[index]}: ${result.value.error.message}`,
+          );
+        }
+      });
     }
 
     if (failure) {
+      // Keep the marker: global teardown retries this run from it.
       throw failure;
     }
+    rmSync(join(RUN_IDS_DIR, `${this.id}.json`), { force: true });
   }
 
   private get admin(): SupabaseClient {
@@ -374,21 +368,6 @@ export class Run {
       );
     }
     return this.adminClient;
-  }
-
-  private connectPg(): Promise<pg.Client> {
-    if (!this.env) {
-      throw new Error("Call run.start() before using the database client");
-    }
-    if (!this.pgConnecting) {
-      this.pgClient = new pg.Client({
-        connectionString: this.env.directDatabaseUrl,
-      });
-      this.pgConnecting = this.pgClient
-        .connect()
-        .then(() => this.pgClient as pg.Client);
-    }
-    return this.pgConnecting;
   }
 
   private trackedIds(table: TrackedTable): string[] {
