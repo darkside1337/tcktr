@@ -196,6 +196,8 @@ After Alice's channel was unsubscribed, a notification was written, then Alice r
 | Green, fixture applied      | same                                                                                                   | 5 passed after restarting the Realtime container — `/tmp/opencode/s-09-t1-green-final.log`                                                                                                                           |
 | Full suite, fixture applied | `pnpm run test:integration -- features/notifications/tests/realtime.integration.test.ts`               | 412/413 passed; the one failure is the attachment helper allowlist test reacting to the fixture's temporary `authenticated` EXECUTE grants, not to a product change — `/tmp/opencode/s-09-t1-verify-integration.log` |
 
+The two T1 rows record the five cases that existed in that run; the sixth case, denying a private topic that is not the caller's, was added later in `54451c4`.
+
 Note: with the literal `--`, Vitest receives the path after `--` as a pass-through argument, so the command runs the whole integration project instead of filtering to one file.
 
 ### What is local and what is unclaimed
