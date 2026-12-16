@@ -5,7 +5,11 @@ import { z } from "zod";
 import { requireUser } from "../../lib/auth/server";
 import { UnauthenticatedError } from "../../lib/observability/errors";
 import { markAllNotificationsRead, markNotificationRead } from "./mutations";
-import { listNotifications, type NotificationDto } from "./queries";
+import {
+  getUnreadCount,
+  listNotifications,
+  type NotificationDto,
+} from "./queries";
 import {
   listNotificationsInputSchema,
   notificationIdSchema,
@@ -38,6 +42,13 @@ export async function listNotificationsAction(
 
   await requireSession();
   return listNotifications(parsed.data);
+}
+
+// The bell's count is user-global and RLS-scoped: the panel can only prove it
+// from a short page, so the client asks for it explicitly.
+export async function getUnreadCountAction(): Promise<number> {
+  await requireSession();
+  return getUnreadCount();
 }
 
 export async function markNotificationReadAction(id: string): Promise<boolean> {

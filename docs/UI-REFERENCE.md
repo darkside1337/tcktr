@@ -424,7 +424,9 @@ The two overlays are prototype surfaces, not screens; they exist so the bell can
 
 **Composition.** `AppHeader` bell (badge plus accessible name) → `NotificationPanel` 380 wide anchored under the bell → `NotificationItem` rows → Mark all read as a `QuietAction`. The same panel content renders in the phone sheet.
 
-**Geometry.** Panel 380 by 327 at x 1028, y 64 — eight pixels below the header's bottom edge (`sideOffset` 8), right-aligned to the content and capped at the viewport height. Rows are inset so focus rings are not clipped. The empty panel is shorter; the phone sheet is full height.
+**Geometry.** Panel 380 wide and capped at the viewport height, anchored to the bell trigger: eight pixels below the trigger's bottom edge (`sideOffset` 8) and right-aligned to the trigger (`align="end"`), so at 1440 it measures x 988, y 54 against the bell at x 1332–1368 (the trigger sits 56 px left of the header's content edge, beside the account control). The drawn composite places it at x 1028, y 64, eight pixels under the header and right-aligned to the content edge; the shipped trigger anchor is the recorded code-time deviation. Rows are inset so focus rings are not clipped. The empty panel is shorter; the phone sheet is full height.
+
+**Known limit.** The panel lists only the newest 30 alerts (the page size) and has no pager or "load more": older alerts remain counted in the bell but are not reachable from the panel.
 
 **At 390.** The panel becomes a full-height sheet at 390 by 844, full width from the right edge. No phone overlay frame is used.
 

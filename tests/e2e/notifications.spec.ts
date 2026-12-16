@@ -341,6 +341,58 @@ test.describe("S-09 notifications journey", () => {
       .toBe("0");
   });
 
+  test("a full newest page keeps the bell count authoritative for arrivals and mark-all", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(60_000);
+    await run.signIn(request, page.context(), owner);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Fill the newest page with read alerts: no short page can prove the
+    // user-global total, so the bell must reconcile from its own count query.
+    for (let index = 0; index < 30; index += 1) {
+      await seedNotification(run, {
+        recipientUserId: owner.id,
+        organizationId,
+        ticketId,
+        type: "ticket.assigned",
+        readAt: new Date().toISOString(),
+      });
+    }
+
+    await page.goto(`/o/${orgSlug}/tickets`);
+    await waitForPageHydration(page);
+
+    // The panel is capped at the newest 30; the bell is not capped.
+    const panel = await openBell(page);
+    await expect(panel.locator("a[data-unread]")).toHaveCount(30);
+    await page.waitForLoadState("networkidle");
+
+    // One live arrival beyond the cap: a full page must still increment the
+    // bell, because the count comes from its own query.
+    await seedNotification(run, {
+      recipientUserId: owner.id,
+      organizationId,
+      ticketId,
+      type: "ticket.reply_public_staff",
+    });
+    await expect(bell(page)).toHaveAccessibleName("Notifications, 1 unread", {
+      timeout: 30_000,
+    });
+    await expect(panel.getByText("1 unread")).toBeVisible();
+    await expect(panel.locator("a[data-unread]")).toHaveCount(30);
+    await expect(panel.locator('a[data-unread="true"]')).toHaveCount(1);
+
+    // Mark-all clears the organisation's rows; the full page still cannot
+    // prove the total, so the bell must come from the re-query.
+    await panel.getByRole("button", { name: "Mark all as read" }).click();
+    await expect(panel.getByText("No unread alerts")).toBeVisible();
+    await expect(bell(page)).toHaveAccessibleName(
+      "Notifications, no unread alerts",
+    );
+  });
+
   test("selecting an alert marks it read, closes the panel and keeps the ticket", async ({
     page,
     request,
@@ -508,6 +560,21 @@ test.describe("S-09 notifications journey", () => {
 
     await run.signIn(request, page.context(), customer);
     await page.setViewportSize({ width: 1440, height: 900 });
+
+    // A malformed token reads no invite data, but a verified session keeps
+    // the bell (P-18); without a session the invalid card is unchanged.
+    await page.goto("/invite/not-a-valid-token");
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "This invitation link is not valid",
+      }),
+    ).toBeVisible();
+    await expect(bell(page)).toHaveAccessibleName("Notifications, 1 unread");
+    await expect(page).toHaveURL(/\/invite\/not-a-valid-token$/);
+    await expect(
+      page.getByText(`Join E2E ${run.id} Notify Invite`),
+    ).toHaveCount(0);
 
     await page.goto(`/invite/${invitation.token}`);
     await waitForPageHydration(page);

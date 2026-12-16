@@ -16,6 +16,9 @@ export type NotificationDto = {
   ticketNumber: number | null;
   href: string;
   createdAt: string;
+  // The exact timestamptz text for the keyset cursor: `createdAt` is
+  // millisecond ISO for display, but rows can share a millisecond.
+  cursorCreatedAt: string;
   readAt: string | null;
 };
 
@@ -26,6 +29,7 @@ type NotificationRow = {
   organization_slug: string;
   ticket_number: number | null;
   created_at: Date | string;
+  created_at_exact: string;
   read_at: Date | string | null;
 };
 
@@ -42,6 +46,8 @@ export async function listNotifications(
   const rows = await withUserTransaction(claims, (tx) =>
     tx.execute<NotificationRow>(
       sql`select n.id, n.type, n.created_at, n.read_at,
+                 to_char(n.created_at at time zone 'UTC',
+                         'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as created_at_exact,
                  o.name as organization_name, o.slug as organization_slug,
                  t.number as ticket_number
             from public.notifications n
@@ -67,6 +73,7 @@ export async function listNotifications(
     ticketNumber: row.ticket_number,
     href: notificationHref(row.organization_slug, row.ticket_number),
     createdAt: new Date(row.created_at).toISOString(),
+    cursorCreatedAt: row.created_at_exact,
     readAt: row.read_at === null ? null : new Date(row.read_at).toISOString(),
   }));
 }

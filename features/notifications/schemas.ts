@@ -4,7 +4,8 @@ import { z } from "zod";
 // actions share these parsers.
 
 // Keyset cursor: the last row already rendered, so a page boundary never
-// skips a row that shares its created_at.
+// skips a row that shares its created_at. `createdAt` must be the exact
+// timestamp (NotificationDto.cursorCreatedAt), not the millisecond display ISO.
 export const notificationCursorSchema = z.object({
   createdAt: z.iso.datetime(),
   id: z.uuid(),

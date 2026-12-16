@@ -18,6 +18,7 @@ const HEADING = createElement(
 function notification(
   overrides: Partial<NotificationDto> = {},
 ): NotificationDto {
+  const createdAt = new Date(Date.now() - 5 * 60_000).toISOString();
   return {
     id: "11111111-1111-4111-8111-111111111111",
     type: "ticket.reply_public_staff",
@@ -25,7 +26,8 @@ function notification(
     organizationName: "Northwind",
     ticketNumber: 7,
     href: "/o/northwind/tickets/7",
-    createdAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+    createdAt,
+    cursorCreatedAt: createdAt,
     readAt: null,
     ...overrides,
   };

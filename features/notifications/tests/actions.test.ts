@@ -24,6 +24,7 @@ vi.mock("../mutations", () => ({
 }));
 
 import {
+  getUnreadCountAction,
   listNotificationsAction,
   markAllNotificationsReadAction,
   markNotificationReadAction,
@@ -46,6 +47,7 @@ const dto = {
   ticketNumber: 7,
   href: "/o/northwind/tickets/7",
   createdAt: "2026-12-16T10:00:00.000Z",
+  cursorCreatedAt: "2026-12-16T10:00:00.000000Z",
   readAt: null,
 };
 
@@ -100,6 +102,25 @@ describe("listNotificationsAction", () => {
       SESSION_EXPIRED_NOTICE,
     );
     expect(mocks.listNotifications).not.toHaveBeenCalled();
+  });
+});
+
+describe("getUnreadCountAction", () => {
+  it("returns the caller's unread total after requiring a session", async () => {
+    mocks.getUnreadCount.mockResolvedValue(31);
+
+    expect(await getUnreadCountAction()).toBe(31);
+    expect(mocks.requireUser).toHaveBeenCalledTimes(1);
+    expect(mocks.getUnreadCount).toHaveBeenCalledTimes(1);
+  });
+
+  it("surfaces the session notice when the session has expired", async () => {
+    mocks.requireUser.mockRejectedValue(new UnauthenticatedError());
+
+    await expect(getUnreadCountAction()).rejects.toThrow(
+      SESSION_EXPIRED_NOTICE,
+    );
+    expect(mocks.getUnreadCount).not.toHaveBeenCalled();
   });
 });
 

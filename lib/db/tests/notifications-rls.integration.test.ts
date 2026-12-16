@@ -431,8 +431,9 @@ describe("notification operations under RLS", () => {
       title: "Ticket status changed",
       organizationName: "Rls Org A",
       ticketNumber: null,
-      href: `/o/${orgASlug}`,
+      href: `/o/${orgASlug}/tickets`,
       createdAt: "2026-12-16T10:00:00.000Z",
+      cursorCreatedAt: "2026-12-16T10:00:00.000000Z",
       readAt: null,
     });
 
@@ -446,6 +447,41 @@ describe("notification operations under RLS", () => {
       ticketNumber: 1,
       href: `/o/${orgASlug}/tickets/1`,
     });
+  });
+
+  it("keeps the keyset cursor exact when rows share a millisecond", async () => {
+    mocks.getVerifiedClaims.mockResolvedValue(claimsFor(staff1.id));
+    const newer = run.uuid();
+    const older = run.uuid();
+    await postgres.query(
+      `insert into public.notifications
+         (id, recipient_user_id, organization_id, ticket_id, type, payload, created_at)
+       values
+         ($1, $3, $4, $5, 'ticket.assigned', '{}'::jsonb,
+          '2026-12-16T11:00:00.123999Z'),
+         ($2, $3, $4, $5, 'ticket.assigned', '{}'::jsonb,
+          '2026-12-16T11:00:00.123456Z')`,
+      [newer, older, staff1.id, ids.orgA, ids.ticketA],
+    );
+
+    try {
+      const first = await listNotifications({ limit: 1 });
+      expect(first[0].id).toBe(newer);
+      // createdAt is millisecond display text; the cursor keeps microseconds.
+      expect(first[0].createdAt).toBe("2026-12-16T11:00:00.123Z");
+      expect(first[0].cursorCreatedAt).toBe("2026-12-16T11:00:00.123999Z");
+
+      const second = await listNotifications({
+        limit: 1,
+        before: { createdAt: first[0].cursorCreatedAt, id: first[0].id },
+      });
+      expect(second.map((row) => row.id)).toEqual([older]);
+    } finally {
+      await postgres.query(
+        "delete from public.notifications where id = any($1::uuid[])",
+        [[newer, older]],
+      );
+    }
   });
 
   it("counts unread rows for the caller only", async () => {

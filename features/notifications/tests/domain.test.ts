@@ -144,9 +144,9 @@ describe("notification copy", () => {
 });
 
 describe("notification href", () => {
-  it("points at the shared ticket route and the org root without a ticket", () => {
+  it("points at the shared ticket route and the queue without a ticket", () => {
     expect(notificationHref("northwind", 42)).toBe("/o/northwind/tickets/42");
-    expect(notificationHref("northwind", null)).toBe("/o/northwind");
+    expect(notificationHref("northwind", null)).toBe("/o/northwind/tickets");
   });
 });
 

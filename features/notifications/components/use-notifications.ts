@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createBrowserSupabaseClient } from "../../../lib/auth/browser";
 import {
+  getUnreadCountAction,
   listNotificationsAction,
   markAllNotificationsReadAction,
   markNotificationReadAction,
@@ -86,27 +87,24 @@ export function useNotifications({
     async ({ announce = true }: RefreshOptions = {}) => {
       const request = ++latestRequest.current;
       try {
-        const rows = await listNotificationsAction({ limit: pageSize });
+        // The newest page is capped, so its length can never prove the
+        // user-global unread total. The count comes from its own RLS-scoped
+        // query on every refresh, full page or not.
+        const [rows, totalUnread] = await Promise.all([
+          listNotificationsAction({ limit: pageSize }),
+          getUnreadCountAction(),
+        ]);
         if (request !== latestRequest.current) {
           return;
         }
         setNotifications(rows);
         setStatus("ready");
-        // A short page is the whole list, so its unread count is exact. A full
-        // page cannot prove the user-global total; the server count stays.
-        const exactUnread =
-          rows.length < pageSize
-            ? rows.filter((row) => row.readAt === null).length
-            : null;
-        if (exactUnread !== null) {
-          setUnreadCount(exactUnread);
-        }
+        setUnreadCount(totalUnread);
 
         const known = knownIds.current;
         if (known === null) {
           // No baseline yet: only a count that grew can prove an arrival.
-          const grew =
-            exactUnread !== null && exactUnread > previousUnread.current;
+          const grew = totalUnread > previousUnread.current;
           const newestUnread = rows.find((row) => row.readAt === null);
           if (announce && grew && newestUnread) {
             setAnnouncement(announcementFor(newestUnread.title));
@@ -121,7 +119,7 @@ export function useNotifications({
           ...(known ?? []),
           ...rows.map((row) => row.id),
         ]);
-        previousUnread.current = exactUnread ?? previousUnread.current;
+        previousUnread.current = totalUnread;
       } catch {
         if (request !== latestRequest.current) {
           return;
@@ -149,6 +147,10 @@ export function useNotifications({
       }
 
       // Optimistic: a mark-read has an immediate local effect and no conflict.
+      // It is also newer than any refresh already in flight, so those
+      // responses are made stale here: otherwise a read that started before
+      // this update can resolve afterwards and resurrect the dot and count.
+      latestRequest.current += 1;
       setNotifications((rows) =>
         rows.map((row) =>
           row.id === id ? { ...row, readAt: new Date().toISOString() } : row,
@@ -175,13 +177,17 @@ export function useNotifications({
     }
     setMarkingAll(true);
     try {
-      await markAllNotificationsReadAction(organizationId);
+      const marked = await markAllNotificationsReadAction(organizationId);
+      // Mark-all is organisation-scoped while the count is user-global:
+      // subtract exactly what the action changed (never below zero), then let
+      // the re-query below settle the authoritative total.
+      if (marked > 0) {
+        setUnreadCount((count) => Math.max(0, count - marked));
+      }
     } catch {
       setAnnouncement("Could not mark alerts as read.");
     } finally {
       setMarkingAll(false);
-      // The unread count is user-global while mark-all is organisation-scoped,
-      // so reconcile with a re-query instead of zeroing the count.
       void refresh({ announce: false });
     }
   }, [markingAll, organizationId, refresh]);
@@ -249,6 +255,12 @@ export function useNotifications({
         session
       ) {
         client.realtime.setAuth(session.access_token);
+        // setAuth re-authorizes a joined channel but does not replay the join,
+        // so the subscribe callback will not run again: re-query here to pick
+        // up anything missed while the old token was expiring.
+        if (event !== "INITIAL_SESSION") {
+          void refresh({ announce: false });
+        }
       }
     });
 

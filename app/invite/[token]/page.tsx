@@ -108,9 +108,29 @@ function AccountDetails({
 export default async function InvitePage({ params }: InvitePageProps) {
   const { token } = await params;
 
-  // The raw token is validated before it is ever hashed or looked up.
+  // The raw token is validated before it is ever hashed or looked up. A
+  // malformed token carries no invite data, but a verified session still gets
+  // the bell (P-18), so claims are read here too; without a session the card
+  // renders exactly as before and no login redirect is added.
   if (!invitationTokenSchema.safeParse(token).success) {
-    return <StateCard title={INVALID_TITLE} lead={INVALID_LEAD} />;
+    const malformedClaims = await getVerifiedClaims();
+    const malformedUnreadCount = malformedClaims
+      ? await getUnreadCount()
+      : null;
+    return (
+      <StateCard
+        title={INVALID_TITLE}
+        lead={INVALID_LEAD}
+        actions={
+          malformedClaims && malformedUnreadCount !== null ? (
+            <NotificationBell
+              userId={malformedClaims.sub}
+              initialUnreadCount={malformedUnreadCount}
+            />
+          ) : undefined
+        }
+      />
+    );
   }
 
   const [preview, claims] = await Promise.all([
@@ -124,8 +144,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
     redirect("/login");
   }
 
-  // The bell appears only for a verified session; the invalid-token branch
-  // above returns before claims are read.
+  // The bell appears only for a verified session.
   const unreadCount = await getUnreadCount();
   const notificationBell = (
     <NotificationBell userId={claims.sub} initialUnreadCount={unreadCount} />

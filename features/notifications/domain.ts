@@ -112,12 +112,13 @@ export function notificationTitle(
 }
 
 // One canonical ticket route; the page chooses the staff or customer view by
-// role. Org-level rows (no ticket) fall back to the organisation root.
+// role. Org-level rows (no ticket) fall back to the organisation's ticket
+// queue, the nearest valid route: there is no organisation-root page.
 export function notificationHref(
   organizationSlug: string,
   ticketNumber: number | null,
 ): string {
   return ticketNumber === null
-    ? `/o/${organizationSlug}`
+    ? `/o/${organizationSlug}/tickets`
     : `/o/${organizationSlug}/tickets/${ticketNumber}`;
 }
