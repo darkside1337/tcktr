@@ -55,12 +55,24 @@ export default defineConfig({
       testMatch: /auth\.setup\.ts/,
     },
     {
+      // Only auth.spec.ts consumes the saved session (test-results/auth.json)
+      // and the setup user, so it is the only project that waits for setup.
+      name: "auth",
+      testMatch: /e2e\/auth\.spec\.ts/,
+      dependencies: ["setup"],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
       name: "chromium",
       testMatch: /e2e\/.*\.spec\.ts/,
       // Mobile has its own device project; the production smoke has its own
-      // config and must never run against the dev server.
-      testIgnore: [/e2e\/mobile-.*\.spec\.ts/, /e2e\/smoke\//],
-      dependencies: ["setup"],
+      // config and must never run against the dev server; auth is its own
+      // project so the rest of the suite does not queue behind setup.
+      testIgnore: [
+        /e2e\/mobile-.*\.spec\.ts/,
+        /e2e\/smoke\//,
+        /e2e\/auth\.spec\.ts/,
+      ],
       use: { ...devices["Desktop Chrome"] },
     },
     {
@@ -69,7 +81,6 @@ export default defineConfig({
       // a narrow desktop viewport.
       name: "mobile-smoke",
       testMatch: /e2e\/mobile-.*\.spec\.ts/,
-      dependencies: ["setup"],
       use: { ...devices["Pixel 7"] },
     },
   ],
