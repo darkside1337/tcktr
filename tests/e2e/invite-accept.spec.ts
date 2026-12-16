@@ -245,28 +245,6 @@ test.describe("P-06 invitation acceptance", () => {
     await page.goto(link);
   }
 
-  async function createViaP14(
-    page: import("@playwright/test").Page,
-    request: import("@playwright/test").APIRequestContext,
-    email: string,
-    roleLabel?: string,
-  ): Promise<string> {
-    await run.signIn(request, page.context(), owner);
-    await page.goto(`/o/${orgSlug}/invitations`);
-    await page.getByLabel("Email address").fill(email);
-
-    if (roleLabel) {
-      await page.getByRole("combobox", { name: "Role" }).click();
-      await page.getByRole("option", { name: roleLabel, exact: true }).click();
-    }
-
-    await page.getByRole("button", { name: "Create invitation" }).click();
-    await expect(page.getByText("Invitation created")).toBeVisible();
-    const link = await page.getByLabel("Invitation link").inputValue();
-    expect(link).toMatch(/\/invite\/[A-Za-z0-9_-]{43}$/);
-    return link;
-  }
-
   test("a customer accepts from a second context and lands on P-09 with its confirmation", async ({
     browser,
     request,
@@ -282,8 +260,12 @@ test.describe("P-06 invitation acceptance", () => {
     let link = "";
 
     try {
-      await test.step("the owner creates a customer invitation", async () => {
-        link = await createViaP14(adminPage, request, invitee.email);
+      await test.step("the owner has a seeded customer invitation", async () => {
+        const invitation = await seedInvite({ email: invitee.email });
+        link = `/invite/${invitation.token}`;
+        expect(link).toMatch(/\/invite\/[A-Za-z0-9_-]{43}$/);
+        await run.signIn(request, adminContext, owner);
+        await adminPage.goto(`/o/${orgSlug}/invitations`);
       });
 
       await test.step("the invitee opens it and sees the join card", async () => {

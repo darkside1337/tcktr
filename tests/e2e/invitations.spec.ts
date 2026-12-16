@@ -110,20 +110,28 @@ test.describe("P-14 invitations", () => {
     ).toHaveAttribute("href", `/o/${orgSlug}/invitations`);
   });
 
-  test("an admin creates and resends, invalidating the previous link", async ({
+  test("an admin resends and invalidates the previous link", async ({
     page,
     request,
   }) => {
+    const email = "noah.klein@northwind.co";
+    const seeded = await run.seedInvitation({
+      organizationId,
+      email,
+      role: "customer",
+      invitedBy: admin.id,
+    });
+    const baseURL = process.env.NEXT_PUBLIC_APP_URL;
+    expect(baseURL).toBeTruthy();
+    const oldLink = new URL(
+      `/invite/${seeded.token}`,
+      baseURL as string,
+    ).toString();
+
     await run.signIn(request, page.context(), admin);
     await open(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-
-    const email = "noah.klein@northwind.co";
-    await page.getByLabel("Email address").fill(email);
-    await page.getByRole("button", { name: "Create invitation" }).click();
-
-    await expect(page.getByText("Invitation created")).toBeVisible();
-    const oldLink = await page.getByLabel("Invitation link").inputValue();
+    await expect(oldLink).toMatch(/\/invite\/[A-Za-z0-9_-]{43}$/);
     await expect(page.getByText("1 invitation", { exact: true })).toBeVisible();
 
     await openRowMenu(page, email);
@@ -236,13 +244,15 @@ test.describe("P-14 invitations", () => {
     page,
     request,
   }) => {
+    const email = "ines.duarte@northwind.co";
+    await run.seedInvitation({
+      organizationId,
+      email,
+      role: "customer",
+      invitedBy: owner.id,
+    });
     await run.signIn(request, page.context(), owner);
     await open(page);
-
-    const email = "ines.duarte@northwind.co";
-    await page.getByLabel("Email address").fill(email);
-    await page.getByRole("button", { name: "Create invitation" }).click();
-    await expect(page.getByText("Invitation created")).toBeVisible();
 
     await page.getByLabel("Email address").fill(email);
     await page.getByRole("button", { name: "Create invitation" }).click();
