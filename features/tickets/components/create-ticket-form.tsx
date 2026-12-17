@@ -16,7 +16,11 @@ import { AttachmentHiddenInputs } from "../../attachments/components/attachment-
 import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
 import { useAttachmentUploads } from "../../attachments/components/use-attachment-uploads";
 import { createTicketAction, type CreateTicketActionState } from "../actions";
-import { TICKET_DESCRIPTION_MAX, TICKET_SUBJECT_MAX } from "../schemas";
+import {
+  TICKET_DESCRIPTION_MAX,
+  TICKET_SUBJECT_MAX,
+  type TicketFieldErrors,
+} from "../schemas";
 
 const INITIAL_STATE: CreateTicketActionState = { status: "idle" };
 
@@ -32,6 +36,8 @@ type CreateTicketFormProps = {
   organizationSlug: string;
   idempotencyKey: string;
 };
+
+type SummaryEntry = { fieldId: string; label: string };
 
 function focusField(id: string) {
   const field = document.getElementById(id);
@@ -62,6 +68,35 @@ function signInHrefForCurrentUrl(): string {
   }).toString()}`;
 }
 
+function resolveIdempotencyKey(
+  state: CreateTicketActionState,
+  idempotencyKey: string,
+): string {
+  return state.status === "error" && state.values.idempotencyKey
+    ? state.values.idempotencyKey
+    : idempotencyKey;
+}
+
+function buildSummaryEntries(
+  fieldErrors: TicketFieldErrors,
+  hasRejectedAttachments: boolean,
+): SummaryEntry[] {
+  const entries: SummaryEntry[] = [];
+  if (fieldErrors.subject) {
+    entries.push({ fieldId: SUBJECT_ID, label: "Subject" });
+  }
+  if (fieldErrors.description) {
+    entries.push({ fieldId: DESCRIPTION_ID, label: "Description" });
+  }
+  if (hasRejectedAttachments) {
+    entries.push({
+      fieldId: "ticket-attachments-input",
+      label: "Attachments",
+    });
+  }
+  return entries;
+}
+
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) {
     return null;
@@ -73,51 +108,79 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   );
 }
 
-// The P-12 form is a client leaf. The server action owns validation and the
-// redirect; this leaf keeps the typed values, the uploaded attachments, the
-// server key and the focus behaviour the code-time list requires.
-export function CreateTicketForm({
-  organizationSlug,
-  idempotencyKey,
-}: CreateTicketFormProps) {
-  const [state, formAction, pending] = useActionState(
-    createTicketAction,
-    INITIAL_STATE,
+function SubjectField({
+  value,
+  onChange,
+  error,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={SUBJECT_ID}>Subject (required)</Label>
+      <Input
+        id={SUBJECT_ID}
+        name="subject"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="A short summary of the problem"
+        maxLength={TICKET_SUBJECT_MAX}
+        autoComplete="off"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? SUBJECT_ERROR_ID : undefined}
+        className="text-base [@media(pointer:coarse)]:h-11"
+      />
+      <FieldError id={SUBJECT_ERROR_ID} message={error} />
+    </div>
   );
-  const [subject, setSubject] = useState("");
-  const [description, setDescription] = useState("");
-  const [attachmentAnnouncement, setAttachmentAnnouncement] = useState("");
-  const summaryRef = useRef<HTMLDivElement>(null);
-  const uploads = useAttachmentUploads({
-    orgSlug: organizationSlug,
-    onAnnounce: setAttachmentAnnouncement,
-  });
+}
 
-  const fieldErrors = state.status === "error" ? state.fieldErrors : {};
-  // Rejected attachment rows never block submit and stay out of the hidden
-  // ids, but on a failed submit they count as the Attachments field in the
-  // error summary (frame P-12 error state).
-  const hasRejectedAttachments = uploads.files.some(
-    (file) => file.status === "rejected",
+function DescriptionField({
+  value,
+  onChange,
+  error,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={DESCRIPTION_ID}>Description (required)</Label>
+      <Textarea
+        id={DESCRIPTION_ID}
+        name="description"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="What happened, and what you have already tried"
+        rows={10}
+        maxLength={TICKET_DESCRIPTION_MAX}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? DESCRIPTION_ERROR_ID : undefined}
+        className="min-h-40 text-base"
+      />
+      <FieldError id={DESCRIPTION_ERROR_ID} message={error} />
+    </div>
   );
-  const summaryEntries: { fieldId: string; label: string }[] = [];
-  if (fieldErrors.subject) {
-    summaryEntries.push({ fieldId: SUBJECT_ID, label: "Subject" });
-  }
-  if (fieldErrors.description) {
-    summaryEntries.push({ fieldId: DESCRIPTION_ID, label: "Description" });
-  }
-  if (hasRejectedAttachments) {
-    summaryEntries.push({
-      fieldId: "ticket-attachments-input",
-      label: "Attachments",
-    });
-  }
+}
+
+function TicketErrorRegion({
+  state,
+  fieldErrors,
+  hasRejectedAttachments,
+}: {
+  state: CreateTicketActionState;
+  fieldErrors: TicketFieldErrors;
+  hasRejectedAttachments: boolean;
+}) {
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const summaryEntries = buildSummaryEntries(
+    fieldErrors,
+    hasRejectedAttachments,
+  );
   const showSummary = summaryEntries.length > 0 && state.status === "error";
-  const key =
-    state.status === "error" && state.values.idempotencyKey
-      ? state.values.idempotencyKey
-      : idempotencyKey;
 
   useEffect(() => {
     if (showSummary) {
@@ -126,24 +189,7 @@ export function CreateTicketForm({
   }, [showSummary, state]);
 
   return (
-    <form
-      id={FORM_ID}
-      action={formAction}
-      noValidate
-      aria-busy={pending || undefined}
-      className="flex flex-1 flex-col gap-6"
-    >
-      <input type="hidden" name="orgSlug" value={organizationSlug} />
-      <input type="hidden" name="idempotencyKey" value={key} />
-      <AttachmentHiddenInputs ids={uploads.hiddenIds} />
-      <p role="status" aria-live="polite" className="sr-only">
-        {attachmentAnnouncement}
-      </p>
-
-      {uploads.sessionExpired ? (
-        <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />
-      ) : null}
-
+    <>
       {showSummary ? (
         <FormErrorSummary
           id={SUMMARY_ID}
@@ -165,45 +211,128 @@ export function CreateTicketForm({
       {state.status === "error" && !showSummary ? (
         <InlineNotice tone="error" title={state.notice} />
       ) : null}
+    </>
+  );
+}
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={SUBJECT_ID}>Subject (required)</Label>
-        <Input
-          id={SUBJECT_ID}
-          name="subject"
-          value={subject}
-          onChange={(event) => setSubject(event.target.value)}
-          placeholder="A short summary of the problem"
-          maxLength={TICKET_SUBJECT_MAX}
-          autoComplete="off"
-          aria-invalid={fieldErrors.subject ? true : undefined}
-          aria-describedby={fieldErrors.subject ? SUBJECT_ERROR_ID : undefined}
-          className="text-base [@media(pointer:coarse)]:h-11"
-        />
-        <FieldError id={SUBJECT_ERROR_ID} message={fieldErrors.subject} />
-      </div>
+function SessionExpiredNotice({ sessionExpired }: { sessionExpired: boolean }) {
+  if (!sessionExpired) {
+    return null;
+  }
+  return <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />;
+}
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={DESCRIPTION_ID}>Description (required)</Label>
-        <Textarea
-          id={DESCRIPTION_ID}
-          name="description"
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          placeholder="What happened, and what you have already tried"
-          rows={10}
-          maxLength={TICKET_DESCRIPTION_MAX}
-          aria-invalid={fieldErrors.description ? true : undefined}
-          aria-describedby={
-            fieldErrors.description ? DESCRIPTION_ERROR_ID : undefined
-          }
-          className="min-h-40 text-base"
-        />
-        <FieldError
-          id={DESCRIPTION_ERROR_ID}
-          message={fieldErrors.description}
-        />
+function CreateTicketFormFooter({
+  organizationSlug,
+  pending,
+  uploading,
+}: {
+  organizationSlug: string;
+  pending: boolean;
+  uploading: boolean;
+}) {
+  return (
+    // Frame parity: on phones the foot is a pinned bar (sticky, the bleed
+    // and negative bottom margin cancel the page padding so it meets the
+    // edge); from md up it sits in flow after the fields. The held helper
+    // sits between Cancel and Submit while uploads finish.
+    <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-auto flex flex-col gap-2 border-t border-border bg-background px-4 pt-4 md:static md:mx-0 md:mb-0 md:mt-0 md:flex-row md:items-center md:justify-end md:border-t-0 md:bg-transparent md:px-0 md:pt-0">
+      <div className="flex flex-row items-center gap-2 md:contents">
+        <Link
+          href={`/o/${organizationSlug}/tickets`}
+          className={buttonVariants({
+            variant: "outline",
+            className: "flex-1 [@media(pointer:coarse)]:h-11 md:flex-none",
+          })}
+        >
+          Cancel
+        </Link>
+        {uploading ? (
+          <div className="min-w-0 flex-1 text-center md:flex-none">
+            <HeldHelper id={SUBMIT_HELD_HELPER_ID} />
+          </div>
+        ) : null}
+        <Button
+          type="submit"
+          variant={uploading ? "held" : "default"}
+          disabled={pending || uploading}
+          aria-describedby={uploading ? SUBMIT_HELD_HELPER_ID : undefined}
+          className="flex-1 [@media(pointer:coarse)]:h-11 md:flex-none"
+        >
+          {pending ? "Submitting request" : "Submit request"}
+        </Button>
       </div>
+      {pending ? (
+        <p className="text-[13px] leading-5 text-muted-foreground md:ml-2">
+          This takes a moment. Keep this page open.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+// The P-12 form is a client leaf. The server action owns validation and the
+// redirect; this leaf keeps the typed values, the uploaded attachments, the
+// server key and the focus behaviour the code-time list requires.
+export function CreateTicketForm({
+  organizationSlug,
+  idempotencyKey,
+}: CreateTicketFormProps) {
+  const [state, formAction, pending] = useActionState(
+    createTicketAction,
+    INITIAL_STATE,
+  );
+  const [subject, setSubject] = useState("");
+  const [description, setDescription] = useState("");
+  const [attachmentAnnouncement, setAttachmentAnnouncement] = useState("");
+  const uploads = useAttachmentUploads({
+    orgSlug: organizationSlug,
+    onAnnounce: setAttachmentAnnouncement,
+  });
+
+  const fieldErrors = state.status === "error" ? state.fieldErrors : {};
+  // Rejected attachment rows never block submit and stay out of the hidden
+  // ids, but on a failed submit they count as the Attachments field in the
+  // error summary (frame P-12 error state).
+  const hasRejectedAttachments = uploads.files.some(
+    (file) => file.status === "rejected",
+  );
+  const key = resolveIdempotencyKey(state, idempotencyKey);
+
+  return (
+    <form
+      id={FORM_ID}
+      action={formAction}
+      noValidate
+      aria-busy={pending || undefined}
+      className="flex flex-1 flex-col gap-6"
+    >
+      <input type="hidden" name="orgSlug" value={organizationSlug} />
+      <input type="hidden" name="idempotencyKey" value={key} />
+      <AttachmentHiddenInputs ids={uploads.hiddenIds} />
+      <p role="status" aria-live="polite" className="sr-only">
+        {attachmentAnnouncement}
+      </p>
+
+      <SessionExpiredNotice sessionExpired={uploads.sessionExpired} />
+
+      <TicketErrorRegion
+        state={state}
+        fieldErrors={fieldErrors}
+        hasRejectedAttachments={hasRejectedAttachments}
+      />
+
+      <SubjectField
+        value={subject}
+        onChange={setSubject}
+        error={fieldErrors.subject}
+      />
+
+      <DescriptionField
+        value={description}
+        onChange={setDescription}
+        error={fieldErrors.description}
+      />
 
       <AttachmentField
         idPrefix="ticket-attachments"
@@ -218,44 +347,11 @@ export function CreateTicketForm({
         }}
       />
 
-      {/* Frame parity: on phones the foot is a pinned bar (sticky, the bleed
-          and negative bottom margin cancel the page padding so it meets the
-          edge); from md up it sits in flow after the fields. The held helper
-          sits between Cancel and Submit while uploads finish. */}
-      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-auto flex flex-col gap-2 border-t border-border bg-background px-4 pt-4 md:static md:mx-0 md:mb-0 md:mt-0 md:flex-row md:items-center md:justify-end md:border-t-0 md:bg-transparent md:px-0 md:pt-0">
-        <div className="flex flex-row items-center gap-2 md:contents">
-          <Link
-            href={`/o/${organizationSlug}/tickets`}
-            className={buttonVariants({
-              variant: "outline",
-              className: "flex-1 [@media(pointer:coarse)]:h-11 md:flex-none",
-            })}
-          >
-            Cancel
-          </Link>
-          {uploads.uploading ? (
-            <div className="min-w-0 flex-1 text-center md:flex-none">
-              <HeldHelper id={SUBMIT_HELD_HELPER_ID} />
-            </div>
-          ) : null}
-          <Button
-            type="submit"
-            variant={uploads.uploading ? "held" : "default"}
-            disabled={pending || uploads.uploading}
-            aria-describedby={
-              uploads.uploading ? SUBMIT_HELD_HELPER_ID : undefined
-            }
-            className="flex-1 [@media(pointer:coarse)]:h-11 md:flex-none"
-          >
-            {pending ? "Submitting request" : "Submit request"}
-          </Button>
-        </div>
-        {pending ? (
-          <p className="text-[13px] leading-5 text-muted-foreground md:ml-2">
-            This takes a moment. Keep this page open.
-          </p>
-        ) : null}
-      </div>
+      <CreateTicketFormFooter
+        organizationSlug={organizationSlug}
+        pending={pending}
+        uploading={uploads.uploading}
+      />
     </form>
   );
 }

@@ -259,27 +259,68 @@ function StateInput({ state }: { state: StateId }) {
   }
 }
 
-function QueuePreview({ state, ticket }: { state: StateId; ticket: Ticket }) {
+function queueRowClass(state: StateId) {
+  const hasBorder = ![
+    "hover",
+    "focus",
+    "active",
+    "selected",
+    "invalid",
+  ].includes(state);
+
+  return cn(
+    "flex h-14 w-full min-w-0 items-center gap-2 rounded-md px-2",
+    state === "hover" && "bg-muted/60",
+    state === "focus" && cn("bg-card", pinnedFocusInset),
+    (state === "active" || state === "selected") && "bg-muted",
+    state === "invalid" && "border-l-2 border-destructive",
+    hasBorder && "border border-transparent",
+  );
+}
+
+function QueueIndicator({ state }: { state: StateId }) {
+  switch (state) {
+    case "selected":
+      return <span className="h-9 w-0.5 shrink-0 rounded-full bg-ring" />;
+    case "read-only":
+      return (
+        <Lock
+          aria-hidden="true"
+          strokeWidth={1.5}
+          className="size-3.5 shrink-0 text-muted-foreground"
+        />
+      );
+    case "invalid":
+      return <span className="size-1.5 shrink-0 rounded-full bg-destructive" />;
+    default:
+      return <span className="size-1.5 shrink-0 rounded-full bg-ring" />;
+  }
+}
+
+function queueSubjectTextClass(state: StateId) {
+  if (state === "invalid") return "text-destructive";
+  if (state === "disabled" || state === "read-only") {
+    return "text-muted-foreground";
+  }
+  return "text-foreground";
+}
+
+function QueueSubject({ state, ticket }: { state: StateId; ticket: Ticket }) {
   const text = state === "invalid" ? "Retry" : ticket.subject;
-  const muted = state === "disabled" || state === "read-only";
 
   return (
-    <div
-      aria-hidden="true"
-      className={cn(
-        "flex h-14 w-full min-w-0 items-center gap-2 rounded-md px-2",
-        state === "hover" && "bg-muted/60",
-        state === "focus" && cn("bg-card", pinnedFocusInset),
-        (state === "active" || state === "selected") && "bg-muted",
-        state === "invalid" && "border-l-2 border-destructive",
-        state !== "hover" &&
-          state !== "focus" &&
-          state !== "active" &&
-          state !== "selected" &&
-          state !== "invalid" &&
-          "border border-transparent",
-      )}
-    >
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className={cn(CAP, "truncate")}>{ticket.key}</span>
+      <span className={cn(CAP, "truncate", queueSubjectTextClass(state))}>
+        {text}
+      </span>
+    </span>
+  );
+}
+
+function QueuePreview({ state, ticket }: { state: StateId; ticket: Ticket }) {
+  return (
+    <div aria-hidden="true" className={queueRowClass(state)}>
       {state === "loading" ? (
         <div className="flex w-full flex-col gap-1.5">
           <Skeleton className="h-2.5 w-16" />
@@ -287,35 +328,8 @@ function QueuePreview({ state, ticket }: { state: StateId; ticket: Ticket }) {
         </div>
       ) : (
         <>
-          {state === "selected" ? (
-            <span className="h-9 w-0.5 shrink-0 rounded-full bg-ring" />
-          ) : state === "read-only" ? (
-            <Lock
-              aria-hidden="true"
-              strokeWidth={1.5}
-              className="size-3.5 shrink-0 text-muted-foreground"
-            />
-          ) : state === "invalid" ? (
-            <span className="size-1.5 shrink-0 rounded-full bg-destructive" />
-          ) : (
-            <span className="size-1.5 shrink-0 rounded-full bg-ring" />
-          )}
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className={cn(CAP, "truncate")}>{ticket.key}</span>
-            <span
-              className={cn(
-                CAP,
-                "truncate",
-                state === "invalid"
-                  ? "text-destructive"
-                  : muted
-                    ? "text-muted-foreground"
-                    : "text-foreground",
-              )}
-            >
-              {text}
-            </span>
-          </span>
+          <QueueIndicator state={state} />
+          <QueueSubject state={state} ticket={ticket} />
         </>
       )}
     </div>

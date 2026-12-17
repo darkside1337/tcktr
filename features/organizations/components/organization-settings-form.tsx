@@ -44,6 +44,287 @@ type OrganizationSettingsFormProps = {
   savedSlug: string;
 };
 
+type ErrorActionState = Extract<
+  UpdateOrganizationActionState,
+  { status: "error" }
+>;
+
+function resolveViewState(
+  state: UpdateOrganizationActionState,
+  clientErrors: OrganizationFieldErrors,
+  clientNotice: string | null,
+) {
+  const errorState = state.status === "error" ? state : null;
+  const sessionExpired = errorState?.code === "unauthenticated";
+  const conflict = errorState?.code === "conflict";
+  const serverFieldErrors = errorState
+    ? errorState.fieldErrors
+    : ({} as OrganizationFieldErrors);
+  const hasClientErrors = Object.keys(clientErrors).length > 0;
+  const fieldErrors = hasClientErrors ? clientErrors : serverFieldErrors;
+  const hasFieldErrors = Object.keys(fieldErrors).length > 0;
+
+  const serverValidation = errorState?.code === "validation";
+  const showSummary = hasClientErrors || (serverValidation && hasFieldErrors);
+  const summaryNotice = clientNotice ?? (errorState ? errorState.notice : "");
+
+  const failureState =
+    errorState && !sessionExpired && !conflict && !showSummary
+      ? errorState
+      : null;
+
+  return {
+    sessionExpired,
+    showSummary,
+    summaryNotice,
+    failureState,
+    fieldErrors,
+  };
+}
+
+function summaryLinksFor(fieldErrors: OrganizationFieldErrors) {
+  return [
+    ...(fieldErrors.name
+      ? [{ href: `#${NAME_ID}`, label: "Organisation name" }]
+      : []),
+    ...(fieldErrors.slug
+      ? [{ href: `#${SLUG_ID}`, label: "Organisation address" }]
+      : []),
+  ];
+}
+
+function signInHrefFor(savedSlug: string) {
+  return `/login?${new URLSearchParams({
+    reason: "session-expired",
+    next: `/o/${savedSlug}/settings`,
+  }).toString()}`;
+}
+
+function SessionExpiredNotice({ savedSlug }: { savedSlug: string }) {
+  return (
+    <InlineNotice tone="warning" title="Your session expired.">
+      Your edits are still here.{" "}
+      <Link
+        href={signInHrefFor(savedSlug)}
+        className="font-medium text-foreground underline underline-offset-2"
+      >
+        Sign in again
+      </Link>{" "}
+      to finish saving them.
+    </InlineNotice>
+  );
+}
+
+function SettingsErrorSummary({
+  summaryRef,
+  notice,
+  fieldErrors,
+}: {
+  summaryRef: React.RefObject<HTMLDivElement | null>;
+  notice: string;
+  fieldErrors: OrganizationFieldErrors;
+}) {
+  return (
+    <FormErrorSummary
+      ref={summaryRef}
+      notice={notice}
+      links={summaryLinksFor(fieldErrors)}
+    />
+  );
+}
+
+function SettingsFailure({
+  state,
+  pending,
+}: {
+  state: ErrorActionState;
+  pending: boolean;
+}) {
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <InlineNotice tone="error" title="Settings could not be saved">
+        {state.code === "unknown"
+          ? "Nothing was changed. Your edits are still here."
+          : state.notice}
+      </InlineNotice>
+      {state.code === "unknown" ? (
+        <Button
+          type="submit"
+          form={FORM_ID}
+          variant="outline"
+          size="sm"
+          disabled={pending}
+        >
+          Try again
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function FieldError({ id, message }: { id: string; message: string }) {
+  return (
+    <p id={id} role="alert" className="text-[13px] leading-5 text-destructive">
+      {message}
+    </p>
+  );
+}
+
+function NameField({
+  value,
+  error,
+  readOnly,
+  onChange,
+}: {
+  value: string;
+  error: string | undefined;
+  readOnly: boolean;
+  onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2 max-md:gap-1">
+        <Label htmlFor={NAME_ID}>Organisation name</Label>
+        <Input
+          id={NAME_ID}
+          name="name"
+          value={value}
+          onChange={onChange}
+          autoComplete="organization"
+          readOnly={readOnly}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? NAME_ERROR_ID : undefined}
+          className="text-base [@media(pointer:coarse)]:h-11"
+        />
+      </div>
+      {error ? <FieldError id={NAME_ERROR_ID} message={error} /> : null}
+    </div>
+  );
+}
+
+function SlugField({
+  value,
+  savedSlug,
+  error,
+  readOnly,
+  onChange,
+}: {
+  value: string;
+  savedSlug: string;
+  error: string | undefined;
+  readOnly: boolean;
+  onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2 max-md:gap-1">
+        <Label htmlFor={SLUG_ID}>Organisation address</Label>
+        <Input
+          id={SLUG_ID}
+          name="slug"
+          value={value}
+          onChange={onChange}
+          readOnly={readOnly}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={`${SLUG_HINT_ID} ${SLUG_HELP_ID}${
+            error ? ` ${SLUG_ERROR_ID}` : ""
+          }`}
+          className="text-base [@media(pointer:coarse)]:h-11"
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <p
+          id={SLUG_HINT_ID}
+          className="text-[13px] leading-5 text-muted-foreground"
+        >
+          app.tcktr.com/{value.trim() || savedSlug}
+        </p>
+        <p
+          id={SLUG_HELP_ID}
+          className="text-[13px] leading-5 text-muted-foreground"
+        >
+          Lowercase letters, numbers and hyphens. Changing it changes the
+          address people use.
+        </p>
+      </div>
+      {error ? <FieldError id={SLUG_ERROR_ID} message={error} /> : null}
+    </div>
+  );
+}
+
+function SettingsActions({
+  saveRef,
+  disabled,
+  pending,
+  onDiscard,
+}: {
+  saveRef: React.RefObject<HTMLButtonElement | null>;
+  disabled: boolean;
+  pending: boolean;
+  onDiscard: () => void;
+}) {
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={onDiscard}
+        disabled={disabled}
+        className="w-full sm:w-auto [@media(pointer:coarse)]:h-11"
+      >
+        Discard
+      </Button>
+      <Button
+        ref={saveRef}
+        type="submit"
+        form={FORM_ID}
+        disabled={disabled}
+        className="w-full sm:w-auto [@media(pointer:coarse)]:h-11"
+      >
+        {pending ? "Saving…" : "Save changes"}
+      </Button>
+    </>
+  );
+}
+
+function AddressChangeDialog({
+  open,
+  savedSlug,
+  slug,
+  onOpenChange,
+  onConfirm,
+}: {
+  open: boolean;
+  savedSlug: string;
+  slug: string;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Change the organisation address?</AlertDialogTitle>
+          <AlertDialogDescription>
+            The address changes from app.tcktr.com/{savedSlug} to app.tcktr.com/
+            {slug.trim()}. Links to the old address keep working. Nothing is
+            deleted.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction type="button" onClick={onConfirm}>
+            Change address
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 export function OrganizationSettingsForm({
   organizationId,
   savedName,
@@ -78,33 +359,16 @@ export function OrganizationSettingsForm({
     }
   }, [state]);
 
-  const sessionExpired =
-    state.status === "error" && state.code === "unauthenticated";
-  const conflict = state.status === "error" && state.code === "conflict";
-  const serverFieldErrors =
-    state.status === "error"
-      ? state.fieldErrors
-      : ({} as OrganizationFieldErrors);
-  const hasClientErrors = Object.keys(clientErrors).length > 0;
-  const fieldErrors = hasClientErrors ? clientErrors : serverFieldErrors;
-  const hasFieldErrors = Object.keys(fieldErrors).length > 0;
-
-  const serverValidation =
-    state.status === "error" && state.code === "validation";
-  const showSummary = hasClientErrors || (serverValidation && hasFieldErrors);
-  const summaryNotice =
-    clientNotice ?? (state.status === "error" ? state.notice : "");
-
-  const failure =
-    state.status === "error" && !sessionExpired && !conflict && !showSummary;
+  const {
+    sessionExpired,
+    showSummary,
+    summaryNotice,
+    failureState,
+    fieldErrors,
+  } = resolveViewState(state, clientErrors, clientNotice);
 
   const dirty = name !== savedName || slug !== savedSlug;
   const actionsDisabled = !dirty || pending || sessionExpired;
-
-  const signInHref = `/login?${new URLSearchParams({
-    reason: "session-expired",
-    next: `/o/${savedSlug}/settings`,
-  }).toString()}`;
 
   function clearClientErrors() {
     setClientErrors({});
@@ -174,79 +438,30 @@ export function OrganizationSettingsForm({
 
   return (
     <>
-      {sessionExpired ? (
-        <InlineNotice tone="warning" title="Your session expired.">
-          Your edits are still here.{" "}
-          <Link
-            href={signInHref}
-            className="font-medium text-foreground underline underline-offset-2"
-          >
-            Sign in again
-          </Link>{" "}
-          to finish saving them.
-        </InlineNotice>
-      ) : null}
+      {sessionExpired ? <SessionExpiredNotice savedSlug={savedSlug} /> : null}
 
       {showSummary ? (
-        <FormErrorSummary
-          ref={summaryRef}
+        <SettingsErrorSummary
+          summaryRef={summaryRef}
           notice={summaryNotice}
-          links={[
-            ...(fieldErrors.name
-              ? [{ href: `#${NAME_ID}`, label: "Organisation name" }]
-              : []),
-            ...(fieldErrors.slug
-              ? [{ href: `#${SLUG_ID}`, label: "Organisation address" }]
-              : []),
-          ]}
+          fieldErrors={fieldErrors}
         />
       ) : null}
 
-      {failure ? (
-        <div className="flex flex-col items-start gap-2">
-          <InlineNotice tone="error" title="Settings could not be saved">
-            {state.code === "unknown"
-              ? "Nothing was changed. Your edits are still here."
-              : state.notice}
-          </InlineNotice>
-          {state.code === "unknown" ? (
-            <Button
-              type="submit"
-              form={FORM_ID}
-              variant="outline"
-              size="sm"
-              disabled={pending}
-            >
-              Try again
-            </Button>
-          ) : null}
-        </div>
+      {failureState ? (
+        <SettingsFailure state={failureState} pending={pending} />
       ) : null}
 
       <SettingsSection
         title="Organisation identity"
         description={`The name people see, and the address they use to reach ${savedName}.`}
         footer={
-          <>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={handleDiscard}
-              disabled={actionsDisabled}
-              className="w-full sm:w-auto [@media(pointer:coarse)]:h-11"
-            >
-              Discard
-            </Button>
-            <Button
-              ref={saveRef}
-              type="submit"
-              form={FORM_ID}
-              disabled={actionsDisabled}
-              className="w-full sm:w-auto [@media(pointer:coarse)]:h-11"
-            >
-              {pending ? "Saving…" : "Save changes"}
-            </Button>
-          </>
+          <SettingsActions
+            saveRef={saveRef}
+            disabled={actionsDisabled}
+            pending={pending}
+            onDiscard={handleDiscard}
+          />
         }
       >
         <form
@@ -259,99 +474,30 @@ export function OrganizationSettingsForm({
         >
           <input type="hidden" name="organizationId" value={organizationId} />
 
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-col gap-2 max-md:gap-1">
-              <Label htmlFor={NAME_ID}>Organisation name</Label>
-              <Input
-                id={NAME_ID}
-                name="name"
-                value={name}
-                onChange={handleNameChange}
-                autoComplete="organization"
-                readOnly={sessionExpired}
-                aria-invalid={fieldErrors.name ? true : undefined}
-                aria-describedby={fieldErrors.name ? NAME_ERROR_ID : undefined}
-                className="text-base [@media(pointer:coarse)]:h-11"
-              />
-            </div>
-            {fieldErrors.name ? (
-              <p
-                id={NAME_ERROR_ID}
-                role="alert"
-                className="text-[13px] leading-5 text-destructive"
-              >
-                {fieldErrors.name}
-              </p>
-            ) : null}
-          </div>
+          <NameField
+            value={name}
+            error={fieldErrors.name}
+            readOnly={sessionExpired}
+            onChange={handleNameChange}
+          />
 
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-col gap-2 max-md:gap-1">
-              <Label htmlFor={SLUG_ID}>Organisation address</Label>
-              <Input
-                id={SLUG_ID}
-                name="slug"
-                value={slug}
-                onChange={handleSlugChange}
-                readOnly={sessionExpired}
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                aria-invalid={fieldErrors.slug ? true : undefined}
-                aria-describedby={`${SLUG_HINT_ID} ${SLUG_HELP_ID}${
-                  fieldErrors.slug ? ` ${SLUG_ERROR_ID}` : ""
-                }`}
-                className="text-base [@media(pointer:coarse)]:h-11"
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <p
-                id={SLUG_HINT_ID}
-                className="text-[13px] leading-5 text-muted-foreground"
-              >
-                app.tcktr.com/{slug.trim() || savedSlug}
-              </p>
-              <p
-                id={SLUG_HELP_ID}
-                className="text-[13px] leading-5 text-muted-foreground"
-              >
-                Lowercase letters, numbers and hyphens. Changing it changes the
-                address people use.
-              </p>
-            </div>
-            {fieldErrors.slug ? (
-              <p
-                id={SLUG_ERROR_ID}
-                role="alert"
-                className="text-[13px] leading-5 text-destructive"
-              >
-                {fieldErrors.slug}
-              </p>
-            ) : null}
-          </div>
+          <SlugField
+            value={slug}
+            savedSlug={savedSlug}
+            error={fieldErrors.slug}
+            readOnly={sessionExpired}
+            onChange={handleSlugChange}
+          />
         </form>
       </SettingsSection>
 
-      <AlertDialog open={dialogOpen} onOpenChange={handleDialogOpenChange}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Change the organisation address?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              The address changes from app.tcktr.com/{savedSlug} to
-              app.tcktr.com/{slug.trim()}. Links to the old address keep
-              working. Nothing is deleted.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction type="button" onClick={handleConfirmAddress}>
-              Change address
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <AddressChangeDialog
+        open={dialogOpen}
+        savedSlug={savedSlug}
+        slug={slug}
+        onOpenChange={handleDialogOpenChange}
+        onConfirm={handleConfirmAddress}
+      />
     </>
   );
 }

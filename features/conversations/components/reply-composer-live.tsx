@@ -40,6 +40,72 @@ type ReplyComposerLiveProps = {
   initialIdempotencyKey: string;
 };
 
+function sendAnnouncementFor(state: ReplyActionState): string {
+  if (state.status !== "sent") {
+    return "";
+  }
+  return state.visibility === "internal" ? "Internal note added" : "Reply sent";
+}
+
+function bodyErrorFor(state: ReplyActionState): string | undefined {
+  return state.status === "error" ? state.fieldErrors.body : undefined;
+}
+
+function isConflictState(state: ReplyActionState): boolean {
+  return state.status === "error" && state.code === "conflict";
+}
+
+function isExpiredState(
+  state: ReplyActionState,
+): state is Extract<ReplyActionState, { status: "error" }> {
+  return state.status === "error" && state.code === "unauthenticated";
+}
+
+type ReplyNoticesProps = {
+  state: ReplyActionState;
+  reviewHref: string;
+  sessionExpired: boolean;
+};
+
+// Conflict is a warning panel above the composer whose solid primary is
+// the screen's only primary while Send reply is held. Other send errors
+// keep the plain notice in the same slot. Status/priority conflict
+// notices stay in their controls, not here.
+function replyNotices({
+  state,
+  reviewHref,
+  sessionExpired,
+}: ReplyNoticesProps) {
+  const sessionNotice = sessionExpired ? (
+    <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />
+  ) : null;
+  if (state.status === "error") {
+    if (state.code === "conflict") {
+      return (
+        <InlineNotice
+          tone="error"
+          panel
+          title={state.notice}
+          action={
+            <a data-reply-review href={reviewHref} className={buttonVariants()}>
+              Review the latest
+            </a>
+          }
+        >
+          {state.body}
+        </InlineNotice>
+      );
+    }
+    return (
+      <InlineNotice
+        tone={state.code === "closed" ? "warning" : "error"}
+        title={state.notice}
+      />
+    );
+  }
+  return sessionNotice;
+}
+
 // The P-10 client wrapper. Each panel keeps its own draft and attachments, the
 // key survives a failed send, and a success rotates it and moves focus to the
 // new entry. A stale conflict holds the action, keeps the draft and offers a
@@ -88,18 +154,12 @@ export function ReplyComposerLive({
   const attachmentSessionExpired =
     publicUploads.sessionExpired || internalUploads.sessionExpired;
 
-  const conflict = state.status === "error" && state.code === "conflict";
+  const conflict = isConflictState(state);
   const held = conflict || activePanelUploading;
 
   // The status renders straight from the action state, so it is announced as
   // soon as the action resolves.
-  const sendAnnouncement =
-    state.status === "sent"
-      ? state.visibility === "internal"
-        ? "Internal note added"
-        : "Reply sent"
-      : "";
-  const announcement = sendAnnouncement || attachmentAnnouncement;
+  const announcement = sendAnnouncementFor(state) || attachmentAnnouncement;
 
   useEffect(() => {
     if (state.status !== "sent" || handledState.current === state) {
@@ -154,7 +214,7 @@ export function ReplyComposerLive({
     formRef.current?.requestSubmit();
   }
 
-  const expired = state.status === "error" && state.code === "unauthenticated";
+  const expired = isExpiredState(state);
 
   // Capture the save time at the unauthenticated transition (adjusted
   // during render, per React's guidance) so the saved reply card shows
@@ -163,38 +223,6 @@ export function ReplyComposerLive({
     setExpiredSeen(expired);
     setSavedAt(expired ? new Date().toISOString() : null);
   }
-
-  // Conflict is a warning panel above the composer whose solid primary is
-  // the screen's only primary while Send reply is held. Other send errors
-  // keep the plain notice in the same slot. Status/priority conflict
-  // notices stay in their controls, not here.
-  const conflictNotice =
-    state.status === "error" && state.code === "conflict" ? (
-      <InlineNotice
-        tone="error"
-        panel
-        title={state.notice}
-        action={
-          <a data-reply-review href={reviewHref} className={buttonVariants()}>
-            Review the latest
-          </a>
-        }
-      >
-        {state.body}
-      </InlineNotice>
-    ) : null;
-
-  const sendNotice =
-    state.status === "error" && state.code !== "conflict" ? (
-      <InlineNotice
-        tone={state.code === "closed" ? "warning" : "error"}
-        title={state.notice}
-      />
-    ) : null;
-
-  const sessionNotice = attachmentSessionExpired ? (
-    <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />
-  ) : null;
 
   return (
     <div data-reply-composer-live>
@@ -228,9 +256,7 @@ export function ReplyComposerLive({
             pending={pending}
             held={held}
             heldByUploads={activePanelUploading}
-            bodyError={
-              state.status === "error" ? state.fieldErrors.body : undefined
-            }
+            bodyError={bodyErrorFor(state)}
             attachmentFiles={{
               public: publicUploads.files,
               internal: internalUploads.files,
@@ -249,7 +275,11 @@ export function ReplyComposerLive({
             onDraftChange={handleDraftChange}
             onKeyDown={handleKeyDown}
             textareaRefs={refs}
-            notice={conflictNotice ?? sendNotice ?? sessionNotice}
+            notice={replyNotices({
+              state,
+              reviewHref,
+              sessionExpired: attachmentSessionExpired,
+            })}
           />
         )}
       </form>

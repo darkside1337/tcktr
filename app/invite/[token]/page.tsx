@@ -112,6 +112,116 @@ async function notificationBellFor(claims: { sub: string }) {
   );
 }
 
+const STATUS_OUTCOME_KEYS = {
+  accepted: "already-accepted",
+  revoked: "revoked",
+  expired: "expired",
+} as const;
+
+type StatusOutcomeKey =
+  (typeof STATUS_OUTCOME_KEYS)[keyof typeof STATUS_OUTCOME_KEYS];
+
+function OutcomeStateCard({
+  outcomeKey,
+  organizationName,
+  actions,
+}: {
+  outcomeKey: StatusOutcomeKey;
+  organizationName: string;
+  actions?: React.ReactNode;
+}) {
+  const outcome = ACCEPTANCE_OUTCOMES[outcomeKey];
+  return (
+    <StateCard
+      title={acceptanceTitle(outcome, organizationName)}
+      lead={outcome.body}
+      actions={actions}
+    />
+  );
+}
+
+function TransitionBlockedCard({
+  transition,
+  organizationName,
+  actions,
+  inviteDetails,
+}: {
+  transition: "role-conflict" | "suspended" | "deleted-user";
+  organizationName: string;
+  actions?: React.ReactNode;
+  inviteDetails: React.ReactNode;
+}) {
+  if (transition === "role-conflict") {
+    const outcome = ACCEPTANCE_OUTCOMES["role-conflict"];
+    return (
+      <InviteCard
+        title={acceptanceTitle(outcome, organizationName)}
+        lead={outcome.body}
+        actions={actions}
+      >
+        {inviteDetails}
+        <OrganisationsAction />
+      </InviteCard>
+    );
+  }
+  return (
+    <InviteCard
+      title={
+        transition === "suspended"
+          ? `Your access to ${organizationName} is suspended`
+          : "This membership is no longer active"
+      }
+      lead="Ask an owner or admin to restore access before accepting this invitation."
+      actions={actions}
+    >
+      {inviteDetails}
+      <OrganisationsAction />
+    </InviteCard>
+  );
+}
+
+function AccountNoticeCard({
+  title,
+  lead,
+  actions,
+  accountDetails,
+}: {
+  title: string;
+  lead: string;
+  actions?: React.ReactNode;
+  accountDetails: React.ReactNode;
+}) {
+  return (
+    <InviteCard title={title} lead={lead} actions={actions}>
+      {accountDetails}
+    </InviteCard>
+  );
+}
+
+function MembershipInviteCard({
+  title,
+  lead,
+  actions,
+  inviteDetails,
+  acceptInvitation,
+  accountDetails,
+}: {
+  title: string;
+  lead: string;
+  actions?: React.ReactNode;
+  inviteDetails: React.ReactNode;
+  acceptInvitation: React.ReactNode;
+  accountDetails: React.ReactNode;
+}) {
+  return (
+    <InviteCard title={title} lead={lead} actions={actions}>
+      {inviteDetails}
+      {acceptInvitation}
+      {accountDetails}
+    </InviteCard>
+  );
+}
+
 export default async function InvitePage({ params }: InvitePageProps) {
   const { token } = await params;
 
@@ -173,32 +283,11 @@ export default async function InvitePage({ params }: InvitePageProps) {
   );
 
   const status = deriveInvitationStatus(preview);
-  if (status === "accepted") {
-    const outcome = ACCEPTANCE_OUTCOMES["already-accepted"];
+  if (status !== "pending") {
     return (
-      <StateCard
-        title={acceptanceTitle(outcome, preview.organizationName)}
-        lead={outcome.body}
-        actions={notificationBell}
-      />
-    );
-  }
-  if (status === "revoked") {
-    const outcome = ACCEPTANCE_OUTCOMES.revoked;
-    return (
-      <StateCard
-        title={acceptanceTitle(outcome, preview.organizationName)}
-        lead={outcome.body}
-        actions={notificationBell}
-      />
-    );
-  }
-  if (status === "expired") {
-    const outcome = ACCEPTANCE_OUTCOMES.expired;
-    return (
-      <StateCard
-        title={acceptanceTitle(outcome, preview.organizationName)}
-        lead={outcome.body}
+      <OutcomeStateCard
+        outcomeKey={STATUS_OUTCOME_KEYS[status]}
+        organizationName={preview.organizationName}
         actions={notificationBell}
       />
     );
@@ -220,25 +309,23 @@ export default async function InvitePage({ params }: InvitePageProps) {
 
   if (normalizeEmail(signedInEmail) !== normalizeEmail(preview.email)) {
     return (
-      <InviteCard
+      <AccountNoticeCard
         title={`This invitation is for ${preview.email}`}
         lead={`You are signed in as ${signedInEmail}. Use the invited account, or ask an administrator to send the invitation to your address.`}
         actions={notificationBell}
-      >
-        {accountDetails}
-      </InviteCard>
+        accountDetails={accountDetails}
+      />
     );
   }
 
   if (!user.email_confirmed_at) {
     return (
-      <InviteCard
+      <AccountNoticeCard
         title="Verify your email address"
         lead={`This invitation is for ${preview.email}. Verify that address before accepting.`}
         actions={notificationBell}
-      >
-        {accountDetails}
-      </InviteCard>
+        accountDetails={accountDetails}
+      />
     );
   }
 
@@ -247,34 +334,18 @@ export default async function InvitePage({ params }: InvitePageProps) {
     membership,
   });
 
-  if (transition === "role-conflict") {
-    const outcome = ACCEPTANCE_OUTCOMES["role-conflict"];
+  if (
+    transition === "role-conflict" ||
+    transition === "suspended" ||
+    transition === "deleted-user"
+  ) {
     return (
-      <InviteCard
-        title={acceptanceTitle(outcome, preview.organizationName)}
-        lead={outcome.body}
+      <TransitionBlockedCard
+        transition={transition}
+        organizationName={preview.organizationName}
         actions={notificationBell}
-      >
-        {inviteDetails}
-        <OrganisationsAction />
-      </InviteCard>
-    );
-  }
-
-  if (transition === "suspended" || transition === "deleted-user") {
-    return (
-      <InviteCard
-        title={
-          transition === "suspended"
-            ? `Your access to ${preview.organizationName} is suspended`
-            : "This membership is no longer active"
-        }
-        lead="Ask an owner or admin to restore access before accepting this invitation."
-        actions={notificationBell}
-      >
-        {inviteDetails}
-        <OrganisationsAction />
-      </InviteCard>
+        inviteDetails={inviteDetails}
+      />
     );
   }
 
@@ -282,41 +353,38 @@ export default async function InvitePage({ params }: InvitePageProps) {
 
   if (transition === "same-role") {
     return (
-      <InviteCard
+      <MembershipInviteCard
         title={`You are already a member of ${preview.organizationName}`}
         lead={`You already have the ${preview.role} role. Accepting this invitation marks it as used.`}
         actions={notificationBell}
-      >
-        {inviteDetails}
-        {acceptInvitation}
-        {accountDetails}
-      </InviteCard>
+        inviteDetails={inviteDetails}
+        acceptInvitation={acceptInvitation}
+        accountDetails={accountDetails}
+      />
     );
   }
 
   if (transition === "reactivate") {
     return (
-      <InviteCard
+      <MembershipInviteCard
         title={`Join ${preview.organizationName}`}
         lead={`You were removed from ${preview.organizationName}. Accepting this invitation restores your membership as ${role}.`}
         actions={notificationBell}
-      >
-        {inviteDetails}
-        {acceptInvitation}
-        {accountDetails}
-      </InviteCard>
+        inviteDetails={inviteDetails}
+        acceptInvitation={acceptInvitation}
+        accountDetails={accountDetails}
+      />
     );
   }
 
   return (
-    <InviteCard
+    <MembershipInviteCard
       title={`Join ${preview.organizationName}`}
       lead={`You have been invited as ${role}. Accept to join the organisation.`}
       actions={notificationBell}
-    >
-      {inviteDetails}
-      {acceptInvitation}
-      {accountDetails}
-    </InviteCard>
+      inviteDetails={inviteDetails}
+      acceptInvitation={acceptInvitation}
+      accountDetails={accountDetails}
+    />
   );
 }
