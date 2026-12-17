@@ -122,6 +122,24 @@ async function readTicket(
   return result.rows[0];
 }
 
+type TicketGuardState = {
+  status: string;
+  priority: string;
+  version: number;
+  assignee_user_id: string | null;
+  resolved_at: Date | null;
+  closed_at: Date | null;
+};
+
+async function readGuardState(ticketId: string): Promise<TicketGuardState> {
+  const result = await postgres.query<TicketGuardState>(
+    `select status, priority, version, assignee_user_id, resolved_at, closed_at
+       from public.tickets where id = $1`,
+    [ticketId],
+  );
+  return result.rows[0];
+}
+
 type Attempt = { status: "resolved" } | { status: "rejected"; error: unknown };
 
 function pgCode(error: unknown): unknown {
@@ -293,6 +311,186 @@ describe("ticket column immutability for customers", () => {
     expect((await readTicket(seeded.ticketId)).assignee_user_id).toBe(
       seeded.otherAssigneeId,
     );
+  });
+});
+
+describe("ticket state column guard", () => {
+  it("rejects a customer setting resolved_at alone", async () => {
+    const seeded = await seedOrganization("resolved-at");
+    const before = await readGuardState(seeded.ticketId);
+
+    const result = await attempt(() =>
+      withUserTransaction(claimsFor(seeded.customerId), (tx) =>
+        tx.execute(
+          sql`update public.tickets set resolved_at = now()
+              where id = ${seeded.ticketId}`,
+        ),
+      ),
+    );
+
+    expect(result.status).toBe("rejected");
+    if (result.status === "rejected") {
+      expect(pgCode(result.error)).toBe("42501");
+    }
+    expect(await readGuardState(seeded.ticketId)).toEqual(before);
+  });
+
+  it("rejects a customer setting closed_at alone", async () => {
+    const seeded = await seedOrganization("closed-at");
+    const before = await readGuardState(seeded.ticketId);
+
+    const result = await attempt(() =>
+      withUserTransaction(claimsFor(seeded.customerId), (tx) =>
+        tx.execute(
+          sql`update public.tickets set closed_at = now()
+              where id = ${seeded.ticketId}`,
+        ),
+      ),
+    );
+
+    expect(result.status).toBe("rejected");
+    if (result.status === "rejected") {
+      expect(pgCode(result.error)).toBe("42501");
+    }
+    expect(await readGuardState(seeded.ticketId)).toEqual(before);
+  });
+
+  it("rejects a customer bumping version alone", async () => {
+    const seeded = await seedOrganization("version-bump");
+    const before = await readGuardState(seeded.ticketId);
+
+    const result = await attempt(() =>
+      withUserTransaction(claimsFor(seeded.customerId), (tx) =>
+        tx.execute(
+          sql`update public.tickets set version = version + 1
+              where id = ${seeded.ticketId}`,
+        ),
+      ),
+    );
+
+    expect(result.status).toBe("rejected");
+    if (result.status === "rejected") {
+      expect(pgCode(result.error)).toBe("42501");
+    }
+    expect(await readGuardState(seeded.ticketId)).toEqual(before);
+  });
+
+  it("keeps customer reply reopen from resolved clearing state and bumping version", async () => {
+    const seeded = await seedOrganization("customer-reopen");
+    await postgres.query(
+      `update public.tickets
+          set status = 'resolved', resolved_at = '2026-12-02T09:00:00Z'
+        where id = $1`,
+      [seeded.ticketId],
+    );
+
+    await withUserTransaction(claimsFor(seeded.customerId), async (tx) => {
+      await tx.execute(
+        sql`update public.tickets
+               set status = 'open',
+                   resolved_at = null,
+                   closed_at = null,
+                   version = version + 1
+             where id = ${seeded.ticketId}`,
+      );
+      await tx.execute(
+        sql`insert into public.messages
+              (organization_id, ticket_id, author_user_id, visibility, body)
+            values (${seeded.organizationId}, ${seeded.ticketId},
+                    ${seeded.customerId}, 'public', 'Customer reply')`,
+      );
+      await tx.execute(
+        sql`insert into public.audit_events
+              (organization_id, ticket_id, actor_user_id, actor_type,
+               entity_type, entity_id, event_type, payload)
+            values (${seeded.organizationId}, ${seeded.ticketId},
+                    ${seeded.customerId}, 'user', 'ticket', ${seeded.ticketId},
+                    'ticket.status_changed',
+                    jsonb_build_object(
+                      'from_status', 'resolved',
+                      'to_status', 'open'
+                    ))`,
+      );
+    });
+
+    expect(await readGuardState(seeded.ticketId)).toMatchObject({
+      status: "open",
+      resolved_at: null,
+      closed_at: null,
+      version: 2,
+    });
+  });
+
+  it("keeps staff status, priority and assignment version changes working", async () => {
+    const statusSeeded = await seedOrganization("staff-status");
+    await withUserTransaction(
+      claimsFor(statusSeeded.assigneeId),
+      async (tx) => {
+        await tx.execute(
+          sql`update public.tickets
+               set status = 'in_progress', version = version + 1
+             where id = ${statusSeeded.ticketId}`,
+        );
+        await tx.execute(
+          sql`insert into public.audit_events
+              (organization_id, ticket_id, actor_user_id, actor_type,
+               entity_type, entity_id, event_type, payload)
+            values (${statusSeeded.organizationId}, ${statusSeeded.ticketId},
+                    ${statusSeeded.assigneeId}, 'user', 'ticket',
+                    ${statusSeeded.ticketId}, 'ticket.status_changed',
+                    jsonb_build_object(
+                      'from_status', 'open',
+                      'to_status', 'in_progress'
+                    ))`,
+        );
+      },
+    );
+    expect(await readGuardState(statusSeeded.ticketId)).toMatchObject({
+      status: "in_progress",
+      version: 2,
+    });
+
+    const prioritySeeded = await seedOrganization("staff-priority");
+    await withUserTransaction(
+      claimsFor(prioritySeeded.assigneeId),
+      async (tx) => {
+        await tx.execute(
+          sql`update public.tickets
+                 set priority = 'high', version = version + 1
+               where id = ${prioritySeeded.ticketId}`,
+        );
+        await tx.execute(
+          sql`insert into public.audit_events
+                (organization_id, ticket_id, actor_user_id, actor_type,
+                 entity_type, entity_id, event_type, payload)
+              values (${prioritySeeded.organizationId}, ${prioritySeeded.ticketId},
+                      ${prioritySeeded.assigneeId}, 'user', 'ticket',
+                      ${prioritySeeded.ticketId}, 'ticket.priority_changed',
+                      jsonb_build_object(
+                        'from_priority', 'normal',
+                        'to_priority', 'high'
+                      ))`,
+        );
+      },
+    );
+    expect(await readGuardState(prioritySeeded.ticketId)).toMatchObject({
+      priority: "high",
+      version: 2,
+    });
+
+    const assignSeeded = await seedOrganization("staff-assign");
+    await withUserTransaction(claimsFor(assignSeeded.assigneeId), (tx) =>
+      tx.execute(
+        sql`update public.tickets
+               set assignee_user_id = ${assignSeeded.otherAssigneeId},
+                   version = version + 1
+             where id = ${assignSeeded.ticketId}`,
+      ),
+    );
+    expect(await readGuardState(assignSeeded.ticketId)).toMatchObject({
+      assignee_user_id: assignSeeded.otherAssigneeId,
+      version: 2,
+    });
   });
 });
 
