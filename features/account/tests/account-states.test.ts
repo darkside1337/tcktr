@@ -14,6 +14,7 @@ import {
 } from "../components/owner-block";
 import { ProfileSectionView } from "../components/profile-section";
 import { ThemeToggleControl } from "../components/theme-toggle";
+import { AuthShell } from "../../../components/shared/auth-shell";
 import { THEME_PROVIDER_OPTIONS } from "../../../components/shared/theme-provider";
 
 const EMAIL = "tom.okafor@northwind.co";
@@ -381,6 +382,38 @@ describe("ThemeToggle and reading preference", () => {
     expect(light).not.toMatch(/<input[^>]*checked=""[^>]*value="dark"/);
     expect(light).toContain("bg-secondary");
     expect(light).toContain("font-semibold");
+
+    expect(dark).toContain("p-px");
+    expect(dark).not.toContain("p-0.5");
+    expect(dark).toContain("w-fit");
+    expect(dark).toContain("pointer-coarse:min-h-11");
+  });
+
+  it("swaps the AuthShell lockup to primary under light while keeping 51x22", () => {
+    const html = render(AuthShell, {
+      width: "state",
+      skipLabel: "Skip to content",
+      children: createElement("div", { "data-slot": "child" }),
+    });
+
+    const svgs = [...html.matchAll(/<svg[^>]*>[\s\S]*?<\/svg>/g)].map(
+      (match) => match[0],
+    );
+    expect(svgs).toHaveLength(2);
+
+    const reverse = svgs.find((svg) => svg.includes('fill="#FFFFFF"'));
+    const primary = svgs.find((svg) => svg.includes('fill="#0B1B35"'));
+    expect(reverse).toBeDefined();
+    expect(primary).toBeDefined();
+    expect(reverse).toMatch(/class="[^"]*\bhidden\b[^"]*\bdark:block\b/);
+    expect(reverse).toContain('width="51"');
+    expect(reverse).toContain("h-[22px]");
+    expect(reverse).toContain('aria-hidden="true"');
+    expect(primary).toContain("dark:hidden");
+    expect(primary).not.toContain("dark:block");
+    expect(primary).toContain('width="51"');
+    expect(primary).toContain("h-[22px]");
+    expect(primary).toContain('aria-hidden="true"');
   });
 });
 
@@ -395,7 +428,9 @@ describe("P-20 delete account route content", () => {
 
     expect(html).toContain("max-w-[560px]");
     expect(html).not.toContain('role="dialog"');
-    expect(html).toContain("Delete account");
+    expect(html).toMatch(
+      /<div class="flex flex-col gap-4 rounded-xl border border-border bg-card p-6">\s*<h1[^>]*>Delete account<\/h1>/,
+    );
     expect(html).toContain(
       "Your sign-in, display name, avatar and memberships are deleted. Assigned tickets become unassigned, and invitations you sent are revoked.",
     );
@@ -421,6 +456,10 @@ describe("P-20 delete account route content", () => {
     );
     expect(empty).toContain("Cancel");
     expect(empty).toContain('href="/account"');
+    expect(empty).toMatch(/<div class="flex justify-end gap-2">/);
+    expect(empty.indexOf('href="/account"')).toBeLessThan(
+      empty.indexOf(">Delete account</button>"),
+    );
 
     const partial = render(DeleteAccountView, {
       ...base,
@@ -449,9 +488,10 @@ describe("P-20 delete account route content", () => {
     });
 
     expect(html).not.toContain('name="confirmation"');
-    expect(html).toContain(EMAIL);
+    expect(html.split(EMAIL)).toHaveLength(2);
     expect(html).toContain("Deleting account");
     expect(html).toContain("This cannot be undone.");
+    expect(html).toMatch(/<div class="flex justify-end gap-2">/);
     expect(html).toMatch(
       /<button[^>]*\sdisabled=""[^>]*>Deleting account<\/button>/,
     );
@@ -490,6 +530,9 @@ describe("P-20 delete account route content", () => {
     );
     expect(ownerProp).not.toContain('name="confirmation"');
     expect(ownerProp).not.toContain(">Delete account</button>");
+    expect(ownerProp).toContain("Back to account");
+    expect(ownerProp).toContain('href="/account"');
+    expect(ownerProp).not.toContain(">Cancel</a>");
 
     const ownerRace = render(DeleteAccountView, {
       email: EMAIL,
@@ -508,6 +551,9 @@ describe("P-20 delete account route content", () => {
       "You are the owner of Northwind. Ownership cannot be transferred in this version, so this account cannot be deleted.",
     );
     expect(ownerRace).not.toContain('name="confirmation"');
+    expect(ownerRace).toContain("Back to account");
+    expect(ownerRace).toContain('href="/account"');
+    expect(ownerRace).not.toContain(">Delete account</button>");
   });
 
   it("renders validation and session-expiry states", () => {

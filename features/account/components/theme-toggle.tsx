@@ -24,7 +24,7 @@ export function ThemeToggleControl({
     <div
       role="radiogroup"
       aria-labelledby={labelledBy}
-      className="inline-flex w-fit items-center rounded-md border border-control bg-transparent p-0.5"
+      className="inline-flex w-fit items-center rounded-md border border-control bg-transparent p-px"
     >
       <label
         data-theme-choice="dark"
