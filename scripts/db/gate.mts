@@ -40,7 +40,7 @@ const expectedTablePrivileges: Record<string, string[]> = {
   profiles: ["SELECT", "UPDATE"],
   organizations: ["SELECT", "UPDATE"],
   organization_slugs: ["SELECT"],
-  memberships: ["SELECT", "UPDATE"],
+  memberships: ["SELECT"],
   invitations: ["INSERT", "SELECT", "UPDATE"],
   tickets: ["INSERT", "SELECT", "UPDATE"],
   messages: ["INSERT", "SELECT"],
