@@ -11,6 +11,7 @@ export type ServerCookieStore = Awaited<ReturnType<typeof cookies>>;
 
 export function createServerSupabaseClient(cookieStore: ServerCookieStore) {
   return createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
+    cookieOptions: { secure: process.env.NODE_ENV === "production" },
     cookies: {
       getAll: () => cookieStore.getAll(),
       setAll: (cookiesToSet) => {
