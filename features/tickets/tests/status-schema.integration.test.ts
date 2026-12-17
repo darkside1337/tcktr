@@ -213,6 +213,26 @@ async function runAs(userId: string, steps: Step[]): Promise<void> {
   }
 }
 
+// Runs as the table owner with the JWT claims bound, so column grants do not
+// mask the transition trigger's ownership immutability branch.
+async function runAsTableOwner(userId: string, steps: Step[]): Promise<void> {
+  const client = new pg.Client({ connectionString: directDatabaseUrl });
+  await client.connect();
+  try {
+    await client.query("begin");
+    await setClaims(client, userId);
+    for (const step of steps) {
+      await client.query(step.sql, step.params ?? []);
+    }
+    await client.query("rollback");
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
 async function failureOf(promise: Promise<void>): Promise<unknown> {
   try {
     await promise;
@@ -904,6 +924,47 @@ describe("validation mirror: combined changes, version and ownership", () => {
       ]),
     );
     expectFailurePhase(orgError, false, "42501");
+    await expectNoTicketOrAuditChange(ids.ticketOpen, before);
+  });
+});
+
+describe("trusted direct path ownership immutability guard", () => {
+  it("rejects customer ownership change with a status and version update with 23514", async () => {
+    const before = await ticketState(ids.ticketOpen);
+    const error = await failureOf(
+      runAsTableOwner(ids.ownerA, [
+        {
+          sql: `update public.tickets
+                   set status = 'in_progress', version = $1, customer_user_id = $2
+                 where id = $3`,
+          params: [before.version + 1, ids.customerB, ids.ticketOpen],
+        },
+      ]),
+    );
+    expectFailurePhase(error, false, "23514");
+    await expectNoTicketOrAuditChange(ids.ticketOpen, before);
+  });
+
+  it("rejects organization ownership change with a status and version update with 23514", async () => {
+    const before = await ticketState(ids.ticketOpen);
+    const error = await failureOf(
+      runAsTableOwner(ids.ownerA, [
+        {
+          sql: `update public.tickets
+                   set status = 'in_progress', version = $1,
+                       organization_id = $2, customer_user_id = $3,
+                       assignee_user_id = null
+                 where id = $4`,
+          params: [
+            before.version + 1,
+            ids.orgB,
+            ids.orgBCustomer,
+            ids.ticketOpen,
+          ],
+        },
+      ]),
+    );
+    expectFailurePhase(error, false, "23514");
     await expectNoTicketOrAuditChange(ids.ticketOpen, before);
   });
 });

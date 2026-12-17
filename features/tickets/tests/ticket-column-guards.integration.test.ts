@@ -268,7 +268,7 @@ describe("ticket column immutability for customers", () => {
     const seeded = await seedOrganization("number");
     const before = await readTicket(seeded.ticketId);
 
-    await attempt(() =>
+    const result = await attempt(() =>
       withUserTransaction(claimsFor(seeded.customerId), (tx) =>
         tx.execute(
           sql`update public.tickets set number = ${before.number + 100}
@@ -277,6 +277,10 @@ describe("ticket column immutability for customers", () => {
       ),
     );
 
+    expect(result.status).toBe("rejected");
+    if (result.status === "rejected") {
+      expect(pgCode(result.error)).toBe("42501");
+    }
     expect((await readTicket(seeded.ticketId)).number).toBe(before.number);
   });
 
@@ -284,7 +288,7 @@ describe("ticket column immutability for customers", () => {
     const seeded = await seedOrganization("assignee");
     const before = await readTicket(seeded.ticketId);
 
-    await attempt(() =>
+    const result = await attempt(() =>
       withUserTransaction(claimsFor(seeded.customerId), (tx) =>
         tx.execute(
           sql`update public.tickets set assignee_user_id = ${seeded.otherAssigneeId}
@@ -293,6 +297,10 @@ describe("ticket column immutability for customers", () => {
       ),
     );
 
+    expect(result.status).toBe("rejected");
+    if (result.status === "rejected") {
+      expect(pgCode(result.error)).toBe("42501");
+    }
     expect((await readTicket(seeded.ticketId)).assignee_user_id).toBe(
       before.assignee_user_id,
     );
@@ -540,7 +548,16 @@ describe("ticket inserts cannot supply an explicit number", () => {
 describe("ticket counter cannot brick intake", () => {
   it("still creates a ticket after an admin resets the counter onto an existing number", async () => {
     const seeded = await seedOrganization("counter-collision");
-    await setCounterAsAdmin(seeded.organizationId, seeded.adminId, 1);
+    const result = await setCounterAsAdmin(
+      seeded.organizationId,
+      seeded.adminId,
+      1,
+    );
+    expect(result.status).toBe("rejected");
+    if (result.status === "rejected") {
+      expect(pgCode(result.error)).toBe("42501");
+    }
+    expect(await readCounter(seeded.organizationId)).toBe(2);
 
     await expect(
       insertWithoutNumber(
@@ -553,7 +570,16 @@ describe("ticket counter cannot brick intake", () => {
 
   it("still creates a ticket after an admin sets the counter to the integer maximum", async () => {
     const seeded = await seedOrganization("counter-overflow");
-    await setCounterAsAdmin(seeded.organizationId, seeded.adminId, 2147483647);
+    const result = await setCounterAsAdmin(
+      seeded.organizationId,
+      seeded.adminId,
+      2147483647,
+    );
+    expect(result.status).toBe("rejected");
+    if (result.status === "rejected") {
+      expect(pgCode(result.error)).toBe("42501");
+    }
+    expect(await readCounter(seeded.organizationId)).toBe(2);
 
     await expect(
       insertWithoutNumber(
