@@ -127,7 +127,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 
 **At 390.** Card 358; rows stack; the dialog takes the phone form of `Dialog`.
 
-**Code-time.** One organisation redirects straight through without flashing the picker. The slug is derived from the name and stays editable. A slug conflict validates on the field with `role="alert"`. The create dialog's primary was deliberately left unwired on the canvas so the validation frame does not demonstrate a success it cannot reach; submit is code-time. Creation failure is a notice with retry. A suspended membership is absent from the list, not disabled.
+**Code-time.** One organisation redirects straight through without flashing the picker, unless `?create=1` opens the create dialog (the shared account menu's `Create organisation` entry links there) so a second organisation can be created. The slug is derived from the name and stays editable. A slug conflict validates on the field with `role="alert"`. The create dialog's primary was deliberately left unwired on the canvas so the validation frame does not demonstrate a success it cannot reach; submit is code-time. Creation failure is a notice with retry. A suspended membership is absent from the list, not disabled.
 
 **Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-07 and §8.1; [DESIGN §Components](DESIGN.md#components) for `OrgPickerRow`, `Dialog`, `Input`; [ADR 0005](adr/0005-membership-tenant-authorization.md).
 
@@ -354,7 +354,7 @@ Each sheet has the same shape: route and roles, the frame table, the composition
 
 **At 390.** Full width, with Discard restored below the primary and a sticky foot. The frame stays 844 tall.
 
-**Code-time.** Save and Discard stay inert until a field differs from the saved values. A slug change is the plain confirmation tier and names the redirect consequence. Validation reuses P-12's error-summary pattern; the saved state is an `InlineNotice` success announcing `role="status"`. Permission denied is P-23. There is no empty state and no deletion, billing or ownership control.
+**Code-time.** Save and Discard stay inert until a field differs from the saved values. A slug change is the plain confirmation tier and names the redirect consequence. Save posts the loaded slug as the hidden `expectedSlug` token and the update CASes on id and slug; a stale concurrent save shows the error notice "Settings are out of date" with "Reload latest". Validation reuses P-12's error-summary pattern; the saved state is an `InlineNotice` success announcing `role="status"`. The shared organisation-page guard used by settings, invitations and tickets orders session, membership under claims, canonical slug redirect (preserving the query string) and role; the ticket queue keeps its inline canonicalisation. Permission denied is P-23. There is no empty state and no deletion, billing or ownership control.
 
 **Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-15; [DESIGN §Components](DESIGN.md#components) for `SettingsSection`, `AlertDialog`, `Input`.
 
