@@ -20,6 +20,7 @@ import {
 } from "./auth-users";
 import {
   deleteRunAttachmentObjects,
+  deleteRunAvatarObjects,
   deleteRunOwnedRows,
   findRunAttachmentPaths,
   findRunOrganizationIds,
@@ -44,6 +45,7 @@ export type IntegrationRunMarker = {
   trackedIds: TrackedIds;
   authUserIds: string[];
   attachmentPaths: string[];
+  avatarPaths: string[];
 };
 
 /**
@@ -58,6 +60,7 @@ export type IntegrationRunDelta = {
   trackedIds?: TrackedIds;
   authUserIds?: string[];
   attachmentPaths?: string[];
+  avatarPaths?: string[];
 };
 
 /** Input for {@link IntegrationRun.createAuthenticatedUser}; env defaults apply when omitted. */
@@ -143,6 +146,7 @@ export class IntegrationRun {
   private userIds = new Set<string>();
   private authIds = new Set<string>();
   private attachmentPathSet = new Set<string>();
+  private avatarPathSet = new Set<string>();
   private slugCounts = new Map<string, number>();
   private markerWriteCount = 0;
 
@@ -221,6 +225,13 @@ export class IntegrationRun {
     return path;
   }
 
+  /** Tracks an avatar storage object path for deletion at cleanup and returns it. */
+  trackAvatarPath(path: string): string {
+    this.avatarPathSet.add(path);
+    this.appendDelta({ avatarPaths: [path] });
+    return path;
+  }
+
   /** Snapshot of what cleanup will delete, as accepted by `deleteRunOwnedRows`. */
   ownedIds(): RunOwnedIds {
     return {
@@ -238,6 +249,11 @@ export class IntegrationRun {
   /** Attachment storage paths registered for deletion at cleanup. */
   get trackedAttachmentPaths(): readonly string[] {
     return [...this.attachmentPathSet];
+  }
+
+  /** Avatar storage paths registered for deletion at cleanup. */
+  get trackedAvatarPaths(): readonly string[] {
+    return [...this.avatarPathSet];
   }
 
   /**
@@ -323,9 +339,17 @@ export class IntegrationRun {
       const paths = [
         ...new Set([...this.attachmentPathSet, ...dbPaths]),
       ].filter((path) => path.length > 0);
-      if (paths.length > 0) {
+      const avatarPaths = [...this.avatarPathSet].filter(
+        (path) => path.length > 0,
+      );
+      if (paths.length > 0 || avatarPaths.length > 0) {
         const admin = options.admin ?? createIntegrationAdminClient();
-        await deleteRunAttachmentObjects(admin, paths);
+        if (paths.length > 0) {
+          await deleteRunAttachmentObjects(admin, paths);
+        }
+        if (avatarPaths.length > 0) {
+          await deleteRunAvatarObjects(admin, avatarPaths);
+        }
       }
 
       await deleteRunOwnedRows(db, expanded);
@@ -401,6 +425,7 @@ export class IntegrationRun {
       trackedIds: this.trackedSnapshot(),
       authUserIds: [...this.authIds],
       attachmentPaths: [...this.attachmentPathSet],
+      avatarPaths: [...this.avatarPathSet],
     };
   }
 

@@ -50,6 +50,16 @@ export type RegenerateInvitationInput = z.infer<
   typeof regenerateInvitationInputSchema
 >;
 
+export const revokeInvitationInputSchema = z.object({
+  organizationId: organizationIdSchema,
+  invitationId: invitationIdSchema,
+});
+
+export type RevokeInvitationInput = {
+  organizationId: string;
+  invitationId: string;
+};
+
 export const acceptInvitationInputSchema = z.object({
   token: invitationTokenSchema,
 });

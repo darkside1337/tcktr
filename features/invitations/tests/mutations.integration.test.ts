@@ -20,6 +20,7 @@ import {
   acceptInvitation,
   createInvitation,
   regenerateInvitation,
+  revokeInvitation,
 } from "../mutations";
 import {
   fixtureProfileIds,
@@ -299,13 +300,23 @@ async function seedAssignedTicket(
   );
   run.track("tickets", ticket.rows[0].id);
   if (membership) {
-    // The membership existed while the ticket was created; removal is what P-3
-    // sees, matching the real unassignment flow.
-    await postgres.query(
-      `update public.memberships set status = $3
-        where organization_id = $1 and user_id = $2`,
-      [organizationId, assigneeUserId, membership.status],
-    );
+    // The membership existed while the ticket was created. P-23 normally
+    // unassigns the ticket when the membership leaves active status, so this
+    // stale-fixture seed disables triggers for the status update to keep the
+    // removed-with-assigned-ticket guard reachable for P-3.
+    await postgres.query("begin");
+    try {
+      await postgres.query("set local session_replication_role = replica");
+      await postgres.query(
+        `update public.memberships set status = $3
+          where organization_id = $1 and user_id = $2`,
+        [organizationId, assigneeUserId, membership.status],
+      );
+      await postgres.query("commit");
+    } catch (error) {
+      await postgres.query("rollback").catch(() => undefined);
+      throw error;
+    }
   }
 }
 
@@ -1060,5 +1071,169 @@ describe("acceptInvitation", () => {
     await expect(acceptInvitation(null, seeded.token)).rejects.toBeInstanceOf(
       UnauthenticatedError,
     );
+  });
+});
+
+type RevokeInvitationSeed = {
+  organizationId?: string;
+  invitedBy?: string;
+  email?: string;
+  role?: "admin" | "agent" | "customer";
+  expiresAt?: Date;
+  acceptedAt?: Date | null;
+  revokedAt?: Date | null;
+};
+
+let revokeSeedCounter = 0;
+
+async function seedRevokeInvitation(
+  options: RevokeInvitationSeed = {},
+): Promise<{
+  invitationId: string;
+  email: string;
+  role: "admin" | "agent" | "customer";
+}> {
+  revokeSeedCounter += 1;
+  const email = (
+    options.email ?? `revoke-${revokeSeedCounter}-${run.id}@example.test`
+  ).toLowerCase();
+  const role = options.role ?? "agent";
+  const token = generateInvitationToken();
+  const inserted = await postgres.query<{ id: string }>(
+    `insert into public.invitations
+       (organization_id, email, role, token_hash, expires_at, accepted_at, revoked_at, invited_by)
+     values ($1, $2, $3, $4, $5, $6, $7, $8)
+     returning id`,
+    [
+      options.organizationId ?? ids.orgA,
+      email,
+      role,
+      hashInvitationToken(token),
+      options.expiresAt ?? new Date(Date.now() + 7 * 86_400_000),
+      options.acceptedAt ?? null,
+      options.revokedAt ?? null,
+      options.invitedBy ?? ids.owner,
+    ],
+  );
+  run.track("invitations", inserted.rows[0].id);
+  return { invitationId: inserted.rows[0].id, email, role };
+}
+
+describe("revokeInvitation", () => {
+  it("revokes a pending invitation and writes one org-level invitation.revoked audit event", async () => {
+    const seeded = await seedRevokeInvitation({
+      email: "revoke.pending@example.test",
+      role: "customer",
+      invitedBy: ids.owner,
+    });
+
+    const result = await revokeInvitation(
+      claimsFor(ids.admin),
+      ids.orgA,
+      seeded.invitationId,
+    );
+
+    expect(result).toEqual({
+      invitationId: seeded.invitationId,
+      email: "revoke.pending@example.test",
+      role: "customer",
+    });
+    const stored = await invitationRow(seeded.invitationId);
+    expect(stored.revoked_at).not.toBeNull();
+    expect(stored.accepted_at).toBeNull();
+
+    const audit = await auditRowsFor(seeded.invitationId);
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      organization_id: ids.orgA,
+      actor_user_id: ids.admin,
+      actor_type: "user",
+      entity_type: "invitation",
+      entity_id: seeded.invitationId,
+      event_type: "invitation.revoked",
+      payload: { email: "revoke.pending@example.test", role: "customer" },
+    });
+
+    // Pending-only: a second revoke conflicts and writes no extra event.
+    await expect(
+      revokeInvitation(claimsFor(ids.owner), ids.orgA, seeded.invitationId),
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(error).toBeInstanceOf(ConflictError);
+      expect((error as ConflictError).message).toBe("invitation");
+      return true;
+    });
+    expect(await auditRowsFor(seeded.invitationId)).toHaveLength(1);
+  });
+
+  it("rejects accepted, expired and already revoked invitations without writing audit", async () => {
+    const accepted = await seedRevokeInvitation({
+      acceptedAt: new Date(),
+      email: "revoke.accepted@example.test",
+    });
+    const expired = await seedRevokeInvitation({
+      expiresAt: new Date(Date.now() - 60_000),
+      email: "revoke.expired@example.test",
+    });
+    const revoked = await seedRevokeInvitation({
+      revokedAt: new Date(),
+      email: "revoke.already@example.test",
+    });
+
+    for (const seeded of [accepted, expired, revoked]) {
+      await expect(
+        revokeInvitation(claimsFor(ids.owner), ids.orgA, seeded.invitationId),
+      ).rejects.toBeInstanceOf(ConflictError);
+      expect(await auditRowsFor(seeded.invitationId)).toHaveLength(0);
+    }
+    expect((await invitationRow(accepted.invitationId)).revoked_at).toBeNull();
+    expect((await invitationRow(expired.invitationId)).revoked_at).toBeNull();
+  });
+
+  it("rejects non-admin actors, cross-org targets, missing rows, invalid ids and missing claims", async () => {
+    const seeded = await seedRevokeInvitation({
+      email: "revoke.permissions@example.test",
+    });
+    for (const actor of [
+      ids.agent,
+      ids.customer,
+      ids.suspended,
+      ids.nonmember,
+    ]) {
+      await expect(
+        revokeInvitation(claimsFor(actor), ids.orgA, seeded.invitationId),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+    }
+    await expect(
+      revokeInvitation(
+        claimsFor(ids.otherOwner),
+        ids.orgA,
+        seeded.invitationId,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      revokeInvitation(null, ids.orgA, seeded.invitationId),
+    ).rejects.toBeInstanceOf(UnauthenticatedError);
+    await expect(
+      revokeInvitation(claimsFor(ids.owner), ids.orgA, "not-a-uuid"),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    const otherOrgInvitation = await seedRevokeInvitation({
+      organizationId: ids.orgB,
+      invitedBy: ids.otherOwner,
+      email: "revoke.other-org@example.test",
+    });
+    await expect(
+      revokeInvitation(
+        claimsFor(ids.owner),
+        ids.orgA,
+        otherOrgInvitation.invitationId,
+      ),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      revokeInvitation(claimsFor(ids.owner), ids.orgA, run.uuid()),
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    expect(await auditRowsFor(seeded.invitationId)).toHaveLength(0);
+    expect(await auditRowsFor(otherOrgInvitation.invitationId)).toHaveLength(0);
   });
 });

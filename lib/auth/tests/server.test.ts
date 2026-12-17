@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getClaims: vi.fn(),
   getUser: vi.fn(),
+  signOut: vi.fn(),
 }));
 
 // React's cache needs a server renderer; identity keeps one client per call
@@ -20,12 +21,18 @@ vi.mock("@supabase/ssr", () => ({
     auth: {
       getClaims: mocks.getClaims,
       getUser: mocks.getUser,
+      signOut: mocks.signOut,
     },
   }),
 }));
 
 import { UnauthenticatedError } from "../../observability/errors";
-import { getVerifiedClaims, getVerifiedUser, requireUser } from "../server";
+import {
+  getVerifiedClaims,
+  getVerifiedUser,
+  requireUser,
+  signOutCurrentSession,
+} from "../server";
 
 const env = {
   url: process.env.NEXT_PUBLIC_SUPABASE_URL,

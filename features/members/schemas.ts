@@ -13,23 +13,47 @@ export type MemberListFilters = {
   status?: MembershipStatus;
   page: number;
 };
+
+const SEARCH_MAX_LENGTH = 200;
+const PAGE_MAX = 100_000;
+
+const memberListSearchParamsSchema = z.object({
+  q: z.string().trim().max(SEARCH_MAX_LENGTH).optional().catch(undefined),
+  role: z.enum(ORGANIZATION_ROLES).optional().catch(undefined),
+  status: z.enum(MEMBERSHIP_STATUSES).optional().catch(undefined),
+  page: z.coerce.number().int().min(1).max(PAGE_MAX).catch(1),
+});
+
 export function parseMemberListSearchParams(
   input: Record<string, string | string[] | undefined> | undefined,
 ): MemberListFilters {
-  void input;
-  throw new Error("not implemented");
+  const parsed = memberListSearchParamsSchema.parse(input ?? {});
+
+  return {
+    q: parsed.q ?? "",
+    role: parsed.role,
+    status: parsed.status,
+    page: parsed.page,
+  };
 }
+
 export function buildMemberListHref(
   organizationSlug: string,
   filters: MemberListFilters,
 ): string {
-  void organizationSlug;
-  void filters;
-  throw new Error("not implemented");
+  const params = new URLSearchParams();
+
+  if (filters.q) params.set("q", filters.q);
+  if (filters.role) params.set("role", filters.role);
+  if (filters.status) params.set("status", filters.status);
+  if (filters.page > 1) params.set("page", String(filters.page));
+
+  const query = params.toString();
+  return `/o/${organizationSlug}/members${query ? `?${query}` : ""}`;
 }
+
 export function hasMemberListFilters(filters: MemberListFilters): boolean {
-  void filters;
-  throw new Error("not implemented");
+  return Boolean(filters.q || filters.role || filters.status);
 }
 
 export const updateMemberRoleInputSchema = z.object({

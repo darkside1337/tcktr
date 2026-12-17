@@ -1,9 +1,12 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { matchesMagicBytes } from "./magic-bytes";
 
 export const ATTACHMENTS_BUCKET = "attachments";
 export const ATTACHMENT_DOWNLOAD_URL_TTL_SECONDS = 60;
+export const AVATARS_BUCKET = "avatars";
+export const AVATAR_DOWNLOAD_URL_TTL_SECONDS = 60;
 
 export type StoredObjectInspection =
   | { status: "ok"; sizeBytes: number }
@@ -145,6 +148,53 @@ export async function deleteStoredObject(path: string): Promise<void> {
       `Could not delete stored object: ${result.error.message ?? "unknown error"}`,
     );
   }
+}
+
+export async function uploadAvatarObject(input: {
+  userId: string;
+  bytes: Uint8Array;
+  contentType: "image/png" | "image/jpeg" | "image/webp";
+}): Promise<{ path: string }> {
+  const admin = storageAdminClient();
+  const path = `${input.userId}/${randomUUID()}`;
+  const result = await admin.storage
+    .from(AVATARS_BUCKET)
+    .upload(path, input.bytes, {
+      contentType: input.contentType,
+      upsert: false,
+    });
+  if (result.error) {
+    throw new Error(
+      `Could not upload avatar object: ${result.error.message ?? "unknown error"}`,
+    );
+  }
+  return { path };
+}
+
+export async function removeAvatarObject(path: string): Promise<void> {
+  const admin = storageAdminClient();
+  const result = await admin.storage.from(AVATARS_BUCKET).remove([path]);
+  if (result.error) {
+    if (isNotFoundError(result.error)) {
+      return;
+    }
+    throw new Error(
+      `Could not delete avatar object: ${result.error.message ?? "unknown error"}`,
+    );
+  }
+}
+
+export async function createAvatarSignedUrl(path: string): Promise<string> {
+  const admin = storageAdminClient();
+  const result = await admin.storage
+    .from(AVATARS_BUCKET)
+    .createSignedUrl(path, AVATAR_DOWNLOAD_URL_TTL_SECONDS);
+  if (result.error || !result.data) {
+    throw new Error(
+      `Could not sign avatar URL: ${result.error?.message ?? "no URL returned"}`,
+    );
+  }
+  return result.data.signedUrl;
 }
 
 // Admin-only inventory used by the daily cleanup job; flat UUID object names.

@@ -92,7 +92,9 @@ const expectedFunctions = [
   "consume_rate_limit",
   "create_organization",
   "current_user_id",
+  "delete_account",
   "enforce_attachment_lifecycle",
+  "enforce_membership_status_side_effects",
   "enforce_ticket_change_audit",
   "enforce_ticket_membership_roles",
   "enforce_ticket_status_transitions",
@@ -120,6 +122,7 @@ const expectedFunctions = [
 
 const expectedTriggers = [
   "audit_events_append_only",
+  "memberships_apply_status_side_effects",
   "memberships_protect_single_owner",
   "memberships_set_updated_at",
   "message_attachments_enforce_lifecycle",
@@ -419,6 +422,22 @@ const expectedStorageMimeTypes = [
   "text/plain",
   "text/csv",
   "text/markdown",
+];
+const expectedStorageBuckets = [
+  {
+    id: "attachments",
+    name: "attachments",
+    public: false,
+    fileSizeLimit: "10485760",
+    allowedMimeTypes: expectedStorageMimeTypes,
+  },
+  {
+    id: "avatars",
+    name: "avatars",
+    public: false,
+    fileSizeLimit: "2097152",
+    allowedMimeTypes: ["image/png", "image/jpeg", "image/webp"],
+  },
 ];
 const expectedStoragePolicies = [
   {
@@ -804,7 +823,8 @@ async function collect(client: pg.Client) {
       select id, name, public, file_size_limit::text as file_size_limit,
              allowed_mime_types
       from storage.buckets
-      where id = 'attachments'
+      where id in ('attachments', 'avatars')
+      order by id
     `)
   ).rows;
 
@@ -1322,36 +1342,26 @@ function assertChecks(
     }
   }
 
-  // 4b. Storage bucket row and storage.objects policy inventory.
-  if (data.storageBucket.length !== 1) {
+  // 4b. Storage bucket rows and storage.objects policy inventory.
+  const normalizedStorageBuckets = data.storageBucket.map((bucket) => ({
+    id: bucket.id,
+    name: bucket.name,
+    public: bucket.public,
+    fileSizeLimit: bucket.file_size_limit,
+    allowedMimeTypes: bucket.allowed_mime_types,
+  }));
+  if (data.storageBucket.length !== expectedStorageBuckets.length) {
     failures.push(
-      `storage: expected exactly one attachments bucket row, found ${data.storageBucket.length}`,
+      `storage: expected exactly ${expectedStorageBuckets.length} bucket rows (attachments, avatars), found ${data.storageBucket.length}`,
     );
-  } else {
-    const bucket = data.storageBucket[0];
-    if (bucket.name !== "attachments") {
-      failures.push(
-        `storage: bucket id/name is ${bucket.id}/${bucket.name}, expected attachments/attachments`,
-      );
-    }
-    if (bucket.public !== false) {
-      failures.push(
-        "storage: attachments bucket must be private (public=false)",
-      );
-    }
-    if (Number(bucket.file_size_limit) !== 10485760) {
-      failures.push(
-        `storage: attachments bucket file_size_limit is ${bucket.file_size_limit}, expected 10485760`,
-      );
-    }
-    if (
-      JSON.stringify(bucket.allowed_mime_types) !==
-      JSON.stringify(expectedStorageMimeTypes)
-    ) {
-      failures.push(
-        `storage: attachments bucket allowed_mime_types is ${JSON.stringify(bucket.allowed_mime_types)}, expected ${JSON.stringify(expectedStorageMimeTypes)}`,
-      );
-    }
+  }
+  if (
+    JSON.stringify(sorted(normalizedStorageBuckets)) !==
+    JSON.stringify(sorted(expectedStorageBuckets))
+  ) {
+    failures.push(
+      `storage: buckets are ${JSON.stringify(normalizedStorageBuckets)}, expected ${JSON.stringify(expectedStorageBuckets)}`,
+    );
   }
 
   for (const expected of expectedProtectedRelations) {
@@ -1482,15 +1492,7 @@ function assertChecks(
       })),
     ),
     protectedRelations: sorted(protectedRelations),
-    storageBucket: sorted(
-      data.storageBucket.map((bucket) => ({
-        id: bucket.id,
-        name: bucket.name,
-        public: bucket.public,
-        fileSizeLimit: bucket.file_size_limit,
-        allowedMimeTypes: bucket.allowed_mime_types,
-      })),
-    ),
+    storageBucket: sorted(normalizedStorageBuckets),
     storagePolicies: sorted(normalizedStoragePolicies),
     realtimePolicies: sorted(normalizedRealtimePolicies),
   };

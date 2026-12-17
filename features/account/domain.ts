@@ -9,15 +9,18 @@ export type AccountDeletionBlock =
 export function accountDeletionBlock(
   activeOwnedOrganizationNames: readonly string[],
 ): AccountDeletionBlock {
-  void activeOwnedOrganizationNames;
-  throw new Error("not implemented");
+  if (activeOwnedOrganizationNames.length === 0) {
+    return { blocked: false };
+  }
+  return {
+    blocked: true,
+    organizationNames: [...activeOwnedOrganizationNames],
+  };
 }
 
 export function matchesDeletionConfirmation(
   typed: string,
   email: string,
 ): boolean {
-  void typed;
-  void email;
-  throw new Error("not implemented");
+  return email.length > 0 && typed === email;
 }
