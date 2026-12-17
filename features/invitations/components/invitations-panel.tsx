@@ -24,9 +24,13 @@ import { InlineNotice } from "../../../components/shared/inline-notice";
 import { ROLE_LABELS } from "../../../lib/permissions/roles";
 import {
   regenerateInvitationAction,
+  revokeInvitationAction,
   type RegenerateInvitationActionState,
+  type RevokeInvitationActionState,
 } from "../actions";
 import type { InvitationRole } from "../schemas";
+import { RevokeInvitationDialog } from "./revoke-invitation-dialog";
+import { InvitationRevokedNotice } from "./revoke-invitation-notice";
 
 export type IssuedInvitationLink = {
   kind: "created" | "resent";
@@ -41,11 +45,19 @@ type ResendInvitation = {
   role: InvitationRole;
 };
 
+type RevokeInvitation = {
+  id: string;
+  email: string;
+};
+
 type InvitationsPanelContextValue = {
   issued: IssuedInvitationLink | null;
   requestResend: (invitation: ResendInvitation) => void;
   showIssuedLink: (result: IssuedInvitationLink) => void;
+  requestRevoke: (invitation: RevokeInvitation) => void;
 };
+
+const IDLE_REVOKE: RevokeInvitationActionState = { status: "idle" };
 
 const InvitationsPanelContext =
   createContext<InvitationsPanelContextValue | null>(null);
@@ -68,7 +80,7 @@ export function InvitationsPanel({
   children,
 }: {
   organizationId: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const [issued, setIssued] = useState<IssuedInvitationLink | null>(null);
   const [resendTarget, setResendTarget] = useState<ResendInvitation | null>(
@@ -76,6 +88,12 @@ export function InvitationsPanel({
   );
   const [resendNotice, setResendNotice] = useState<string | null>(null);
   const [resending, startTransition] = useTransition();
+  const [revokeTarget, setRevokeTarget] = useState<RevokeInvitation | null>(
+    null,
+  );
+  const [revokeNotice, setRevokeNotice] = useState<string | null>(null);
+  const [revokeSuccess, setRevokeSuccess] = useState<string | null>(null);
+  const [revoking, startRevokeTransition] = useTransition();
 
   const showIssuedLink = useCallback((result: IssuedInvitationLink) => {
     setIssued(result);
@@ -86,10 +104,23 @@ export function InvitationsPanel({
     setResendTarget(invitation);
   }, []);
 
+  const requestRevoke = useCallback((invitation: RevokeInvitation) => {
+    setRevokeNotice(null);
+    setRevokeSuccess(null);
+    setRevokeTarget(invitation);
+  }, []);
+
   function handleOpenChange(open: boolean) {
     if (!open && !resending) {
       setResendTarget(null);
       setResendNotice(null);
+    }
+  }
+
+  function handleRevokeOpenChange(open: boolean) {
+    if (!open && !revoking) {
+      setRevokeTarget(null);
+      setRevokeNotice(null);
     }
   }
 
@@ -122,13 +153,42 @@ export function InvitationsPanel({
     });
   }
 
+  function confirmRevoke() {
+    if (!revokeTarget || revoking) return;
+
+    const formData = new FormData();
+    formData.set("organizationId", organizationId);
+    formData.set("invitationId", revokeTarget.id);
+
+    startRevokeTransition(async () => {
+      const result = await revokeInvitationAction(IDLE_REVOKE, formData);
+
+      if (result.status === "success") {
+        setRevokeTarget(null);
+        setRevokeNotice(null);
+        setRevokeSuccess(result.email);
+        return;
+      }
+
+      if (result.status === "error") {
+        // Keep the list and the dialog; the action's notice is the recovery.
+        setRevokeNotice(result.notice);
+      }
+    });
+  }
+
   const contextValue = useMemo(
-    () => ({ issued, requestResend, showIssuedLink }),
-    [issued, requestResend, showIssuedLink],
+    () => ({ issued, requestResend, showIssuedLink, requestRevoke }),
+    [issued, requestResend, showIssuedLink, requestRevoke],
   );
 
   return (
     <InvitationsPanelContext.Provider value={contextValue}>
+      {revokeSuccess ? (
+        <div className="mb-6">
+          <InvitationRevokedNotice email={revokeSuccess} />
+        </div>
+      ) : null}
       {children}
 
       <AlertDialog open={resendTarget !== null} onOpenChange={handleOpenChange}>
@@ -157,6 +217,15 @@ export function InvitationsPanel({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <RevokeInvitationDialog
+        open={revokeTarget !== null}
+        email={revokeTarget?.email ?? ""}
+        notice={revokeNotice}
+        pending={revoking}
+        onOpenChange={handleRevokeOpenChange}
+        onConfirm={confirmRevoke}
+      />
     </InvitationsPanelContext.Provider>
   );
 }
