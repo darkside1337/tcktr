@@ -158,13 +158,13 @@ Enablers: the transition table as the single source of truth; CAS on `tickets.ve
 
 ### S-08 — Attachments
 
-- **Domain:** a sixth file, a file over 10 MB, a message over 25 MB combined, or a disallowed type is rejected before any signed URL is issued.
-- **HTTP surface:** an authenticated direct `PUT` without a server-minted signed target is rejected.
+- **Domain:** a sixth file, a file over 10 MB, a message over 25 MB combined, or a disallowed type is rejected before any pending reservation or upload target is created.
+- **HTTP surface:** an authenticated direct `PUT` without a live pending reservation is rejected by `P-18` (including after expiry/reclaim).
 - **RLS policy:** an internal-note attachment downloads for staff and is denied to the ticket's customer; a public-message attachment follows ticket visibility.
 - **Schema:** the quota invariant holds across pending, available and expired states, including a simulated storage-delete failure.
 - **Journey:** a customer uploads two files to the initial message and downloads both; a staff internal note carries a file the customer cannot reach.
 
-Enablers: Spike C storage results, including the TQ-19 branch; `lib/storage` signed-URL and magic-byte helpers; the attachment lifecycle and quota-direction ADRs.
+Enablers: Spike C storage results, including the TQ-19 branch; `lib/storage` signed download URLs and magic-byte inspection helpers; the attachment lifecycle and quota-direction ADRs.
 
 ### S-09 — Notifications and Realtime
 
