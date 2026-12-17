@@ -347,8 +347,7 @@ test.describe("P-14 invitations", () => {
     await expect(row(page, accepted.email)).toContainText("Accepted");
     await expect(row(page, revoked.email)).toContainText("Revoked");
 
-    // Pending offers Resend and a visibly disabled Revoke with its reason; the
-    // disabled item opens no dialog.
+    // Pending offers Resend and a live Revoke action.
     await openRowMenu(page, pending.email);
     const pendingMenu = page.getByRole("dialog", {
       name: `Actions for ${pending.email}`,
@@ -356,15 +355,15 @@ test.describe("P-14 invitations", () => {
     await expect(
       pendingMenu.getByRole("button", { name: "Resend invitation" }),
     ).toBeVisible();
-    const revoke = pendingMenu.getByRole("button", { name: "Revoke" });
-    await expect(revoke).toHaveAttribute("aria-disabled", "true");
+    const pendingRevoke = pendingMenu.getByRole("button", { name: "Revoke" });
+    await expect(pendingRevoke).toBeVisible();
+    await expect(pendingRevoke).not.toHaveAttribute("aria-disabled", "true");
     await expect(
       pendingMenu.getByText(
         "Revoking an invitation arrives in a later release.",
       ),
-    ).toBeVisible();
-    await revoke.click({ force: true });
-    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
 
     // Expired keeps only Resend.
     await openRowMenu(page, expired.email);
@@ -397,7 +396,58 @@ test.describe("P-14 invitations", () => {
       0,
     );
 
+    // Revoking is a live alertdialog that updates the row and announces it.
+    await openRowMenu(page, pending.email);
+    const livePendingMenu = page.getByRole("dialog", {
+      name: `Actions for ${pending.email}`,
+    });
+    await livePendingMenu.getByRole("button", { name: "Revoke" }).click();
+    const confirmation = page.getByRole("alertdialog", {
+      name: "Revoke Noah Klein's invitation?",
+    });
+    await expect(confirmation).toBeVisible();
+    await expect(confirmation).toContainText(
+      "The link stops working immediately. The invitation stays in this list as revoked. Noah needs a new invitation to join.",
+    );
+    await confirmation
+      .getByRole("button", { name: "Revoke invitation" })
+      .click();
+
+    const revokeSuccess = page
+      .getByRole("status")
+      .filter({ hasText: "Invitation revoked" });
+    await expect(revokeSuccess).toBeVisible();
+    await expect(
+      page.getByText(
+        "The link for noah.klein@northwind.co no longer works. The invitation stays in the list.",
+      ),
+    ).toBeVisible();
+    await expect(row(page, pending.email)).toHaveCount(1);
+    await expect(row(page, pending.email)).toContainText("Revoked");
+    await expect(
+      row(page, pending.email).getByRole("button", {
+        name: `Actions for ${pending.email}`,
+      }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText("Revoking an invitation arrives in a later release."),
+    ).toHaveCount(0);
+
     await expectNoBlockingAxe(page);
+
+    // The revoked link is refused when opened.
+    await page.goto(`/invite/${pending.token}`);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "This invitation was revoked",
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "The link no longer works. Ask an administrator for a new invitation.",
+      ),
+    ).toBeVisible();
   });
 
   test("first load keeps the header and form and announces the loader once", async ({

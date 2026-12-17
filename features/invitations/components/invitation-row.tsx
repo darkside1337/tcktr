@@ -6,6 +6,7 @@ import {
 } from "../domain/invitation";
 import type { InvitationListEntry } from "../queries";
 import { ResendInvitationButton } from "./resend-invitation-button";
+import { RevokeInvitationButton } from "./revoke-invitation-button";
 
 const STATUS: Record<InvitationStatus, { label: string; className: string }> = {
   pending: { label: "Pending", className: "text-muted-foreground" },
@@ -36,7 +37,6 @@ export function InvitationRow({ invitation }: InvitationRowProps) {
   const status = deriveInvitationStatus(invitation);
   const statusStyle = STATUS[status];
   const actionable = status === "pending" || status === "expired";
-  const revokeReasonId = `invitation-${invitation.id}-revoke-reason`;
 
   return (
     <li className="relative border-b border-border bg-card last:border-b-0">
@@ -81,22 +81,12 @@ export function InvitationRow({ invitation }: InvitationRowProps) {
                 }}
               />
               {status === "pending" ? (
-                <>
-                  <button
-                    type="button"
-                    aria-disabled="true"
-                    aria-describedby={revokeReasonId}
-                    className="flex h-9 w-full cursor-not-allowed items-center rounded-md px-2 text-left text-sm text-disabled"
-                  >
-                    Revoke
-                  </button>
-                  <span
-                    id={revokeReasonId}
-                    className="block px-2 pb-1 text-[13px] leading-5 text-muted-foreground"
-                  >
-                    Revoking an invitation arrives in a later release.
-                  </span>
-                </>
+                <RevokeInvitationButton
+                  invitation={{
+                    id: invitation.id,
+                    email: invitation.email,
+                  }}
+                />
               ) : null}
             </RowMenu>
           </div>

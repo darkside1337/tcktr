@@ -54,10 +54,10 @@ export type E2eUser = {
   password: string;
 };
 
-type MembershipSeed = {
+export type MembershipSeed = {
   userId: string;
   role: "owner" | "admin" | "agent" | "customer";
-  status?: "active" | "suspended" | "removed";
+  status?: "active" | "suspended" | "removed" | "deleted_user";
 };
 
 export type OrganizationSeed = {
@@ -223,16 +223,37 @@ export class Run {
     this.track("organization_slugs", seed.slug);
 
     for (const member of seed.members) {
-      const membership = await this.pg.query<{ id: string }>(
-        `insert into public.memberships (organization_id, user_id, role, status)
-         values ($1, $2, $3, $4)
-         returning id`,
-        [organizationId, member.userId, member.role, member.status ?? "active"],
-      );
-      this.track("memberships", membership.rows[0].id);
+      await this.seedMembership(organizationId, member);
     }
 
     return organizationId;
+  }
+
+  async seedMembership(
+    organizationId: string,
+    member: MembershipSeed,
+  ): Promise<string> {
+    const membership = await this.pg.query<{ id: string }>(
+      `insert into public.memberships (organization_id, user_id, role, status)
+       values ($1, $2, $3, $4)
+       returning id`,
+      [organizationId, member.userId, member.role, member.status ?? "active"],
+    );
+    const id = membership.rows[0].id;
+    this.track("memberships", id);
+    return id;
+  }
+
+  // Mirror P-7's retained-profile anonymisation for a seeded deleted member.
+  async markProfileDeleted(userId: string): Promise<void> {
+    await this.pg.query(
+      `update public.profiles
+          set is_deleted = true,
+              display_name = 'Deleted User',
+              avatar_path = null
+        where id = $1`,
+      [userId],
+    );
   }
 
   async seedTicket(seed: TicketSeed): Promise<string> {
