@@ -169,7 +169,7 @@ export function MemberToolbar({
       onSubmit={handleSubmit}
       className="mb-4 flex w-full items-center gap-2"
     >
-      <div className="relative flex min-w-0 flex-1 items-center md:w-80 md:flex-none">
+      <div className="relative flex min-w-0 flex-1 items-center min-[900px]:w-80 min-[900px]:flex-none">
         <Search
           aria-hidden="true"
           className="pointer-events-none absolute left-3 size-4 text-muted-foreground"

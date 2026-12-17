@@ -373,7 +373,7 @@ describe("P-13 member states", () => {
     expect(search).toContain('aria-label="Search members"');
     expect(search).toContain('placeholder="Search members"');
     expect(search).toContain('value="tom"');
-    expect(html).toContain("md:w-80");
+    expect(html).toContain("min-[900px]:w-80");
     expect(html).not.toContain("border-b");
     expect(html).not.toContain('name="page"');
 
