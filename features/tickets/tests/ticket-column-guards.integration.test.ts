@@ -124,6 +124,13 @@ async function readTicket(
 
 type Attempt = { status: "resolved" } | { status: "rejected"; error: unknown };
 
+function pgCode(error: unknown): unknown {
+  if (typeof error !== "object" || error === null) return undefined;
+  if ("code" in error) return (error as { code?: unknown }).code;
+  if ("cause" in error) return pgCode((error as { cause?: unknown }).cause);
+  return undefined;
+}
+
 async function attempt(statement: () => Promise<unknown>): Promise<Attempt> {
   try {
     await statement();
@@ -152,6 +159,31 @@ async function insertWithoutNumber(
     }
     return row.number;
   });
+}
+
+async function insertExplicitNumber(
+  organizationId: string,
+  actorId: string,
+  customerId: string,
+  number: number,
+): Promise<Attempt> {
+  return attempt(() =>
+    withUserTransaction(claimsFor(actorId), (tx) =>
+      tx.execute(
+        sql`insert into public.tickets
+              (organization_id, number, customer_user_id, subject, status)
+            values (${organizationId}, ${number}, ${customerId}, 'Explicit number', 'open')`,
+      ),
+    ),
+  );
+}
+
+async function readCounter(organizationId: string): Promise<number> {
+  const result = await postgres.query<{ next_ticket_number: number }>(
+    "select next_ticket_number from public.organizations where id = $1",
+    [organizationId],
+  );
+  return result.rows[0].next_ticket_number;
 }
 
 async function setCounterAsAdmin(
@@ -261,6 +293,49 @@ describe("ticket column immutability for customers", () => {
     expect((await readTicket(seeded.ticketId)).assignee_user_id).toBe(
       seeded.otherAssigneeId,
     );
+  });
+});
+
+describe("ticket inserts cannot supply an explicit number", () => {
+  it("rejects a customer supplying a near-maximum number without moving the counter", async () => {
+    const seeded = await seedOrganization("explicit-number-customer");
+
+    const result = await insertExplicitNumber(
+      seeded.organizationId,
+      seeded.customerId,
+      seeded.customerId,
+      2147483646,
+    );
+
+    expect(result.status).toBe("rejected");
+    if (result.status === "rejected") {
+      expect(pgCode(result.error)).toBe("42501");
+    }
+    expect(await readCounter(seeded.organizationId)).toBe(2);
+    await expect(
+      insertWithoutNumber(
+        seeded.organizationId,
+        seeded.customerId,
+        "After explicit number attempt",
+      ),
+    ).resolves.toBe(2);
+  });
+
+  it("rejects a staff member supplying a near-maximum number", async () => {
+    const seeded = await seedOrganization("explicit-number-staff");
+
+    const result = await insertExplicitNumber(
+      seeded.organizationId,
+      seeded.assigneeId,
+      seeded.customerId,
+      2147483646,
+    );
+
+    expect(result.status).toBe("rejected");
+    if (result.status === "rejected") {
+      expect(pgCode(result.error)).toBe("42501");
+    }
+    expect(await readCounter(seeded.organizationId)).toBe(2);
   });
 });
 

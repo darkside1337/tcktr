@@ -226,8 +226,8 @@ describe("RLS write policies", () => {
     const inserted = await withUserTransaction(claimsFor(ids.customerA), (tx) =>
       tx.execute<{ id: string }>(
         sql`insert into public.tickets
-              (organization_id, number, customer_user_id, subject, status)
-            values (${ids.orgA}, 2, ${ids.customerA}, 'Customer ticket', 'open')
+              (organization_id, customer_user_id, subject, status)
+            values (${ids.orgA}, ${ids.customerA}, 'Customer ticket', 'open')
             returning id`,
         "objects",
       ),
@@ -240,8 +240,8 @@ describe("RLS write policies", () => {
         withUserTransaction(claimsFor(ids.staffA), (tx) =>
           tx.execute(
             sql`insert into public.tickets
-                  (organization_id, number, customer_user_id, subject, status)
-                values (${ids.orgA}, 3, ${ids.customerA}, 'Staff impersonation', 'open')`,
+                  (organization_id, customer_user_id, subject, status)
+                values (${ids.orgA}, ${ids.customerA}, 'Staff impersonation', 'open')`,
           ),
         ),
       ),

@@ -168,33 +168,17 @@ describe("ticket number allocation", () => {
       "Allocated request",
     );
 
-    const client = new pg.Client({ connectionString: databaseUrl });
-    await client.connect();
-    try {
-      await startCustomerTransaction(client, customerId);
-      await expect(
-        client.query(INSERT_TICKET, [
-          organizationId,
-          customerId,
-          "Duplicate request",
-        ]),
-      ).resolves.toBeDefined();
-
-      await expect(
-        client.query(
-          `insert into public.tickets
-             (organization_id, number, customer_user_id, subject, status)
-           values ($1, $2, $3, 'Duplicate number', 'open')`,
-          [organizationId, allocated, customerId],
-        ),
-      ).rejects.toMatchObject({
-        code: "23505",
-        constraint: "tickets_organization_id_number_key",
-      });
-    } finally {
-      await client.query("rollback").catch(() => undefined);
-      await client.end();
-    }
+    await expect(
+      postgres.query(
+        `insert into public.tickets
+           (organization_id, number, customer_user_id, subject, status)
+         values ($1, $2, $3, 'Duplicate number', 'open')`,
+        [organizationId, allocated, customerId],
+      ),
+    ).rejects.toMatchObject({
+      code: "23505",
+      constraint: "tickets_organization_id_number_key",
+    });
   });
 
   it("allocates consecutive numbers for two overlapping connections and advances by two", async () => {
