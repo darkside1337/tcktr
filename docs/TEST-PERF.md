@@ -150,6 +150,11 @@ Three consecutive full `CI=1 pnpm test:e2e` runs (workers 2): 206 s, 210 s and
 rate-limit errors. One full local `pnpm test:e2e` (workers 4) also passed
 159/159 in 203 s with zero failures and zero auth rate-limit errors.
 
+The earlier `ECONNRESET` on `POST /api/test/session` was Playwright's
+`APIRequestContext` keep-alive agent reusing a socket that `next dev` closed at
+its ~6 s keep-alive timeout. Playwright 1.66.0 fixes this by giving the agent a
+5 s timeout.
+
 ## Phase 2 E2E soak results
 
 Three consecutive full `CI=1 pnpm test:e2e` runs with `fullyParallel: false`,
@@ -187,11 +192,7 @@ recreated both slots during the run. There was no stale-slot blocker.
 3. The Realtime integration file still dominates the integration suite (15.85 s
    of 38.72 s test time in the final run). The Phase 2 step-8 wait hardening is
    applied, but further reduction is not yet applied.
-4. One earlier local-default (workers 4) e2e run flaked once on `ECONNRESET`
-   from `next dev` during `POST /api/test/session`. The final local run passed
-   159/159 in 203 s with the worker count unchanged at 4; the earlier flake was
-   not reproduced and its root cause is still unaddressed.
-5. Six local workers is rejected for now: 150/159 passed, with nine
+4. Six local workers is rejected for now: 150/159 passed, with nine
    load-induced 5 s expect timeouts. Making it work would need dev-server
    throughput work or a timeout policy change, not a worker-count change.
 
