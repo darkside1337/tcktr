@@ -26,12 +26,10 @@ export async function withUserTransaction<T>(
   const sub = verifiedClaims?.sub ?? "";
 
   return getDb().transaction(async (tx) => {
-    await tx.execute(sql`set local role tcktr_app`);
     await tx.execute(
-      sql`select set_config('request.jwt.claims', ${claimsJson}, true)`,
-    );
-    await tx.execute(
-      sql`select set_config('request.jwt.claim.sub', ${sub}, true)`,
+      sql`select set_config('role', 'tcktr_app', true),
+                 set_config('request.jwt.claims', ${claimsJson}, true),
+                 set_config('request.jwt.claim.sub', ${sub}, true)`,
     );
     return fn(tx);
   });

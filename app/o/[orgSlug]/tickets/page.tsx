@@ -11,7 +11,7 @@ import {
   isStaffRole,
 } from "../../../../lib/permissions/roles";
 import {
-  resolveOrganizationForClaims,
+  resolveOrganization,
   type ResolvedOrganization,
 } from "../../../../lib/tenant/resolve-organization";
 import { JoinedNotice } from "../../../../features/tickets/components/joined-notice";
@@ -147,19 +147,21 @@ async function QueueResults({
   organizationId,
   organizationSlug,
   filters,
+  summary,
   inviteAction,
 }: {
   claims: VerifiedClaims;
   organizationId: string;
   organizationSlug: string;
   filters: QueueFilters;
+  summary: TicketSummary;
   inviteAction: React.ReactNode;
 }) {
   const retryHref = buildQueueHref(organizationSlug, filters);
 
   let result;
   try {
-    result = await listTickets(claims, organizationId, filters);
+    result = await listTickets(claims, organizationId, filters, summary);
   } catch {
     return <QueueFailure retryHref={retryHref} />;
   }
@@ -203,17 +205,19 @@ async function RequestResults({
   organizationId,
   organizationSlug,
   filters,
+  summary,
 }: {
   claims: VerifiedClaims;
   organizationId: string;
   organizationSlug: string;
   filters: RequestFilters;
+  summary: TicketSummary;
 }) {
   const retryHref = buildQueueHref(organizationSlug, filters);
 
   let result;
   try {
-    result = await listTickets(claims, organizationId, filters);
+    result = await listTickets(claims, organizationId, filters, summary);
   } catch {
     return <RequestFailure retryHref={retryHref} />;
   }
@@ -332,6 +336,7 @@ async function StaffTickets({
                 organizationId={organization.id}
                 organizationSlug={organization.slug}
                 filters={filters}
+                summary={summary}
                 inviteAction={inviteAction}
               />
             </Suspense>
@@ -428,6 +433,7 @@ async function CustomerTickets({
                 organizationId={organization.id}
                 organizationSlug={organization.slug}
                 filters={filters}
+                summary={summary}
               />
             </Suspense>
             <QueuePagination
@@ -468,9 +474,10 @@ export default async function TicketsPage({
     redirect(`/login?next=${next}`);
   }
 
-  // Re-verify independently of the layout (ADR-0015): this is the real
-  // membership and capability check, not the presentation cache.
-  const resolved = await resolveOrganizationForClaims(claims, orgSlug);
+  // Reuse the layout's memoised presentation read (ADR-0015): the shell and
+  // role choice stay shared, while feature queries re-verify membership and
+  // RLS independently.
+  const resolved = await resolveOrganization(orgSlug);
   if (!resolved) {
     notFound();
   }

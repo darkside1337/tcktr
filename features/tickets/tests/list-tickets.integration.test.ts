@@ -433,6 +433,37 @@ describe("listTickets", () => {
     });
   });
 
+  it("reuses a known summary and still reads rows through RLS", async () => {
+    const summary = await countTickets(
+      claimsFor(ids.ownerD),
+      ids.orgD,
+      filters({ page: "2" }),
+    );
+    const result = await listTickets(
+      claimsFor(ids.ownerD),
+      ids.orgD,
+      filters({ page: "2" }),
+      summary,
+    );
+
+    expect(result.total).toBe(21);
+    expect(result.pageCount).toBe(3);
+    expect(result.page).toBe(2);
+    expect(result.rows.map((row) => row.number)).toEqual([
+      11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+    ]);
+
+    const supplied = await listTickets(
+      claimsFor(ids.ownerD),
+      ids.orgD,
+      filters(),
+      { total: 99, page: 1, pageCount: 9 },
+    );
+    expect(supplied.total).toBe(99);
+    expect(supplied.pageCount).toBe(9);
+    expect(supplied.rows).toHaveLength(10);
+  });
+
   it("paginates at the fixed page size", async () => {
     const first = await listTickets(claimsFor(ids.ownerD), ids.orgD, filters());
     expect(first.total).toBe(21);

@@ -111,11 +111,13 @@ export async function countTickets(
 
 // RLS-bound read for the list region. The caller has already re-verified an
 // active staff or customer membership; this query never authorizes from the
-// layout, and RLS limits a customer to their own rows.
+// layout, and RLS limits a customer to their own rows. A known summary reuses
+// the header count instead of recounting the same filtered set.
 export async function listTickets(
   verifiedClaims: VerifiedClaims | null,
   organizationId: string,
   filters: QueueFilters,
+  knownSummary?: TicketSummary,
 ): Promise<TicketListPage> {
   if (!verifiedClaims) {
     return { rows: [], ...EMPTY_SUMMARY };
@@ -124,7 +126,7 @@ export async function listTickets(
   return withUserTransaction(verifiedClaims, async (tx) => {
     const where = ticketWhere(organizationId, filters);
 
-    const { total, pageCount } = await countFor(tx, where);
+    const { total, pageCount } = knownSummary ?? (await countFor(tx, where));
     const offset = (filters.page - 1) * QUEUE_PAGE_SIZE;
 
     const rows = await tx.execute<TicketRow>(

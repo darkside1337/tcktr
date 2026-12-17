@@ -4,6 +4,7 @@ import pg from "pg";
 
 // Request-path access always goes through the restricted login role. The pool
 // is created lazily so importing this module has no environment side effect.
+const CONNECTION_TIMEOUT_MS = 10_000;
 const STATEMENT_TIMEOUT_MS = 10_000;
 const IDLE_IN_TRANSACTION_TIMEOUT_MS = 10_000;
 
@@ -31,6 +32,7 @@ export function getPool(): pg.Pool {
     // sequential transactions visible instead of hiding behind parallelism.
     max: isTestEnvironment() ? 1 : 3,
     application_name: "tcktr",
+    connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
     statement_timeout: STATEMENT_TIMEOUT_MS,
     idle_in_transaction_session_timeout: IDLE_IN_TRANSACTION_TIMEOUT_MS,
   });

@@ -138,6 +138,7 @@ describe("request-scoped transaction", () => {
 
   it("does not leak identity across sequential transactions on a max:1 pool", async () => {
     expect(getPool().options.max).toBe(1);
+    expect(getPool().options.connectionTimeoutMillis).toBe(10_000);
 
     expect(await currentUserIdFor(ids.owner)).toBe(ids.owner);
     expect(await currentUserIdFor(ids.staff)).toBe(ids.staff);
