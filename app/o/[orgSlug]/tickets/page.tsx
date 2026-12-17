@@ -301,7 +301,9 @@ async function StaffTickets({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-8 p-4 max-md:pb-0 md:p-8">
-      <JoinedNotice audience="staff" organizationName={organization.name} />
+      <Suspense fallback={null}>
+        <JoinedNotice audience="staff" organizationName={organization.name} />
+      </Suspense>
 
       <PageHeader title="Queue" meta={countLabel} />
 
@@ -380,7 +382,12 @@ async function CustomerTickets({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-8 p-4 pt-8 max-md:pb-0 md:gap-8 md:px-0 md:py-8">
-      <JoinedNotice audience="customer" organizationName={organization.name} />
+      <Suspense fallback={null}>
+        <JoinedNotice
+          audience="customer"
+          organizationName={organization.name}
+        />
+      </Suspense>
 
       <PageHeader
         title="Your requests"
