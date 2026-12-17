@@ -113,6 +113,7 @@ const expectedFunctions = [
   "reclaim_expired_attachment",
   "record_organization_slug",
   "reject_audit_mutation",
+  "release_expired_attachment_claim",
   "set_updated_at",
   "user_can_view_ticket",
 ];
@@ -160,6 +161,7 @@ const expectedIndexes = [
   "memberships_user_id_idx",
   "message_attachments_organization_id_message_id_idx",
   "message_attachments_pkey",
+  "message_attachments_reap_idx",
   "message_attachments_status_idx",
   "message_attachments_storage_path_key",
   "messages_idempotency_idx",

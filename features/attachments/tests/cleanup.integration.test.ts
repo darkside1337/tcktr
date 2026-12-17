@@ -130,6 +130,7 @@ describe("attachment cleanup job", () => {
     const pendingPath = run.uuid();
     const availablePath = run.uuid();
     const stalePath = run.uuid();
+    const extraStalePaths = Array.from({ length: 5 }, () => run.uuid());
     const reclaimedPath = run.uuid();
     const orphanPath = run.uuid();
 
@@ -149,6 +150,14 @@ describe("attachment cleanup job", () => {
       sizeBytes: 30,
       createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
     });
+    for (const path of extraStalePaths) {
+      await insertAttachment({
+        path,
+        status: "pending",
+        sizeBytes: 1,
+        createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
+      });
+    }
     await insertAttachment({
       path: reclaimedPath,
       status: "reclaimed",
@@ -158,12 +167,15 @@ describe("attachment cleanup job", () => {
     await uploadObject(pendingPath);
     await uploadObject(availablePath);
     await uploadObject(stalePath);
+    for (const path of extraStalePaths) {
+      await uploadObject(path);
+    }
     await uploadObject(reclaimedPath);
     await uploadObject(orphanPath);
-    expect(await quotaOf(postgres, orgId)).toBe(50);
+    expect(await quotaOf(postgres, orgId)).toBe(55);
 
     const first = await runAttachmentCleanup();
-    expect(first.reaped.reclaimed).toBeGreaterThanOrEqual(1);
+    expect(first.reaped.reclaimed).toBeGreaterThanOrEqual(6);
     expect(first.orphansRemoved).toBeGreaterThanOrEqual(2);
     expect(first.orphanDeleteFailed).toBe(0);
 
@@ -171,13 +183,18 @@ describe("attachment cleanup job", () => {
     expect(await objectBytes(orphanPath)).toBeNull();
     expect(await objectBytes(reclaimedPath)).toBeNull();
 
-    // Stale pending reservation is expired/reclaimed and its object deleted.
-    expect(await objectBytes(stalePath)).toBeNull();
-    const staleRow = await postgres.query<{ status: string }>(
-      "select status from public.message_attachments where id = $1",
-      [stalePath],
+    // Stale pending reservations are expired/reclaimed and their objects deleted.
+    const stalePaths = [stalePath, ...extraStalePaths];
+    for (const path of stalePaths) {
+      expect(await objectBytes(path)).toBeNull();
+    }
+    const staleRows = await postgres.query<{ status: string }>(
+      "select status from public.message_attachments where id = any($1::uuid[])",
+      [stalePaths],
     );
-    expect(staleRow.rows[0]?.status).toBe("reclaimed");
+    expect(staleRows.rows.map((row) => row.status)).toEqual(
+      Array.from({ length: stalePaths.length }, () => "reclaimed"),
+    );
     expect(await quotaOf(postgres, orgId)).toBe(20);
 
     // Valid pending and available objects remain untouched.
@@ -190,12 +207,16 @@ describe("attachment cleanup job", () => {
     expect(second.orphanDeleteFailed).toBe(0);
     expect(await objectBytes(orphanPath)).toBeNull();
     expect(await objectBytes(reclaimedPath)).toBeNull();
-    expect(await objectBytes(stalePath)).toBeNull();
-    const staleRowAfterSecond = await postgres.query<{ status: string }>(
-      "select status from public.message_attachments where id = $1",
-      [stalePath],
+    for (const path of stalePaths) {
+      expect(await objectBytes(path)).toBeNull();
+    }
+    const staleRowsAfterSecond = await postgres.query<{ status: string }>(
+      "select status from public.message_attachments where id = any($1::uuid[])",
+      [stalePaths],
     );
-    expect(staleRowAfterSecond.rows[0]?.status).toBe("reclaimed");
+    expect(staleRowsAfterSecond.rows.map((row) => row.status)).toEqual(
+      Array.from({ length: stalePaths.length }, () => "reclaimed"),
+    );
     expect(await quotaOf(postgres, orgId)).toBe(20);
     expect(await objectBytes(pendingPath)).toEqual(PNG_BYTES);
     expect(await objectBytes(availablePath)).toEqual(PNG_BYTES);

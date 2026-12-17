@@ -37,10 +37,19 @@ import {
   type AttachmentUploadTarget,
 } from "./schemas";
 
+export const ATTACHMENT_INLINE_REAP_LIMIT = 5;
+export const ATTACHMENT_CRON_REAP_LIMIT = 50;
+export const ATTACHMENT_CRON_REAP_MAX_BATCHES = 10;
+
 export type AttachmentReapSummary = {
   attempted: number;
   reclaimed: number;
   failed: number;
+};
+
+export type AttachmentReapOptions = {
+  limit?: number;
+  maxBatches?: number;
 };
 
 export type AttachmentStorageDeps = {
@@ -484,39 +493,64 @@ export async function removeAttachmentUpload(
   });
 }
 
-export async function reapAttachments(
-  deps?: AttachmentStorageDeps,
-): Promise<AttachmentReapSummary> {
-  const deleteObject = deps?.deleteObject ?? deleteStoredObject;
-  const rows = await withUserTransaction(null, async (tx) => {
+async function claimExpiredBatch(limit: number) {
+  return withUserTransaction(null, async (tx) => {
     return tx.execute<{ storage_path: string; size_bytes: string | number }>(
-      sql`select storage_path, size_bytes from private.expire_pending_attachments()`,
+      sql`select storage_path, size_bytes
+            from private.expire_pending_attachments(${limit}::int)`,
       "objects",
     );
   });
+}
 
+export async function reapAttachments(
+  deps?: AttachmentStorageDeps,
+  options: AttachmentReapOptions = {},
+): Promise<AttachmentReapSummary> {
+  const deleteObject = deps?.deleteObject ?? deleteStoredObject;
+  const limit = options.limit ?? ATTACHMENT_INLINE_REAP_LIMIT;
+  const maxBatches = options.maxBatches ?? 1;
+  let attempted = 0;
   let reclaimed = 0;
   let failed = 0;
-  for (const row of rows) {
-    try {
-      await deleteObject(row.storage_path);
-      const reclaimedNow = await withUserTransaction(null, async (tx) => {
-        const result = await tx.execute<{ reclaimed: boolean }>(
-          sql`select private.reclaim_expired_attachment(${row.storage_path}) as reclaimed`,
-          "objects",
-        );
-        return result[0]?.reclaimed === true;
-      });
-      // A concurrent reaper may have already reclaimed the row after its
-      // object delete; that false result is idempotent success, not a count.
-      if (reclaimedNow) {
-        reclaimed += 1;
+
+  for (let batch = 0; batch < maxBatches; batch += 1) {
+    const rows = await claimExpiredBatch(limit);
+    attempted += rows.length;
+    if (rows.length === 0) break;
+
+    for (const row of rows) {
+      try {
+        await deleteObject(row.storage_path);
+        const reclaimedNow = await withUserTransaction(null, async (tx) => {
+          const result = await tx.execute<{ reclaimed: boolean }>(
+            sql`select private.reclaim_expired_attachment(${row.storage_path}) as reclaimed`,
+            "objects",
+          );
+          return result[0]?.reclaimed === true;
+        });
+        // A concurrent uploader/reaper may have already reclaimed the row;
+        // false is idempotent success, not a count.
+        if (reclaimedNow) {
+          reclaimed += 1;
+        }
+      } catch {
+        failed += 1;
+        try {
+          await withUserTransaction(null, async (tx) => {
+            await tx.execute(
+              sql`select private.release_expired_attachment_claim(${row.storage_path})`,
+            );
+          });
+        } catch {
+          // Lease expiry (5 min) makes an unreleased claim retryable.
+        }
       }
-    } catch {
-      failed += 1;
     }
+
+    if (rows.length < limit) break;
   }
-  return { attempted: rows.length, reclaimed, failed };
+  return { attempted, reclaimed, failed };
 }
 
 export async function bindAttachmentsInTransaction(

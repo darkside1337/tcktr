@@ -202,7 +202,12 @@ async function seedVerifiedPending(
 async function seedStalePending(
   ws: Workspace,
   uploadedBy: string,
-  options: { filename: string; sizeBytes: number; verified?: boolean },
+  options: {
+    filename: string;
+    sizeBytes: number;
+    verified?: boolean;
+    ageHours?: number;
+  },
 ): Promise<string> {
   const id = run.uuid();
   await postgres.query(
@@ -210,8 +215,16 @@ async function seedStalePending(
        (id, organization_id, uploaded_by, storage_path, original_filename,
         content_type, size_bytes, status, created_at)
      values ($1, $2, $3, $4, $5, 'text/plain', $6, 'pending',
-             now() - interval '25 hours')`,
-    [id, ws.orgId, uploadedBy, id, options.filename, options.sizeBytes],
+             now() - ($7::int * interval '1 hour'))`,
+    [
+      id,
+      ws.orgId,
+      uploadedBy,
+      id,
+      options.filename,
+      options.sizeBytes,
+      options.ageHours ?? 25,
+    ],
   );
   run.track("message_attachments", id);
   run.trackAttachmentPath(id);
@@ -1024,6 +1037,114 @@ describe("reapAttachments", () => {
     expect(first.failed).toBe(0);
     expect(second.failed).toBe(0);
     expect((await attachmentRow(oldId))?.status).toBe("reclaimed");
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
+  });
+
+  it("never shares a delete path between concurrent app reaps", async () => {
+    const ws = await seedWorkspace();
+    const oldId = await seedStalePending(ws, ws.customerAId, {
+      filename: "old.txt",
+      sizeBytes: 30,
+    });
+
+    let releaseDelete!: () => void;
+    const deleteGate = new Promise<void>((resolve) => {
+      releaseDelete = resolve;
+    });
+    let markDeleteStarted!: () => void;
+    const deleteStarted = new Promise<void>((resolve) => {
+      markDeleteStarted = resolve;
+    });
+    const firstPaths: string[] = [];
+    const firstPromise = reapAttachments(
+      {
+        deleteObject: async (path) => {
+          firstPaths.push(path);
+          markDeleteStarted();
+          await deleteGate;
+        },
+      },
+      { limit: 5, maxBatches: 1 },
+    );
+    await deleteStarted;
+
+    const secondPaths: string[] = [];
+    const second = await reapAttachments(
+      {
+        deleteObject: async (path) => {
+          secondPaths.push(path);
+        },
+      },
+      { limit: 5, maxBatches: 1 },
+    );
+    expect(secondPaths).not.toContain(oldId);
+    expect(second.attempted).toBe(0);
+
+    const claimed = await postgres.query<{
+      status: string;
+      reap_attempts: number;
+      lease_active: boolean;
+    }>(
+      `select status, reap_attempts, reap_claimed_at > now() as lease_active
+         from public.message_attachments
+        where id = $1`,
+      [oldId],
+    );
+    expect(claimed.rows[0]).toEqual({
+      status: "expired",
+      reap_attempts: 1,
+      lease_active: true,
+    });
+
+    releaseDelete();
+    const first = await firstPromise;
+    expect(firstPaths).toEqual([oldId]);
+    expect(first).toEqual({ attempted: 1, reclaimed: 1, failed: 0 });
+    expect(second.failed).toBe(0);
+    expect((await attachmentRow(oldId))?.status).toBe("reclaimed");
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
+  });
+
+  it("bounds inline reaping to five rows and drains remaining batches", async () => {
+    const ws = await seedWorkspace();
+    const ids: string[] = [];
+    for (let index = 0; index < 7; index += 1) {
+      ids.push(
+        await seedStalePending(ws, ws.customerAId, {
+          filename: `batch-${index}.txt`,
+          sizeBytes: 10,
+          ageHours: 26 + index,
+        }),
+      );
+    }
+
+    const inline = await reapAttachments({
+      deleteObject: noopDeleteObject,
+    });
+    expect(inline).toEqual({ attempted: 5, reclaimed: 5, failed: 0 });
+    const afterInline = await postgres.query<{ status: string }>(
+      "select status from public.message_attachments where id = any($1::uuid[])",
+      [ids],
+    );
+    expect(
+      afterInline.rows.filter((row) => row.status === "reclaimed"),
+    ).toHaveLength(5);
+    expect(
+      afterInline.rows.filter((row) => row.status === "pending"),
+    ).toHaveLength(2);
+
+    const drained = await reapAttachments(
+      { deleteObject: noopDeleteObject },
+      { limit: 5, maxBatches: 2 },
+    );
+    expect(drained).toEqual({ attempted: 2, reclaimed: 2, failed: 0 });
+    const afterDrain = await postgres.query<{ status: string }>(
+      "select status from public.message_attachments where id = any($1::uuid[])",
+      [ids],
+    );
+    expect(afterDrain.rows.map((row) => row.status)).toEqual(
+      Array.from({ length: 7 }, () => "reclaimed"),
+    );
     expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
 });

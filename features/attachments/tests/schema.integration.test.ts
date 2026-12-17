@@ -99,6 +99,26 @@ async function runAsApp(
   );
 }
 
+// Runs a transaction as the trusted null-claims reaper role on an existing
+// client so concurrency and lock tests can control transaction boundaries.
+async function withAppNullClaims(
+  client: pg.Client,
+  fn: (client: pg.Client) => Promise<void>,
+): Promise<void> {
+  await client.query("begin");
+  try {
+    await client.query("set local role tcktr_app");
+    await client.query(
+      "select set_config('request.jwt.claims', '{}', true), set_config('request.jwt.claim.sub', '', true)",
+    );
+    await fn(client);
+    await client.query("commit");
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  }
+}
+
 // Calls a private attachment helper on a fresh client per call. A null sub
 // (P-6 only) skips the claims, matching the original local helpers.
 async function callAttachmentHelper(
@@ -1080,6 +1100,342 @@ describe("reaper and concurrent lifecycle paths", () => {
     expect(row.rows[0].status).toBe("reclaimed");
   });
 
+  it("claims expired rows exclusively across two concurrent expire calls", async () => {
+    const ws = await seedWorkspace();
+    const seeded: string[] = [];
+    for (let index = 0; index < 8; index += 1) {
+      seeded.push(
+        await insertPending({
+          orgId: ws.orgId,
+          uploadedBy: ws.customerId,
+          sizeBytes: 5,
+          createdAt: new Date(Date.now() - (26 - index) * 60 * 60 * 1000),
+        }),
+      );
+    }
+
+    const first = new pg.Client({ connectionString: databaseUrl });
+    const second = new pg.Client({ connectionString: databaseUrl });
+    await first.connect();
+    await second.connect();
+    const claim = async (client: pg.Client): Promise<string[]> => {
+      let paths: string[] = [];
+      await withAppNullClaims(client, async (tx) => {
+        const result = await tx.query<{ storage_path: string }>(
+          "select storage_path from private.expire_pending_attachments(4)",
+        );
+        paths = result.rows.map((row) => row.storage_path);
+      });
+      return paths;
+    };
+    try {
+      const [firstPaths, secondPaths] = await Promise.all([
+        claim(first),
+        claim(second),
+      ]);
+      expect(firstPaths.filter((path) => secondPaths.includes(path))).toEqual(
+        [],
+      );
+      const all = [...firstPaths, ...secondPaths];
+      expect(new Set(all).size).toBe(all.length);
+      expect(all.length).toBeGreaterThan(0);
+      for (const path of all) {
+        expect(seeded).toContain(path);
+        const row = await postgres.query<{
+          status: string;
+          reap_attempts: number;
+          lease_active: boolean;
+        }>(
+          `select status, reap_attempts, reap_claimed_at > now() as lease_active
+             from public.message_attachments
+            where storage_path = $1`,
+          [path],
+        );
+        expect(row.rows[0]).toEqual({
+          status: "expired",
+          reap_attempts: 1,
+          lease_active: true,
+        });
+      }
+    } finally {
+      await first.end();
+      await second.end();
+    }
+  });
+
+  it("skips rows locked by another transaction when claiming", async () => {
+    const ws = await seedWorkspace();
+    const older = await insertPending({
+      orgId: ws.orgId,
+      uploadedBy: ws.customerId,
+      sizeBytes: 5,
+      createdAt: new Date(Date.now() - 26 * 60 * 60 * 1000),
+    });
+    const newer = await insertPending({
+      orgId: ws.orgId,
+      uploadedBy: ws.customerId,
+      sizeBytes: 6,
+      createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
+    });
+    await postgres.query(
+      "update public.message_attachments set status = 'expired' where id in ($1, $2)",
+      [older, newer],
+    );
+
+    const locker = new pg.Client({ connectionString: directDatabaseUrl });
+    const app = new pg.Client({ connectionString: databaseUrl });
+    await locker.connect();
+    await app.connect();
+    try {
+      await locker.query("begin");
+      await locker.query(
+        "select id from public.message_attachments where id = $1 for update",
+        [older],
+      );
+
+      let firstPaths: string[] = [];
+      await withAppNullClaims(app, async (tx) => {
+        const result = await tx.query<{ storage_path: string }>(
+          "select storage_path from private.expire_pending_attachments(1)",
+        );
+        firstPaths = result.rows.map((row) => row.storage_path);
+      });
+      expect(firstPaths).toEqual([newer]);
+
+      await locker.query("rollback");
+      let secondPaths: string[] = [];
+      await withAppNullClaims(app, async (tx) => {
+        const result = await tx.query<{ storage_path: string }>(
+          "select storage_path from private.expire_pending_attachments(1)",
+        );
+        secondPaths = result.rows.map((row) => row.storage_path);
+      });
+      expect(secondPaths).toEqual([older]);
+    } finally {
+      await locker.query("rollback").catch(() => undefined);
+      await locker.end();
+      await app.end();
+    }
+  });
+
+  it("failed delete releases the claim so newer expired rows are claimed first", async () => {
+    const ws = await seedWorkspace();
+    const older = await insertPending({
+      orgId: ws.orgId,
+      uploadedBy: ws.customerId,
+      sizeBytes: 10,
+      createdAt: new Date(Date.now() - 26 * 60 * 60 * 1000),
+    });
+    const newer = await insertPending({
+      orgId: ws.orgId,
+      uploadedBy: ws.customerId,
+      sizeBytes: 15,
+      createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
+    });
+
+    const failedPaths: string[] = [];
+    const failed = await reapAttachments(
+      {
+        deleteObject: async (path) => {
+          failedPaths.push(path);
+          if (path === older) {
+            throw new Error("simulated delete failure");
+          }
+        },
+      },
+      { limit: 1, maxBatches: 1 },
+    );
+    expect(failedPaths).toEqual([older]);
+    expect(failed).toEqual({ attempted: 1, reclaimed: 0, failed: 1 });
+    const olderAfterFailure = await postgres.query<{
+      status: string;
+      reap_attempts: number;
+      reap_claimed_at: Date | null;
+    }>(
+      `select status, reap_attempts, reap_claimed_at
+         from public.message_attachments
+        where id = $1`,
+      [older],
+    );
+    expect(olderAfterFailure.rows[0]).toEqual({
+      status: "expired",
+      reap_attempts: 1,
+      reap_claimed_at: null,
+    });
+    expect(await quotaOf(postgres, ws.orgId)).toBe(25);
+
+    const successPaths: string[] = [];
+    const next = await reapAttachments(
+      {
+        deleteObject: async (path) => {
+          successPaths.push(path);
+        },
+      },
+      { limit: 1, maxBatches: 1 },
+    );
+    expect(successPaths).toEqual([newer]);
+    expect(next).toEqual({ attempted: 1, reclaimed: 1, failed: 0 });
+    expect(await quotaOf(postgres, ws.orgId)).toBe(10);
+    const olderStillHeld = await postgres.query<{ status: string }>(
+      "select status from public.message_attachments where id = $1",
+      [older],
+    );
+    expect(olderStillHeld.rows[0]?.status).toBe("expired");
+    const newerReclaimed = await postgres.query<{ status: string }>(
+      "select status from public.message_attachments where id = $1",
+      [newer],
+    );
+    expect(newerReclaimed.rows[0]?.status).toBe("reclaimed");
+
+    const retryPaths: string[] = [];
+    const retry = await reapAttachments(
+      {
+        deleteObject: async (path) => {
+          retryPaths.push(path);
+        },
+      },
+      { limit: 1, maxBatches: 1 },
+    );
+    expect(retryPaths).toEqual([older]);
+    expect(retry).toEqual({ attempted: 1, reclaimed: 1, failed: 0 });
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
+  });
+
+  it("guards expired bookkeeping from claimed callers and trusts null claims", async () => {
+    const ws = await seedWorkspace();
+    const id = await insertPending({
+      orgId: ws.orgId,
+      uploadedBy: ws.customerId,
+      sizeBytes: 10,
+    });
+    await postgres.query(
+      "update public.message_attachments set status = 'expired' where id = $1",
+      [id],
+    );
+
+    for (const assignment of ["reap_attempts = 1", "reap_claimed_at = now()"]) {
+      const error = await failureOf(
+        runAsApp(ws.customerId, async (client) => {
+          await client.query(
+            `update public.message_attachments set ${assignment} where id = $1`,
+            [id],
+          );
+        }),
+      );
+      expect(sqlState(error), assignment).toBe("23514");
+    }
+
+    const releaseError = await failureOf(
+      runAsApp(ws.customerId, async (client) => {
+        await client.query(
+          "select private.release_expired_attachment_claim($1)",
+          [id],
+        );
+      }),
+    );
+    expect(sqlState(releaseError)).toBe("42501");
+
+    for (const column of ["reap_attempts", "reap_claimed_at"]) {
+      const insertId = run.uuid();
+      const value =
+        column === "reap_attempts" ? "1" : "now() + interval '5 minutes'";
+      const error = await failureOf(
+        postgres.query(
+          `insert into public.message_attachments
+             (id, organization_id, uploaded_by, storage_path, original_filename,
+              content_type, size_bytes, status, ${column})
+           values ($1, $2, $3, $4, 'bad.txt', 'text/plain', 5, 'pending', ${value})`,
+          [insertId, ws.orgId, ws.customerId, insertId],
+        ),
+      );
+      expect(sqlState(error), column).toBe("23514");
+    }
+    expect(await quotaOf(postgres, ws.orgId)).toBe(10);
+
+    await postgres.query(
+      `update public.message_attachments
+          set reap_attempts = 1,
+              reap_claimed_at = now() + interval '5 minutes'
+        where id = $1`,
+      [id],
+    );
+    const trusted = await postgres.query<{
+      status: string;
+      reap_attempts: number;
+      lease_active: boolean;
+    }>(
+      `select status, reap_attempts, reap_claimed_at > now() as lease_active
+         from public.message_attachments
+        where id = $1`,
+      [id],
+    );
+    expect(trusted.rows[0]).toEqual({
+      status: "expired",
+      reap_attempts: 1,
+      lease_active: true,
+    });
+    expect(await quotaOf(postgres, ws.orgId)).toBe(10);
+
+    const released = await postgres.query<{ released: boolean }>(
+      "select private.release_expired_attachment_claim($1) as released",
+      [id],
+    );
+    expect(released.rows[0]?.released).toBe(true);
+    const afterRelease = await postgres.query<{
+      reap_attempts: number;
+      reap_claimed_at: Date | null;
+    }>(
+      `select reap_attempts, reap_claimed_at
+         from public.message_attachments
+        where id = $1`,
+      [id],
+    );
+    expect(afterRelease.rows[0]).toEqual({
+      reap_attempts: 1,
+      reap_claimed_at: null,
+    });
+  });
+
+  it("recovers an expired lease after a crashed claim", async () => {
+    const ws = await seedWorkspace();
+    const id = await insertPending({
+      orgId: ws.orgId,
+      uploadedBy: ws.customerId,
+      sizeBytes: 10,
+      createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
+    });
+
+    const firstClaim = await postgres.query<{ storage_path: string }>(
+      "select storage_path from private.expire_pending_attachments(1)",
+    );
+    expect(firstClaim.rows.map((row) => row.storage_path)).toEqual([id]);
+    const secondClaim = await postgres.query<{ storage_path: string }>(
+      "select storage_path from private.expire_pending_attachments(1)",
+    );
+    expect(secondClaim.rows).toEqual([]);
+
+    await postgres.query(
+      `update public.message_attachments
+          set reap_claimed_at = now() - interval '6 minutes'
+        where id = $1`,
+      [id],
+    );
+    const reaped = await reapAttachments(
+      { deleteObject: async () => undefined },
+      { limit: 1, maxBatches: 1 },
+    );
+    expect(reaped).toEqual({ attempted: 1, reclaimed: 1, failed: 0 });
+    const row = await postgres.query<{
+      status: string;
+      reap_attempts: number;
+    }>(
+      "select status, reap_attempts from public.message_attachments where id = $1",
+      [id],
+    );
+    expect(row.rows[0]).toEqual({ status: "reclaimed", reap_attempts: 2 });
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
+  });
+
   it("handles a concurrent verify and remove without double quota release", async () => {
     const ws = await seedWorkspace();
     const id = await insertPending({
@@ -1584,7 +1940,8 @@ describe("attachment helper functions", () => {
             'can_upload_attachment', 'enforce_attachment_lifecycle',
             'expire_pending_attachments',
             'protect_organization_storage_used_bytes',
-            'reclaim_expired_attachment'
+            'reclaim_expired_attachment',
+            'release_expired_attachment_claim'
           )
         order by p.proname`,
     );
@@ -1596,6 +1953,7 @@ describe("attachment helper functions", () => {
       "expire_pending_attachments",
       "protect_organization_storage_used_bytes",
       "reclaim_expired_attachment",
+      "release_expired_attachment_claim",
     ]);
 
     const triggers = await postgres.query<{ name: string }>(

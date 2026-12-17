@@ -286,6 +286,8 @@ export const messageAttachments = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    reapAttempts: integer("reap_attempts").notNull().default(0),
+    reapClaimedAt: timestamp("reap_claimed_at", { withTimezone: true }),
   },
   (t) => [
     unique("message_attachments_storage_path_key").on(t.storagePath),
@@ -294,6 +296,9 @@ export const messageAttachments = pgTable(
       t.messageId,
     ),
     index("message_attachments_status_idx").on(t.status),
+    index("message_attachments_reap_idx")
+      .on(t.reapAttempts, t.createdAt, t.id)
+      .where(sql`${t.status} = 'expired'`),
     foreignKey({
       name: "message_attachments_organization_id_organizations_id_fkey",
       columns: [t.organizationId],
@@ -329,6 +334,10 @@ export const messageAttachments = pgTable(
     check(
       "message_attachments_available_verified_check",
       sql`${t.status} <> 'available' or ${t.verifiedAt} is not null`,
+    ),
+    check(
+      "message_attachments_reap_attempts_check",
+      sql`${t.reapAttempts} >= 0`,
     ),
   ],
 );

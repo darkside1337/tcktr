@@ -2,7 +2,12 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { withUserTransaction } from "../../lib/db/with-user-transaction";
 import { deleteStoredObject, listStoredObjects } from "../../lib/storage";
-import { reapAttachments, type AttachmentReapSummary } from "./mutations";
+import {
+  ATTACHMENT_CRON_REAP_LIMIT,
+  ATTACHMENT_CRON_REAP_MAX_BATCHES,
+  reapAttachments,
+  type AttachmentReapSummary,
+} from "./mutations";
 
 export type AttachmentCleanupSummary = {
   reaped: AttachmentReapSummary;
@@ -46,7 +51,13 @@ export async function runAttachmentCleanup(
   const listObjects = deps.listObjects ?? listStoredObjects;
   const deleteObject = deps.deleteObject ?? deleteStoredObject;
 
-  const reaped = await reapAttachments({ deleteObject });
+  const reaped = await reapAttachments(
+    { deleteObject },
+    {
+      limit: ATTACHMENT_CRON_REAP_LIMIT,
+      maxBatches: ATTACHMENT_CRON_REAP_MAX_BATCHES,
+    },
+  );
   const listed = await listObjects();
   const paths = Array.from(
     new Set(listed.map((item) => item.path).filter(Boolean)),
