@@ -8,7 +8,7 @@ import { z } from "zod";
 // timestamp (NotificationDto.cursorCreatedAt), not the millisecond display ISO.
 export const notificationCursorSchema = z.object({
   createdAt: z.iso.datetime(),
-  id: z.uuid(),
+  id: z.guid(),
 });
 
 export type NotificationCursor = z.infer<typeof notificationCursorSchema>;
@@ -22,4 +22,4 @@ export type ListNotificationsInput = z.infer<
   typeof listNotificationsInputSchema
 >;
 
-export const notificationIdSchema = z.uuid();
+export const notificationIdSchema = z.guid();
