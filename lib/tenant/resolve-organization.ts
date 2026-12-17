@@ -77,8 +77,10 @@ export async function resolveOrganizationForClaims(
   };
 }
 
-// Memoised per request for the layout's presentation read only. Pages
-// re-verify independently through resolveOrganizationForClaims (ADR-0015).
+// Memoised per request for presentation reads only (the layout shell and
+// pages such as the tickets queue that reuse it). Feature queries and
+// mutations still re-verify membership and capability independently under RLS
+// (ADR-0015).
 export const resolveOrganization = cache(
   async (slug: string): Promise<ResolvedOrganization | null> => {
     return resolveOrganizationForClaims(await getVerifiedClaims(), slug);
