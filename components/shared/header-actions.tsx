@@ -90,6 +90,12 @@ export function HeaderActions({
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
       <DropdownMenuItem
+        render={<Link href="/account" />}
+        className="pointer-coarse:h-11"
+      >
+        Profile and account
+      </DropdownMenuItem>
+      <DropdownMenuItem
         render={<Link href="/organisations?create=1" />}
         className="pointer-coarse:h-11"
       >

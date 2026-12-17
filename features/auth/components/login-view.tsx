@@ -5,12 +5,14 @@ import {
   InlineNotice,
   type InlineNoticeTone,
 } from "@/components/shared/inline-notice";
+import { ACCOUNT_DELETED_LOGIN_REASON } from "../../account/domain";
 
 const LOGIN_REASONS = [
   "provider-error",
   "session-expired",
   "rate-limited",
   "cancelled",
+  ACCOUNT_DELETED_LOGIN_REASON,
 ] as const;
 
 export type LoginReason = (typeof LOGIN_REASONS)[number];
@@ -45,6 +47,12 @@ const REASON_COPY: Record<LoginReason, ReasonCopy> = {
     tone: "warning",
     title: "Sign-in was cancelled.",
     body: "Nothing was saved. Continue with Google when you are ready.",
+    action: "Continue with Google",
+  },
+  [ACCOUNT_DELETED_LOGIN_REASON]: {
+    tone: "success",
+    title: "Account deleted",
+    body: "You have been signed out. Your history stays with your tickets, shown as Deleted User.",
     action: "Continue with Google",
   },
 };
