@@ -34,6 +34,7 @@ jobs:
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm lint
+      - run: pnpm run build
       - run: mkdir -p test-reports
       - run: pnpm test:unit
 
