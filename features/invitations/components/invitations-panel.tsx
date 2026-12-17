@@ -30,7 +30,6 @@ import {
 } from "../actions";
 import type { InvitationRole } from "../schemas";
 import { RevokeInvitationDialog } from "./revoke-invitation-dialog";
-import { InvitationRevokedNotice } from "./revoke-invitation-notice";
 
 export type IssuedInvitationLink = {
   kind: "created" | "resent";
@@ -52,6 +51,7 @@ type RevokeInvitation = {
 
 type InvitationsPanelContextValue = {
   issued: IssuedInvitationLink | null;
+  revokeSuccess: string | null;
   requestResend: (invitation: ResendInvitation) => void;
   showIssuedLink: (result: IssuedInvitationLink) => void;
   requestRevoke: (invitation: RevokeInvitation) => void;
@@ -96,6 +96,7 @@ export function InvitationsPanel({
   const [revoking, startRevokeTransition] = useTransition();
 
   const showIssuedLink = useCallback((result: IssuedInvitationLink) => {
+    setRevokeSuccess(null);
     setIssued(result);
   }, []);
 
@@ -178,17 +179,18 @@ export function InvitationsPanel({
   }
 
   const contextValue = useMemo(
-    () => ({ issued, requestResend, showIssuedLink, requestRevoke }),
-    [issued, requestResend, showIssuedLink, requestRevoke],
+    () => ({
+      issued,
+      revokeSuccess,
+      requestResend,
+      showIssuedLink,
+      requestRevoke,
+    }),
+    [issued, revokeSuccess, requestResend, showIssuedLink, requestRevoke],
   );
 
   return (
     <InvitationsPanelContext.Provider value={contextValue}>
-      {revokeSuccess ? (
-        <div className="mb-6">
-          <InvitationRevokedNotice email={revokeSuccess} />
-        </div>
-      ) : null}
       {children}
 
       <AlertDialog open={resendTarget !== null} onOpenChange={handleOpenChange}>
@@ -230,12 +232,13 @@ export function InvitationsPanel({
   );
 }
 
-// The one-time link region. It renders only while this page instance still
+// The one-time link panel. It renders only while this page instance still
 // holds the issued result; a reload returns to the list with no link.
-export function InvitationLinkNotice() {
-  const { issued } = useInvitationsPanel();
-  if (!issued) return null;
-
+export function InvitationLinkCard({
+  issued,
+}: {
+  issued: IssuedInvitationLink;
+}) {
   const created = issued.kind === "created";
 
   return (
@@ -249,9 +252,11 @@ export function InvitationLinkNotice() {
       >
         {created
           ? "Copy this link now. It is shown once and cannot be retrieved."
-          : "Copy the new link now. The previous link no longer works."}{" "}
-        Invitation for {issued.email} as {ROLE_LABELS[issued.role]}.
+          : "Copy the new link now. The previous link no longer works."}
       </InlineNotice>
+      <p className="text-base leading-[1.65] break-words text-foreground">
+        Invitation for {issued.email} as {ROLE_LABELS[issued.role]}.
+      </p>
       <CopyField label="Invitation link" value={issued.link} />
     </div>
   );

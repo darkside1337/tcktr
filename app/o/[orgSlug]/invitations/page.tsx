@@ -82,7 +82,7 @@ async function InvitationList({
 
   if (invitations.length === 0) {
     return (
-      <Empty className="border-0 bg-transparent px-4 py-16">
+      <Empty className="border-0 bg-transparent px-4 py-[58px]">
         <EmptyHeader className="max-w-md">
           <EmptyTitle className="text-[22px] leading-[30px]">
             No invitations yet
@@ -107,7 +107,7 @@ async function InvitationList({
   return (
     <ul
       aria-labelledby="invitations-heading"
-      className="m-0 min-h-0 list-none p-0"
+      className="m-0 flex min-h-0 list-none flex-col gap-2 p-0 min-[900px]:block"
     >
       {invitations.map((invitation) => (
         <InvitationRow key={invitation.id} invitation={invitation} />
@@ -195,12 +195,13 @@ export default async function InvitationsPage({
           aria-labelledby="invitations-heading"
           data-invitations-list
           style={ADMIN_GRID_VARIABLE}
-          className="mt-6 flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card"
+          className="mt-6 flex min-h-0 flex-col min-[900px]:overflow-hidden min-[900px]:rounded-xl min-[900px]:border min-[900px]:border-border min-[900px]:bg-card"
         >
           <h2 id="invitations-heading" className="sr-only">
             Invitations
           </h2>
           <div
+            data-admin-header
             style={ADMIN_GRID}
             className="hidden h-10 items-center gap-4 border-b border-border bg-surface-container px-4 text-[13px] leading-5 font-semibold text-muted-foreground min-[900px]:grid"
           >

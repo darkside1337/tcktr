@@ -86,36 +86,26 @@ async function MembersList({
 
   if (page.members.length === 0) {
     return (
-      <>
-        <MembersEmpty
-          clearFiltersHref={
-            hasMemberListFilters(filters)
-              ? buildMemberListHref(
-                  organizationSlug,
-                  parseMemberListSearchParams(undefined),
-                )
-              : undefined
-          }
-        />
-        <QueuePagination
-          total={0}
-          page={page.page}
-          pageCount={page.pageCount}
-          pageSize={MEMBER_PAGE_SIZE}
-          noun="members"
-          hrefForPage={(target) =>
-            buildMemberListHref(organizationSlug, { ...filters, page: target })
-          }
-        />
-      </>
+      <MembersEmpty
+        clearFiltersHref={
+          hasMemberListFilters(filters)
+            ? buildMemberListHref(
+                organizationSlug,
+                parseMemberListSearchParams(undefined),
+              )
+            : undefined
+        }
+      />
     );
   }
+
+  const showPagination = page.total > 0 && page.pageCount > 1;
 
   return (
     <>
       <ul
         aria-labelledby="members-heading"
-        className="m-0 min-h-0 list-none p-0"
+        className="m-0 flex min-h-0 list-none flex-col gap-2 p-0 min-[900px]:block"
       >
         {page.members.map((member) => (
           <MemberRow
@@ -125,16 +115,18 @@ async function MembersList({
           />
         ))}
       </ul>
-      <QueuePagination
-        total={page.total}
-        page={page.page}
-        pageCount={page.pageCount}
-        pageSize={MEMBER_PAGE_SIZE}
-        noun="members"
-        hrefForPage={(target) =>
-          buildMemberListHref(organizationSlug, { ...filters, page: target })
-        }
-      />
+      {showPagination ? (
+        <QueuePagination
+          total={page.total}
+          page={page.page}
+          pageCount={page.pageCount}
+          pageSize={MEMBER_PAGE_SIZE}
+          noun="members"
+          hrefForPage={(target) =>
+            buildMemberListHref(organizationSlug, { ...filters, page: target })
+          }
+        />
+      ) : null}
     </>
   );
 }
@@ -212,31 +204,31 @@ export default async function MembersPage({
               <Link
                 href={`/o/${organization.slug}/invitations`}
                 className={buttonVariants({
-                  className: "max-md:w-full [@media(pointer:coarse)]:h-11",
+                  className: "[@media(pointer:coarse)]:h-11",
                 })}
               >
                 Invite member
               </Link>
             ) : undefined
           }
-          className="mb-6 md:mb-8"
+          compactAction
+          className="mb-6"
         />
+
+        <MemberNotices />
+        <MemberToolbar organizationSlug={organization.slug} filters={filters} />
 
         <section
           aria-labelledby="members-heading"
           data-members-list
           style={ADMIN_GRID_VARIABLE}
-          className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card"
+          className="flex min-h-0 flex-col min-[900px]:overflow-hidden min-[900px]:rounded-xl min-[900px]:border min-[900px]:border-border min-[900px]:bg-card"
         >
           <h2 id="members-heading" className="sr-only">
             Members
           </h2>
-          <MemberToolbar
-            organizationSlug={organization.slug}
-            filters={filters}
-          />
-          <MemberNotices />
           <div
+            data-admin-header
             style={ADMIN_GRID}
             className="hidden h-10 items-center gap-4 border-b border-border bg-surface-container px-4 text-[13px] leading-5 font-semibold text-muted-foreground min-[900px]:grid"
           >

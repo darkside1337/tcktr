@@ -167,9 +167,9 @@ export function MemberToolbar({
       method="get"
       action={`/o/${organizationSlug}/members`}
       onSubmit={handleSubmit}
-      className="flex items-center gap-2 border-b border-border p-4"
+      className="mb-4 flex w-full items-center gap-2"
     >
-      <div className="relative flex min-w-0 flex-1 items-center md:w-64 md:flex-none">
+      <div className="relative flex min-w-0 flex-1 items-center md:w-80 md:flex-none">
         <Search
           aria-hidden="true"
           className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
@@ -179,7 +179,7 @@ export function MemberToolbar({
           type="search"
           name="q"
           aria-label="Search members"
-          placeholder="Search by name"
+          placeholder="Search members"
           defaultValue={filters.q ?? ""}
           className="h-9 w-full min-w-0 rounded-md border border-input bg-card py-1 pr-3 pl-9 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
         />
