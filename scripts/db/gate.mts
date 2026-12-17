@@ -166,6 +166,7 @@ const expectedIndexes = [
   "message_attachments_storage_path_key",
   "messages_idempotency_idx",
   "messages_organization_id_id_key",
+  "messages_organization_id_ticket_id_created_at_id_idx",
   "messages_organization_id_ticket_id_created_at_idx",
   "messages_pkey",
   "notifications_organization_id_ticket_id_idx",

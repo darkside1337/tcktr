@@ -251,6 +251,12 @@ export const messages = pgTable(
     uniqueIndex("messages_idempotency_idx")
       .on(t.organizationId, t.ticketId, t.authorUserId, t.idempotencyKey)
       .where(sql`${t.idempotencyKey} is not null`),
+    index("messages_organization_id_ticket_id_created_at_id_idx").on(
+      t.organizationId,
+      t.ticketId,
+      t.createdAt,
+      t.id,
+    ),
     index("messages_organization_id_ticket_id_created_at_idx").on(
       t.organizationId,
       t.ticketId,

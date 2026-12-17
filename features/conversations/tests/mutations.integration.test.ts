@@ -438,11 +438,13 @@ describe("createReply by staff", () => {
     expect(new Date(state.updated_at).toISOString()).toBe(SEEDED_UPDATED_AT);
     expect(await auditRowsFor(workspace.openTicketId)).toHaveLength(0);
 
-    const customerThread = await listThreadMessages(
-      claimsFor(workspace.customerAId),
-      workspace.organizationId,
-      workspace.openTicketId,
-    );
+    const customerThread = (
+      await listThreadMessages(
+        claimsFor(workspace.customerAId),
+        workspace.organizationId,
+        workspace.openTicketId,
+      )
+    ).messages;
     expect(customerThread.map((message) => message.body)).not.toContain(
       "Only staff can see this",
     );
@@ -790,11 +792,13 @@ describe("createReply idempotency and ordering", () => {
       replyInput({ body: "Latest reply" }),
     );
 
-    const thread = await listThreadMessages(
-      claimsFor(workspace.ownerId),
-      workspace.organizationId,
-      workspace.openTicketId,
-    );
+    const thread = (
+      await listThreadMessages(
+        claimsFor(workspace.ownerId),
+        workspace.organizationId,
+        workspace.openTicketId,
+      )
+    ).messages;
 
     const [firstTie, secondTie] = [tieEarly, tieLate].sort();
     const bodyFor = (id: string) => (id === tieEarly ? "Tie A" : "Tie B");

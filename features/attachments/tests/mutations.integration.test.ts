@@ -1419,11 +1419,9 @@ describe("message binding and attachment reads", () => {
       },
     ]);
 
-    const thread = await listPublicMessages(
-      claimsFor(ws.customerAId),
-      ws.orgId,
-      created.id,
-    );
+    const thread = (
+      await listPublicMessages(claimsFor(ws.customerAId), ws.orgId, created.id)
+    ).messages;
     expect(thread[0]?.id).toBeTruthy();
     const bound = await attachmentRow(firstId);
     expect(bound?.status).toBe("available");
@@ -1612,11 +1610,9 @@ describe("message binding and attachment reads", () => {
       },
     );
 
-    const customerPublic = await listPublicMessages(
-      claimsFor(ws.customerAId),
-      ws.orgId,
-      ws.ticketId,
-    );
+    const customerPublic = (
+      await listPublicMessages(claimsFor(ws.customerAId), ws.orgId, ws.ticketId)
+    ).messages;
     const publicMessage = customerPublic.find(
       (message) => message.id === ws.publicMessageId,
     );
@@ -1632,11 +1628,9 @@ describe("message binding and attachment reads", () => {
       internalAttachment,
     );
 
-    const staffThread = await listThreadMessages(
-      claimsFor(ws.agentId),
-      ws.orgId,
-      ws.ticketId,
-    );
+    const staffThread = (
+      await listThreadMessages(claimsFor(ws.agentId), ws.orgId, ws.ticketId)
+    ).messages;
     expect(
       staffThread.find((m) => m.id === ws.publicMessageId)?.attachments[0]?.id,
     ).toBe(publicAttachment);
@@ -1649,11 +1643,9 @@ describe("message binding and attachment reads", () => {
       sizeBytes: 15,
     });
 
-    const customerThread = await listThreadMessages(
-      claimsFor(ws.customerAId),
-      ws.orgId,
-      ws.ticketId,
-    );
+    const customerThread = (
+      await listThreadMessages(claimsFor(ws.customerAId), ws.orgId, ws.ticketId)
+    ).messages;
     expect(customerThread.map((m) => m.id)).not.toContain(ws.internalMessageId);
     expect(
       customerThread.flatMap((m) => m.attachments.map((a) => a.id)),

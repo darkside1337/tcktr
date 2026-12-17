@@ -196,12 +196,15 @@ describe("getTicketDetail", () => {
   });
 
   it("returns only public messages, in order, with a deleted author mapped", async () => {
-    const messages = await listPublicMessages(
+    const page = await listPublicMessages(
       claimsFor(ids.customerA),
       ids.orgA,
       ids.ticketOwn,
     );
+    const messages = page.messages;
 
+    expect(page.hasMore).toBe(false);
+    expect(page.nextCursor).toBeNull();
     expect(messages).toEqual([
       {
         id: ids.messagePublic,
@@ -224,21 +227,24 @@ describe("getTicketDetail", () => {
   });
 
   it("returns no messages for another customer's ticket, another organisation or without a session", async () => {
+    const empty = { messages: [], hasMore: false, nextCursor: null };
     expect(
       await listPublicMessages(
         claimsFor(ids.customerA),
         ids.orgA,
         ids.ticketOtherCustomer,
       ),
-    ).toEqual([]);
+    ).toEqual(empty);
     expect(
       await listPublicMessages(
         claimsFor(ids.customerA),
         ids.orgA,
         ids.ticketOtherOrganization,
       ),
-    ).toEqual([]);
-    expect(await listPublicMessages(null, ids.orgA, ids.ticketOwn)).toEqual([]);
+    ).toEqual(empty);
+    expect(await listPublicMessages(null, ids.orgA, ids.ticketOwn)).toEqual(
+      empty,
+    );
   });
 });
 

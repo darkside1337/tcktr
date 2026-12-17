@@ -164,12 +164,15 @@ afterAll(async () => {
 
 describe("listPublicMessages", () => {
   it("returns only public messages in created_at, id order", async () => {
-    const messages = await listPublicMessages(
+    const page = await listPublicMessages(
       claimsFor(ids.customerA),
       ids.orgA,
       ids.ticketA,
     );
+    const messages = page.messages;
 
+    expect(page.hasMore).toBe(false);
+    expect(page.nextCursor).toBeNull();
     expect(messages.map((message) => message.body)).toEqual([
       "First",
       "Second A",
@@ -188,39 +191,47 @@ describe("listPublicMessages", () => {
   });
 
   it("never returns an internal note", async () => {
-    const messages = await listPublicMessages(
+    const page = await listPublicMessages(
       claimsFor(ids.customerA),
       ids.orgA,
       ids.ticketA,
     );
 
-    expect(messages.map((message) => message.body)).not.toContain(
+    expect(page.messages.map((message) => message.body)).not.toContain(
       "Internal note",
     );
   });
 
   it("keeps another organisation's thread invisible", async () => {
+    const empty = { messages: [], hasMore: false, nextCursor: null };
     expect(
       await listPublicMessages(claimsFor(ids.customerA), ids.orgA, ids.ticketB),
-    ).toEqual([]);
+    ).toEqual(empty);
     expect(
       await listPublicMessages(claimsFor(ids.customerB), ids.orgB, ids.ticketA),
-    ).toEqual([]);
+    ).toEqual(empty);
   });
 
   it("returns nothing without a session", async () => {
-    expect(await listPublicMessages(null, ids.orgA, ids.ticketA)).toEqual([]);
+    expect(await listPublicMessages(null, ids.orgA, ids.ticketA)).toEqual({
+      messages: [],
+      hasMore: false,
+      nextCursor: null,
+    });
   });
 });
 
 describe("listThreadMessages", () => {
   it("returns public replies and internal notes to staff in created_at, id order", async () => {
-    const messages = await listThreadMessages(
+    const page = await listThreadMessages(
       claimsFor(ids.staffA),
       ids.orgA,
       ids.ticketA,
     );
+    const messages = page.messages;
 
+    expect(page.hasMore).toBe(false);
+    expect(page.nextCursor).toBeNull();
     expect(messages.map((message) => message.body)).toEqual([
       "First",
       "Second A",
@@ -245,11 +256,12 @@ describe("listThreadMessages", () => {
   });
 
   it("returns only the public rows to a customer", async () => {
-    const messages = await listThreadMessages(
+    const page = await listThreadMessages(
       claimsFor(ids.customerA),
       ids.orgA,
       ids.ticketA,
     );
+    const messages = page.messages;
 
     expect(messages.map((message) => message.body)).toEqual([
       "First",
@@ -263,31 +275,38 @@ describe("listThreadMessages", () => {
   });
 
   it("keeps another organisation's thread and a missing session empty", async () => {
+    const empty = { messages: [], hasMore: false, nextCursor: null };
     expect(
       await listThreadMessages(claimsFor(ids.staffA), ids.orgA, ids.ticketB),
-    ).toEqual([]);
+    ).toEqual(empty);
     expect(
       await listThreadMessages(claimsFor(ids.customerB), ids.orgB, ids.ticketA),
-    ).toEqual([]);
-    expect(await listThreadMessages(null, ids.orgA, ids.ticketA)).toEqual([]);
+    ).toEqual(empty);
+    expect(await listThreadMessages(null, ids.orgA, ids.ticketA)).toEqual(
+      empty,
+    );
   });
 
   it("keeps a deleted author without a membership row as Deleted User", async () => {
-    const messages = await listThreadMessages(
+    const page = await listThreadMessages(
       claimsFor(ids.staffA),
       ids.orgA,
       ids.ticketDeletedAuthor,
     );
 
-    expect(messages).toEqual([
-      {
-        id: ids.messageDeletedAuthor,
-        body: "Author gone",
-        createdAt: "2026-12-05T10:00:05.000Z",
-        visibility: "public",
-        author: { displayName: "Deleted User", isDeleted: true },
-        attachments: [],
-      },
-    ]);
+    expect(page).toEqual({
+      messages: [
+        {
+          id: ids.messageDeletedAuthor,
+          body: "Author gone",
+          createdAt: "2026-12-05T10:00:05.000Z",
+          visibility: "public",
+          author: { displayName: "Deleted User", isDeleted: true },
+          attachments: [],
+        },
+      ],
+      hasMore: false,
+      nextCursor: null,
+    });
   });
 });

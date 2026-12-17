@@ -82,31 +82,42 @@ type MessageAttachmentRow = {
   size_bytes: string | number;
 };
 
-// One query per ticket or message set; available rows only, ordered
-// created_at then id, with no storage_path ever selected.
+export const ATTACHMENT_MESSAGE_ID_CHUNK_SIZE = 50;
+
+// Bounded chunks keep the placeholder list and per-statement work small.
+// Available rows only, ordered created_at then id, with no storage_path ever
+// selected.
 export async function getMessageAttachmentSummaries(
   tx: DbTransaction,
   organizationId: string,
   messageIds: readonly string[],
 ): Promise<Map<string, AttachmentSummary[]>> {
   const grouped = new Map<string, AttachmentSummary[]>();
-  if (messageIds.length === 0) {
-    return grouped;
-  }
-  const ids = uuidList(messageIds);
-  const rows = await tx.execute<MessageAttachmentRow>(
-    sql`select id, message_id, original_filename, content_type, size_bytes
-          from public.message_attachments
-         where organization_id = ${organizationId}::uuid
-           and message_id in (${ids})
-           and status = 'available'
-         order by created_at asc, id asc`,
-    "objects",
-  );
-  for (const row of rows) {
-    const list = grouped.get(row.message_id) ?? [];
-    list.push(toAttachmentSummary(row));
-    grouped.set(row.message_id, list);
+  const uniqueIds = [...new Set(messageIds)];
+  for (
+    let start = 0;
+    start < uniqueIds.length;
+    start += ATTACHMENT_MESSAGE_ID_CHUNK_SIZE
+  ) {
+    const chunk = uniqueIds.slice(
+      start,
+      start + ATTACHMENT_MESSAGE_ID_CHUNK_SIZE,
+    );
+    const ids = uuidList(chunk);
+    const rows = await tx.execute<MessageAttachmentRow>(
+      sql`select id, message_id, original_filename, content_type, size_bytes
+            from public.message_attachments
+           where organization_id = ${organizationId}::uuid
+             and message_id in (${ids})
+             and status = 'available'
+           order by created_at asc, id asc`,
+      "objects",
+    );
+    for (const row of rows) {
+      const list = grouped.get(row.message_id) ?? [];
+      list.push(toAttachmentSummary(row));
+      grouped.set(row.message_id, list);
+    }
   }
   return grouped;
 }

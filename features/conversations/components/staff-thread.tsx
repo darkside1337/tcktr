@@ -1,0 +1,96 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { InlineNotice } from "../../../components/shared/inline-notice";
+import { useThreadPagination } from "./use-thread-pagination";
+import type { ThreadMessage } from "../queries";
+import { MessageEntry } from "./message-entry";
+
+// Staff thread stream: newest page server-rendered, older pages fetched with
+// the same opaque keyset cursor. Internal notes stay in the stream under RLS.
+export function StaffThread({
+  orgSlug,
+  ticketId,
+  messages: initialMessages,
+  hasMore: initialHasMore,
+  nextCursor: initialNextCursor,
+}: {
+  orgSlug: string;
+  ticketId: string;
+  messages: readonly ThreadMessage[];
+  hasMore: boolean;
+  nextCursor: string | null;
+}) {
+  const {
+    messages,
+    hasMore,
+    pending,
+    error,
+    announcement,
+    listRef,
+    captureScroll,
+    loadEarlier,
+  } = useThreadPagination<ThreadMessage>({
+    orgSlug,
+    ticketId,
+    initialMessages,
+    initialHasMore,
+    initialNextCursor,
+  });
+  const controlWasShown = useRef(hasMore);
+
+  useEffect(() => {
+    if (controlWasShown.current && !hasMore) {
+      listRef.current
+        ?.querySelector<HTMLElement>("[data-message-entry]")
+        ?.focus();
+    }
+    controlWasShown.current = hasMore;
+  }, [hasMore, listRef]);
+
+  return (
+    <>
+      {error ? (
+        <div className="shrink-0 px-4 pt-3 md:px-6">
+          <InlineNotice tone="error" title={error} />
+        </div>
+      ) : null}
+      {hasMore ? (
+        <div className="shrink-0 px-4 pt-3 md:px-6">
+          <button
+            type="button"
+            data-load-earlier-messages
+            aria-controls="staff-thread-list"
+            aria-busy={pending}
+            disabled={pending}
+            onClick={() => {
+              captureScroll();
+              loadEarlier();
+            }}
+            className="inline-flex h-11 items-center rounded-md text-[13px] leading-5 font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
+          >
+            Load earlier messages
+          </button>
+        </div>
+      ) : null}
+      <p
+        role="status"
+        aria-live="polite"
+        data-thread-status
+        className="sr-only"
+      >
+        {announcement}
+      </p>
+      <ul
+        ref={listRef}
+        id="staff-thread-list"
+        data-staff-thread
+        className="m-0 flex min-h-0 flex-1 list-none flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3 md:gap-6 md:px-6 md:py-4"
+      >
+        {messages.map((message) => (
+          <MessageEntry key={message.id} message={message} />
+        ))}
+      </ul>
+    </>
+  );
+}

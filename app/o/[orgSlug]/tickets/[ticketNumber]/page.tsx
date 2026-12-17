@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireTicketPage } from "../require-ticket-page";
-import { MessageEntry } from "../../../../../features/conversations/components/message-entry";
 import { ReplyComposerLive } from "../../../../../features/conversations/components/reply-composer-live";
+import { StaffThread } from "../../../../../features/conversations/components/staff-thread";
 import { StaffClosedNoticeLive } from "../../../../../features/conversations/components/staff-closed-notice-live";
 import { StaffTicketFailure } from "../../../../../features/conversations/components/staff-ticket-failure";
 import { StatusActionLive } from "../../../../../features/conversations/components/status-action-live";
@@ -18,6 +18,7 @@ import {
   listThreadMessages,
   type PublicMessage,
   type ThreadMessage,
+  type ThreadPage,
 } from "../../../../../features/conversations/queries";
 import { BackToRequests } from "../../../../../features/tickets/components/back-to-requests";
 import { CustomerThread } from "../../../../../features/tickets/components/customer-thread";
@@ -65,6 +66,8 @@ function CustomerTicketDetail({
   organizationName,
   detail,
   messages,
+  hasMore,
+  nextCursor,
   initialIdempotencyKey,
   reviewHref,
 }: {
@@ -72,6 +75,8 @@ function CustomerTicketDetail({
   organizationName: string;
   detail: TicketDetail;
   messages: PublicMessage[];
+  hasMore: boolean;
+  nextCursor: string | null;
   initialIdempotencyKey: string;
   reviewHref: string;
 }) {
@@ -94,7 +99,13 @@ function CustomerTicketDetail({
         aria-label="Conversation"
         className="flex min-h-0 flex-1 flex-col px-4 pt-2 md:px-0 md:pt-3"
       >
-        <CustomerThread messages={messages} />
+        <CustomerThread
+          orgSlug={organizationSlug}
+          ticketId={detail.id}
+          messages={messages}
+          hasMore={hasMore}
+          nextCursor={nextCursor}
+        />
       </section>
 
       <div className="shrink-0 bg-background pt-3">
@@ -130,6 +141,8 @@ function StaffTicketDetailView({
   organizationSlug,
   detail,
   messages,
+  hasMore,
+  nextCursor,
   backHref,
   initialIdempotencyKey,
   reviewHref,
@@ -138,15 +151,19 @@ function StaffTicketDetailView({
   organizationSlug: string;
   detail: StaffTicketDetail;
   messages: ThreadMessage[];
+  hasMore: boolean;
+  nextCursor: string | null;
   backHref: string;
   initialIdempotencyKey: string;
   reviewHref: string;
   assignment: AssignmentProps;
 }) {
-  // The rail and sheet Attachments sections list every available message
-  // attachment in thread order. Staff-only surface: internal-note files
-  // are included here and never reach the customer page, which receives
-  // only its public messages. Ticket history stays absent until S-10.
+  // The rail and sheet Attachments sections list available attachments from
+  // the loaded thread pages in thread order; older pages add their attachments
+  // to the stream but not to this server-rendered rail. Staff-only surface:
+  // internal-note files are included here and never reach the customer page,
+  // which receives only its public messages. Ticket history stays absent
+  // until S-10.
   const ticketAttachments = messages.flatMap((message) => message.attachments);
 
   // Bounded-height column scoped to this route (see CustomerTicketDetail):
@@ -198,14 +215,13 @@ function StaffTicketDetailView({
               </h2>
             </div>
 
-            <ul
-              data-staff-thread
-              className="m-0 flex min-h-0 flex-1 list-none flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3 md:gap-6 md:px-6 md:py-4"
-            >
-              {messages.map((message) => (
-                <MessageEntry key={message.id} message={message} />
-              ))}
-            </ul>
+            <StaffThread
+              orgSlug={organizationSlug}
+              ticketId={detail.id}
+              messages={messages}
+              hasMore={hasMore}
+              nextCursor={nextCursor}
+            />
 
             <StaffClosedNoticeLive
               closed={detail.status === "closed"}
@@ -276,9 +292,9 @@ export default async function TicketDetailPage({
       notFound();
     }
 
-    let messages: PublicMessage[];
+    let page: ThreadPage<PublicMessage>;
     try {
-      messages = await listPublicMessages(claims, organization.id, detail.id);
+      page = await listPublicMessages(claims, organization.id, detail.id);
     } catch {
       return <RequestDetailFailure retryHref={customerRetryHref} />;
     }
@@ -288,7 +304,9 @@ export default async function TicketDetailPage({
         organizationSlug={organization.slug}
         organizationName={organization.name}
         detail={detail}
-        messages={messages}
+        messages={page.messages}
+        hasMore={page.hasMore}
+        nextCursor={page.nextCursor}
         initialIdempotencyKey={replyIdempotencyKey}
         reviewHref={customerRetryHref}
       />
@@ -310,12 +328,13 @@ export default async function TicketDetailPage({
     notFound();
   }
 
-  let messages: ThreadMessage[];
+  let page: ThreadPage<ThreadMessage>;
   try {
-    messages = await listThreadMessages(claims, organization.id, detail.id);
+    page = await listThreadMessages(claims, organization.id, detail.id);
   } catch {
     return <StaffTicketFailure retryHref={retryHref} />;
   }
+  const messages = page.messages;
 
   // A failed staff list must not break the page or mislabel the current
   // assignee: the control falls back to the value the ticket already has.
@@ -332,6 +351,8 @@ export default async function TicketDetailPage({
       organizationSlug={organization.slug}
       detail={detail}
       messages={messages}
+      hasMore={page.hasMore}
+      nextCursor={page.nextCursor}
       backHref={queueBackHref(organization.slug, from)}
       initialIdempotencyKey={replyIdempotencyKey}
       reviewHref={retryHref}
