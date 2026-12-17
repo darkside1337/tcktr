@@ -25,6 +25,7 @@ import {
   createInvitationInputSchema,
   organizationIdSchema,
   regenerateInvitationInputSchema,
+  revokeInvitationInputSchema,
   type AcceptInvitationInput,
   type CreateInvitationInput,
   type InvitationRole,
@@ -50,6 +51,12 @@ export type AcceptedInvitation = {
   role: InvitationRole;
   membershipId: string;
   reactivated: boolean;
+};
+
+export type RevokedInvitation = {
+  invitationId: string;
+  email: string;
+  role: InvitationRole;
 };
 
 type PostgresFailure = { code?: string; message: string };
@@ -151,7 +158,8 @@ type InvitationAuditEvent = {
   organizationId: string;
   actorUserId: string;
   invitationId: string;
-  eventType: "invitation.created" | "invitation.regenerated";
+  eventType:
+    "invitation.created" | "invitation.regenerated" | "invitation.revoked";
   payload: Record<string, string>;
 };
 
@@ -366,6 +374,83 @@ export async function regenerateInvitation(
   } catch (error) {
     mapWriteFailure(error);
   }
+}
+
+export async function revokeInvitation(
+  verifiedClaims: VerifiedClaims | null,
+  organizationId: string,
+  invitationId: string,
+): Promise<RevokedInvitation> {
+  if (!verifiedClaims) {
+    throw new UnauthenticatedError();
+  }
+
+  const target = parseOrThrow(
+    revokeInvitationInputSchema,
+    { organizationId, invitationId },
+    "Invalid invitation",
+  );
+
+  return withUserTransaction(verifiedClaims, async (tx) => {
+    const userId = await currentUserId(tx);
+    await requireAdministrator(tx, target.organizationId);
+
+    const existing = await tx.execute<{
+      id: string;
+      email: string;
+      role: string;
+      accepted_at: Date | null;
+      revoked_at: Date | null;
+      expired: boolean;
+    }>(
+      sql`select id, email, role, accepted_at, revoked_at,
+                 (expires_at <= now()) as expired
+            from public.invitations
+           where id = ${target.invitationId}::uuid
+             and organization_id = ${target.organizationId}::uuid
+           for update`,
+      "objects",
+    );
+    const previous = existing[0];
+    if (!previous) {
+      throw new NotFoundError();
+    }
+    if (
+      previous.accepted_at !== null ||
+      previous.revoked_at !== null ||
+      previous.expired
+    ) {
+      throw new ConflictError("invitation");
+    }
+
+    const updated = await tx.execute<{ id: string }>(
+      sql`update public.invitations
+             set revoked_at = now()
+           where id = ${previous.id}::uuid
+             and organization_id = ${target.organizationId}::uuid
+             and accepted_at is null
+             and revoked_at is null
+           returning id`,
+      "objects",
+    );
+    if (!updated[0]) {
+      throw new ConflictError("invitation");
+    }
+
+    await recordInvitationAudit(tx, {
+      organizationId: target.organizationId,
+      actorUserId: userId,
+      invitationId: previous.id,
+      eventType: "invitation.revoked",
+      payload: { email: previous.email, role: previous.role },
+    });
+
+    return {
+      invitationId: previous.id,
+      email: previous.email,
+      role: previous.role as InvitationRole,
+    };
+  });
 }
 
 type AcceptRow = {

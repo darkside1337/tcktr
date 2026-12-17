@@ -635,11 +635,22 @@ describe("private.accept_invitation membership matrix", () => {
       membership: { role: "agent", status: "active" },
     });
     await seedAssignedTicket(seeded.organizationId, seeded.user.id, "open");
-    await postgres.query(
-      `update public.memberships set status = 'removed'
-        where organization_id = $1 and user_id = $2`,
-      [seeded.organizationId, seeded.user.id],
-    );
+    // P-23 normally unassigns an open ticket when the membership leaves active
+    // status; this stale-state fixture disables triggers for that update so
+    // P-3's defensive removed-with-assigned-tickets guard stays reachable.
+    await postgres.query("begin");
+    try {
+      await postgres.query("set local session_replication_role = replica");
+      await postgres.query(
+        `update public.memberships set status = 'removed'
+          where organization_id = $1 and user_id = $2`,
+        [seeded.organizationId, seeded.user.id],
+      );
+      await postgres.query("commit");
+    } catch (error) {
+      await postgres.query("rollback").catch(() => undefined);
+      throw error;
+    }
     const membershipsBefore = await membershipRows(
       seeded.organizationId,
       seeded.user.id,

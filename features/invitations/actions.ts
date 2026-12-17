@@ -22,6 +22,7 @@ import {
   acceptInvitation,
   createInvitation,
   regenerateInvitation,
+  revokeInvitation,
 } from "./mutations";
 import {
   acceptInvitationInputSchema,
@@ -29,6 +30,7 @@ import {
   fieldErrorsFromIssues,
   organizationIdSchema,
   regenerateInvitationInputSchema,
+  revokeInvitationInputSchema,
   type InvitationFieldErrors,
   type InvitationRole,
 } from "./schemas";
@@ -49,6 +51,10 @@ const INVITATION_ADMIN_NOTICE =
   "Only owners and admins can manage invitations.";
 const ACCEPT_UNKNOWN_NOTICE =
   "The invitation could not be accepted. Nothing was changed. Try again.";
+const REVOKE_UNKNOWN_NOTICE =
+  "The invitation could not be revoked. Nothing was changed. Try again.";
+const REVOKE_CONFLICT_NOTICE =
+  "That invitation can no longer be revoked. Reload the page and try again.";
 const SIGN_IN_HREF = "/login?reason=session-expired";
 const INVITATIONS_PATH = "/o/[orgSlug]/invitations";
 
@@ -111,6 +117,22 @@ export type RegenerateInvitationActionState =
       code: RegenerateInvitationActionErrorCode;
       notice: string;
       values: RegenerateInvitationFormValues;
+    };
+
+export type RevokeInvitationActionState =
+  | { status: "idle" }
+  | { status: "success"; email: string }
+  | {
+      status: "error";
+      code:
+        | "validation"
+        | "unauthenticated"
+        | "forbidden"
+        | "not-found"
+        | "conflict"
+        | "unknown";
+      notice: string;
+      values: { organizationId: string; invitationId: string };
     };
 
 export type AcceptInvitationActionErrorCode =
@@ -421,6 +443,75 @@ export async function regenerateInvitationAction(
     link: invitationLink(origin, regenerated.token),
     resent: true,
   };
+}
+
+function readRevokeValues(formData: FormData): {
+  organizationId: string;
+  invitationId: string;
+} {
+  const organizationId = formData.get("organizationId");
+  const invitationId = formData.get("invitationId");
+
+  return {
+    organizationId: typeof organizationId === "string" ? organizationId : "",
+    invitationId: typeof invitationId === "string" ? invitationId : "",
+  };
+}
+
+function revokeErrorState(
+  code:
+    | "validation"
+    | "unauthenticated"
+    | "forbidden"
+    | "not-found"
+    | "conflict"
+    | "unknown",
+  values: { organizationId: string; invitationId: string },
+  notice: string,
+): RevokeInvitationActionState {
+  return { status: "error", code, notice, values };
+}
+
+export async function revokeInvitationAction(
+  _prevState: RevokeInvitationActionState,
+  formData: FormData,
+): Promise<RevokeInvitationActionState> {
+  const values = readRevokeValues(formData);
+  let revoked: Awaited<ReturnType<typeof revokeInvitation>>;
+
+  try {
+    const parsed = revokeInvitationInputSchema.safeParse(values);
+    if (!parsed.success) {
+      return revokeErrorState(
+        "validation",
+        values,
+        "That invitation could not be identified. Reload the page and try again.",
+      );
+    }
+
+    const user = await requireUser();
+    revoked = await revokeInvitation(
+      claimsForUser(user),
+      parsed.data.organizationId,
+      parsed.data.invitationId,
+    );
+  } catch (error) {
+    const mapped = mapInvitationError(error, {
+      unauthenticated: SESSION_EXPIRED_NOTICE,
+      conflict: () => ({
+        code: "conflict",
+        notice: REVOKE_CONFLICT_NOTICE,
+      }),
+      forbidden: INVITATION_ADMIN_NOTICE,
+      notFound:
+        "That invitation no longer exists. Reload the page and try again.",
+      unknown: REVOKE_UNKNOWN_NOTICE,
+    });
+    return revokeErrorState(mapped.code, values, mapped.notice);
+  }
+
+  revalidatePath(INVITATIONS_PATH, "page");
+  return { status: "success", email: revoked.email };
 }
 
 const ACCEPTANCE_CONFLICT_STATES: Record<

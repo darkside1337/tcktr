@@ -278,11 +278,21 @@ beforeAll(async () => {
   );
 
   // Seeded while active so the ticket trigger accepts the assignee, then made
-  // inactive to prove the no-op path does not run target eligibility.
-  await postgres.query(
-    "update public.memberships set status = 'suspended' where organization_id = $1 and user_id = $2",
-    [ids.orgA, ids.suspendedA],
-  );
+  // inactive through the trusted fixture path to keep the stale assigned row
+  // for the no-op path; P-23 normally unassigns it when the membership leaves
+  // active status.
+  await postgres.query("begin");
+  try {
+    await postgres.query("set local session_replication_role = replica");
+    await postgres.query(
+      "update public.memberships set status = 'suspended' where organization_id = $1 and user_id = $2",
+      [ids.orgA, ids.suspendedA],
+    );
+    await postgres.query("commit");
+  } catch (error) {
+    await postgres.query("rollback").catch(() => undefined);
+    throw error;
+  }
 });
 
 afterAll(async () => {

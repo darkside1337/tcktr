@@ -211,6 +211,35 @@ function isNotFoundStorageError(error: unknown): boolean {
   );
 }
 
+// Deletes the run's avatar objects through the local admin client. A missing
+// object counts as deleted; a real storage error propagates.
+export async function deleteRunAvatarObjects(
+  admin: SupabaseClient,
+  paths: readonly string[],
+) {
+  const unique = [...new Set(paths)].filter((path) => path.length > 0);
+  for (let index = 0; index < unique.length; index += 100) {
+    const batch = unique.slice(index, index + 100);
+    const { error } = await admin.storage.from("avatars").remove(batch);
+    if (!error) {
+      continue;
+    }
+    if (!isNotFoundStorageError(error)) {
+      throw new Error(`Could not delete avatar objects: ${error.message}`);
+    }
+    for (const path of batch) {
+      const { error: pathError } = await admin.storage
+        .from("avatars")
+        .remove([path]);
+      if (pathError && !isNotFoundStorageError(pathError)) {
+        throw new Error(
+          `Could not delete avatar object ${path}: ${pathError.message}`,
+        );
+      }
+    }
+  }
+}
+
 // Deletes the run's attachment objects through the local admin client. A
 // missing object counts as deleted; a real storage error propagates so a test
 // cleanup fails visibly instead of leaking quota.

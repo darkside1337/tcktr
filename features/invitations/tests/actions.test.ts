@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   createInvitation: vi.fn(),
   regenerateInvitation: vi.fn(),
   acceptInvitation: vi.fn(),
+  revokeInvitation: vi.fn(),
   revalidatePath: vi.fn(),
   redirect: vi.fn(),
 }));
@@ -30,12 +31,14 @@ vi.mock("../mutations", () => ({
   createInvitation: mocks.createInvitation,
   regenerateInvitation: mocks.regenerateInvitation,
   acceptInvitation: mocks.acceptInvitation,
+  revokeInvitation: mocks.revokeInvitation,
 }));
 
 import {
   acceptInvitationAction,
   createInvitationAction,
   regenerateInvitationAction,
+  revokeInvitationAction,
 } from "../actions";
 
 const user = {
@@ -472,5 +475,93 @@ describe("acceptInvitationAction", () => {
     expect(mocks.ensureProfile.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.acceptInvitation.mock.invocationCallOrder[0],
     );
+  });
+});
+
+describe("revokeInvitationAction", () => {
+  it("revokes a pending invitation and returns its email", async () => {
+    mocks.revokeInvitation.mockResolvedValue({
+      invitationId: INVITATION_ID,
+      email: EMAIL,
+      role: "customer",
+    });
+
+    const state = await revokeInvitationAction(
+      idle,
+      form({ organizationId: ORGANIZATION_ID, invitationId: INVITATION_ID }),
+    );
+
+    expect(state).toEqual({ status: "success", email: EMAIL });
+    expect(mocks.revokeInvitation).toHaveBeenCalledWith(
+      { sub: user.id, claims: { sub: user.id } },
+      ORGANIZATION_ID,
+      INVITATION_ID,
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith(
+      "/o/[orgSlug]/invitations",
+      "page",
+    );
+  });
+
+  it("returns validation errors preserving the values without calling requireUser", async () => {
+    for (const values of [
+      { organizationId: "not-a-uuid", invitationId: INVITATION_ID },
+      { organizationId: ORGANIZATION_ID, invitationId: "not-a-uuid" },
+    ]) {
+      const state = await revokeInvitationAction(idle, form(values));
+      expect(state).toMatchObject({
+        status: "error",
+        code: "validation",
+        values,
+      });
+    }
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.revokeInvitation).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new UnauthenticatedError(), "unauthenticated"],
+    [new ForbiddenError(), "forbidden"],
+    [new NotFoundError(), "not-found"],
+    [new ConflictError("invitation"), "conflict"],
+    [new ValidationError("Invalid invitation"), "validation"],
+    [new Error("boom"), "unknown"],
+  ] as const)(
+    "maps %s to the %s state and preserves the values",
+    async (error, code) => {
+      mocks.revokeInvitation.mockRejectedValueOnce(error);
+      const state = await revokeInvitationAction(
+        idle,
+        form({ organizationId: ORGANIZATION_ID, invitationId: INVITATION_ID }),
+      );
+      expect(state).toMatchObject({
+        status: "error",
+        code,
+        values: {
+          organizationId: ORGANIZATION_ID,
+          invitationId: INVITATION_ID,
+        },
+      });
+      if (state.status === "error") {
+        expect(state.notice).toBeTruthy();
+      }
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    },
+  );
+
+  it("maps requireUser session expiry to unauthenticated and preserves values", async () => {
+    mocks.requireUser.mockRejectedValueOnce(new UnauthenticatedError());
+    const state = await revokeInvitationAction(
+      idle,
+      form({ organizationId: ORGANIZATION_ID, invitationId: INVITATION_ID }),
+    );
+    expect(state).toMatchObject({
+      status: "error",
+      code: "unauthenticated",
+      values: {
+        organizationId: ORGANIZATION_ID,
+        invitationId: INVITATION_ID,
+      },
+    });
   });
 });

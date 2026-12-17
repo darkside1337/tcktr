@@ -60,3 +60,14 @@ export async function requireUser(): Promise<User> {
   }
   return user;
 }
+
+// Best-effort server session clear used after account deletion commits. A
+// sign-out failure must never block the deletion success redirect.
+export async function signOutCurrentSession(): Promise<void> {
+  try {
+    const supabase = await getServerSupabaseClient();
+    await supabase.auth.signOut();
+  } catch {
+    // Intentionally swallowed: the caller still lands on the deleted notice.
+  }
+}
