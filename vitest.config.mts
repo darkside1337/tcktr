@@ -58,6 +58,8 @@ export default defineConfig({
             "!features/**/*.integration.test.tsx",
             "!lib/**/*.integration.test.ts",
             "!lib/**/*.integration.test.tsx",
+            "!app/**/*.integration.test.ts",
+            "!app/**/*.integration.test.tsx",
           ],
         },
       },
