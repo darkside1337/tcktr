@@ -423,6 +423,14 @@ test.describe("S-11 P-19/P-20/P-21 account", () => {
       page.getByRole("button", { name: "Deleting account" }),
     ).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Cancel" })).toHaveCount(0);
+    const backToAccount = page.getByRole("link", { name: "Back to account" });
+    await expect(backToAccount).toBeVisible();
+    await expect(backToAccount).toHaveAttribute("href", "/account");
+    await backToAccount.click();
+    await page.waitForURL("**/account");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Profile and account" }),
+    ).toBeVisible();
   });
 
   test("P-20 keeps retry copy on failure and deletes on retry to the P-01 notice", async ({

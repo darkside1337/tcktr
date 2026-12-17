@@ -69,15 +69,30 @@ export function DeleteAccountView({
         data-delete-page
         className="flex flex-col gap-6 outline-none"
       >
-        <h1 className="text-[22px] leading-[30px] font-semibold text-foreground">
-          Delete account
-        </h1>
+        <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-6">
+          <h1 className="text-[22px] leading-[30px] font-semibold text-foreground">
+            Delete account
+          </h1>
 
-        <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 md:p-6">
           {warning}
 
           {ownerBlocked ? (
-            <AccountDeletionOwnerBlock organizationNames={ownerBlockedNames} />
+            <>
+              <AccountDeletionOwnerBlock
+                organizationNames={ownerBlockedNames}
+              />
+              <div className="flex justify-end gap-2">
+                <Link
+                  href="/account"
+                  className={buttonVariants({
+                    variant: "outline",
+                    className: "pointer-coarse:h-10",
+                  })}
+                >
+                  Back to account
+                </Link>
+              </div>
+            </>
           ) : (
             <form
               action={formAction}
@@ -122,7 +137,7 @@ export function DeleteAccountView({
                   <p className="text-[13px] leading-5 text-muted-foreground">
                     This cannot be undone.
                   </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <div className="flex justify-end gap-2">
                     <Button
                       type="submit"
                       variant="destructive"
@@ -172,15 +187,7 @@ export function DeleteAccountView({
                     ) : null}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="submit"
-                      variant="destructive"
-                      disabled={!canDelete}
-                      className="pointer-coarse:h-10"
-                    >
-                      Delete account
-                    </Button>
+                  <div className="flex justify-end gap-2">
                     <Link
                       href="/account"
                       className={buttonVariants({
@@ -190,6 +197,14 @@ export function DeleteAccountView({
                     >
                       Cancel
                     </Link>
+                    <Button
+                      type="submit"
+                      variant="destructive"
+                      disabled={!canDelete}
+                      className="pointer-coarse:h-10"
+                    >
+                      Delete account
+                    </Button>
                   </div>
                 </>
               )}
