@@ -65,13 +65,14 @@ function ticketWhere(organizationId: string, filters: QueueFilters): SQL {
     conditions.push(sql`t.assignee_user_id = ${filters.assignee}::uuid`);
   }
   if (filters.q) {
-    const like = `%${filters.q}%`;
+    const escaped = filters.q.replace(/[\\%_]/g, "\\$&");
+    const like = `%${escaped}%`;
     const numeric =
       /^(\d+)$/.exec(filters.q)?.[1] ?? /^tck-(\d+)$/i.exec(filters.q)?.[1];
     conditions.push(
       numeric
-        ? sql`(t.subject ilike ${like} or t.number = ${Number(numeric)})`
-        : sql`t.subject ilike ${like}`,
+        ? sql`(t.subject ilike ${like} escape E'\\\\' or t.number = ${Number(numeric)})`
+        : sql`t.subject ilike ${like} escape E'\\\\'`,
     );
   }
 

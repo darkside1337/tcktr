@@ -32,6 +32,9 @@ const ids = {
   orgB: run.uuid(),
   orgC: run.uuid(),
   orgD: run.uuid(),
+  orgE: run.uuid(),
+  ownerE: run.uuid(),
+  customerE: run.uuid(),
   ticketA1: run.uuid(),
   ticketA2: run.uuid(),
   ticketB1: run.uuid(),
@@ -39,6 +42,13 @@ const ids = {
   ticketB3: run.uuid(),
   ticketB4: run.uuid(),
   ticketB5: run.uuid(),
+  ticketE1: run.uuid(),
+  ticketE2: run.uuid(),
+  ticketE3: run.uuid(),
+  ticketE4: run.uuid(),
+  ticketE5: run.uuid(),
+  ticketE6: run.uuid(),
+  ticketE7: run.uuid(),
 } as const;
 
 const profileIds = [
@@ -53,13 +63,16 @@ const profileIds = [
   ids.agentB,
   ids.suspendedB,
   ids.customerB2,
+  ids.ownerE,
+  ids.customerE,
 ];
-const organizationIds = [ids.orgA, ids.orgB, ids.orgC, ids.orgD];
+const organizationIds = [ids.orgA, ids.orgB, ids.orgC, ids.orgD, ids.orgE];
 const slugs = [
   run.slug("a"),
   run.slug("b"),
   run.slug("c"),
   run.slug("d"),
+  run.slug("e"),
 ] as const;
 const ticketIds = [
   ids.ticketA1,
@@ -69,6 +82,13 @@ const ticketIds = [
   ids.ticketB3,
   ids.ticketB4,
   ids.ticketB5,
+  ids.ticketE1,
+  ids.ticketE2,
+  ids.ticketE3,
+  ids.ticketE4,
+  ids.ticketE5,
+  ids.ticketE6,
+  ids.ticketE7,
 ];
 
 for (const profileId of profileIds) {
@@ -106,20 +126,23 @@ beforeAll(async () => {
        ($8, 'Ada Admin'),
        ($9, 'Zed Agent'),
        ($10, 'Sasha Suspended'),
-       ($11, 'Nia Customer')`,
+       ($11, 'Nia Customer'),
+       ($12, 'Owner E'),
+       ($13, 'Customer E')`,
     profileIds,
   );
   await postgres.query(
     `insert into public.organizations (id, name, slug) values
-       ($1, 'Queue A', $5),
-       ($2, 'Queue B', $6),
-       ($3, 'Queue Empty', $7),
-       ($4, 'Queue Pages', $8)`,
+       ($1, 'Queue A', $6),
+       ($2, 'Queue B', $7),
+       ($3, 'Queue Empty', $8),
+       ($4, 'Queue Pages', $9),
+       ($5, 'Queue Search', $10)`,
     [...organizationIds, ...slugs],
   );
   await postgres.query(
     `insert into public.organization_slugs (slug, organization_id) values
-       ($1, $5), ($2, $6), ($3, $7), ($4, $8)`,
+       ($1, $6), ($2, $7), ($3, $8), ($4, $9), ($5, $10)`,
     [...slugs, ...organizationIds],
   );
   await postgres.query(
@@ -134,7 +157,9 @@ beforeAll(async () => {
        ($2, $15, 'customer', 'active'),
        ($9, $7, 'owner', 'active'),
        ($10, $8, 'owner', 'active'),
-       ($10, $11, 'customer', 'active')`,
+       ($10, $11, 'customer', 'active'),
+       ($16, $17, 'owner', 'active'),
+       ($16, $18, 'customer', 'active')`,
     [
       ids.orgA,
       ids.orgB,
@@ -151,6 +176,9 @@ beforeAll(async () => {
       ids.agentB,
       ids.suspendedB,
       ids.customerB2,
+      ids.orgE,
+      ids.ownerE,
+      ids.customerE,
     ],
   );
   await postgres.query(
@@ -202,6 +230,23 @@ beforeAll(async () => {
   );
   for (const row of bulk.rows) {
     run.track("tickets", row.id);
+  }
+  const searchTickets = [
+    [ids.ticketE1, 1, "Literal 50% discount"],
+    [ids.ticketE2, 2, "Plain subject"],
+    [ids.ticketE3, 3, "Order a_b reference"],
+    [ids.ticketE4, 4, "Order axb reference"],
+    [ids.ticketE5, 5, "Windows C:\\temp folder"],
+    [ids.ticketE6, 6, "Trailing slash C:\\"],
+    [ids.ticketE7, 7, "Backslash C:temp"],
+  ] as const;
+  for (const [id, number, subject] of searchTickets) {
+    await postgres.query(
+      `insert into public.tickets
+         (id, organization_id, number, customer_user_id, subject, status, priority, updated_at)
+       values ($1, $2, $3, $4, $5, 'open', 'normal', now() - ($3::int || ' minutes')::interval)`,
+      [id, ids.orgE, number, ids.customerE, subject],
+    );
   }
 });
 
@@ -462,6 +507,67 @@ describe("listTickets", () => {
     expect(supplied.total).toBe(99);
     expect(supplied.pageCount).toBe(9);
     expect(supplied.rows).toHaveLength(10);
+  });
+
+  it("treats %, _ and trailing backslash as literal characters in subject search", async () => {
+    const percent = await listTickets(
+      claimsFor(ids.ownerE),
+      ids.orgE,
+      filters({ q: "%" }),
+    );
+    expect(percent.total).toBe(1);
+    expect(percent.rows.map((row) => row.number)).toEqual([1]);
+
+    const underscore = await listTickets(
+      claimsFor(ids.ownerE),
+      ids.orgE,
+      filters({ q: "a_b" }),
+    );
+    expect(underscore.total).toBe(1);
+    expect(underscore.rows.map((row) => row.number)).toEqual([3]);
+
+    const trailingBackslash = await listTickets(
+      claimsFor(ids.ownerE),
+      ids.orgE,
+      filters({ q: "C:\\" }),
+    );
+    expect(trailingBackslash.total).toBe(2);
+    expect(trailingBackslash.rows.map((row) => row.number)).toEqual([5, 6]);
+
+    const backslashOnly = await listTickets(
+      claimsFor(ids.ownerE),
+      ids.orgE,
+      filters({ q: "\\" }),
+    );
+    expect(backslashOnly.rows.map((row) => row.number)).toEqual([5, 6]);
+  });
+
+  it("reuses a known summary for a search filter", async () => {
+    const summary = await countTickets(
+      claimsFor(ids.ownerE),
+      ids.orgE,
+      filters({ q: "a_b" }),
+    );
+    expect(summary).toEqual({ total: 1, page: 1, pageCount: 1 });
+
+    const reused = await listTickets(
+      claimsFor(ids.ownerE),
+      ids.orgE,
+      filters({ q: "a_b" }),
+      summary,
+    );
+    expect(reused.total).toBe(1);
+    expect(reused.pageCount).toBe(1);
+    expect(reused.rows.map((row) => row.number)).toEqual([3]);
+
+    const supplied = await listTickets(
+      claimsFor(ids.ownerE),
+      ids.orgE,
+      filters({ q: "%" }),
+      { total: 7, page: 1, pageCount: 1 },
+    );
+    expect(supplied.total).toBe(7);
+    expect(supplied.rows.map((row) => row.number)).toEqual([1]);
   });
 
   it("paginates at the fixed page size", async () => {
