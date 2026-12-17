@@ -653,7 +653,7 @@ describe("ticket status transition mirror: all 25 staff pairs", () => {
         },
       ]),
     );
-    expectFailurePhase(customerError, false, "23514");
+    expectFailurePhase(customerError, false, "42501");
     expect(await ticketState(ids.ticketOpen)).toEqual(before);
 
     const orgError = await failureOf(
@@ -666,7 +666,7 @@ describe("ticket status transition mirror: all 25 staff pairs", () => {
         },
       ]),
     );
-    expectFailurePhase(orgError, false, "23514");
+    expectFailurePhase(orgError, false, "42501");
     await expectNoTicketOrAuditChange(ids.ticketOpen, before);
   });
 });
@@ -883,7 +883,7 @@ describe("validation mirror: combined changes, version and ownership", () => {
         statusAuditStep(ids.ticketOpen, ids.ownerA, "open", "in_progress"),
       ]),
     );
-    expectFailurePhase(customerError, false, "23514");
+    expectFailurePhase(customerError, false, "42501");
     expect(await ticketState(ids.ticketOpen)).toEqual(before);
 
     const orgError = await failureOf(
@@ -903,7 +903,7 @@ describe("validation mirror: combined changes, version and ownership", () => {
         statusAuditStep(ids.ticketOpen, ids.bridgeStaff, "open", "in_progress"),
       ]),
     );
-    expectFailurePhase(orgError, false, "23514");
+    expectFailurePhase(orgError, false, "42501");
     await expectNoTicketOrAuditChange(ids.ticketOpen, before);
   });
 });
