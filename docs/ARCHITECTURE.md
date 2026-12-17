@@ -118,7 +118,7 @@ Database changes travel through committed, reviewed Drizzle migrations, with SQL
 
 The schema and application versions therefore advance together through reviewed migrations. Managed Supabase schemas such as Auth, Storage and Realtime are not generated as application-owned Drizzle schemas ([SPEC §18](SPEC.md#18-migration-and-schema-workflow)).
 
-Hosting configuration separates client-safe publishable values from server-only database and secret credentials. Production and preview must not share identity, database or Storage state ([SPEC §17](SPEC.md#17-environment-and-deployment)).
+Hosting configuration separates client-safe publishable values from server-only database and secret credentials. Production and preview must not share identity, database or Storage state ([SPEC §17](SPEC.md#17-environment-and-deployment)). Request-path database connections to any non-loopback host require certificate- and hostname-verified TLS pinned to `DATABASE_SSL_CA`; loopback local and CI stacks stay unencrypted ([SPEC §17](SPEC.md#17-environment-and-deployment)).
 
 ## 7. Security Considerations
 

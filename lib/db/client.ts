@@ -1,6 +1,7 @@
 import "server-only";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
+import { buildDatabaseConnectionConfig } from "./connection-config";
 
 // Request-path access always goes through the restricted login role. The pool
 // is created lazily so importing this module has no environment side effect.
@@ -27,7 +28,7 @@ let database: NodePgDatabase | undefined;
 
 export function getPool(): pg.Pool {
   pool ??= new pg.Pool({
-    connectionString: requiredEnv("DATABASE_URL"),
+    ...buildDatabaseConnectionConfig(requiredEnv("DATABASE_URL")),
     // One connection per pool in tests makes identity leakage between
     // sequential transactions visible instead of hiding behind parallelism.
     max: isTestEnvironment() ? 1 : 3,

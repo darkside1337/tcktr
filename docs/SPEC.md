@@ -614,6 +614,7 @@ Separate local, preview/test, and production environments:
 
 - `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (client-safe).
 - `DATABASE_URL` (restricted login role for `lib/db` request transactions) and `DIRECT_DATABASE_URL` (migrations only).
+- `DATABASE_SSL_CA` (base64-encoded PEM Supabase CA bundle; required for any non-loopback `DATABASE_URL` host so request-path TLS verifies the certificate chain and hostname, while local loopback hosts use SSL off).
 - `SUPABASE_SECRET_KEY` (server-only, never imported in client bundles or ordinary feature queries).
 - `NEXT_PUBLIC_APP_URL` (used when formatting copyable `/invite/[token]` links in `OD-08`).
 - `CRON_SECRET` (server-only shared bearer secret for the daily `/api/cron/attachments` cleanup route; required in production and never exposed to the browser).
