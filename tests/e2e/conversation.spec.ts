@@ -11,9 +11,11 @@ const CLOSED_SUBJECT = "Old request";
 // footer, so staff reply reads are scoped to the live reply composer. The
 // header bell's own polite region is excluded here: P-18 owns its announcement
 // in notifications.spec.ts, and a page-wide read would otherwise match both.
+// The thread's own [data-thread-status] announcement is excluded too, since
+// thread-pagination.spec.ts owns it and it sits in the same page scope.
 function politeStatus(scope: Page | Locator) {
   return scope.locator(
-    '[role="status"][aria-live="polite"]:not([data-notification-live])',
+    '[role="status"][aria-live="polite"]:not([data-notification-live]):not([data-thread-status])',
   );
 }
 

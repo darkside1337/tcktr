@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  startTransition as startNonUrgentTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -10,12 +11,80 @@ import {
 } from "react";
 import { loadEarlierRepliesAction } from "../thread-actions";
 
-type ThreadMessageLike = { id: string };
+export type ThreadMessageLike = { id: string };
 
 const LOAD_FAILURE_NOTICE = "Earlier replies could not be loaded. Try again.";
 
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+export type ThreadScrollAnchor = {
+  scrollTop: number;
+  scrollHeight: number;
+};
+
+export function scrollTopAfterPrepend(
+  anchor: ThreadScrollAnchor | null,
+  scrollHeight: number,
+): number | null {
+  if (!anchor) {
+    return null;
+  }
+  const delta = scrollHeight - anchor.scrollHeight;
+  return delta > 0 ? anchor.scrollTop + delta : null;
+}
+
+export function prependOlderMessages<T extends ThreadMessageLike>(
+  current: T[],
+  older: readonly T[],
+): T[] {
+  const known = new Set(current.map((message) => message.id));
+  const fresh = older.filter((message) => !known.has(message.id));
+  return fresh.length > 0 ? [...fresh, ...current] : current;
+}
+
+export type InitialReconciliation<T extends ThreadMessageLike> =
+  | {
+      mode: "replace";
+      messages: T[];
+      hasMore: boolean;
+      nextCursor: string | null;
+    }
+  | { mode: "merge"; messages: T[] };
+
+// A refreshed server page either overlaps the loaded stream (a reply shifted
+// the newest window) or is disconnected (more than a page of new messages
+// arrived). Overlapping refreshes always append only unseen rows and keep the
+// current page boundary and cursor intact, even before older pages have been
+// requested. A disconnected refresh must reset to the fresh page and cursor
+// rather than append across an unknown gap.
+export function reconcileInitialMessages<T extends ThreadMessageLike>({
+  current,
+  incoming,
+  initialHasMore,
+  initialNextCursor,
+}: {
+  current: T[];
+  incoming: readonly T[];
+  initialHasMore: boolean;
+  initialNextCursor: string | null;
+}): InitialReconciliation<T> {
+  const known = new Set(current.map((message) => message.id));
+  const overlaps = incoming.some((message) => known.has(message.id));
+  if (overlaps) {
+    const added = incoming.filter((message) => !known.has(message.id));
+    return {
+      mode: "merge",
+      messages: added.length > 0 ? [...current, ...added] : current,
+    };
+  }
+  return {
+    mode: "replace",
+    messages: [...incoming],
+    hasMore: initialHasMore,
+    nextCursor: initialNextCursor,
+  };
+}
 
 type ThreadPaginationInput<T extends ThreadMessageLike> = {
   orgSlug: string;
@@ -52,15 +121,15 @@ export function useThreadPagination<T extends ThreadMessageLike>({
   const [error, setError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [pending, startTransition] = useTransition();
-  const loadedOlder = useRef(false);
+  const loadInFlight = useRef(false);
+  const generation = useRef(0);
+  const requestToken = useRef(0);
   const previousInitialIds = useRef(
     initialMessages.map((message) => message.id).join(","),
   );
   const listRef = useRef<HTMLUListElement>(null);
-  const scrollAnchor = useRef<{
-    scrollTop: number;
-    scrollHeight: number;
-  } | null>(null);
+  const scrollAnchor = useRef<ThreadScrollAnchor | null>(null);
+  const prependPending = useRef(false);
 
   useEffect(() => {
     const ids = initialMessages.map((message) => message.id).join(",");
@@ -68,20 +137,29 @@ export function useThreadPagination<T extends ThreadMessageLike>({
       return;
     }
     previousInitialIds.current = ids;
-    if (!loadedOlder.current) {
-      setMessages([...initialMessages]);
-      setHasMore(initialHasMore);
-      setNextCursor(initialNextCursor);
+    const next = reconcileInitialMessages({
+      current: messages,
+      incoming: initialMessages,
+      initialHasMore,
+      initialNextCursor,
+    });
+    if (next.mode === "replace") {
+      generation.current += 1;
+      requestToken.current += 1;
+      loadInFlight.current = false;
+      scrollAnchor.current = null;
+      prependPending.current = false;
+      startNonUrgentTransition(() => {
+        setMessages(next.messages);
+        setHasMore(next.hasMore);
+        setNextCursor(next.nextCursor);
+      });
       return;
     }
-    setMessages((current) => {
-      const known = new Set(current.map((message) => message.id));
-      const added = initialMessages.filter(
-        (message) => !known.has(message.id),
-      ) as T[];
-      return added.length > 0 ? [...current, ...added] : current;
+    startNonUrgentTransition(() => {
+      setMessages(next.messages);
     });
-  }, [initialMessages, initialHasMore, initialNextCursor]);
+  }, [initialMessages, initialHasMore, initialNextCursor, messages]);
 
   const captureScroll = useCallback(() => {
     const list = listRef.current;
@@ -96,22 +174,61 @@ export function useThreadPagination<T extends ThreadMessageLike>({
 
   useIsomorphicLayoutEffect(() => {
     const list = listRef.current;
+    if (!prependPending.current) {
+      // A refresh may append new rows below the viewport while an older page
+      // is still loading. Track that height so the later prepend adjusts only
+      // for the rows inserted above.
+      if (scrollAnchor.current && list) {
+        scrollAnchor.current = {
+          scrollTop: scrollAnchor.current.scrollTop,
+          scrollHeight: list.scrollHeight,
+        };
+      }
+      return;
+    }
+    prependPending.current = false;
     const anchor = scrollAnchor.current;
+    scrollAnchor.current = null;
     if (!list || !anchor) {
       return;
     }
-    scrollAnchor.current = null;
-    const delta = list.scrollHeight - anchor.scrollHeight;
-    if (delta > 0) {
-      list.scrollTop = anchor.scrollTop + delta;
+    const nextTop = scrollTopAfterPrepend(anchor, list.scrollHeight);
+    if (nextTop !== null) {
+      list.scrollTop = nextTop;
     }
   }, [messages]);
 
+  // A load that ends without changing `messages` never runs the layout effect
+  // above, so clear any captured anchor once the transition settles.
+  useEffect(() => {
+    if (!pending) {
+      scrollAnchor.current = null;
+      prependPending.current = false;
+    }
+  }, [pending]);
+
+  useEffect(
+    () => () => {
+      scrollAnchor.current = null;
+      prependPending.current = false;
+    },
+    [],
+  );
+
   const loadEarlier = useCallback(() => {
-    if (pending || !hasMore || nextCursor === null) {
+    if (!hasMore || nextCursor === null) {
+      scrollAnchor.current = null;
+      prependPending.current = false;
+      return;
+    }
+    if (loadInFlight.current || pending) {
       return;
     }
     const cursor = nextCursor;
+    const requestGeneration = generation.current;
+    const token = requestToken.current + 1;
+    requestToken.current = token;
+    loadInFlight.current = true;
     setError(null);
     startTransition(async () => {
       try {
@@ -120,18 +237,26 @@ export function useThreadPagination<T extends ThreadMessageLike>({
           ticketId,
           cursor,
         });
+        if (requestGeneration !== generation.current) {
+          return;
+        }
         if (result.status === "error") {
+          scrollAnchor.current = null;
+          prependPending.current = false;
           setError(result.notice);
           setAnnouncement(result.notice);
           return;
         }
-        loadedOlder.current = true;
+        const olderMessages = result.messages as unknown as T[];
         setMessages((current) => {
-          const known = new Set(current.map((message) => message.id));
-          const older = (result.messages as unknown as T[]).filter(
-            (message) => !known.has(message.id),
-          );
-          return older.length > 0 ? [...older, ...current] : current;
+          const next = prependOlderMessages(current, olderMessages);
+          if (next === current) {
+            scrollAnchor.current = null;
+            prependPending.current = false;
+            return current;
+          }
+          prependPending.current = true;
+          return next;
         });
         setHasMore(result.hasMore);
         setNextCursor(result.nextCursor);
@@ -141,8 +266,17 @@ export function useThreadPagination<T extends ThreadMessageLike>({
             : "No earlier replies",
         );
       } catch {
+        if (requestGeneration !== generation.current) {
+          return;
+        }
+        scrollAnchor.current = null;
+        prependPending.current = false;
         setError(LOAD_FAILURE_NOTICE);
         setAnnouncement(LOAD_FAILURE_NOTICE);
+      } finally {
+        if (requestToken.current === token) {
+          loadInFlight.current = false;
+        }
       }
     });
   }, [hasMore, nextCursor, orgSlug, pending, ticketId]);

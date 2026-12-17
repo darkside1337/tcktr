@@ -34,6 +34,9 @@ describe("staff thread pagination", () => {
 
     expect(html).toContain("data-staff-thread");
     expect(html).toContain("data-load-earlier-messages");
+    expect(html).toContain('aria-busy="false"');
+    expect(html).toContain('aria-disabled="false"');
+    expect(html).not.toMatch(/\sdisabled=/);
     expect(html).toContain("Load earlier messages");
     expect(html).toContain('aria-controls="staff-thread-list"');
     expect(html).toContain('role="status"');

@@ -62,12 +62,15 @@ export function StaffThread({
             data-load-earlier-messages
             aria-controls="staff-thread-list"
             aria-busy={pending}
-            disabled={pending}
+            aria-disabled={pending}
             onClick={() => {
+              if (pending) {
+                return;
+              }
               captureScroll();
               loadEarlier();
             }}
-            className="inline-flex h-11 items-center rounded-md text-[13px] leading-5 font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
+            className="inline-flex h-11 items-center rounded-md text-[13px] leading-5 font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:opacity-60"
           >
             Load earlier messages
           </button>

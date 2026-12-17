@@ -31,6 +31,8 @@ describe("P-11 customer thread (phone latest-five window)", () => {
     );
 
     expect(html).toContain("data-load-earlier-replies");
+    expect(html).toContain('aria-disabled="false"');
+    expect(html).not.toMatch(/\sdisabled=/);
     expect(html).toContain("Load earlier replies");
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('aria-controls="customer-thread-list"');

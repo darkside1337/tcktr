@@ -78,6 +78,9 @@ export function CustomerThread({
   }, [listRef, showLoadEarlier]);
 
   const handleLoadEarlier = () => {
+    if (pending) {
+      return;
+    }
     if (!hasMore) {
       setRevealed(true);
       return;
@@ -104,9 +107,9 @@ export function CustomerThread({
             aria-controls="customer-thread-list"
             aria-expanded={revealed}
             aria-busy={pending}
-            disabled={pending}
+            aria-disabled={pending}
             onClick={handleLoadEarlier}
-            className="inline-flex h-11 items-center rounded-md text-[13px] leading-5 font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
+            className="inline-flex h-11 items-center rounded-md text-[13px] leading-5 font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:opacity-60"
           >
             Load earlier replies
           </button>
