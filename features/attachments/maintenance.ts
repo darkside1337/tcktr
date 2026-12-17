@@ -56,6 +56,7 @@ export async function runAttachmentCleanup(
     {
       limit: ATTACHMENT_CRON_REAP_LIMIT,
       maxBatches: ATTACHMENT_CRON_REAP_MAX_BATCHES,
+      respectLock: false,
     },
   );
   const listed = await listObjects();

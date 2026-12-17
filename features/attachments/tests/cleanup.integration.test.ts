@@ -9,6 +9,7 @@ import {
 import { requiredEnv } from "../../../tests/support/env";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { runAttachmentCleanup } from "../maintenance";
+import { reapAttachments } from "../mutations";
 
 const supabaseUrl = requiredEnv("NEXT_PUBLIC_SUPABASE_URL").replace(/\/+$/, "");
 const secretKey = requiredEnv("SUPABASE_SECRET_KEY");
@@ -220,5 +221,70 @@ describe("attachment cleanup job", () => {
     expect(await quotaOf(postgres, orgId)).toBe(20);
     expect(await objectBytes(pendingPath)).toEqual(PNG_BYTES);
     expect(await objectBytes(availablePath)).toEqual(PNG_BYTES);
+  });
+
+  it("drains cron batches from stale rows even while an inline reaper holds the advisory lock", async () => {
+    const seededIds = Array.from({ length: 120 }, () => run.uuid());
+    for (const id of seededIds) {
+      run.track("message_attachments", id);
+      run.trackAttachmentPath(id);
+    }
+    await postgres.query(
+      `insert into public.message_attachments
+         (id, organization_id, uploaded_by, storage_path, original_filename,
+          content_type, size_bytes, status, created_at)
+       select t.id, $2::uuid, $3::uuid, t.id::text, 'cron-stale.png', 'image/png',
+              10, 'pending', now() - interval '26 hours'
+         from unnest($1::uuid[]) as t(id)`,
+      [seededIds, orgId, userId],
+    );
+
+    const locker = new pg.Client({ connectionString: directDatabaseUrl });
+    await locker.connect();
+    try {
+      await locker.query("begin");
+      const acquired = await locker.query<{ locked: boolean }>(
+        `select pg_try_advisory_xact_lock(
+           hashtextextended('tcktr:attachment-reaper', 0)
+         ) as locked`,
+      );
+      expect(acquired.rows[0]?.locked).toBe(true);
+
+      // Inline reaping keeps respecting the shared advisory lock.
+      const inline = await reapAttachments({
+        deleteObject: async () => undefined,
+      });
+      expect(inline).toEqual({ attempted: 0, reclaimed: 0, failed: 0 });
+
+      const untouched = await postgres.query<{ status: string }>(
+        "select status from public.message_attachments where id = any($1::uuid[])",
+        [seededIds],
+      );
+      expect(untouched.rows.every((row) => row.status === "pending")).toBe(
+        true,
+      );
+
+      // The cron path bypasses the lock and drains via SKIP LOCKED + leases.
+      const summary = await runAttachmentCleanup({
+        listObjects: async () => [],
+        deleteObject: async () => undefined,
+      });
+      expect(summary.reaped).toEqual({
+        attempted: 120,
+        reclaimed: 120,
+        failed: 0,
+      });
+
+      const drained = await postgres.query<{ status: string }>(
+        "select status from public.message_attachments where id = any($1::uuid[])",
+        [seededIds],
+      );
+      expect(drained.rows.every((row) => row.status === "reclaimed")).toBe(
+        true,
+      );
+    } finally {
+      await locker.query("rollback").catch(() => undefined);
+      await locker.end();
+    }
   });
 });

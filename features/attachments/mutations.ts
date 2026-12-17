@@ -50,6 +50,7 @@ export type AttachmentReapSummary = {
 export type AttachmentReapOptions = {
   limit?: number;
   maxBatches?: number;
+  respectLock?: boolean;
 };
 
 export type AttachmentStorageDeps = {
@@ -493,11 +494,11 @@ export async function removeAttachmentUpload(
   });
 }
 
-async function claimExpiredBatch(limit: number) {
+async function claimExpiredBatch(limit: number, respectLock: boolean) {
   return withUserTransaction(null, async (tx) => {
     return tx.execute<{ storage_path: string; size_bytes: string | number }>(
       sql`select storage_path, size_bytes
-            from private.expire_pending_attachments(${limit}::int)`,
+            from private.expire_pending_attachments(${limit}::int, ${respectLock}::boolean)`,
       "objects",
     );
   });
@@ -510,12 +511,13 @@ export async function reapAttachments(
   const deleteObject = deps?.deleteObject ?? deleteStoredObject;
   const limit = options.limit ?? ATTACHMENT_INLINE_REAP_LIMIT;
   const maxBatches = options.maxBatches ?? 1;
+  const respectLock = options.respectLock ?? true;
   let attempted = 0;
   let reclaimed = 0;
   let failed = 0;
 
   for (let batch = 0; batch < maxBatches; batch += 1) {
-    const rows = await claimExpiredBatch(limit);
+    const rows = await claimExpiredBatch(limit, respectLock);
     attempted += rows.length;
     if (rows.length === 0) break;
 
