@@ -188,17 +188,23 @@ function text(html: string): string {
 }
 
 describe("P-13 member row", () => {
-  it("renders the six-column row with display name, role, status and dates only", () => {
+  it("renders the six-column grid with a compact stacked-record card and visible date labels", () => {
     const html = renderRow(member());
 
     expect(html).toContain("data-member-row");
     expect(html).toContain("grid-template-columns:var(--admin-grid)");
+    expect(html).toContain("min-[900px]:grid");
+    expect(html).toContain("rounded-xl");
+    expect(html).toContain("border-border");
+    expect(html).toContain("bg-card");
     expect(html).toContain("Member: ");
     expect(html).toContain("Tom Okafor");
     expect(html).toContain("Agent");
     expect(html).toContain("Active");
-    expect(html).toContain("Added: ");
-    expect(html).toContain("Last active: ");
+    expect(html).toContain("min-[900px]:sr-only");
+    expect(html).toContain(">Added </span>");
+    expect(html).toContain(">Last active </span>");
+    expect(html).toContain('aria-hidden="true"');
     expect(html).toContain('dateTime="2026-12-01T09:05:00.000Z"');
     expect(html).toContain('dateTime="2026-12-08T11:48:00.000Z"');
     expect(html).toContain("1 Dec 2026");
@@ -317,8 +323,10 @@ describe("P-13 member states", () => {
     expect(html).toContain('role="status"');
     expect(html).toContain('aria-live="polite"');
     expect(html.match(/Loading members/g)).toHaveLength(1);
-    expect(html).toContain("h-[130px]");
+    expect(html).toContain("h-[106px]");
     expect(html).toContain("min-[900px]:h-16");
+    expect(html).toContain("rounded-xl");
+    expect(html).toContain("gap-2");
     expect(html.match(/aria-hidden="true"/g)?.length).toBeGreaterThanOrEqual(8);
   });
 
@@ -363,8 +371,10 @@ describe("P-13 member states", () => {
     const search = /<input[^>]*type="search"[^>]*>/.exec(html)?.[0] ?? "";
     expect(search).toContain('name="q"');
     expect(search).toContain('aria-label="Search members"');
-    expect(search).toContain('placeholder="Search by name"');
+    expect(search).toContain('placeholder="Search members"');
     expect(search).toContain('value="tom"');
+    expect(html).toContain("md:w-80");
+    expect(html).not.toContain("border-b");
     expect(html).not.toContain('name="page"');
 
     const role = select(html, "role");
@@ -417,7 +427,7 @@ describe("P-13 action copy and states", () => {
         title: "Change Tom Okafor's role?",
         description:
           "Tom Okafor becomes an admin. Admins can manage members, invitations, settings and the audit log, and assign any active staff.",
-        confirmLabel: "Change role",
+        confirmLabel: "Change to admin",
         destructive: false,
       },
     );
@@ -426,7 +436,7 @@ describe("P-13 action copy and states", () => {
         title: "Change Tom Okafor's role?",
         description:
           "Agents see the queue and the staff list. They cannot invite, manage members, open settings or read the audit log.",
-        confirmLabel: "Change role",
+        confirmLabel: "Change to agent",
         destructive: false,
       },
     );
@@ -448,7 +458,7 @@ describe("P-13 action copy and states", () => {
       title: "Remove Daniel Mensah?",
       description:
         "Daniel Mensah loses access immediately. Assigned tickets become unassigned. History and past replies stay. Inviting their email address again restores the record.",
-      confirmLabel: "Remove member",
+      confirmLabel: "Remove Daniel Mensah",
       destructive: true,
     });
     expect(

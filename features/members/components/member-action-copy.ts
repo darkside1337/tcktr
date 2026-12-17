@@ -47,7 +47,7 @@ export function memberActionPrompt(
       return {
         title: `Change ${name}'s role?`,
         description: `${name} becomes an admin. Admins can manage members, invitations, settings and the audit log, and assign any active staff.`,
-        confirmLabel: "Change role",
+        confirmLabel: "Change to admin",
         destructive: false,
       };
     }
@@ -56,7 +56,7 @@ export function memberActionPrompt(
       title: `Change ${name}'s role?`,
       description:
         "Agents see the queue and the staff list. They cannot invite, manage members, open settings or read the audit log.",
-      confirmLabel: "Change role",
+      confirmLabel: "Change to agent",
       destructive: false,
     };
   }
@@ -73,7 +73,7 @@ export function memberActionPrompt(
       return {
         title: `Remove ${name}?`,
         description: `${name} loses access immediately. Assigned tickets become unassigned. History and past replies stay. Inviting their email address again restores the record.`,
-        confirmLabel: "Remove member",
+        confirmLabel: `Remove ${name}`,
         destructive: true,
       };
     case "reactivate":

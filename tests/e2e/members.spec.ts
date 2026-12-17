@@ -36,6 +36,19 @@ test.describe("P-13 members", () => {
     await page.goto(`/o/${orgSlug}/members${query}`);
   }
 
+  async function seedExtraMembers(count = 6) {
+    for (let index = 0; index < count; index += 1) {
+      const user = await run.createUser(
+        `members-extra-${index}`,
+        `Extra ${String(index).padStart(2, "0")}`,
+      );
+      await run.seedMembership(organizationId, {
+        userId: user.id,
+        role: "agent",
+      });
+    }
+  }
+
   function row(page: import("@playwright/test").Page, name: string) {
     return page.locator("[data-member-row]", { hasText: name });
   }
@@ -84,8 +97,9 @@ test.describe("P-13 members", () => {
       ownerRow.getByRole("button", { name: /^Actions for / }),
     ).toHaveCount(0);
 
+    const header = page.locator("[data-members-list] [data-admin-header]");
     for (const label of ["Member", "Role", "Status", "Added", "Last active"]) {
-      await expect(page.getByText(label, { exact: true })).toBeVisible();
+      await expect(header.getByText(label, { exact: true })).toBeVisible();
     }
     expect(await page.locator("[data-member-row] time").count()).toBe(8);
     expect(await page.locator("[data-members-list]").innerText()).not.toContain(
@@ -182,6 +196,7 @@ test.describe("P-13 members", () => {
     const role = page.getByRole("combobox", { name: "Filter by role" });
     const status = page.getByRole("combobox", { name: "Filter by status" });
 
+    await expect(search).toHaveAttribute("placeholder", "Search members");
     await expect(page.getByText("5 members", { exact: true })).toBeVisible();
 
     // A reserved character is searched literally, never as a wildcard.
@@ -197,6 +212,9 @@ test.describe("P-13 members", () => {
         "No one matches this search and filter. Clear them to see everyone.",
       ),
     ).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Pagination" }),
+    ).toHaveCount(0);
     const clear = page.getByRole("link", { name: "Clear filters" });
     await expect(clear).toHaveAttribute("href", `/o/${orgSlug}/members`);
     await clear.click();
@@ -327,7 +345,10 @@ test.describe("P-13 members", () => {
         url.pathname === `/o/${orgSlug}/members` &&
         url.search === "?role=agent",
     );
-    await expect(page.getByText("Showing 1–7 of 7 members")).toBeVisible();
+    await expect(page.getByText("7 members", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Pagination" }),
+    ).toHaveCount(0);
     await expect(rows).toHaveCount(7);
   });
 
@@ -364,7 +385,7 @@ test.describe("P-13 members", () => {
     dialog = page.getByRole("alertdialog", {
       name: "Change Bob Agent's role?",
     });
-    await dialog.getByRole("button", { name: "Change role" }).click();
+    await dialog.getByRole("button", { name: "Change to admin" }).click();
 
     const success = page
       .getByRole("status")
@@ -375,6 +396,9 @@ test.describe("P-13 members", () => {
         "Bob Agent is now an admin. The change is in the audit log.",
       ),
     ).toBeVisible();
+    await expect(
+      page.locator("[data-members-list]").getByText("Role changed"),
+    ).toHaveCount(0);
     await expect(row(page, "Bob Agent")).toContainText("Admin");
 
     await trigger.click();
@@ -389,7 +413,7 @@ test.describe("P-13 members", () => {
     await expect(dialog).toContainText(
       "Agents see the queue and the staff list. They cannot invite, manage members, open settings or read the audit log.",
     );
-    await dialog.getByRole("button", { name: "Change role" }).click();
+    await dialog.getByRole("button", { name: "Change to agent" }).click();
     await expect(
       page.getByText(
         "Bob Agent is now an agent. The change is in the audit log.",
@@ -444,7 +468,7 @@ test.describe("P-13 members", () => {
     await expect(dialog).toContainText(
       "Bob Agent loses access immediately. Assigned tickets become unassigned. History and past replies stay. Inviting their email address again restores the record.",
     );
-    await dialog.getByRole("button", { name: "Remove member" }).click();
+    await dialog.getByRole("button", { name: "Remove Bob Agent" }).click();
     await expect(
       page.getByText(
         "Bob Agent no longer has access. Assigned tickets are unassigned; history and past replies stay.",
@@ -503,11 +527,16 @@ test.describe("P-13 members", () => {
     const dialog = page.getByRole("alertdialog", {
       name: "Change Bob Agent's role?",
     });
-    await dialog.getByRole("button", { name: "Change role" }).click();
+    await dialog.getByRole("button", { name: "Change to admin" }).click();
 
     await expect(
       page.getByText("This changed while you were working"),
     ).toBeVisible();
+    await expect(
+      page
+        .locator("[data-members-list]")
+        .getByText("This changed while you were working"),
+    ).toHaveCount(0);
     await expect(
       page.getByText(
         "A teammate updated this member after you loaded the page. Review the latest before changing access.",
@@ -556,6 +585,9 @@ test.describe("P-13 members", () => {
     await expect(deletedRow).not.toContainText(
       "Inviting the address again restores the record.",
     );
+    await expect(
+      page.getByRole("navigation", { name: "Pagination" }),
+    ).toHaveCount(0);
     expect(await page.locator("[data-members-list]").innerText()).not.toContain(
       "@",
     );
@@ -591,10 +623,11 @@ test.describe("P-13 members", () => {
     await expect(page.locator("[data-member-row]")).toHaveCount(4);
   });
 
-  test("1440 keeps the six-column grid, 64px rows and the 1176 panel", async ({
+  test("1440 keeps the six-column grid, 64px rows, the 1176 panel and a toolbar above it", async ({
     page,
     request,
   }) => {
+    await seedExtraMembers();
     await run.signIn(request, page.context(), owner);
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page);
@@ -602,6 +635,15 @@ test.describe("P-13 members", () => {
     const panel = page.locator("[data-members-list]");
     const panelBox = await box(panel);
     expect(Math.round(panelBox.width)).toBe(1176);
+    expect(Math.round(panelBox.y)).toBe(218);
+    expect(Math.round(panelBox.height)).toBeGreaterThanOrEqual(600);
+    expect(Math.round(panelBox.height)).toBeLessThanOrEqual(625);
+
+    const searchBox = await box(
+      page.getByRole("searchbox", { name: "Search members" }),
+    );
+    expect(Math.round(searchBox.width)).toBe(320);
+    expect(searchBox.y + searchBox.height).toBeLessThan(panelBox.y);
 
     const rowBox = await box(page.locator("[data-member-row]").first());
     expect(Math.round(rowBox.height)).toBe(64);
@@ -612,7 +654,11 @@ test.describe("P-13 members", () => {
       .evaluate((element) => getComputedStyle(element).gridTemplateColumns);
     expect(rowGrid.trim().split(/\s+/)).toHaveLength(6);
 
-    await expect(page.getByText("Member", { exact: true })).toBeVisible();
+    await expect(
+      page
+        .locator("[data-members-list] [data-admin-header]")
+        .getByText("Member", { exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByRole("navigation", { name: "Pagination" }),
     ).toBeVisible();
@@ -620,21 +666,43 @@ test.describe("P-13 members", () => {
     expect(Math.round(railBox.width)).toBe(200);
   });
 
-  test("834 stacks records with no table header and no horizontal overflow", async ({
+  test("834 stacks record cards with no table header and no horizontal overflow", async ({
     page,
     request,
   }) => {
+    await seedExtraMembers();
     await run.signIn(request, page.context(), owner);
     await page.setViewportSize({ width: 834, height: 900 });
     await open(page);
 
-    await expect(page.getByText("Member", { exact: true })).toBeHidden();
-    await expect(page.getByText("Last active", { exact: true })).toBeHidden();
+    await expect(
+      page.locator("[data-members-list] [data-admin-header]"),
+    ).toBeHidden();
     const row = page.locator("[data-member-row]").first();
     await expect(row).toBeVisible();
     expect(
       await row.evaluate((element) => getComputedStyle(element).display),
     ).toBe("flex");
+    const card = await row.evaluate((element) => {
+      const parent = element.parentElement;
+      if (!parent) throw new Error("missing member card");
+      const style = getComputedStyle(parent);
+      return {
+        radius: style.borderRadius,
+        borderWidth: style.borderTopWidth,
+        background: style.backgroundColor,
+      };
+    });
+    expect(card.radius).toBe("12px");
+    expect(card.borderWidth).toBe("1px");
+    expect(card.background).not.toBe("rgba(0, 0, 0, 0)");
+    expect(
+      await page
+        .locator("[data-members-list] ul")
+        .evaluate((element) => getComputedStyle(element).rowGap),
+    ).toBe("8px");
+    await expect(row).toContainText(/Added\s+\d/);
+    await expect(row).toContainText(/Last active\s+\d/);
     await expect(
       page.getByRole("navigation", { name: "Pagination" }),
     ).toBeVisible();
@@ -643,15 +711,27 @@ test.describe("P-13 members", () => {
     ).toBe(834);
   });
 
-  test("390 stacks records, opens the row menu as a sheet and keeps the pager at the foot", async ({
+  test("390 stacks record cards, keeps Invite member inline, opens the row menu as a sheet and keeps the pager at the foot", async ({
     page,
     request,
   }) => {
+    await seedExtraMembers();
     await run.signIn(request, page.context(), owner);
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page);
 
-    await expect(page.getByText("Member", { exact: true })).toBeHidden();
+    await expect(
+      page.locator("[data-members-list] [data-admin-header]"),
+    ).toBeHidden();
+    const headingBox = await box(
+      page.getByRole("heading", { level: 1, name: "Members" }),
+    );
+    const inviteBox = await box(
+      page.getByRole("link", { name: "Invite member" }),
+    );
+    expect(inviteBox.width).toBeLessThan(200);
+    expect(inviteBox.x).toBeGreaterThan(headingBox.x + headingBox.width);
+    expect(inviteBox.y).toBeLessThan(headingBox.y + headingBox.height);
     await expect(
       page.getByRole("navigation", { name: "Staff navigation" }),
     ).toBeHidden();
@@ -666,6 +746,21 @@ test.describe("P-13 members", () => {
         .first()
         .evaluate((element) => getComputedStyle(element).display),
     ).toBe("flex");
+    const card = await rows.first().evaluate((element) => {
+      const parent = element.parentElement;
+      if (!parent) throw new Error("missing member card");
+      const style = getComputedStyle(parent);
+      return { radius: style.borderRadius, borderWidth: style.borderTopWidth };
+    });
+    expect(card.radius).toBe("12px");
+    expect(card.borderWidth).toBe("1px");
+    expect(
+      await page
+        .locator("[data-members-list] ul")
+        .evaluate((element) => getComputedStyle(element).rowGap),
+    ).toBe("8px");
+    await expect(rows.first()).toContainText(/Added\s+\d/);
+    await expect(rows.first()).toContainText(/Last active\s+\d/);
 
     const pager = page.getByRole("navigation", { name: "Pagination" });
     await expect(pager).toBeVisible();

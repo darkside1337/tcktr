@@ -96,7 +96,11 @@ import {
 } from "../components/revoke-invitation-dialog";
 import { InvitationRevokedNotice } from "../components/revoke-invitation-notice";
 import { InvitationRow } from "../components/invitation-row";
-import { InvitationsPanel } from "../components/invitations-panel";
+import {
+  InvitationLinkCard,
+  InvitationsPanel,
+} from "../components/invitations-panel";
+import { InvitationResultColumn } from "../components/invitation-create-region";
 
 function invitation(
   overrides: Partial<InvitationListEntry> = {},
@@ -125,6 +129,26 @@ function renderRow(entry: InvitationListEntry): string {
 }
 
 describe("P-14 invitation row revoke states", () => {
+  it("renders a stacked record card below 900px with visible date labels and the desktop grid", () => {
+    const html = renderRow(invitation());
+
+    expect(html).toContain("data-invitation-row");
+    expect(html).toContain("grid-template-columns:var(--admin-grid)");
+    expect(html).toContain("min-[900px]:grid");
+    expect(html).toContain("rounded-xl");
+    expect(html).toContain("border-border");
+    expect(html).toContain("bg-card");
+    expect(html).toContain("noah.klein@northwind.co");
+    expect(html).toContain("Recipient: ");
+    expect(html).toContain("Role: ");
+    expect(html).toContain("Status: ");
+    expect(html).toContain("min-[900px]:sr-only");
+    expect(html).toContain(">Sent </span>");
+    expect(html).toContain(">Expires </span>");
+    expect(html).toContain('dateTime="2026-12-10T09:00:00.000Z"');
+    expect(html).toContain('dateTime="2099-01-01T00:00:00.000Z"');
+  });
+
   it("offers a live Revoke beside Resend on a pending row and no later-release copy", () => {
     const html = renderRow(invitation());
 
@@ -177,19 +201,87 @@ describe("P-14 revoke confirmation and success copy", () => {
     });
   });
 
-  it("announces revoke success politely with the exact copy", () => {
+  it("announces revoke success politely in the result panel with the exact copy", () => {
     const html = renderToStaticMarkup(
       createElement(InvitationRevokedNotice, {
         email: "noah.klein@northwind.co",
       }),
     );
 
+    expect(html).toContain("rounded-xl");
+    expect(html).toContain("border-border");
+    expect(html).toContain("bg-card");
     expect(html).toContain('role="status"');
     expect(html).toContain('data-tone="success"');
     expect(html).toContain("Invitation revoked");
     expect(html).toContain(
       "The link for noah.klein@northwind.co no longer works. The invitation stays in the list.",
     );
+  });
+
+  it("separates the recipient line from the notice body and omits the frame-only caption", () => {
+    const html = renderToStaticMarkup(
+      createElement(InvitationLinkCard, {
+        issued: {
+          kind: "created",
+          link: "https://app.tcktr.com/invite/abc",
+          email: "grace.tan@northwind.co",
+          role: "customer",
+        },
+      }),
+    );
+
+    expect(html).toContain("data-issued-link");
+    expect(html).toContain("Invitation created");
+    expect(html).toContain(
+      "Copy this link now. It is shown once and cannot be retrieved.",
+    );
+    const status =
+      /<p[^>]*role="status"[^>]*>[\s\S]*?<\/p>/.exec(html)?.[0] ?? "";
+    expect(status).toContain(
+      "Copy this link now. It is shown once and cannot be retrieved.",
+    );
+    expect(status).not.toContain("Invitation for");
+    expect(html).toContain(
+      "Invitation for grace.tan@northwind.co as Customer.",
+    );
+    expect(html).not.toContain("Sending a new invitation replaces this link.");
+  });
+
+  it("renders the revoked notice in the right-hand result column and stacks with an issued link", () => {
+    const revoked = renderToStaticMarkup(
+      createElement(InvitationResultColumn, {
+        issued: null,
+        revokeSuccess: "noah.klein@northwind.co",
+      }),
+    );
+    expect(revoked).toContain("data-invitation-result");
+    expect(revoked).toContain("max-md:order-first");
+    expect(revoked).toContain("Invitation revoked");
+    expect(revoked).not.toContain("data-issued-link");
+
+    const both = renderToStaticMarkup(
+      createElement(InvitationResultColumn, {
+        issued: {
+          kind: "resent",
+          link: "https://app.tcktr.com/invite/abc",
+          email: "grace.tan@northwind.co",
+          role: "agent",
+        },
+        revokeSuccess: "noah.klein@northwind.co",
+      }),
+    );
+    expect(both).toContain("data-issued-link");
+    expect(both).toContain("Invitation resent");
+    expect(both).toContain("Invitation revoked");
+
+    const empty = renderToStaticMarkup(
+      createElement(InvitationResultColumn, {
+        issued: null,
+        revokeSuccess: null,
+      }),
+    );
+    expect(empty).toBe("");
   });
 
   it("renders the revoke dialog error, destructive tone and pending guards", () => {

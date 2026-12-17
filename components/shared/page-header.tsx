@@ -5,6 +5,9 @@ type PageHeaderProps = {
   meta?: React.ReactNode;
   actions?: React.ReactNode;
   className?: string;
+  // Keeps a short primary action beside the title at phone widths instead of
+  // stacking it as a full-width bar; desktop placement is unchanged.
+  compactAction?: boolean;
 };
 
 // The screen title band: heading, supporting count and one action slot. It is
@@ -14,11 +17,14 @@ export function PageHeader({
   meta,
   actions,
   className,
+  compactAction = false,
 }: PageHeaderProps) {
   return (
     <div
       className={cn(
-        "flex w-full flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-6",
+        compactAction
+          ? "flex w-full items-center justify-between gap-4 md:items-end md:gap-6"
+          : "flex w-full flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-6",
         className,
       )}
     >
@@ -33,7 +39,12 @@ export function PageHeader({
         ) : null}
       </div>
       {actions ? (
-        <div className="flex w-full items-center gap-2 md:w-auto md:flex-none">
+        <div
+          className={cn(
+            "flex items-center gap-2",
+            compactAction ? "shrink-0" : "w-full md:w-auto md:flex-none",
+          )}
+        >
           {actions}
         </div>
       ) : null}
