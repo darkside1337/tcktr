@@ -189,6 +189,93 @@ const expectedIndexes = [
   "tickets_pkey",
 ];
 
+const expectedUniqueIndexes = [
+  "audit_events_pkey",
+  "invitations_one_pending_per_email_idx",
+  "invitations_pkey",
+  "invitations_token_hash_key",
+  "memberships_one_active_owner_idx",
+  "memberships_organization_id_id_key",
+  "memberships_organization_id_user_id_key",
+  "memberships_pkey",
+  "message_attachments_pkey",
+  "message_attachments_storage_path_key",
+  "messages_idempotency_idx",
+  "messages_organization_id_id_key",
+  "messages_pkey",
+  "notifications_pkey",
+  "organization_slugs_pkey",
+  "organizations_pkey",
+  "organizations_slug_key",
+  "profiles_pkey",
+  "tickets_idempotency_idx",
+  "tickets_organization_id_id_key",
+  "tickets_organization_id_number_key",
+  "tickets_pkey",
+];
+
+const expectedReachableSchemas: Record<string, string[]> = {
+  tcktr_app: ["private", "public"],
+  authenticated: [
+    "auth",
+    "extensions",
+    "graphql",
+    "graphql_public",
+    "private",
+    "public",
+    "realtime",
+    "storage",
+    "supabase_functions",
+  ],
+};
+
+const expectedReachableTables: Record<string, Record<string, string[]>> = {
+  tcktr_app: {
+    ...Object.fromEntries(
+      Object.entries(expectedTablePrivileges).map(([table, privileges]) => [
+        `public.${table}`,
+        [...privileges].sort(),
+      ]),
+    ),
+    "extensions.pg_stat_statements": ["SELECT"],
+    "extensions.pg_stat_statements_info": ["SELECT"],
+  },
+  authenticated: {
+    "extensions.pg_stat_statements": ["SELECT"],
+    "extensions.pg_stat_statements_info": ["SELECT"],
+    "public.notifications": ["SELECT"],
+    "realtime.messages": ["INSERT", "SELECT", "UPDATE"],
+    "realtime.subscription": ["SELECT"],
+    "storage.buckets": ["DELETE", "INSERT", "SELECT", "UPDATE"],
+    "storage.buckets_analytics": ["DELETE", "INSERT", "SELECT", "UPDATE"],
+    "storage.buckets_vectors": ["SELECT"],
+    "storage.iceberg_namespaces": ["SELECT"],
+    "storage.iceberg_tables": ["SELECT"],
+    "storage.objects": ["DELETE", "INSERT", "SELECT", "UPDATE"],
+    "storage.s3_multipart_uploads": ["SELECT"],
+    "storage.s3_multipart_uploads_parts": ["SELECT"],
+    "storage.vector_indexes": ["SELECT"],
+    "supabase_functions.hooks": [
+      "DELETE",
+      "INSERT",
+      "REFERENCES",
+      "SELECT",
+      "TRIGGER",
+      "TRUNCATE",
+      "UPDATE",
+    ],
+    "supabase_functions.migrations": [
+      "DELETE",
+      "INSERT",
+      "REFERENCES",
+      "SELECT",
+      "TRIGGER",
+      "TRUNCATE",
+      "UPDATE",
+    ],
+  },
+};
+
 const deniedRoles = [
   "anon",
   "authenticated",
@@ -209,6 +296,120 @@ const allowedAuthenticatedRoutineKeys = new Set(
 // authenticated/anon) and from the tcktr_app EXECUTE assertion, and the checks
 // below assert they stay ungranted instead.
 const internalOnlyRoutines = new Set(["private.user_can_view_ticket"]);
+// Supabase's local stack grants EXECUTE to the API roles on these helper
+// schemas by default. They are inventoried explicitly so any added routine
+// reachable by tcktr_app or authenticated is a gate failure, not snapshot noise.
+const expectedInfrastructureFunctions: Record<string, string[]> = {
+  auth: ["email", "jwt", "role", "uid"],
+  extensions: [
+    "armor",
+    "crypt",
+    "dearmor",
+    "decrypt",
+    "decrypt_iv",
+    "digest",
+    "encrypt",
+    "encrypt_iv",
+    "gen_random_bytes",
+    "gen_random_uuid",
+    "gen_salt",
+    "grant_pg_cron_access",
+    "grant_pg_graphql_access",
+    "grant_pg_net_access",
+    "hmac",
+    "pg_stat_statements",
+    "pg_stat_statements_info",
+    "pgp_armor_headers",
+    "pgp_key_id",
+    "pgp_pub_decrypt",
+    "pgp_pub_decrypt_bytea",
+    "pgp_pub_encrypt",
+    "pgp_pub_encrypt_bytea",
+    "pgp_sym_decrypt",
+    "pgp_sym_decrypt_bytea",
+    "pgp_sym_encrypt",
+    "pgp_sym_encrypt_bytea",
+    "pgrst_ddl_watch",
+    "pgrst_drop_watch",
+    "set_graphql_placeholder",
+    "uuid_generate_v1",
+    "uuid_generate_v1mc",
+    "uuid_generate_v3",
+    "uuid_generate_v4",
+    "uuid_generate_v5",
+    "uuid_nil",
+    "uuid_ns_dns",
+    "uuid_ns_oid",
+    "uuid_ns_url",
+    "uuid_ns_x500",
+  ],
+  graphql_public: ["graphql"],
+  realtime: [
+    "apply_rls",
+    "authorize",
+    "broadcast_changes",
+    "build_prepared_statement_sql",
+    "cast",
+    "check_equality_op",
+    "filters_hash",
+    "is_visible_through_filters",
+    "list_changes",
+    "list_changes_sync",
+    "quote_wal2json",
+    "send",
+    "send_binary",
+    "settled_changes",
+    "subscription_check_filters",
+    "to_regrole",
+    "topic",
+    "wal2json_escape_identifier",
+  ],
+  storage: [
+    "allow_any_operation",
+    "allow_only_operation",
+    "can_insert_object",
+    "enforce_bucket_lifecycle_service_role",
+    "enforce_bucket_name_length",
+    "enforce_versioning_status_transition",
+    "extension",
+    "filename",
+    "foldername",
+    "get_common_prefix",
+    "get_size_by_bucket",
+    "list_multipart_uploads_with_delimiter",
+    "list_objects_with_delimiter",
+    "operation",
+    "protect_bucket_control_columns",
+    "protect_delete",
+    "search",
+    "search_by_timestamp",
+    "search_v2",
+    "update_updated_at_column",
+  ],
+};
+const expectedReachableFunctions: Record<string, string[]> = {
+  tcktr_app: [
+    ...Object.entries(expectedInfrastructureFunctions).flatMap(
+      ([schema, names]) => names.map((name) => `${schema}.${name}`),
+    ),
+    ...expectedFunctions
+      .filter((name) => !internalOnlyRoutines.has(`private.${name}`))
+      .map((name) => `private.${name}`),
+  ].sort(),
+  authenticated: [
+    ...Object.entries(expectedInfrastructureFunctions).flatMap(
+      ([schema, names]) => names.map((name) => `${schema}.${name}`),
+    ),
+    ...allowedAuthenticatedRoutines.map(
+      (entry) => `${entry.schema}.${entry.name}`,
+    ),
+    "supabase_functions.http_request",
+  ].sort(),
+};
+const expectedProtectedRelations = [
+  { schema: "realtime", table: "messages" },
+  { schema: "storage", table: "objects" },
+];
 const expectedStorageMimeTypes = [
   "image/png",
   "image/jpeg",
@@ -294,6 +495,21 @@ function sorted(values: unknown[]) {
   return values.map((value) => JSON.stringify(value)).sort();
 }
 
+function hashText(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function policyDefinitionHash(policy: {
+  name: string;
+  permissive: string;
+  roles: string;
+  cmd: string;
+  qual: string | null;
+  with_check: string | null;
+}) {
+  return hashText(JSON.stringify(normalizePolicy(policy)));
+}
+
 async function collect(client: pg.Client) {
   const tables = (
     await client.query(`
@@ -311,9 +527,10 @@ async function collect(client: pg.Client) {
   const roles = (
     await client.query(`
       select rolname as name, rolcanlogin as can_login, rolinherit as inherit,
-             rolbypassrls as bypass_rls, rolsuper as super
+             rolbypassrls as bypass_rls, rolsuper as super,
+             rolcreatedb as create_db, rolcreaterole as create_role
       from pg_roles
-      where rolname in ('tcktr_app', 'tcktr_login')
+      where rolname in ('anon', 'authenticated', 'tcktr_app', 'tcktr_login')
       order by 1
     `)
   ).rows;
@@ -425,14 +642,99 @@ async function collect(client: pg.Client) {
     `)
   ).rows;
 
+  const reachableSchemas = (
+    await client.query(`
+      select r.rolname as role, n.nspname as schema,
+             has_schema_privilege(r.rolname, n.oid, 'USAGE') as usage,
+             has_schema_privilege(r.rolname, n.oid, 'CREATE') as create
+      from pg_roles r
+      cross join pg_namespace n
+      where r.rolname in ('tcktr_app', 'authenticated')
+        and n.nspname not in ('pg_catalog', 'information_schema')
+        and n.nspname not like 'pg_toast%'
+        and n.nspname not like 'pg_temp%'
+        and (
+          has_schema_privilege(r.rolname, n.oid, 'USAGE')
+          or has_schema_privilege(r.rolname, n.oid, 'CREATE')
+        )
+      order by 1, 2
+    `)
+  ).rows;
+
+  const reachableTables = (
+    await client.query(`
+      select r.rolname as role, n.nspname as schema, c.relname as table,
+             has_table_privilege(r.rolname, c.oid, 'SELECT') as sel,
+             has_table_privilege(r.rolname, c.oid, 'INSERT') as ins,
+             has_table_privilege(r.rolname, c.oid, 'UPDATE') as upd,
+             has_table_privilege(r.rolname, c.oid, 'DELETE') as del,
+             has_table_privilege(r.rolname, c.oid, 'TRUNCATE') as trunc,
+             has_table_privilege(r.rolname, c.oid, 'REFERENCES') as refs,
+             has_table_privilege(r.rolname, c.oid, 'TRIGGER') as trig
+      from pg_roles r
+      cross join pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      where r.rolname in ('tcktr_app', 'authenticated')
+        and c.relkind in ('r', 'p', 'v', 'm', 'f')
+        and n.nspname not in ('pg_catalog', 'information_schema')
+        and n.nspname not like 'pg_toast%'
+        and n.nspname not like 'pg_temp%'
+        and (
+          has_table_privilege(r.rolname, c.oid, 'SELECT')
+          or has_table_privilege(r.rolname, c.oid, 'INSERT')
+          or has_table_privilege(r.rolname, c.oid, 'UPDATE')
+          or has_table_privilege(r.rolname, c.oid, 'DELETE')
+          or has_table_privilege(r.rolname, c.oid, 'TRUNCATE')
+          or has_table_privilege(r.rolname, c.oid, 'REFERENCES')
+          or has_table_privilege(r.rolname, c.oid, 'TRIGGER')
+        )
+      order by 1, 2, 3
+    `)
+  ).rows.map((row) => ({
+    role: row.role,
+    schema: row.schema,
+    table: row.table,
+    privileges: [
+      row.sel && "SELECT",
+      row.ins && "INSERT",
+      row.upd && "UPDATE",
+      row.del && "DELETE",
+      row.trunc && "TRUNCATE",
+      row.refs && "REFERENCES",
+      row.trig && "TRIGGER",
+    ]
+      .filter(Boolean)
+      .sort(),
+  }));
+
+  const reachableFunctions = (
+    await client.query(`
+      select r.rolname as role, n.nspname as schema, p.proname as name,
+             pg_get_function_identity_arguments(p.oid) as args
+      from pg_roles r
+      cross join pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where r.rolname in ('tcktr_app', 'authenticated')
+        and n.nspname not in ('pg_catalog', 'information_schema')
+        and n.nspname not like 'pg_toast%'
+        and n.nspname not like 'pg_temp%'
+        and has_function_privilege(r.rolname, p.oid, 'EXECUTE')
+      order by 1, 2, 3, 4
+    `)
+  ).rows;
+
   const indexes = (
     await client.query(`
-      select indexname as name
-      from pg_indexes
-      where schemaname = 'public'
+      select c.relname as name,
+             i.indisunique as is_unique,
+             pg_get_indexdef(i.indexrelid) as definition
+      from pg_index i
+      join pg_class c on c.oid = i.indexrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public'
       order by 1
     `)
-  ).rows.map((row) => row.name);
+  ).rows;
 
   const privateTables = (
     await client.query(`
@@ -466,16 +768,34 @@ async function collect(client: pg.Client) {
     `)
   ).rows;
 
-  const privatePrimaryKeys = (
+  const constraints = (
     await client.query(`
-      select c.relname as table,
+      select n.nspname as schema,
+             c.relname as table,
              con.conname as name,
+             con.contype as type,
+             con.convalidated as validated,
              pg_get_constraintdef(con.oid) as definition
       from pg_constraint con
       join pg_class c on c.oid = con.conrelid
       join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = 'private' and con.contype = 'p'
-      order by 1
+      where n.nspname in ('public', 'private')
+      order by 1, 2, 3
+    `)
+  ).rows;
+
+  const protectedRelations = (
+    await client.query(`
+      select n.nspname as schema,
+             c.relname as table,
+             c.relrowsecurity as rls,
+             c.relforcerowsecurity as force_rls,
+             c.relowner::regrole::text as owner
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      where (n.nspname = 'storage' and c.relname = 'objects')
+         or (n.nspname = 'realtime' and c.relname = 'messages')
+      order by 1, 2
     `)
   ).rows;
 
@@ -519,11 +839,15 @@ async function collect(client: pg.Client) {
     columnGrants,
     routineGrants,
     schemaPrivileges,
+    reachableSchemas,
+    reachableTables,
+    reachableFunctions,
     indexes,
     privateTables,
     privatePolicies,
     privateTableGrants,
-    privatePrimaryKeys,
+    constraints,
+    protectedRelations,
     storageBucket,
     storagePolicies,
     realtimePolicies,
@@ -545,7 +869,8 @@ function assertChecks(
     privateTables,
     privatePolicies,
     privateTableGrants,
-    privatePrimaryKeys,
+    constraints,
+    protectedRelations,
   } = data;
 
   // 1. Generated coverage over every public table.
@@ -584,6 +909,9 @@ function assertChecks(
     if (app.bypass_rls)
       failures.push("roles: tcktr_app must not have BYPASSRLS");
     if (app.super) failures.push("roles: tcktr_app must not be SUPERUSER");
+    if (app.create_db) failures.push("roles: tcktr_app must not have CREATEDB");
+    if (app.create_role)
+      failures.push("roles: tcktr_app must not have CREATEROLE");
   }
   if (!login) {
     failures.push("roles: tcktr_login is missing (run `pnpm db:env`)");
@@ -593,6 +921,27 @@ function assertChecks(
     if (login.bypass_rls)
       failures.push("roles: tcktr_login must not have BYPASSRLS");
     if (login.super) failures.push("roles: tcktr_login must not be SUPERUSER");
+    if (login.create_db)
+      failures.push("roles: tcktr_login must not have CREATEDB");
+    if (login.create_role)
+      failures.push("roles: tcktr_login must not have CREATEROLE");
+  }
+  for (const roleName of ["anon", "authenticated"]) {
+    const role = roles.find((row) => row.name === roleName);
+    if (!role) {
+      failures.push(`roles: ${roleName} is missing`);
+      continue;
+    }
+    if (role.bypass_rls) {
+      failures.push(`roles: ${roleName} must not have BYPASSRLS`);
+    }
+    if (role.super) failures.push(`roles: ${roleName} must not be SUPERUSER`);
+    if (role.create_db) {
+      failures.push(`roles: ${roleName} must not have CREATEDB`);
+    }
+    if (role.create_role) {
+      failures.push(`roles: ${roleName} must not have CREATEROLE`);
+    }
   }
 
   const grant = roleMemberships.find(
@@ -727,6 +1076,83 @@ function assertChecks(
     }
   }
 
+  // 2b. Explicit assertions: exact reachable schemas, tables and functions for
+  // the API/app roles. Supabase's own grants are inventoried above; any extra
+  // reachable object is a failure even before the snapshot hash is checked.
+  for (const role of ["tcktr_app", "authenticated"]) {
+    const reachableSchemaRows = data.reachableSchemas.filter(
+      (row) => row.role === role,
+    );
+    const actualSchemas = reachableSchemaRows.map((row) => row.schema).sort();
+    const expectedSchemas = [...expectedReachableSchemas[role]].sort();
+    for (const schema of actualSchemas) {
+      if (!expectedSchemas.includes(schema)) {
+        failures.push(
+          `reachability: ${role} unexpectedly reaches schema ${schema}`,
+        );
+      }
+    }
+    for (const schema of expectedSchemas) {
+      if (!actualSchemas.includes(schema)) {
+        failures.push(`reachability: ${role} is missing schema ${schema}`);
+      }
+    }
+    for (const row of reachableSchemaRows) {
+      if (row.create) {
+        failures.push(
+          `reachability: ${role} must not have CREATE on schema ${row.schema}`,
+        );
+      }
+    }
+
+    const actualTables = new Map(
+      data.reachableTables
+        .filter((row) => row.role === role)
+        .map((row) => [`${row.schema}.${row.table}`, row.privileges]),
+    );
+    const expectedTables = expectedReachableTables[role];
+    for (const key of actualTables.keys()) {
+      if (!(key in expectedTables)) {
+        failures.push(
+          `reachability: ${role} unexpectedly reaches table ${key}`,
+        );
+      }
+    }
+    for (const [key, expectedPrivileges] of Object.entries(expectedTables)) {
+      const actualPrivileges = actualTables.get(key);
+      if (!actualPrivileges) {
+        failures.push(`reachability: ${role} is missing table ${key}`);
+        continue;
+      }
+      const actualSorted = [...actualPrivileges].sort();
+      const expectedSorted = [...expectedPrivileges].sort();
+      if (JSON.stringify(actualSorted) !== JSON.stringify(expectedSorted)) {
+        failures.push(
+          `reachability: ${role} on ${key} has [${actualSorted.join(", ")}], expected [${expectedSorted.join(", ")}]`,
+        );
+      }
+    }
+
+    const actualFunctions = new Set(
+      data.reachableFunctions
+        .filter((row) => row.role === role)
+        .map((row) => `${row.schema}.${row.name}`),
+    );
+    const expectedFunctionsForRole = new Set(expectedReachableFunctions[role]);
+    for (const key of actualFunctions) {
+      if (!expectedFunctionsForRole.has(key)) {
+        failures.push(
+          `reachability: ${role} unexpectedly reaches function ${key}`,
+        );
+      }
+    }
+    for (const key of expectedFunctionsForRole) {
+      if (!actualFunctions.has(key)) {
+        failures.push(`reachability: ${role} is missing function ${key}`);
+      }
+    }
+  }
+
   // 3. Explicit assertions: definer helpers.
   const functionNames = functions.map((fn) => fn.name).sort();
   if (JSON.stringify(functionNames) !== JSON.stringify(expectedFunctions)) {
@@ -813,9 +1239,21 @@ function assertChecks(
   }
 
   // 3. Explicit assertions: indexes.
+  const indexNames = data.indexes.map((index) => index.name).sort();
   for (const index of expectedIndexes) {
-    if (!data.indexes.includes(index)) {
+    if (!indexNames.includes(index)) {
       failures.push(`indexes: missing expected index ${index}`);
+    }
+  }
+  for (const index of indexNames) {
+    if (!expectedIndexes.includes(index)) {
+      failures.push(`indexes: unexpected index ${index}`);
+    }
+  }
+  for (const name of expectedUniqueIndexes) {
+    const index = data.indexes.find((row) => row.name === name);
+    if (index && !index.is_unique) {
+      failures.push(`indexes: expected unique index ${name} is not UNIQUE`);
     }
   }
 
@@ -851,13 +1289,26 @@ function assertChecks(
       `private tables: private schema must have no policies, found [${privatePolicies.map((policy) => policy.name).join(", ")}]`,
     );
   }
-  const counterPk = privatePrimaryKeys.find(
-    (row) => row.table === "rate_limit_counters",
+  const counterPk = constraints.find(
+    (row) =>
+      row.schema === "private" &&
+      row.table === "rate_limit_counters" &&
+      row.type === "p",
   );
-  if (counterPk?.definition !== "PRIMARY KEY (user_id, bucket, window_start)") {
+  if (
+    counterPk?.definition !== "PRIMARY KEY (user_id, bucket, window_start)" ||
+    counterPk?.validated !== true
+  ) {
     failures.push(
       `private tables: private.rate_limit_counters primary key is ${counterPk?.definition ?? "missing"}, expected PRIMARY KEY (user_id, bucket, window_start)`,
     );
+  }
+  for (const constraint of constraints) {
+    if (constraint.type === "f" && !constraint.validated) {
+      failures.push(
+        `constraints: ${constraint.schema}.${constraint.table}.${constraint.name} foreign key is NOT VALID`,
+      );
+    }
   }
   for (const row of privateTableGrants) {
     if (privateCounterRoles.includes(row.grantee)) {
@@ -899,6 +1350,30 @@ function assertChecks(
     ) {
       failures.push(
         `storage: attachments bucket allowed_mime_types is ${JSON.stringify(bucket.allowed_mime_types)}, expected ${JSON.stringify(expectedStorageMimeTypes)}`,
+      );
+    }
+  }
+
+  for (const expected of expectedProtectedRelations) {
+    const relation = protectedRelations.find(
+      (row) => row.schema === expected.schema && row.table === expected.table,
+    );
+    if (!relation) {
+      failures.push(`rls: ${expected.schema}.${expected.table} is missing`);
+      continue;
+    }
+    if (!relation.rls) {
+      failures.push(
+        `rls: ${expected.schema}.${expected.table} does not have row level security enabled`,
+      );
+    }
+    // These relations are owned by Supabase's storage/realtime admin roles, not
+    // the API roles. The local stack ships them with relrowsecurity=true and
+    // relforcerowsecurity=false; forcing RLS would change Supabase-owned
+    // catalogs and affect the owner roles, so pin the shipped state exactly.
+    if (relation.force_rls !== false) {
+      failures.push(
+        `rls: ${expected.schema}.${expected.table} relforcerowsecurity must remain false (Supabase-owned relation)`,
       );
     }
   }
@@ -948,6 +1423,7 @@ function assertChecks(
       policies.map((policy) => ({
         table: policy.table,
         ...normalizePolicy(policy),
+        definitionHash: policyDefinitionHash(policy),
       })),
     ),
     functions: sorted(
@@ -976,11 +1452,36 @@ function assertChecks(
     columnGrants: sorted(relevantColumnGrants),
     routineGrants: sorted(relevantRoutineGrants),
     schemaPrivileges: sorted(data.schemaPrivileges),
-    indexes: sorted(data.indexes),
+    reachableSchemas: sorted(data.reachableSchemas),
+    reachableTables: sorted(data.reachableTables),
+    reachableFunctions: sorted(data.reachableFunctions),
+    indexes: sorted(
+      data.indexes.map((index) => ({
+        name: index.name,
+        definitionHash: hashText(normalize(index.definition) ?? ""),
+      })),
+    ),
     privateTables: sorted(privateTables),
-    privatePolicies: sorted(privatePolicies),
-    privatePrimaryKeys: sorted(privatePrimaryKeys),
+    privatePolicies: sorted(
+      privatePolicies.map((policy) => ({
+        schema: policy.schema,
+        table: policy.table,
+        ...normalizePolicy(policy),
+        definitionHash: policyDefinitionHash(policy),
+      })),
+    ),
     privateTableGrants: sorted(privateTableGrants),
+    constraints: sorted(
+      constraints.map((constraint) => ({
+        schema: constraint.schema,
+        table: constraint.table,
+        name: constraint.name,
+        type: constraint.type,
+        validated: constraint.validated,
+        definition: normalize(constraint.definition),
+      })),
+    ),
+    protectedRelations: sorted(protectedRelations),
     storageBucket: sorted(
       data.storageBucket.map((bucket) => ({
         id: bucket.id,
@@ -1007,6 +1508,10 @@ function assertChecks(
       relevantRoutineGrants.length +
       data.schemaPrivileges.length,
     indexes: data.indexes.length,
+    constraints: constraints.length,
+    reachableSchemas: data.reachableSchemas.length,
+    reachableTables: data.reachableTables.length,
+    reachableFunctions: data.reachableFunctions.length,
     privateTables: privateTables.length,
     storagePolicies: data.storagePolicies.length,
     realtimePolicies: data.realtimePolicies.length,
@@ -1062,6 +1567,7 @@ try {
     await client.query(
       "drop table if exists public.__gate_selftest_unprotected",
     );
+    await client.query("drop schema if exists __gate_selftest_extra cascade");
   }
 
   const baseline = await run(client, {
@@ -1139,16 +1645,168 @@ try {
       );
     }
 
+    // (a) A unique index replaced by a non-unique index with the same name.
+    let indexMutated!: Awaited<ReturnType<typeof run>>;
+    let indexUniqueFailure = false;
+    let indexSnapshotFailure = false;
+    try {
+      await client.query("drop index public.messages_idempotency_idx");
+      await client.query(
+        "create index messages_idempotency_idx on public.messages using btree (organization_id, ticket_id, author_user_id, idempotency_key) where (idempotency_key is not null)",
+      );
+      indexMutated = await run(client);
+      indexUniqueFailure = indexMutated.failures.some(
+        (failure) =>
+          failure.includes("messages_idempotency_idx") &&
+          failure.includes("not UNIQUE"),
+      );
+      indexSnapshotFailure = indexMutated.failures.some((failure) =>
+        failure.includes("snapshot:"),
+      );
+    } finally {
+      await client.query(
+        "drop index if exists public.messages_idempotency_idx",
+      );
+      await client.query(
+        "create unique index if not exists messages_idempotency_idx on public.messages using btree (organization_id, ticket_id, author_user_id, idempotency_key) where (idempotency_key is not null)",
+      );
+    }
+
+    // (b) A public foreign key dropped from the catalog.
+    let fkMutated!: Awaited<ReturnType<typeof run>>;
+    let fkFailure = false;
+    try {
+      await client.query(
+        "alter table public.audit_events drop constraint audit_events_actor_user_id_profiles_id_fkey",
+      );
+      fkMutated = await run(client);
+      fkFailure = fkMutated.failures.some((failure) =>
+        failure.includes("snapshot:"),
+      );
+    } finally {
+      await client.query(`
+        do $$
+        begin
+          if not exists (
+            select 1
+            from pg_constraint
+            where conname = 'audit_events_actor_user_id_profiles_id_fkey'
+              and conrelid = 'public.audit_events'::regclass
+          ) then
+            alter table public.audit_events
+              add constraint audit_events_actor_user_id_profiles_id_fkey
+              foreign key (actor_user_id) references public.profiles(id)
+              on delete restrict;
+          end if;
+        end
+        $$;
+      `);
+    }
+
+    // (c) An extra schema and table granted to tcktr_app.
+    let reachabilityMutated!: Awaited<ReturnType<typeof run>>;
+    let extraSchemaFailure = false;
+    let extraTableFailure = false;
+    let reachabilitySnapshotFailure = false;
+    try {
+      await client.query("create schema __gate_selftest_extra");
+      await client.query(
+        "create table __gate_selftest_extra.items (id integer)",
+      );
+      await client.query(
+        "grant usage on schema __gate_selftest_extra to tcktr_app",
+      );
+      await client.query(
+        "grant select on __gate_selftest_extra.items to tcktr_app",
+      );
+      reachabilityMutated = await run(client);
+      extraSchemaFailure = reachabilityMutated.failures.some(
+        (failure) =>
+          failure.includes("reachability: tcktr_app") &&
+          failure.includes("schema __gate_selftest_extra"),
+      );
+      extraTableFailure = reachabilityMutated.failures.some(
+        (failure) =>
+          failure.includes("reachability: tcktr_app") &&
+          failure.includes("table __gate_selftest_extra.items"),
+      );
+      reachabilitySnapshotFailure = reachabilityMutated.failures.some(
+        (failure) => failure.includes("snapshot:"),
+      );
+    } finally {
+      await client.query("drop schema if exists __gate_selftest_extra cascade");
+    }
+
+    // (d) The API role gains BYPASSRLS. Supabase's reserved `authenticated`
+    // role can only be altered as superuser; the mutation and cleanup use a
+    // local supabase_admin connection while the gate still inspects as postgres.
+    let roleMutated!: Awaited<ReturnType<typeof run>>;
+    let roleBypassRlsFailure = false;
+    let roleSnapshotFailure = false;
+    const adminConnection = new URL(connectionString);
+    adminConnection.username = "supabase_admin";
+    const adminClient = new pg.Client({
+      connectionString: adminConnection.toString(),
+    });
+    await adminClient.connect();
+    try {
+      await adminClient.query("alter role authenticated bypassrls");
+      roleMutated = await run(client);
+      roleBypassRlsFailure = roleMutated.failures.some((failure) =>
+        failure.includes("roles: authenticated must not have BYPASSRLS"),
+      );
+      roleSnapshotFailure = roleMutated.failures.some((failure) =>
+        failure.includes("snapshot:"),
+      );
+    } finally {
+      try {
+        await adminClient.query("alter role authenticated nobypassrls");
+      } finally {
+        await adminClient.end();
+      }
+    }
+
+    // (e) A policy body (USING expression) changed while keeping its name.
+    let policyMutated!: Awaited<ReturnType<typeof run>>;
+    let policyBodyFailure = false;
+    try {
+      await client.query(
+        "alter policy notifications_select_authenticated on public.notifications using (true)",
+      );
+      policyMutated = await run(client);
+      policyBodyFailure = policyMutated.failures.some((failure) =>
+        failure.includes("snapshot:"),
+      );
+    } finally {
+      await client.query(
+        "alter policy notifications_select_authenticated on public.notifications using (( select private.can_read_notification(notifications.id) as can_read_notification))",
+      );
+    }
+
     report(mutated.failures);
     report(definerMutated.failures);
     report(privateGrantMutated.failures);
+    report(indexMutated.failures);
+    report(fkMutated.failures);
+    report(reachabilityMutated.failures);
+    report(roleMutated.failures);
+    report(policyMutated.failures);
 
     const rejected =
       mutated.failures.length > 0 &&
       coverageFailure &&
       grantFailure &&
       definerFailure &&
-      privateGrantFailure;
+      privateGrantFailure &&
+      indexUniqueFailure &&
+      indexSnapshotFailure &&
+      fkFailure &&
+      extraSchemaFailure &&
+      extraTableFailure &&
+      reachabilitySnapshotFailure &&
+      roleBypassRlsFailure &&
+      roleSnapshotFailure &&
+      policyBodyFailure;
     if (!rejected) {
       console.error(
         "db gate: selftest FAILED — the gate did not reject the mutated schema",
