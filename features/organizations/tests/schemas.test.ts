@@ -148,26 +148,37 @@ describe("createOrganizationInputSchema", () => {
 });
 
 describe("updateOrganizationInputSchema", () => {
-  it("accepts and trims the same values as creation", () => {
+  it("accepts and trims the same values as creation plus expectedSlug", () => {
     const parsed = updateOrganizationInputSchema.safeParse({
       name: "  Northwind Support ",
       slug: " northwind-support ",
+      expectedSlug: " northwind ",
     });
 
     expect(parsed.success).toBe(true);
     expect(parsed.data).toEqual({
       name: "Northwind Support",
       slug: "northwind-support",
+      expectedSlug: "northwind",
     });
   });
 
-  it("rejects a blank name, bad slug, reserved slug and over-length values", () => {
+  it("rejects a blank name, bad slug, reserved slug, over-length values and a bad expectedSlug", () => {
+    const valid = {
+      name: "Northwind",
+      slug: "northwind",
+      expectedSlug: "old-slug",
+    };
     const invalid = [
-      { name: "   ", slug: "northwind" },
-      { name: "Northwind", slug: "Not A Slug" },
-      { name: "Northwind", slug: "login" },
-      { name: "a".repeat(81), slug: "northwind" },
-      { name: "Northwind", slug: "a".repeat(SLUG_MAX_LENGTH + 1) },
+      { ...valid, name: "   " },
+      { ...valid, slug: "Not A Slug" },
+      { ...valid, slug: "login" },
+      { ...valid, name: "a".repeat(81) },
+      { ...valid, slug: "a".repeat(SLUG_MAX_LENGTH + 1) },
+      { name: "Northwind", slug: "northwind" },
+      { ...valid, expectedSlug: "" },
+      { ...valid, expectedSlug: "Not A Slug" },
+      { ...valid, expectedSlug: "login" },
     ];
 
     for (const input of invalid) {

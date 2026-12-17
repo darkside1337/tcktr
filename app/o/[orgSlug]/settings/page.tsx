@@ -1,18 +1,16 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
 import { InlineNotice } from "../../../../components/shared/inline-notice";
 import { PageHeader } from "../../../../components/shared/page-header";
 import { RoleDenied } from "../../../../components/shared/role-denied";
 import { SettingsSection } from "../../../../components/shared/settings-section";
 import { buttonVariants } from "../../../../components/ui/button";
 import { OrganizationSettingsForm } from "../../../../features/organizations/components/organization-settings-form";
-import { getVerifiedClaims } from "../../../../lib/auth/server";
 import {
   isAdministratorRole,
   ROLE_LABELS,
   type OrganizationRole,
 } from "../../../../lib/permissions/roles";
-import { resolveOrganizationForClaims } from "../../../../lib/tenant/resolve-organization";
+import { requireOrganizationPage } from "../require-organization-page";
 
 export const dynamic = "force-dynamic";
 
@@ -25,40 +23,30 @@ export default async function SettingsPage({
   params,
   searchParams,
 }: SettingsPageProps) {
-  const { orgSlug } = await params;
-  const { saved } = await searchParams;
-  const showSaved = saved === "1";
-
-  const claims = await getVerifiedClaims();
-  if (!claims) {
-    const next = encodeURIComponent(`/o/${orgSlug}/settings`);
-    redirect(`/login?next=${next}`);
-  }
+  const [{ orgSlug }, rawSearchParams] = await Promise.all([
+    params,
+    searchParams,
+  ]);
+  const showSaved = rawSearchParams.saved === "1";
 
   // Re-verify independently of the layout (ADR-0015): the page owns the role
   // check and the canonical redirect.
-  const resolved = await resolveOrganizationForClaims(claims, orgSlug);
-  if (!resolved) {
-    notFound();
-  }
+  const { organization, role } = await requireOrganizationPage(orgSlug, {
+    path: "/settings",
+    searchParams: rawSearchParams,
+  });
 
-  const organization = resolved.organization;
-  if (resolved.requestedSlug !== organization.slug) {
-    const query = showSaved ? "?saved=1" : "";
-    redirect(`/o/${organization.slug}/settings${query}`);
-  }
-
-  if (!isAdministratorRole(resolved.membership.role)) {
+  if (!isAdministratorRole(role)) {
     return (
       <SettingsForbidden
         organizationName={organization.name}
         organizationSlug={organization.slug}
-        role={resolved.membership.role}
+        role={role}
       />
     );
   }
 
-  const roleLabel = ROLE_LABELS[resolved.membership.role];
+  const roleLabel = ROLE_LABELS[role];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 p-4 md:gap-8 md:p-8">

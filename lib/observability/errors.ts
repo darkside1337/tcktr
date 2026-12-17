@@ -66,6 +66,13 @@ export class VersionConflictError extends ConflictError {
   }
 }
 
+export class OrganizationChangedError extends ConflictError {
+  constructor(message = "Organisation changed") {
+    super(message);
+    this.name = "OrganizationChangedError";
+  }
+}
+
 export class InvalidTicketChangeError extends Error {
   constructor(message = "Ticket change is not allowed") {
     super(message);

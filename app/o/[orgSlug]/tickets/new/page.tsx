@@ -7,12 +7,23 @@ export const dynamic = "force-dynamic";
 
 type NewTicketPageProps = {
   params: Promise<{ orgSlug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-export default async function NewTicketPage({ params }: NewTicketPageProps) {
-  const { orgSlug } = await params;
+export default async function NewTicketPage({
+  params,
+  searchParams,
+}: NewTicketPageProps) {
+  const [{ orgSlug }, rawSearchParams] = await Promise.all([
+    params,
+    searchParams,
+  ]);
 
-  const { organization } = await requireCustomerPage(orgSlug, "/new");
+  const { organization } = await requireCustomerPage(
+    orgSlug,
+    "/new",
+    rawSearchParams,
+  );
 
   // One key per rendered form; the action reads it from the hidden input so a
   // duplicate submit and a replay resolve to the original ticket.

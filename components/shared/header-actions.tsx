@@ -90,6 +90,12 @@ export function HeaderActions({
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
       <DropdownMenuItem
+        render={<Link href="/organisations?create=1" />}
+        className="pointer-coarse:h-11"
+      >
+        Create organisation
+      </DropdownMenuItem>
+      <DropdownMenuItem
         onClick={signOut}
         disabled={signingOut}
         className="pointer-coarse:h-11"

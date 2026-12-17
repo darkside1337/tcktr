@@ -36,10 +36,12 @@ const SIGN_IN_HREF = `/login?${new URLSearchParams({
 
 type CreateOrganizationDialogProps = {
   triggerVariant?: "default" | "secondary";
+  defaultOpen?: boolean;
 };
 
 export function CreateOrganizationDialog({
   triggerVariant = "secondary",
+  defaultOpen = false,
 }: CreateOrganizationDialogProps) {
   const [state, formAction, pending] = useActionState(
     createOrganizationAction,
@@ -67,7 +69,7 @@ export function CreateOrganizationDialog({
   }
 
   return (
-    <Dialog>
+    <Dialog defaultOpen={defaultOpen}>
       <DialogTrigger
         render={
           <Button variant={triggerVariant} className="pointer-coarse:h-11" />

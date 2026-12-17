@@ -5,7 +5,7 @@ import Link from "next/link";
 import { InlineNotice } from "../../../components/shared/inline-notice";
 import { FormErrorSummary } from "../../../components/shared/form-error-summary";
 import { SettingsSection } from "../../../components/shared/settings-section";
-import { Button } from "../../../components/ui/button";
+import { Button, buttonVariants } from "../../../components/ui/button";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -136,13 +136,22 @@ function SettingsErrorSummary({
 function SettingsFailure({
   state,
   pending,
+  savedSlug,
 }: {
   state: ErrorActionState;
   pending: boolean;
+  savedSlug: string;
 }) {
   return (
     <div className="flex flex-col items-start gap-2">
-      <InlineNotice tone="error" title="Settings could not be saved">
+      <InlineNotice
+        tone="error"
+        title={
+          state.code === "stale"
+            ? "Settings are out of date"
+            : "Settings could not be saved"
+        }
+      >
         {state.code === "unknown"
           ? "Nothing was changed. Your edits are still here."
           : state.notice}
@@ -157,6 +166,14 @@ function SettingsFailure({
         >
           Try again
         </Button>
+      ) : null}
+      {state.code === "stale" ? (
+        <Link
+          href={`/o/${savedSlug}/settings`}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          Reload latest
+        </Link>
       ) : null}
     </div>
   );
@@ -399,7 +416,11 @@ export function OrganizationSettingsForm({
     setClientErrors({});
     setClientNotice(null);
 
-    const parsed = updateOrganizationInputSchema.safeParse({ name, slug });
+    const parsed = updateOrganizationInputSchema.safeParse({
+      name,
+      slug,
+      expectedSlug: savedSlug,
+    });
     if (!parsed.success) {
       event.preventDefault();
       const errors = fieldErrorsFromIssues(parsed.error.issues);
@@ -449,7 +470,11 @@ export function OrganizationSettingsForm({
       ) : null}
 
       {failureState ? (
-        <SettingsFailure state={failureState} pending={pending} />
+        <SettingsFailure
+          state={failureState}
+          pending={pending}
+          savedSlug={savedSlug}
+        />
       ) : null}
 
       <SettingsSection
@@ -473,6 +498,7 @@ export function OrganizationSettingsForm({
           className="flex flex-col gap-4"
         >
           <input type="hidden" name="organizationId" value={organizationId} />
+          <input type="hidden" name="expectedSlug" value={savedSlug} />
 
           <NameField
             value={name}

@@ -110,6 +110,38 @@ test.describe("P-14 invitations", () => {
     ).toHaveAttribute("href", `/o/${orgSlug}/invitations`);
   });
 
+  test("an old slug keeps the invitation query through the canonical redirect", async ({
+    page,
+    request,
+  }) => {
+    const alias = `e2e-${run.id}-invitations-old`;
+    await run.pg.query(
+      "insert into public.organization_slugs (slug, organization_id) values ($1, $2)",
+      [alias, organizationId],
+    );
+    run.track("organization_slugs", alias);
+
+    try {
+      await run.signIn(request, page.context(), owner);
+      await page.goto(`/o/${alias}/invitations?foo=bar`);
+
+      await page.waitForURL(
+        (url) =>
+          url.pathname === `/o/${orgSlug}/invitations` &&
+          url.searchParams.get("foo") === "bar",
+      );
+      expect(new URL(page.url()).search).toBe("?foo=bar");
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Invitations" }),
+      ).toBeVisible();
+    } finally {
+      await run.pg.query(
+        "delete from public.organization_slugs where slug = $1",
+        [alias],
+      );
+    }
+  });
+
   test("an admin resends and invalidates the previous link", async ({
     page,
     request,

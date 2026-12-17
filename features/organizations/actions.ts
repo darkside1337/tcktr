@@ -9,6 +9,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  OrganizationChangedError,
   UnauthenticatedError,
   ValidationError,
 } from "../../lib/observability/errors";
@@ -49,11 +50,13 @@ export type UpdateOrganizationFormValues = {
   organizationId: string;
   name: string;
   slug: string;
+  expectedSlug: string;
 };
 
 export type UpdateOrganizationActionErrorCode =
   | "validation"
   | "conflict"
+  | "stale"
   | "forbidden"
   | "not-found"
   | "unauthenticated"
@@ -156,11 +159,13 @@ function readUpdateValues(formData: FormData): UpdateOrganizationFormValues {
   const organizationId = formData.get("organizationId");
   const name = formData.get("name");
   const slug = formData.get("slug");
+  const expectedSlug = formData.get("expectedSlug");
 
   return {
     organizationId: typeof organizationId === "string" ? organizationId : "",
     name: typeof name === "string" ? name : "",
     slug: typeof slug === "string" ? slug : "",
+    expectedSlug: typeof expectedSlug === "string" ? expectedSlug : "",
   };
 }
 
@@ -205,6 +210,7 @@ export async function updateOrganizationAction(
     const parsed = updateOrganizationInputSchema.safeParse({
       name: values.name,
       slug: values.slug,
+      expectedSlug: values.expectedSlug,
     });
 
     if (!target.success || !parsed.success) {
@@ -236,6 +242,14 @@ export async function updateOrganizationAction(
         "unauthenticated",
         values,
         "Your session has expired. Sign in again and try again.",
+      );
+    }
+
+    if (error instanceof OrganizationChangedError) {
+      return updateErrorState(
+        "stale",
+        values,
+        "This organisation changed while you were working. Reload to see the latest details.",
       );
     }
 

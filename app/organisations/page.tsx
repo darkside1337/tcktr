@@ -16,17 +16,27 @@ function monogramFor(name: string): string {
   return name.trim().slice(0, 1).toUpperCase() || "?";
 }
 
-export default async function OrganisationsPage() {
+type OrganisationsPageProps = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export default async function OrganisationsPage({
+  searchParams,
+}: OrganisationsPageProps) {
   const claims = await getVerifiedClaims();
   if (!claims) {
     redirect("/login");
   }
 
+  const { create } = await searchParams;
+  const openCreate = create === "1";
+
   const organizations = await listOrganizationsForUser();
 
   // One organisation is not a choice: go straight to its queue without
-  // rendering the picker.
-  if (organizations.length === 1) {
+  // rendering the picker. The explicit account-menu entry (create=1) bypasses
+  // that straight-through path so a second organisation can be created.
+  if (organizations.length === 1 && !openCreate) {
     redirect(`/o/${organizations[0].slug}/tickets`);
   }
 
@@ -86,6 +96,7 @@ export default async function OrganisationsPage() {
         )}
         <CreateOrganizationDialog
           triggerVariant={hasOrganizations ? "secondary" : "default"}
+          defaultOpen={openCreate}
         />
       </AuthCard>
     </AuthShell>

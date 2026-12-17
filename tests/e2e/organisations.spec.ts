@@ -106,6 +106,33 @@ test.describe("P-07 organisation selection and creation", () => {
     ).toHaveCount(0);
   });
 
+  test("a one-organisation user can create a second organisation from the account menu", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), oneOrg);
+    await page.goto(`/o/${oneOrgSlug}/tickets`);
+
+    await page.getByRole("button", { name: /Account menu for/ }).click();
+    const createEntry = page.getByRole("menuitem", {
+      name: "Create organisation",
+    });
+    await expect(createEntry).toBeVisible();
+    await createEntry.click();
+
+    await page.waitForURL("**/organisations?create=1");
+    const dialog = page.getByRole("dialog", { name: "Create organisation" });
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByLabel("Organisation name").fill(`E2E ${run.id} Second`);
+    await expect(dialog.getByLabel("Web address")).toHaveValue(
+      `e2e-${run.id}-second`,
+    );
+    await dialog.getByRole("button", { name: "Create organisation" }).click();
+
+    await page.waitForURL(`**/o/e2e-${run.id}-second/tickets`);
+  });
+
   test("many organisations are listed with their roles", async ({
     page,
     request,

@@ -20,6 +20,7 @@ vi.mock("../../lib/tenant/resolve-organization", () => ({
   resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
 }));
 
+import { requireCustomerPage } from "../../app/o/[orgSlug]/tickets/require-customer";
 import { requireTicketPage } from "../../app/o/[orgSlug]/tickets/require-ticket-page";
 
 const canonicalOrganization = {
@@ -176,5 +177,69 @@ describe("requireTicketPage guards", () => {
     expect(address.searchParams.get("status")).toBe("open");
     expect(address.searchParams.has("query")).toBe(false);
     expect(address.searchParams.has("empty")).toBe(false);
+  });
+});
+
+describe("requireCustomerPage wrapper", () => {
+  it("keeps the incoming search through the canonical redirect", async () => {
+    mocks.resolveOrganizationForClaims.mockResolvedValue({
+      organization: canonicalOrganization.organization,
+      membership: { role: "customer", status: "active" },
+      requestedSlug: "old-slug",
+    });
+
+    await expect(
+      requireCustomerPage("old-slug", "/new", { foo: "bar" }),
+    ).rejects.toThrow(/^redirect:/);
+
+    const target = mocks.redirect.mock.calls[0]?.[0] as string;
+    expect(target).toBe("/o/canonical/tickets/new?foo=bar");
+  });
+
+  it("redirects an old slug before the customer role check runs", async () => {
+    mocks.resolveOrganizationForClaims.mockResolvedValue({
+      organization: canonicalOrganization.organization,
+      membership: { role: "agent", status: "active" },
+      requestedSlug: "old-slug",
+    });
+
+    await expect(requireCustomerPage("old-slug", "/new")).rejects.toThrow(
+      /^redirect:/,
+    );
+
+    expect(mocks.redirect).toHaveBeenCalledWith("/o/canonical/tickets/new");
+    expect(mocks.notFound).not.toHaveBeenCalled();
+  });
+
+  it("returns claims and organization for a customer on the canonical slug", async () => {
+    mocks.resolveOrganizationForClaims.mockResolvedValue({
+      organization: canonicalOrganization.organization,
+      membership: { role: "customer", status: "active" },
+      requestedSlug: "canonical",
+    });
+
+    const result = await requireCustomerPage("canonical", "/new");
+
+    expect(result).toEqual({
+      claims: { sub: "user-1" },
+      organization: canonicalOrganization.organization,
+    });
+    expect(mocks.redirect).not.toHaveBeenCalled();
+    expect(mocks.notFound).not.toHaveBeenCalled();
+  });
+
+  it("calls notFound for a staff role on the canonical slug", async () => {
+    mocks.resolveOrganizationForClaims.mockResolvedValue({
+      organization: canonicalOrganization.organization,
+      membership: { role: "agent", status: "active" },
+      requestedSlug: "canonical",
+    });
+
+    await expect(requireCustomerPage("canonical", "/new")).rejects.toThrow(
+      /^notFound/,
+    );
+
+    expect(mocks.notFound).toHaveBeenCalledTimes(1);
+    expect(mocks.redirect).not.toHaveBeenCalled();
   });
 });

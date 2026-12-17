@@ -118,6 +118,108 @@ test.describe("P-15 organisation settings", () => {
     ).toBeVisible();
   });
 
+  test("an old slug keeps the settings query through the canonical redirect", async ({
+    page,
+    request,
+  }) => {
+    const alias = `e2e-${run.id}-settings-old`;
+    await run.pg.query(
+      "insert into public.organization_slugs (slug, organization_id) values ($1, $2)",
+      [alias, organizationId],
+    );
+    run.track("organization_slugs", alias);
+
+    try {
+      await run.signIn(request, page.context(), owner);
+      await page.goto(`/o/${alias}/settings?saved=1&foo=bar`);
+
+      await page.waitForURL(
+        (url) =>
+          url.pathname === `/o/${orgSlug}/settings` &&
+          url.searchParams.get("saved") === "1" &&
+          url.searchParams.get("foo") === "bar",
+      );
+      expect(new URL(page.url()).search).toBe("?saved=1&foo=bar");
+      await expect(page.getByText("Settings saved")).toBeVisible();
+    } finally {
+      await run.pg.query(
+        "delete from public.organization_slugs where slug = $1",
+        [alias],
+      );
+    }
+  });
+
+  test("a stale admin save is a visible conflict and does not revert another admin's rename", async ({
+    browser,
+    request,
+  }) => {
+    const baseURL = process.env.NEXT_PUBLIC_APP_URL;
+    expect(baseURL).toBeTruthy();
+    const ownerContext = await browser.newContext({ baseURL });
+    const adminContext = await browser.newContext({ baseURL });
+    const ownerPage = await ownerContext.newPage();
+    const adminPage = await adminContext.newPage();
+    const newSlug = `${orgSlug}-renamed`;
+
+    try {
+      await run.signIn(request, ownerContext, owner);
+      await run.signIn(request, adminContext, admin);
+      await ownerPage.goto(`/o/${orgSlug}/settings`);
+      await adminPage.goto(`/o/${orgSlug}/settings`);
+
+      await ownerPage.getByLabel("Organisation address").fill(newSlug);
+      await ownerPage.getByRole("button", { name: "Save changes" }).click();
+      await ownerPage
+        .getByRole("alertdialog", {
+          name: "Change the organisation address?",
+        })
+        .getByRole("button", { name: "Change address" })
+        .click();
+      await ownerPage.waitForURL(
+        (url) =>
+          url.pathname === `/o/${newSlug}/settings` &&
+          url.searchParams.get("saved") === "1",
+      );
+
+      await adminPage.getByLabel("Organisation name").fill("Stale Admin Name");
+      await adminPage.getByRole("button", { name: "Save changes" }).click();
+
+      await expect(
+        adminPage.getByText(
+          "This organisation changed while you were working. Reload to see the latest details.",
+        ),
+      ).toBeVisible();
+      await expect(
+        adminPage.getByRole("link", { name: "Reload latest" }),
+      ).toBeVisible();
+      await expect(adminPage.locator("#org-settings-slug-error")).toHaveCount(
+        0,
+      );
+      expect(new URL(adminPage.url()).pathname).toBe(`/o/${orgSlug}/settings`);
+
+      const unchanged = await run.pg.query<{ name: string; slug: string }>(
+        "select name, slug from public.organizations where id = $1",
+        [organizationId],
+      );
+      expect(unchanged.rows).toEqual([{ name: orgName, slug: newSlug }]);
+
+      await adminPage.getByRole("link", { name: "Reload latest" }).click();
+      await adminPage.waitForURL(
+        (url) => url.pathname === `/o/${newSlug}/settings`,
+      );
+      await expect(adminPage.getByLabel("Organisation address")).toHaveValue(
+        newSlug,
+      );
+      await expect(adminPage.getByLabel("Organisation name")).toHaveValue(
+        orgName,
+      );
+      await expectNoBlockingAxe(adminPage);
+    } finally {
+      await ownerContext.close();
+      await adminContext.close();
+    }
+  });
+
   test("validation focuses a summary that links to each invalid field", async ({
     page,
     request,

@@ -8,6 +8,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  OrganizationChangedError,
   UnauthenticatedError,
   ValidationError,
 } from "../../lib/observability/errors";
@@ -98,19 +99,24 @@ export async function updateOrganization(
       if (!previousSlug) {
         throw new NotFoundError();
       }
+      if (previousSlug !== parsed.data.expectedSlug) {
+        throw new OrganizationChangedError();
+      }
 
       // The P1 trigger appends the new slug to organization_slugs; this
-      // mutation must not write history itself (SPEC §6.5 P-10).
+      // mutation must not write history itself (SPEC §6.5 P-10). The slug
+      // predicate is the optimistic-concurrency check against a stale page.
       const updated = await tx.execute<{ name: string; slug: string }>(
         sql`update public.organizations
                set name = ${parsed.data.name}, slug = ${parsed.data.slug}
              where id = ${target.data}
+               and slug = ${parsed.data.expectedSlug}
              returning name, slug`,
         "objects",
       );
       const row = updated[0];
       if (!row) {
-        throw new NotFoundError();
+        throw new OrganizationChangedError();
       }
 
       return {

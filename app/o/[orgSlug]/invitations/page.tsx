@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PageHeader } from "../../../../components/shared/page-header";
 import { RoleDenied } from "../../../../components/shared/role-denied";
@@ -20,13 +19,12 @@ import {
   countInvitationsForClaims,
   listInvitationsForClaims,
 } from "../../../../features/invitations/queries";
-import { getVerifiedClaims } from "../../../../lib/auth/server";
 import type { VerifiedClaims } from "../../../../lib/db/with-user-transaction";
 import {
   isAdministratorRole,
   isStaffRole,
 } from "../../../../lib/permissions/roles";
-import { resolveOrganizationForClaims } from "../../../../lib/tenant/resolve-organization";
+import { requireOrganizationPage } from "../require-organization-page";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +39,7 @@ const ADMIN_GRID_VARIABLE = {
 
 type InvitationsPageProps = {
   params: Promise<{ orgSlug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 function invitationCountLabel(total: number | null): string | undefined {
@@ -119,30 +118,25 @@ async function InvitationList({
 
 export default async function InvitationsPage({
   params,
+  searchParams,
 }: InvitationsPageProps) {
-  const [{ orgSlug }, claims] = await Promise.all([
+  const [{ orgSlug }, rawSearchParams] = await Promise.all([
     params,
-    getVerifiedClaims(),
+    searchParams,
   ]);
-  if (!claims) {
-    const next = encodeURIComponent(`/o/${orgSlug}/invitations`);
-    redirect(`/login?next=${next}`);
-  }
 
   // Re-verify independently of the layout (ADR-0015): the page owns the role
   // check and the canonical redirect.
-  const resolved = await resolveOrganizationForClaims(claims, orgSlug);
-  if (!resolved) {
-    notFound();
-  }
+  const { claims, organization, role } = await requireOrganizationPage(
+    orgSlug,
+    {
+      path: "/invitations",
+      searchParams: rawSearchParams,
+    },
+  );
 
-  const organization = resolved.organization;
-  if (resolved.requestedSlug !== organization.slug) {
-    redirect(`/o/${organization.slug}/invitations`);
-  }
-
-  if (!isAdministratorRole(resolved.membership.role)) {
-    const isAgent = isStaffRole(resolved.membership.role);
+  if (!isAdministratorRole(role)) {
+    const isAgent = isStaffRole(role);
     const copy = isAgent
       ? {
           title: "Only owners and admins can manage invitations",
