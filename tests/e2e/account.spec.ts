@@ -283,7 +283,9 @@ test.describe("S-11 P-19/P-20/P-21 account", () => {
       maxRedirects: 0,
     });
     expect(authed.status()).toBe(302);
-    expect(authed.headers()["cache-control"]).toContain("private, no-store");
+    const cacheControl = authed.headers()["cache-control"] ?? "";
+    expect(cacheControl).toMatch(/\bprivate\b/);
+    expect(cacheControl).toContain("no-store");
     expect(authed.headers()["location"]).toBeTruthy();
 
     const baseURL = process.env.NEXT_PUBLIC_APP_URL;

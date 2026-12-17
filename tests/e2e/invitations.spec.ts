@@ -403,11 +403,11 @@ test.describe("P-14 invitations", () => {
     });
     await livePendingMenu.getByRole("button", { name: "Revoke" }).click();
     const confirmation = page.getByRole("alertdialog", {
-      name: "Revoke Noah Klein's invitation?",
+      name: "Revoke Pending Person's invitation?",
     });
     await expect(confirmation).toBeVisible();
     await expect(confirmation).toContainText(
-      "The link stops working immediately. The invitation stays in this list as revoked. Noah needs a new invitation to join.",
+      "The link stops working immediately. The invitation stays in this list as revoked. Pending needs a new invitation to join.",
     );
     await confirmation
       .getByRole("button", { name: "Revoke invitation" })
@@ -419,7 +419,7 @@ test.describe("P-14 invitations", () => {
     await expect(revokeSuccess).toBeVisible();
     await expect(
       page.getByText(
-        "The link for noah.klein@northwind.co no longer works. The invitation stays in the list.",
+        "The link for pending.person@northwind.co no longer works. The invitation stays in the list.",
       ),
     ).toBeVisible();
     await expect(row(page, pending.email)).toHaveCount(1);
