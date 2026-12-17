@@ -120,9 +120,10 @@ async function InvitationList({
 export default async function InvitationsPage({
   params,
 }: InvitationsPageProps) {
-  const { orgSlug } = await params;
-
-  const claims = await getVerifiedClaims();
+  const [{ orgSlug }, claims] = await Promise.all([
+    params,
+    getVerifiedClaims(),
+  ]);
   if (!claims) {
     const next = encodeURIComponent(`/o/${orgSlug}/invitations`);
     redirect(`/login?next=${next}`);

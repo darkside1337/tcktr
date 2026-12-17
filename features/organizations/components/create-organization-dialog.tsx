@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import Link from "next/link";
 import { InlineNotice } from "../../../components/shared/inline-notice";
 import { Button } from "../../../components/ui/button";
@@ -47,7 +47,7 @@ export function CreateOrganizationDialog({
   );
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
-  const [slugEdited, setSlugEdited] = useState(false);
+  const slugEdited = useRef(false);
 
   const fieldErrors = state.status === "error" ? state.fieldErrors : {};
   const sessionExpired =
@@ -56,13 +56,13 @@ export function CreateOrganizationDialog({
   function handleNameChange(event: React.ChangeEvent<HTMLInputElement>) {
     const value = event.target.value;
     setName(value);
-    if (!slugEdited) {
+    if (!slugEdited.current) {
       setSlug(deriveSlug(value));
     }
   }
 
   function handleSlugChange(event: React.ChangeEvent<HTMLInputElement>) {
-    setSlugEdited(true);
+    slugEdited.current = true;
     setSlug(event.target.value);
   }
 

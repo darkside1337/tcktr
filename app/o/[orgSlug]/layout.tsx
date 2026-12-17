@@ -23,11 +23,13 @@ export default async function OrganizationLayout({
   children: React.ReactNode;
   params: Promise<{ orgSlug: string }>;
 }) {
-  const { orgSlug } = await params;
+  const [{ orgSlug }, claims] = await Promise.all([
+    params,
+    getVerifiedClaims(),
+  ]);
 
   // A signed-out visitor is not a membership failure: send them to sign in
   // with a safe return to this queue. The page can carry the full URL state.
-  const claims = await getVerifiedClaims();
   if (!claims) {
     const next = encodeURIComponent(`/o/${orgSlug}/tickets`);
     redirect(`/login?next=${next}`);

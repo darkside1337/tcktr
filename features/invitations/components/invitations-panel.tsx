@@ -4,6 +4,7 @@ import {
   createContext,
   use,
   useCallback,
+  useMemo,
   useState,
   useTransition,
   type ReactNode,
@@ -121,10 +122,13 @@ export function InvitationsPanel({
     });
   }
 
+  const contextValue = useMemo(
+    () => ({ issued, requestResend, showIssuedLink }),
+    [issued, requestResend, showIssuedLink],
+  );
+
   return (
-    <InvitationsPanelContext.Provider
-      value={{ issued, requestResend, showIssuedLink }}
-    >
+    <InvitationsPanelContext.Provider value={contextValue}>
       {children}
 
       <AlertDialog open={resendTarget !== null} onOpenChange={handleOpenChange}>

@@ -14,13 +14,15 @@ const STATUS: Record<InvitationStatus, { label: string; className: string }> = {
   revoked: { label: "Revoked", className: "text-disabled" },
 };
 
+const invitationDateFormatter = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 function formatDate(value: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(value));
+  return invitationDateFormatter.format(new Date(value));
 }
 
 type InvitationRowProps = {

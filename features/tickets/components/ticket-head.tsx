@@ -2,12 +2,14 @@ import type { ReactNode } from "react";
 import type { TicketDetail } from "../queries";
 import { RequestStatusBadge } from "./request-status-badge";
 
+const ticketDateFormatter = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "long",
+  timeZone: "UTC",
+});
+
 function formatDate(value: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  }).format(new Date(value));
+  return ticketDateFormatter.format(new Date(value));
 }
 
 // The customer's request head band: the back link, the key inline with the

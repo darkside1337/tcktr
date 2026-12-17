@@ -17,22 +17,26 @@ type ReplyComposerExpiredProps = {
   savedAt?: string;
 };
 
+// Client-only after expiry, so format in the browser's local timezone:
+// the saver's wall-clock time, not UTC.
+const savedAtDayFormatter = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+});
+
+const savedAtTimeFormatter = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
 function formatSavedAt(value: string): string | null {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return null;
   }
-  // Client-only after expiry, so format in the browser's local timezone:
-  // the saver's wall-clock time, not UTC.
-  const day = new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-  }).format(date);
-  const time = new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(date);
+  const day = savedAtDayFormatter.format(date);
+  const time = savedAtTimeFormatter.format(date);
   return `Saved ${day} at ${time}`;
 }
 

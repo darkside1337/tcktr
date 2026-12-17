@@ -456,10 +456,11 @@ export default async function TicketsPage({
   params,
   searchParams,
 }: TicketsPageProps) {
-  const { orgSlug } = await params;
-  const query = await searchParams;
-
-  const claims = await getVerifiedClaims();
+  const [{ orgSlug }, query, claims] = await Promise.all([
+    params,
+    searchParams,
+    getVerifiedClaims(),
+  ]);
   if (!claims) {
     const next = encodeURIComponent(
       buildQueueHref(orgSlug, parseQueueSearchParams(query)),
