@@ -401,6 +401,22 @@ export const auditEvents = pgTable(
         or ${t.eventType} like 'membership.%'
         or ${t.eventType} like 'invitation.%'`,
     ),
+    check(
+      "audit_events_event_entity_type_check",
+      sql`(${t.eventType} = 'organization.created' and ${t.entityType} = 'organization')
+        or (${t.eventType} like 'ticket.%' and ${t.entityType} = 'ticket')
+        or (${t.eventType} like 'membership.%' and ${t.entityType} = 'membership')
+        or (${t.eventType} like 'invitation.%' and ${t.entityType} = 'invitation')`,
+    ),
+    check(
+      "audit_events_ticket_reference_check",
+      sql`(${t.eventType} like 'ticket.%' and ${t.ticketId} is not null and ${t.entityId} = ${t.ticketId})
+        or (${t.eventType} not like 'ticket.%' and ${t.ticketId} is null)`,
+    ),
+    check(
+      "audit_events_organization_reference_check",
+      sql`${t.eventType} <> 'organization.created' or ${t.entityId} = ${t.organizationId}`,
+    ),
   ],
 );
 

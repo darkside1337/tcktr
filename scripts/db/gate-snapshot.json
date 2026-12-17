@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "hash": "e31ad0d78d61fc0ac56e2b2462698552d01bffb43da62dcc44af677cb13595cf",
+  "hash": "0989cd282812a3548f325948c209eefc1bdf1ff1ca29a560f60f81a7e3464b07",
   "counts": {
     "tables": 10,
     "policies": 23,
@@ -8,7 +8,7 @@
     "triggers": 14,
     "grants": 84,
     "indexes": 41,
-    "constraints": 65,
+    "constraints": 68,
     "reachableSchemas": 11,
     "reachableTables": 28,
     "reachableFunctions": 233,

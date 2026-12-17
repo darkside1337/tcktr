@@ -1193,13 +1193,6 @@ describe("deferred audit constraint trigger", () => {
       [
         statusAuditStep(ids.ticketOpen, ids.ownerA, "open", "in_progress", {
           ticketId: ids.ticketInProgress,
-        }),
-      ],
-    ],
-    [
-      "wrong entity id",
-      [
-        statusAuditStep(ids.ticketOpen, ids.ownerA, "open", "in_progress", {
           entityId: ids.ticketInProgress,
         }),
       ],
@@ -1216,6 +1209,20 @@ describe("deferred audit constraint trigger", () => {
     },
   );
 
+  it("rejects a mismatched entity_id at insert with 23514 before commit", async () => {
+    const before = await ticketState(ids.ticketOpen);
+    const error = await failureOf(
+      runAs(ids.ownerA, [
+        validUpdate,
+        statusAuditStep(ids.ticketOpen, ids.ownerA, "open", "in_progress", {
+          entityId: ids.ticketInProgress,
+        }),
+      ]),
+    );
+    expectFailurePhase(error, false, "23514");
+    await expectNoTicketOrAuditChange(ids.ticketOpen, before);
+  });
+
   it("rejects a wrong-actor audit insert with RLS 42501 before commit", async () => {
     const before = await ticketState(ids.ticketOpen);
     const error = await failureOf(
@@ -1228,7 +1235,7 @@ describe("deferred audit constraint trigger", () => {
     await expectNoTicketOrAuditChange(ids.ticketOpen, before);
   });
 
-  it("rejects a wrong-org audit insert before commit (RLS/FK)", async () => {
+  it("rejects a wrong-org audit insert with RLS 42501 before commit", async () => {
     const before = await ticketState(ids.ticketOpen);
     const error = await failureOf(
       runAs(ids.ownerA, [
@@ -1238,7 +1245,7 @@ describe("deferred audit constraint trigger", () => {
         }),
       ]),
     );
-    expectFailurePhase(error, false, "23503");
+    expectFailurePhase(error, false, "42501");
     await expectNoTicketOrAuditChange(ids.ticketOpen, before);
   });
 
