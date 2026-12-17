@@ -30,3 +30,5 @@ Number records sequentially in the order listed in SPEC §19. Keep an existing n
 | ADR-0020 | Table-wide grants for the shared application role                  | [Table-wide grants for the shared application role](0020-table-wide-grants-for-shared-app-role.md)          |
 | ADR-0021 | Authenticated direct attachment uploads and daily cleanup          | [Authenticated direct attachment uploads and daily cleanup](0021-authenticated-direct-attachment-upload.md) |
 | ADR-0022 | Notification Realtime delivery                                     | [Notification Realtime delivery](0022-notification-realtime-delivery.md)                                    |
+| ADR-0023 | Account lifecycle, unassignment and account deletion ordering      | [Account lifecycle, unassignment and account deletion ordering](0023-account-lifecycle-and-unassignment.md) |
+| ADR-0024 | Private avatars bucket and server-mediated avatar download         | [Private avatars bucket and server-mediated avatar download](0024-private-avatars-and-avatar-downloads.md)  |
