@@ -165,6 +165,7 @@ const expectedIndexes = [
   "notifications_organization_id_ticket_id_idx",
   "notifications_pkey",
   "notifications_recipient_user_id_created_at_idx",
+  "notifications_recipient_user_id_unread_idx",
   "organization_slugs_organization_id_idx",
   "organization_slugs_pkey",
   "organizations_pkey",

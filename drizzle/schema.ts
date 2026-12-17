@@ -412,6 +412,9 @@ export const notifications = pgTable(
       t.recipientUserId,
       t.createdAt,
     ),
+    index("notifications_recipient_user_id_unread_idx")
+      .on(t.recipientUserId)
+      .where(sql`${t.readAt} is null`),
     index("notifications_organization_id_ticket_id_idx").on(
       t.organizationId,
       t.ticketId,
