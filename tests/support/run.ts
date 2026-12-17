@@ -48,6 +48,21 @@ function poolFor(connectionString: string): pg.Pool {
   return workerPool;
 }
 
+function isMissingAuthUserError(
+  error: {
+    status?: number;
+    statusCode?: string | number;
+    message?: string;
+  } | null,
+): boolean {
+  if (!error) return false;
+  const status = Number(error.status ?? error.statusCode);
+  if (status === 404) return true;
+  return /not found|does not exist|no such user|user_not_found/i.test(
+    error.message ?? "",
+  );
+}
+
 export type E2eUser = {
   id: string;
   email: string;
@@ -371,7 +386,7 @@ export class Run {
           failure ??= result.reason;
           return;
         }
-        if (result.value.error) {
+        if (result.value.error && !isMissingAuthUserError(result.value.error)) {
           failure ??= new Error(
             `Could not delete e2e user ${this.userIds[index]}: ${result.value.error.message}`,
           );
