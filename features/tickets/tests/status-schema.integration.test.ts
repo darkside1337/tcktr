@@ -1292,6 +1292,48 @@ describe("deferred audit constraint trigger", () => {
   });
 });
 
+describe("change-audit trigger definition", () => {
+  // Deployed source-shape guard. It proves the total-count queries carry the
+  // organization predicate; it is not proof that the planner chooses an index
+  // or that runtime performance is improved.
+  it("scopes both total-count queries to the ticket's organization", async () => {
+    const result = await postgres.query<{ prosrc: string }>(
+      `select p.prosrc
+         from pg_proc p
+         join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'private'
+          and p.proname = 'enforce_ticket_change_audit'`,
+    );
+    expect(result.rows).toHaveLength(1);
+
+    const source = result.rows[0].prosrc
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // Slice out the complete statement that assigns the variable, from its
+    // SELECT through the terminating semicolon, so an omitted, extra or
+    // reordered predicate fails the exact comparison below.
+    const totalCountStatement = (variable: string): string => {
+      const marker = `into ${variable} `;
+      const markerIndex = source.indexOf(marker);
+      expect(markerIndex, variable).toBeGreaterThanOrEqual(0);
+      const start = source.lastIndexOf("select", markerIndex);
+      const end = source.indexOf(";", markerIndex);
+      expect(start, variable).toBeGreaterThanOrEqual(0);
+      expect(end, variable).toBeGreaterThan(markerIndex);
+      return source.slice(start, end + 1).trim();
+    };
+
+    expect(totalCountStatement("v_status_total")).toBe(
+      "select count(*) into v_status_total from public.audit_events a where a.xmin = (pg_current_xact_id()::text)::xid and a.organization_id = old.organization_id and a.ticket_id = old.id and a.event_type = 'ticket.status_changed';",
+    );
+    expect(totalCountStatement("v_priority_total")).toBe(
+      "select count(*) into v_priority_total from public.audit_events a where a.xmin = (pg_current_xact_id()::text)::xid and a.organization_id = old.organization_id and a.ticket_id = old.id and a.event_type = 'ticket.priority_changed';",
+    );
+  });
+});
+
 describe("repeat cycles across separate transactions", () => {
   it("commits repeated status cycles by the same actor and pair", async () => {
     await runAs(ids.ownerA, [
