@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireTicketPage } from "../require-ticket-page";
 import { ReplyComposerLive } from "../../../../../features/conversations/components/reply-composer-live";
+import type { ReplyVisibility } from "../../../../../features/conversations/schemas";
 import { StaffThread } from "../../../../../features/conversations/components/staff-thread";
 import { StaffClosedNoticeLive } from "../../../../../features/conversations/components/staff-closed-notice-live";
 import { StaffTicketFailure } from "../../../../../features/conversations/components/staff-ticket-failure";
@@ -145,7 +146,7 @@ function StaffTicketDetailView({
   hasMore,
   nextCursor,
   backHref,
-  initialIdempotencyKey,
+  initialIdempotencyKeys,
   reviewHref,
   assignment,
 }: {
@@ -156,7 +157,7 @@ function StaffTicketDetailView({
   hasMore: boolean;
   nextCursor: string | null;
   backHref: string;
-  initialIdempotencyKey: string;
+  initialIdempotencyKeys: Record<ReplyVisibility, string>;
   reviewHref: string;
   assignment: AssignmentProps;
 }) {
@@ -238,7 +239,7 @@ function StaffTicketDetailView({
                 ticketId={detail.id}
                 version={detail.version}
                 reviewHref={reviewHref}
-                initialIdempotencyKey={initialIdempotencyKey}
+                initialIdempotencyKeys={initialIdempotencyKeys}
               />
             </StaffClosedNoticeLive>
           </section>
@@ -272,9 +273,14 @@ export default async function TicketDetailPage({
   );
 
   // Server-rendered so a hydrated reply always carries a valid key and cannot
-  // race the mount-time key generation. The draft lives in React state, so a
-  // pre-hydration (no-JS) POST sends an empty body and is not supported.
-  const replyIdempotencyKey = crypto.randomUUID();
+  // race the mount-time key generation. Staff get one key per visibility, so a
+  // replayed public reply can never answer an internal note. The draft lives in
+  // React state, so a pre-hydration (no-JS) POST sends an empty body and is not
+  // supported.
+  const replyIdempotencyKeys = {
+    public: crypto.randomUUID(),
+    internal: crypto.randomUUID(),
+  };
 
   const from = typeof query.from === "string" ? query.from : undefined;
   const retryQuery = from ? `?from=${encodeURIComponent(from)}` : "";
@@ -315,7 +321,7 @@ export default async function TicketDetailPage({
         events={events}
         hasMore={page.hasMore}
         nextCursor={page.nextCursor}
-        initialIdempotencyKey={replyIdempotencyKey}
+        initialIdempotencyKey={replyIdempotencyKeys.public}
         reviewHref={customerRetryHref}
       />
     );
@@ -367,7 +373,7 @@ export default async function TicketDetailPage({
       hasMore={page.hasMore}
       nextCursor={page.nextCursor}
       backHref={queueBackHref(organization.slug, from)}
-      initialIdempotencyKey={replyIdempotencyKey}
+      initialIdempotencyKeys={replyIdempotencyKeys}
       reviewHref={retryHref}
       assignment={{
         orgSlug: organization.slug,

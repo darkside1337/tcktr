@@ -194,6 +194,70 @@ test.describe("S-05 conversation journey", () => {
     await expect(page.getByText("Only staff can see this")).toHaveCount(0);
   });
 
+  test("the reply and internal-note panels carry independent idempotency keys", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), agent);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+
+    const composer = page.locator("[data-reply-composer-live]");
+    const key = composer.locator('input[name="idempotencyKey"]');
+
+    const publicKey = await key.inputValue();
+    await page.getByRole("tab", { name: "Internal note" }).click();
+    await expect(key).not.toHaveValue(publicKey);
+    const internalKey = await key.inputValue();
+
+    // Each panel keeps its own key when the user moves between them.
+    await page.getByRole("tab", { name: "Reply", exact: true }).click();
+    await expect(key).toHaveValue(publicKey);
+    await page.getByRole("tab", { name: "Internal note" }).click();
+    await expect(key).toHaveValue(internalKey);
+  });
+
+  test("the same text sent as a reply and an internal note is never replayed across panels", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), agent);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+
+    const composer = page.locator("[data-reply-composer-live]");
+    const key = composer.locator('input[name="idempotencyKey"]');
+    const status = politeStatus(composer);
+    const text = "Same text from both panels.";
+    const initialKey = await key.inputValue();
+
+    await page.locator("#reply-body-public").fill(text);
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(status).toHaveText("Reply sent");
+    // A success rotates only the key of the panel that sent.
+    await expect(key).not.toHaveValue(initialKey);
+    const publicKeyAfterSend = await key.inputValue();
+
+    await page.getByRole("tab", { name: "Internal note" }).click();
+    // The deterministic lost-response proxy: the internal panel still holds
+    // its own key, never the public key a replay would match.
+    await expect(key).not.toHaveValue(publicKeyAfterSend);
+    await page.locator("#reply-body-internal").fill(text);
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(status).toHaveText("Internal note added");
+
+    await expect(
+      page.locator('[data-message-entry][data-visibility="public"]', {
+        hasText: text,
+      }),
+    ).toHaveCount(1);
+    await expect(
+      page.locator('[data-message-entry][data-visibility="internal"]', {
+        hasText: text,
+      }),
+    ).toHaveCount(1);
+  });
+
   test("a reply after the session is lost becomes a saved reply with both exits", async ({
     page,
     request,

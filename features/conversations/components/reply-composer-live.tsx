@@ -37,7 +37,7 @@ type ReplyComposerLiveProps = {
   ticketId: string;
   version: number;
   reviewHref: string;
-  initialIdempotencyKey: string;
+  initialIdempotencyKeys: Record<ReplyVisibility, string>;
 };
 
 function sendAnnouncementFor(state: ReplyActionState): string {
@@ -106,16 +106,16 @@ function replyNotices({
   return sessionNotice;
 }
 
-// The P-10 client wrapper. Each panel keeps its own draft and attachments, the
-// key survives a failed send, and a success rotates it and moves focus to the
-// new entry. A stale conflict holds the action, keeps the draft and offers a
-// full reload.
+// The P-10 client wrapper. Each panel keeps its own draft, attachments and
+// idempotency key, a key survives a failed send, and a success rotates only
+// that panel's key and moves focus to the new entry. A stale conflict holds the
+// action, keeps the draft and offers a full reload.
 export function ReplyComposerLive({
   orgSlug,
   ticketId,
   version,
   reviewHref,
-  initialIdempotencyKey,
+  initialIdempotencyKeys,
 }: ReplyComposerLiveProps) {
   const [state, formAction, pending] = useActionState(
     replyAction,
@@ -126,7 +126,9 @@ export function ReplyComposerLive({
     public: "",
     internal: "",
   });
-  const [idempotencyKey, setIdempotencyKey] = useState(initialIdempotencyKey);
+  const [idempotencyKeys, setIdempotencyKeys] = useState(
+    initialIdempotencyKeys,
+  );
   const [attachmentAnnouncement, setAttachmentAnnouncement] = useState("");
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [expiredSeen, setExpiredSeen] = useState(false);
@@ -170,7 +172,10 @@ export function ReplyComposerLive({
     sentUploads.clearLocal();
     setAttachmentAnnouncement("");
     setDrafts((current) => ({ ...current, [state.visibility]: "" }));
-    setIdempotencyKey(crypto.randomUUID());
+    setIdempotencyKeys((current) => ({
+      ...current,
+      [state.visibility]: crypto.randomUUID(),
+    }));
     const entries = document.querySelectorAll<HTMLElement>(
       "[data-message-entry]",
     );
@@ -234,7 +239,11 @@ export function ReplyComposerLive({
         <input type="hidden" name="ticketId" value={ticketId} />
         <input type="hidden" name="version" value={version} />
         <input type="hidden" name="visibility" value={active} />
-        <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+        <input
+          type="hidden"
+          name="idempotencyKey"
+          value={idempotencyKeys[active]}
+        />
         <input
           type="hidden"
           name="body"
