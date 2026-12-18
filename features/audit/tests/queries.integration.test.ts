@@ -1,0 +1,1133 @@
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { getPool } from "../../../lib/db/client";
+import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
+import { requiredEnv } from "../../../tests/support/env";
+import { createIntegrationRun } from "../../../tests/support/integration-run";
+import type { OrganizationAuditLogActor } from "../domain";
+import { listOrganizationAuditLog, listTicketEvents } from "../queries";
+import type { AuditDateRange, AuditLogFilters } from "../schemas";
+
+const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
+
+const run = createIntegrationRun("audit-queries");
+let postgres: pg.Client;
+
+function claimsFor(sub: string): VerifiedClaims {
+  return { sub, claims: { sub, role: "authenticated" } };
+}
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const logNow = Date.now();
+
+function at(offsetMs: number): Date {
+  return new Date(logNow + offsetMs);
+}
+
+const ids = {
+  owner: run.uuid(),
+  admin: run.uuid(),
+  agent: run.uuid(),
+  multiAdmin: run.uuid(),
+  customerA: run.uuid(),
+  customerB: run.uuid(),
+  outsider: run.uuid(),
+  suspended: run.uuid(),
+  removed: run.uuid(),
+  deletedUser: run.uuid(),
+  ownerB: run.uuid(),
+  customerOther: run.uuid(),
+  ownerC: run.uuid(),
+  orgA: run.uuid(),
+  orgB: run.uuid(),
+  orgC: run.uuid(),
+  ticketA: run.uuid(),
+  ticketB: run.uuid(),
+  ticketOther: run.uuid(),
+};
+
+const slugA = run.slug("audit-queries-a");
+const slugB = run.slug("audit-queries-b");
+const slugC = run.slug("audit-queries-c");
+
+const profileNames: Record<string, string> = {
+  [ids.owner]: "Audit Owner",
+  [ids.admin]: "Audit Admin",
+  [ids.agent]: "Audit Agent",
+  [ids.multiAdmin]: "Audit Multi Admin",
+  [ids.customerA]: "Audit Customer A",
+  [ids.customerB]: "Audit Customer B",
+  [ids.outsider]: "Missing Actor",
+  [ids.suspended]: "Suspended Admin",
+  [ids.removed]: "Removed Agent",
+  [ids.deletedUser]: "Deleted User",
+  [ids.ownerB]: "Audit Owner B",
+  [ids.customerOther]: "Audit Customer Other",
+  [ids.ownerC]: "Audit Owner C",
+};
+
+const deletedProfiles = new Set([ids.deletedUser]);
+const invisibleProfiles = new Set([ids.outsider]);
+
+function actorDisplayName(userId: string): string {
+  if (deletedProfiles.has(userId) || invisibleProfiles.has(userId)) {
+    return "Deleted User";
+  }
+  return profileNames[userId];
+}
+
+type TicketEventSeed = {
+  id: string;
+  ticketId: string;
+  eventType: string;
+  actorUserId: string | null;
+  actorType?: "user" | "system";
+  payload: unknown;
+  createdAt: string;
+};
+
+const tiePair = [run.uuid(), run.uuid()].sort();
+const tieA = tiePair[0];
+const tieB = tiePair[1];
+
+const ticketEventSeeds: TicketEventSeed[] = [
+  {
+    id: run.uuid(),
+    ticketId: ids.ticketA,
+    eventType: "ticket.created",
+    actorUserId: ids.customerA,
+    payload: { number: 1, status: "open" },
+    createdAt: "2026-12-05T10:00:00.000Z",
+  },
+  {
+    id: run.uuid(),
+    ticketId: ids.ticketA,
+    eventType: "ticket.status_changed",
+    actorUserId: ids.agent,
+    payload: { from_status: "open", to_status: "in_progress" },
+    createdAt: "2026-12-05T10:00:01.000Z",
+  },
+  {
+    id: run.uuid(),
+    ticketId: ids.ticketA,
+    eventType: "ticket.assigned",
+    actorUserId: ids.agent,
+    payload: { from_assignee_user_id: null, to_assignee_user_id: ids.agent },
+    createdAt: "2026-12-05T10:00:02.000Z",
+  },
+  {
+    id: run.uuid(),
+    ticketId: ids.ticketA,
+    eventType: "ticket.priority_changed",
+    actorUserId: ids.admin,
+    payload: { from_priority: "normal", to_priority: "high" },
+    createdAt: "2026-12-05T10:00:03.000Z",
+  },
+  {
+    id: run.uuid(),
+    ticketId: ids.ticketA,
+    eventType: "ticket.unassigned",
+    actorUserId: ids.agent,
+    payload: {
+      from_assignee_user_id: ids.agent,
+      to_assignee_user_id: null,
+    },
+    createdAt: "2026-12-05T10:00:04.000Z",
+  },
+  {
+    id: tieB,
+    ticketId: ids.ticketA,
+    eventType: "ticket.status_changed",
+    actorUserId: ids.agent,
+    payload: { from_status: "in_progress", to_status: "waiting_for_customer" },
+    createdAt: "2026-12-05T10:00:05.000Z",
+  },
+  {
+    id: tieA,
+    ticketId: ids.ticketA,
+    eventType: "ticket.status_changed",
+    actorUserId: ids.agent,
+    payload: { from_status: "waiting_for_customer", to_status: "open" },
+    createdAt: "2026-12-05T10:00:05.000Z",
+  },
+  {
+    id: run.uuid(),
+    ticketId: ids.ticketA,
+    eventType: "ticket.unassigned",
+    actorUserId: null,
+    actorType: "system",
+    payload: {
+      from_assignee_user_id: ids.agent,
+      to_assignee_user_id: null,
+    },
+    createdAt: "2026-12-05T10:00:06.000Z",
+  },
+  {
+    id: run.uuid(),
+    ticketId: ids.ticketA,
+    eventType: "ticket.status_changed",
+    actorUserId: ids.deletedUser,
+    payload: { from_status: "open", to_status: "resolved" },
+    createdAt: "2026-12-05T10:00:07.000Z",
+  },
+  {
+    id: run.uuid(),
+    ticketId: ids.ticketA,
+    eventType: "ticket.status_changed",
+    actorUserId: ids.outsider,
+    payload: { from_status: "open", to_status: "closed" },
+    createdAt: "2026-12-05T10:00:08.000Z",
+  },
+  {
+    id: run.uuid(),
+    ticketId: ids.ticketA,
+    eventType: "ticket.assigned",
+    actorUserId: ids.agent,
+    payload: { to_assignee_user_id: "not-a-uuid" },
+    createdAt: "2026-12-05T10:00:09.000Z",
+  },
+  {
+    id: run.uuid(),
+    ticketId: ids.ticketA,
+    eventType: "ticket.assigned",
+    actorUserId: ids.agent,
+    payload: { to_assignee_user_id: run.uuid() },
+    createdAt: "2026-12-05T10:00:10.000Z",
+  },
+  {
+    id: run.uuid(),
+    ticketId: ids.ticketA,
+    eventType: "ticket.assigned",
+    actorUserId: ids.agent,
+    payload: { to_assignee_user_id: ids.deletedUser },
+    createdAt: "2026-12-05T10:00:11.000Z",
+  },
+  {
+    id: run.uuid(),
+    ticketId: ids.ticketA,
+    eventType: "ticket.priority_changed",
+    actorUserId: ids.admin,
+    payload: {
+      from_priority: 42,
+      to_priority: ["urgent"],
+      secret: "PAYLOAD_SECRET",
+    },
+    createdAt: "2026-12-05T10:00:12.000Z",
+  },
+  {
+    id: run.uuid(),
+    ticketId: ids.ticketA,
+    eventType: "ticket.created",
+    actorUserId: ids.customerA,
+    payload: ["PAYLOAD_SECRET"],
+    createdAt: "2026-12-05T10:00:13.000Z",
+  },
+  {
+    id: run.uuid(),
+    ticketId: ids.ticketA,
+    eventType: "ticket.status_changed",
+    actorUserId: ids.agent,
+    payload: { from_status: null, to_status: { nested: "x" } },
+    createdAt: "2026-12-05T10:00:14.000Z",
+  },
+  {
+    id: run.uuid(),
+    ticketId: ids.ticketB,
+    eventType: "ticket.created",
+    actorUserId: ids.customerB,
+    payload: { number: 2, status: "open" },
+    createdAt: "2026-12-05T10:00:15.000Z",
+  },
+  {
+    id: run.uuid(),
+    ticketId: ids.ticketOther,
+    eventType: "ticket.created",
+    actorUserId: ids.customerOther,
+    payload: { number: 1, status: "open" },
+    createdAt: "2026-12-05T10:00:16.000Z",
+  },
+];
+
+const ticketAEventSeeds = ticketEventSeeds.filter(
+  (seed) => seed.ticketId === ids.ticketA,
+);
+
+function compareSeeded(
+  a: { id: string; createdAt: string },
+  b: { id: string; createdAt: string },
+): number {
+  const byTime = Date.parse(a.createdAt) - Date.parse(b.createdAt);
+  if (byTime !== 0) return byTime;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+type LogSeed = {
+  key: string;
+  id: string;
+  organizationId: string;
+  eventType: string;
+  entityType: "membership" | "invitation";
+  actorUserId: string | null;
+  actorType?: "user" | "system";
+  payload: unknown;
+  createdAt: Date;
+};
+
+const paginationSeeds: LogSeed[] = Array.from({ length: 8 }, (_, index) => ({
+  key: `page-${index + 1}`,
+  id: run.uuid(),
+  organizationId: ids.orgA,
+  eventType: "membership.suspended",
+  entityType: "membership",
+  actorUserId: ids.owner,
+  payload: { displayName: `Page Member ${index + 1}` },
+  createdAt: at(-(10 + index) * HOUR),
+}));
+
+const logSeeds: LogSeed[] = [
+  {
+    key: "inside24h",
+    id: run.uuid(),
+    organizationId: ids.orgA,
+    eventType: "membership.removed",
+    entityType: "membership",
+    actorUserId: ids.owner,
+    payload: { displayName: "Inside 24h" },
+    createdAt: at(-2 * HOUR),
+  },
+  {
+    key: "accountDeleted",
+    id: run.uuid(),
+    organizationId: ids.orgA,
+    eventType: "membership.account_deleted",
+    entityType: "membership",
+    actorUserId: ids.owner,
+    payload: { displayName: "Deleted User" },
+    createdAt: at(-3 * HOUR),
+  },
+  {
+    key: "systemActor",
+    id: run.uuid(),
+    organizationId: ids.orgA,
+    eventType: "membership.suspended",
+    entityType: "membership",
+    actorUserId: null,
+    actorType: "system",
+    payload: { displayName: "System Actor" },
+    createdAt: at(-4 * HOUR),
+  },
+  {
+    key: "deletedActor",
+    id: run.uuid(),
+    organizationId: ids.orgA,
+    eventType: "membership.suspended",
+    entityType: "membership",
+    actorUserId: ids.deletedUser,
+    payload: { displayName: "Deleted Actor" },
+    createdAt: at(-5 * HOUR),
+  },
+  {
+    key: "missingActor",
+    id: run.uuid(),
+    organizationId: ids.orgA,
+    eventType: "membership.reactivated",
+    entityType: "membership",
+    actorUserId: ids.outsider,
+    payload: { displayName: "Missing Actor" },
+    createdAt: at(-6 * HOUR),
+  },
+  ...paginationSeeds,
+  {
+    key: "inviteCreated",
+    id: run.uuid(),
+    organizationId: ids.orgA,
+    eventType: "invitation.created",
+    entityType: "invitation",
+    actorUserId: ids.admin,
+    payload: { email: "invite@example.test", role: "agent" },
+    createdAt: at(-25 * HOUR),
+  },
+  {
+    key: "inviteRevoked",
+    id: run.uuid(),
+    organizationId: ids.orgA,
+    eventType: "invitation.revoked",
+    entityType: "invitation",
+    actorUserId: ids.admin,
+    payload: { email: "revoked@example.test", role: "customer" },
+    createdAt: at(-8 * DAY),
+  },
+  {
+    key: "roleChanged",
+    id: run.uuid(),
+    organizationId: ids.orgA,
+    eventType: "membership.role_changed",
+    entityType: "membership",
+    actorUserId: ids.admin,
+    payload: {
+      displayName: "Inside 30d",
+      fromRole: "agent",
+      toRole: "admin",
+      secret: "PAYLOAD_SECRET",
+    },
+    createdAt: at(-29 * DAY),
+  },
+  {
+    key: "outside30d",
+    id: run.uuid(),
+    organizationId: ids.orgA,
+    eventType: "membership.reactivated",
+    entityType: "membership",
+    actorUserId: ids.owner,
+    payload: { displayName: "Outside 30d" },
+    createdAt: at(-31 * DAY),
+  },
+];
+
+const orgBLogSeed: LogSeed = {
+  key: "orgB",
+  id: run.uuid(),
+  organizationId: ids.orgB,
+  eventType: "membership.removed",
+  entityType: "membership",
+  actorUserId: ids.ownerB,
+  payload: { displayName: "Other Org Member" },
+  createdAt: at(-1 * HOUR),
+};
+
+const organizationCreatedSeed = {
+  id: run.uuid(),
+  organizationId: ids.orgA,
+  actorUserId: ids.customerA,
+  payload: { name: "Audit Queries A", slug: slugA },
+};
+
+async function seedAudit(seed: {
+  id: string;
+  organizationId: string;
+  ticketId?: string | null;
+  actorUserId?: string | null;
+  actorType?: "user" | "system";
+  entityType: "organization" | "ticket" | "membership" | "invitation";
+  entityId?: string;
+  eventType: string;
+  payload: unknown;
+  createdAt: Date | string;
+}): Promise<void> {
+  await postgres.query(
+    `insert into public.audit_events
+       (id, organization_id, ticket_id, actor_user_id, actor_type,
+        entity_type, entity_id, event_type, payload, created_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)`,
+    [
+      seed.id,
+      seed.organizationId,
+      seed.ticketId ?? null,
+      seed.actorUserId ?? null,
+      seed.actorType ?? "user",
+      seed.entityType,
+      seed.entityId ?? run.uuid(),
+      seed.eventType,
+      JSON.stringify(seed.payload),
+      seed.createdAt,
+    ],
+  );
+  run.track("audit_events", seed.id);
+}
+
+function inRange(createdAt: number, range: AuditDateRange): boolean {
+  if (range === "all") return true;
+  const window = range === "24h" ? DAY : range === "7d" ? 7 * DAY : 30 * DAY;
+  return createdAt >= logNow - window;
+}
+
+function expectedLogRows(filters: {
+  type?: string;
+  actor?: string;
+  range?: AuditDateRange;
+}): LogSeed[] {
+  return logSeeds
+    .filter(
+      (seed) =>
+        (!filters.type || seed.eventType === filters.type) &&
+        (!filters.actor || seed.actorUserId === filters.actor) &&
+        inRange(seed.createdAt.getTime(), filters.range ?? "all"),
+    )
+    .sort((a, b) => {
+      const byTime = b.createdAt.getTime() - a.createdAt.getTime();
+      if (byTime !== 0) return byTime;
+      return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+    });
+}
+
+function expectedActors(staleActor?: string): OrganizationAuditLogActor[] {
+  const userIds = new Set(
+    logSeeds
+      .map((seed) => seed.actorUserId)
+      .filter((userId): userId is string => userId !== null),
+  );
+  const actors = [...userIds].map((userId) => ({
+    userId,
+    displayName: actorDisplayName(userId),
+  }));
+  if (staleActor && !userIds.has(staleActor)) {
+    actors.push({ userId: staleActor, displayName: "Unknown actor" });
+  }
+  return actors.sort((a, b) => {
+    if (a.displayName !== b.displayName) {
+      return a.displayName < b.displayName ? -1 : 1;
+    }
+    return a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0;
+  });
+}
+
+const DEFAULTS: AuditLogFilters = {
+  type: undefined,
+  actor: undefined,
+  range: "all",
+  page: 1,
+};
+
+const EMPTY_PAGE = {
+  entries: [],
+  total: 0,
+  page: 1,
+  pageCount: 0,
+  actors: [],
+};
+
+beforeAll(async () => {
+  postgres = new pg.Client({ connectionString: directDatabaseUrl });
+  await postgres.connect();
+
+  for (const profileId of Object.keys(profileNames)) {
+    run.trackProfile(profileId);
+  }
+  for (const organizationId of [ids.orgA, ids.orgB, ids.orgC]) {
+    run.trackOrganization(organizationId);
+  }
+  for (const ticketId of [ids.ticketA, ids.ticketB, ids.ticketOther]) {
+    run.track("tickets", ticketId);
+  }
+  run.track("organization_slugs", slugA);
+  run.track("organization_slugs", slugB);
+  run.track("organization_slugs", slugC);
+
+  const profileIds = Object.keys(profileNames);
+  await postgres.query(
+    `insert into public.profiles (id, display_name, is_deleted)
+     select unnest($1::uuid[]), unnest($2::text[]), unnest($3::boolean[])`,
+    [
+      profileIds,
+      profileIds.map((id) => profileNames[id]),
+      profileIds.map((id) => deletedProfiles.has(id)),
+    ],
+  );
+  await postgres.query(
+    `insert into public.organizations (id, name, slug) values
+       ($1, 'Audit Queries A', $4),
+       ($2, 'Audit Queries B', $5),
+       ($3, 'Audit Queries C', $6)`,
+    [ids.orgA, ids.orgB, ids.orgC, slugA, slugB, slugC],
+  );
+  await postgres.query(
+    `insert into public.organization_slugs (slug, organization_id) values
+       ($1, $4), ($2, $5), ($3, $6)`,
+    [slugA, slugB, slugC, ids.orgA, ids.orgB, ids.orgC],
+  );
+  await postgres.query(
+    `insert into public.memberships (organization_id, user_id, role, status) values
+       ($1, $3, 'owner', 'active'),
+       ($1, $4, 'admin', 'active'),
+       ($1, $5, 'agent', 'active'),
+       ($1, $6, 'admin', 'active'),
+       ($1, $7, 'customer', 'active'),
+       ($1, $8, 'customer', 'active'),
+       ($1, $9, 'admin', 'suspended'),
+       ($1, $10, 'agent', 'removed'),
+       ($1, $11, 'agent', 'active'),
+       ($2, $12, 'owner', 'active'),
+       ($2, $13, 'customer', 'active'),
+       ($2, $14, 'admin', 'active'),
+       ($16, $15, 'owner', 'active')`,
+    [
+      ids.orgA,
+      ids.orgB,
+      ids.owner,
+      ids.admin,
+      ids.agent,
+      ids.multiAdmin,
+      ids.customerA,
+      ids.customerB,
+      ids.suspended,
+      ids.removed,
+      ids.deletedUser,
+      ids.ownerB,
+      ids.customerOther,
+      ids.multiAdmin,
+      ids.ownerC,
+      ids.orgC,
+    ],
+  );
+  await postgres.query(
+    `insert into public.tickets
+       (id, organization_id, number, customer_user_id, assignee_user_id, subject, status)
+     values
+       ($1, $4, 1, $6, $7, 'Audit ticket A', 'open'),
+       ($2, $4, 2, $8, null, 'Audit ticket B', 'open'),
+       ($3, $5, 1, $9, null, 'Audit ticket other', 'open')`,
+    [
+      ids.ticketA,
+      ids.ticketB,
+      ids.ticketOther,
+      ids.orgA,
+      ids.orgB,
+      ids.customerA,
+      ids.agent,
+      ids.customerB,
+      ids.customerOther,
+    ],
+  );
+
+  for (const seed of ticketEventSeeds) {
+    await seedAudit({
+      ...seed,
+      organizationId: seed.ticketId === ids.ticketOther ? ids.orgB : ids.orgA,
+      entityType: "ticket",
+      entityId: seed.ticketId,
+      actorType: seed.actorType,
+    });
+  }
+  for (const seed of logSeeds) {
+    await seedAudit(seed);
+  }
+  await seedAudit(orgBLogSeed);
+  await seedAudit({
+    id: organizationCreatedSeed.id,
+    organizationId: organizationCreatedSeed.organizationId,
+    actorUserId: organizationCreatedSeed.actorUserId,
+    entityType: "organization",
+    entityId: organizationCreatedSeed.organizationId,
+    eventType: "organization.created",
+    payload: organizationCreatedSeed.payload,
+    createdAt: at(-30 * 60_000),
+  });
+});
+
+afterAll(async () => {
+  await run.cleanup({ db: postgres });
+  await postgres?.end();
+  await getPool().end();
+});
+
+describe("listTicketEvents", () => {
+  it("returns nothing without claims", async () => {
+    expect(await listTicketEvents(null, ids.orgA, ids.ticketA)).toEqual([]);
+  });
+
+  it("returns every ticket event to staff in created_at, id order", async () => {
+    const events = await listTicketEvents(
+      claimsFor(ids.agent),
+      ids.orgA,
+      ids.ticketA,
+    );
+
+    const expected = [...ticketAEventSeeds]
+      .sort(compareSeeded)
+      .map((s) => s.id);
+    expect(events.map((event) => event.id)).toEqual(expected);
+    const times = events.map((event) => Date.parse(event.createdAt));
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    expect(
+      events.filter((event) => tiePair.includes(event.id)).map((e) => e.id),
+    ).toEqual(tiePair);
+    expect(events).toHaveLength(ticketAEventSeeds.length);
+  });
+
+  it("returns the narrow render shape and never the raw payload", async () => {
+    const events = await listTicketEvents(
+      claimsFor(ids.owner),
+      ids.orgA,
+      ids.ticketA,
+    );
+
+    for (const event of events) {
+      expect(Object.keys(event).sort()).toEqual(
+        [
+          "actorName",
+          "actorType",
+          "assigneeNames",
+          "createdAt",
+          "eventType",
+          "fromPriority",
+          "fromStatus",
+          "id",
+          "toPriority",
+          "toStatus",
+        ].sort(),
+      );
+    }
+    const serialized = JSON.stringify(events);
+    expect(serialized).not.toContain("PAYLOAD_SECRET");
+    expect(serialized).not.toContain('"payload"');
+    expect(serialized).not.toContain('"secret"');
+  });
+
+  it("maps actors, assignees and typed payload fields", async () => {
+    const events = await listTicketEvents(
+      claimsFor(ids.admin),
+      ids.orgA,
+      ids.ticketA,
+    );
+    const byId = new Map(events.map((event) => [event.id, event]));
+    const seed = (predicate: (seed: TicketEventSeed) => boolean) => {
+      const match = ticketAEventSeeds.find(predicate);
+      if (!match) throw new Error("missing ticket event seed");
+      return byId.get(match.id)!;
+    };
+
+    expect(
+      seed((s) => s.eventType === "ticket.created" && s.payload !== null),
+    ).toMatchObject({
+      actorType: "user",
+      actorName: "Audit Customer A",
+    });
+    expect(
+      seed(
+        (s) => s.eventType === "ticket.status_changed" && s.payload !== null,
+      ),
+    ).toMatchObject({
+      fromStatus: "open",
+      toStatus: "in_progress",
+    });
+    expect(
+      seed(
+        (s) =>
+          s.eventType === "ticket.priority_changed" &&
+          s.actorUserId === ids.admin,
+      ),
+    ).toMatchObject({
+      fromPriority: "normal",
+      toPriority: "high",
+      actorName: "Audit Admin",
+    });
+    expect(
+      seed(
+        (s) =>
+          s.eventType === "ticket.assigned" &&
+          typeof s.payload === "object" &&
+          s.payload !== null &&
+          (s.payload as { to_assignee_user_id?: unknown })
+            .to_assignee_user_id === ids.agent,
+      ),
+    ).toMatchObject({ assigneeNames: { from: null, to: "Audit Agent" } });
+    expect(
+      seed(
+        (s) => s.eventType === "ticket.unassigned" && s.actorType !== "system",
+      ),
+    ).toMatchObject({
+      assigneeNames: { from: "Audit Agent", to: null },
+    });
+    expect(seed((s) => s.actorType === "system")).toMatchObject({
+      actorType: "system",
+      actorName: null,
+    });
+    expect(seed((s) => s.actorUserId === ids.deletedUser)).toMatchObject({
+      actorType: "user",
+      actorName: "Deleted User",
+    });
+    expect(seed((s) => s.actorUserId === ids.outsider)).toMatchObject({
+      actorType: "user",
+      actorName: "Deleted User",
+    });
+    expect(
+      seed(
+        (s) =>
+          s.eventType === "ticket.assigned" &&
+          (s.payload as { to_assignee_user_id?: unknown })
+            .to_assignee_user_id === ids.deletedUser,
+      ),
+    ).toMatchObject({ assigneeNames: { from: null, to: "Deleted User" } });
+  });
+
+  it("nulls a malformed or unresolvable assignee uuid without failing", async () => {
+    const events = await listTicketEvents(
+      claimsFor(ids.owner),
+      ids.orgA,
+      ids.ticketA,
+    );
+    const assigned = ticketAEventSeeds.filter(
+      (seed) => seed.eventType === "ticket.assigned",
+    );
+    const malformed = assigned.find(
+      (seed) =>
+        (seed.payload as { to_assignee_user_id?: unknown })
+          .to_assignee_user_id === "not-a-uuid",
+    )!;
+    const unknown = assigned.find((seed) => {
+      const value = (seed.payload as { to_assignee_user_id?: unknown })
+        .to_assignee_user_id;
+      return (
+        typeof value === "string" &&
+        value !== ids.agent &&
+        value !== ids.deletedUser &&
+        value !== "not-a-uuid"
+      );
+    })!;
+
+    const byId = new Map(events.map((event) => [event.id, event]));
+    expect(byId.get(malformed.id)?.assigneeNames.to).toBeNull();
+    expect(byId.get(unknown.id)?.assigneeNames.to).toBeNull();
+  });
+
+  it("nulls wrong payload types instead of leaking them", async () => {
+    const events = await listTicketEvents(
+      claimsFor(ids.owner),
+      ids.orgA,
+      ids.ticketA,
+    );
+    const crud = ticketAEventSeeds.find(
+      (seed) =>
+        typeof seed.payload === "object" &&
+        seed.payload !== null &&
+        "secret" in seed.payload,
+    )!;
+    const event = events.find((row) => row.id === crud.id)!;
+    expect(event.fromPriority).toBeNull();
+    expect(event.toPriority).toBeNull();
+  });
+
+  it("returns only allowlisted events and no assignee names to the ticket customer", async () => {
+    const events = await listTicketEvents(
+      claimsFor(ids.customerA),
+      ids.orgA,
+      ids.ticketA,
+    );
+
+    const expected = ticketAEventSeeds
+      .filter((seed) =>
+        ["ticket.created", "ticket.status_changed"].includes(seed.eventType),
+      )
+      .sort(compareSeeded)
+      .map((seed) => seed.id);
+    expect(events.map((event) => event.id)).toEqual(expected);
+    expect(
+      events.every(
+        (event) =>
+          event.assigneeNames.from === null && event.assigneeNames.to === null,
+      ),
+    ).toBe(true);
+    expect(events.map((event) => event.eventType)).toEqual(
+      expect.arrayContaining(["ticket.created", "ticket.status_changed"]),
+    );
+  });
+
+  it.each([
+    ["another customer", () => claimsFor(ids.customerB), () => ids.ticketA],
+    ["an outsider", () => claimsFor(ids.outsider), () => ids.ticketA],
+    ["a suspended member", () => claimsFor(ids.suspended), () => ids.ticketA],
+    ["a removed member", () => claimsFor(ids.removed), () => ids.ticketA],
+    ["another tenant's owner", () => claimsFor(ids.ownerB), () => ids.ticketA],
+    [
+      "a staff member on another tenant's ticket",
+      () => claimsFor(ids.owner),
+      () => ids.ticketOther,
+    ],
+  ])("returns nothing to %s", async (_name, claims, ticket) => {
+    expect(await listTicketEvents(claims(), ids.orgA, ticket())).toEqual([]);
+  });
+});
+
+describe("listOrganizationAuditLog", () => {
+  it("returns the exact empty page without claims", async () => {
+    expect(
+      await listOrganizationAuditLog(null, ids.orgA, {
+        ...DEFAULTS,
+        page: 5,
+      }),
+    ).toEqual(EMPTY_PAGE);
+  });
+
+  it.each([
+    ["an agent", () => claimsFor(ids.agent)],
+    ["a customer", () => claimsFor(ids.customerA)],
+    ["an outsider", () => claimsFor(ids.outsider)],
+    ["a suspended admin", () => claimsFor(ids.suspended)],
+    ["a removed agent", () => claimsFor(ids.removed)],
+  ])("returns the exact empty page to %s", async (_name, claims) => {
+    expect(
+      await listOrganizationAuditLog(claims(), ids.orgA, {
+        ...DEFAULTS,
+        page: 3,
+      }),
+    ).toEqual(EMPTY_PAGE);
+  });
+
+  it("lists invitation and membership rows newest first to owners and admins", async () => {
+    for (const userId of [ids.owner, ids.admin]) {
+      const page = await listOrganizationAuditLog(
+        claimsFor(userId),
+        ids.orgA,
+        DEFAULTS,
+      );
+      const expected = expectedLogRows({});
+      expect(page.total).toBe(expected.length);
+      expect(page.page).toBe(1);
+      expect(page.pageCount).toBe(Math.ceil(expected.length / 8));
+      expect(page.entries.map((entry) => entry.id)).toEqual(
+        expected.slice(0, 8).map((seed) => seed.id),
+      );
+      expect(page.entries.map((entry) => entry.eventType)).toContain(
+        "membership.removed",
+      );
+    }
+
+    const pageTwo = await listOrganizationAuditLog(
+      claimsFor(ids.owner),
+      ids.orgA,
+      { ...DEFAULTS, page: 2 },
+    );
+    expect(pageTwo.entries.map((entry) => entry.eventType)).toContain(
+      "invitation.created",
+    );
+  });
+
+  it("excludes organization.created and ticket events from entries, total and actors", async () => {
+    const page = await listOrganizationAuditLog(
+      claimsFor(ids.owner),
+      ids.orgA,
+      DEFAULTS,
+    );
+
+    expect(page.total).toBe(logSeeds.length);
+    const entryIds = page.entries.map((entry) => entry.id);
+    expect(entryIds).not.toContain(organizationCreatedSeed.id);
+    for (const seed of ticketAEventSeeds) {
+      expect(entryIds).not.toContain(seed.id);
+    }
+    expect(page.actors.map((actor) => actor.userId)).not.toContain(
+      ids.customerA,
+    );
+  });
+
+  it("scopes to the requested organisation for a user who administers two", async () => {
+    const pageA = await listOrganizationAuditLog(
+      claimsFor(ids.multiAdmin),
+      ids.orgA,
+      DEFAULTS,
+    );
+    expect(pageA.total).toBe(logSeeds.length);
+    expect(pageA.entries.map((entry) => entry.id)).not.toContain(
+      orgBLogSeed.id,
+    );
+
+    const pageB = await listOrganizationAuditLog(
+      claimsFor(ids.multiAdmin),
+      ids.orgB,
+      DEFAULTS,
+    );
+    expect(pageB.total).toBe(1);
+    expect(pageB.entries.map((entry) => entry.id)).toEqual([orgBLogSeed.id]);
+    expect(pageB.actors).toEqual([
+      { userId: ids.ownerB, displayName: "Audit Owner B" },
+    ]);
+  });
+
+  it("returns nothing when an owner reads another organisation", async () => {
+    const page = await listOrganizationAuditLog(
+      claimsFor(ids.owner),
+      ids.orgB,
+      DEFAULTS,
+    );
+    expect(page).toEqual(EMPTY_PAGE);
+  });
+
+  it.each([
+    ["type only", { type: "invitation.created" as const }],
+    ["actor only", { actor: ids.admin }],
+    ["range 24h", { range: "24h" as const }],
+    ["range 7d", { range: "7d" as const }],
+    ["range 30d", { range: "30d" as const }],
+    ["range all", { range: "all" as const }],
+    [
+      "type + actor",
+      { type: "membership.suspended" as const, actor: ids.owner },
+    ],
+    [
+      "type + range",
+      { type: "membership.suspended" as const, range: "24h" as const },
+    ],
+    ["actor + range", { actor: ids.owner, range: "7d" as const }],
+    [
+      "all three",
+      {
+        type: "membership.suspended" as const,
+        actor: ids.owner,
+        range: "24h" as const,
+      },
+    ],
+  ])("applies the %s filter", async (_name, filters) => {
+    const page = await listOrganizationAuditLog(
+      claimsFor(ids.owner),
+      ids.orgA,
+      { ...DEFAULTS, ...filters },
+    );
+    const expected = expectedLogRows(filters);
+    expect(page.total).toBe(expected.length);
+    expect(page.pageCount).toBe(Math.ceil(expected.length / 8));
+    expect(page.entries.map((entry) => entry.id)).toEqual(
+      expected.slice(0, 8).map((seed) => seed.id),
+    );
+  });
+
+  it("keeps actor options from the unfiltered base scope and appends a stale Unknown actor", async () => {
+    const filtered = await listOrganizationAuditLog(
+      claimsFor(ids.owner),
+      ids.orgA,
+      { ...DEFAULTS, type: "invitation.created" },
+    );
+    expect(filtered.actors).toEqual(expectedActors());
+
+    const staleActor = run.uuid();
+    const stale = await listOrganizationAuditLog(
+      claimsFor(ids.owner),
+      ids.orgA,
+      { ...DEFAULTS, actor: staleActor },
+    );
+    expect(stale.entries).toEqual([]);
+    expect(stale.total).toBe(0);
+    expect(stale.pageCount).toBe(0);
+    expect(stale.actors).toEqual(expectedActors(staleActor));
+    expect(stale.actors.at(-1)).toEqual({
+      userId: staleActor,
+      displayName: "Unknown actor",
+    });
+  });
+
+  it("computes actors from every org-log row, excluding system actors", async () => {
+    const page = await listOrganizationAuditLog(
+      claimsFor(ids.owner),
+      ids.orgA,
+      DEFAULTS,
+    );
+    expect(page.actors).toEqual(expectedActors());
+    expect(page.actors.map((actor) => actor.displayName)).toContain(
+      "Deleted User",
+    );
+    expect(page.actors.map((actor) => actor.displayName)).not.toContain(
+      "System",
+    );
+    expect(page.actors).toHaveLength(4);
+  });
+
+  it("pages eight rows at a time, echoes the page and handles a page past the end", async () => {
+    const expected = expectedLogRows({});
+    const pageTwo = await listOrganizationAuditLog(
+      claimsFor(ids.owner),
+      ids.orgA,
+      { ...DEFAULTS, page: 2 },
+    );
+    expect(pageTwo.page).toBe(2);
+    expect(pageTwo.total).toBe(expected.length);
+    expect(pageTwo.pageCount).toBe(3);
+    expect(pageTwo.entries.map((entry) => entry.id)).toEqual(
+      expected.slice(8, 16).map((seed) => seed.id),
+    );
+
+    const pageThree = await listOrganizationAuditLog(
+      claimsFor(ids.owner),
+      ids.orgA,
+      { ...DEFAULTS, page: 3 },
+    );
+    expect(pageThree.entries.map((entry) => entry.id)).toEqual(
+      expected.slice(16).map((seed) => seed.id),
+    );
+
+    const pastEnd = await listOrganizationAuditLog(
+      claimsFor(ids.owner),
+      ids.orgA,
+      { ...DEFAULTS, page: 4 },
+    );
+    expect(pastEnd.entries).toEqual([]);
+    expect(pastEnd.total).toBe(expected.length);
+    expect(pastEnd.page).toBe(4);
+    expect(pastEnd.pageCount).toBe(3);
+    expect(pastEnd.actors).toEqual(expectedActors());
+  });
+
+  it("returns pageCount 0 for an organisation with no events", async () => {
+    const page = await listOrganizationAuditLog(
+      claimsFor(ids.ownerC),
+      ids.orgC,
+      { ...DEFAULTS, page: 2 },
+    );
+    expect(page).toEqual({
+      entries: [],
+      total: 0,
+      page: 2,
+      pageCount: 0,
+      actors: [],
+    });
+  });
+
+  it("maps action, target and actor copy without exposing raw payload", async () => {
+    const page = await listOrganizationAuditLog(
+      claimsFor(ids.owner),
+      ids.orgA,
+      DEFAULTS,
+    );
+    const byId = new Map(page.entries.map((entry) => [entry.id, entry]));
+    const seed = (key: string) => {
+      const match = logSeeds.find((row) => row.key === key);
+      if (!match) throw new Error(`missing log seed ${key}`);
+      return byId.get(match.id)!;
+    };
+
+    expect(seed("inside24h")).toMatchObject({
+      eventType: "membership.removed",
+      actorName: "Audit Owner",
+      targetKind: "membership",
+      targetLabel: "Inside 24h",
+    });
+    expect(seed("accountDeleted")).toMatchObject({
+      eventType: "membership.account_deleted",
+      actorName: "Audit Owner",
+      targetKind: "membership",
+      targetLabel: "Deleted User",
+    });
+    expect(seed("systemActor")).toMatchObject({
+      actorName: "System",
+      targetLabel: "System Actor",
+    });
+    expect(seed("deletedActor")).toMatchObject({
+      actorName: "Deleted User",
+      targetLabel: "Deleted Actor",
+    });
+    expect(seed("missingActor")).toMatchObject({
+      actorName: "Deleted User",
+      targetLabel: "Missing Actor",
+    });
+
+    const invite = await listOrganizationAuditLog(
+      claimsFor(ids.owner),
+      ids.orgA,
+      { ...DEFAULTS, type: "invitation.created" },
+    );
+    expect(invite.entries).toHaveLength(1);
+    expect(invite.entries[0]).toMatchObject({
+      actorName: "Audit Admin",
+      targetKind: "invitation",
+      targetLabel: "invite@example.test · Agent",
+      createdAt: at(-25 * HOUR).toISOString(),
+    });
+    expect(invite.entries[0].id).toBe(
+      logSeeds.find((row) => row.key === "inviteCreated")!.id,
+    );
+
+    const serialized = JSON.stringify(page);
+    expect(serialized).not.toContain("PAYLOAD_SECRET");
+    expect(serialized).not.toContain("fromRole");
+    expect(serialized).not.toContain("toRole");
+  });
+});
