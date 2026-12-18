@@ -269,6 +269,37 @@ test.describe("S-05 conversation journey", () => {
     ).toHaveCount(1);
   });
 
+  test("a failed send keeps the idempotency key and a successful send rotates it", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), agent);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+
+    const composer = page.locator("[data-reply-composer-live]");
+    const key = composer.locator('input[name="idempotencyKey"]');
+    const status = politeStatus(composer);
+    const initialKey = await key.inputValue();
+
+    // An empty draft fails validation deterministically. The key is what a
+    // lost-response retry would replay, so a failure must keep it unchanged.
+    // requestSubmit() drives the form directly, the same path Enter takes.
+    await composer
+      .locator("form")
+      .evaluate((form) => (form as HTMLFormElement).requestSubmit());
+    await expect(composer.locator("#reply-body-error-public")).toHaveText(
+      "Enter a reply.",
+    );
+    await expect(key).toHaveValue(initialKey);
+
+    // Only a success rotates the key, so the next send is a new request.
+    await page.locator("#reply-body-public").fill("A valid reply.");
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(status).toHaveText("Reply sent");
+    await expect(key).not.toHaveValue(initialKey);
+  });
+
   test("a reply after the session is lost becomes a saved reply with both exits", async ({
     page,
     request,
