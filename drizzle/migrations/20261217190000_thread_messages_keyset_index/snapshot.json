@@ -1,0 +1,78 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "fb29dc1f-5340-47d2-86c0-3c21f2975756",
+  "prevIds": ["e935f138-e4ec-4626-b5b3-8c5372b07523"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "messages",
+        "messages_organization_id_ticket_id_created_at_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.messages_organization_id_ticket_id_created_at_id_idx",
+        "n|idx|public.messages_organization_id_ticket_id_created_at_id_idx",
+        "e|idx|public.messages_organization_id_ticket_id_created_at_id_idx",
+        "n|rel|public.messages_organization_id_ticket_id_created_at_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.messages",
+        "n|sch|public",
+        "n|col|public.messages.organization_id",
+        "n|col|public.messages.ticket_id",
+        "n|col|public.messages.created_at",
+        "n|col|public.messages.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "messages",
+        "name": "messages_organization_id_ticket_id_created_at_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organization_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "ticket_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

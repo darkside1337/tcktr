@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import pg from "pg";
 
 import { assertLocalValue } from "../../lib/db/local-url.ts";
+import { checkSnapshotChain } from "./snapshot-chain.mts";
 
 // SPEC §18 drift gate. Three parts:
 //   1. generated coverage over every public table + the explicit grant allowlist,
@@ -22,6 +23,19 @@ const connectionString = process.env.DIRECT_DATABASE_URL ?? LOCAL_DIRECT_URL;
 assertLocalValue("DIRECT_DATABASE_URL", connectionString);
 const selftest = process.argv.includes("--selftest");
 const writeSnapshot = process.argv.includes("--write-snapshot");
+
+// Unconditional: a broken snapshot chain is a failure even when the catalog
+// snapshot is being rewritten, and the selftest must exercise the same check.
+const snapshotChainFailures = await checkSnapshotChain();
+if (snapshotChainFailures.length > 0) {
+  for (const failure of snapshotChainFailures) {
+    console.error(`db gate: FAIL ${failure}`);
+  }
+  console.error(
+    `db gate: FAILED (${snapshotChainFailures.length} snapshot chain issue(s))`,
+  );
+  process.exit(1);
+}
 
 const expectedTables = [
   "audit_events",

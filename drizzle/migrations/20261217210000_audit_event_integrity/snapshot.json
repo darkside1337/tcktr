@@ -1,0 +1,91 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3a290564-d567-470d-ace3-638d8f338918",
+  "prevIds": ["7052edbd-472e-4e79-b46c-6ed8795778ef"],
+  "footprints": [
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "audit_events"],
+      "writes": [
+        "s|ck|public.audit_events.audit_events_event_entity_type_check",
+        "n|ck|public.audit_events.audit_events_event_entity_type_check",
+        "e|ck|public.audit_events.audit_events_event_entity_type_check",
+        "n|con|public.audit_events.audit_events_event_entity_type_check"
+      ],
+      "reads": [
+        "n|tbl|public.audit_events",
+        "n|sch|public",
+        "n|col|public.audit_events.event_type",
+        "n|col|public.audit_events.entity_type"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "audit_events"],
+      "writes": [
+        "s|ck|public.audit_events.audit_events_ticket_reference_check",
+        "n|ck|public.audit_events.audit_events_ticket_reference_check",
+        "e|ck|public.audit_events.audit_events_ticket_reference_check",
+        "n|con|public.audit_events.audit_events_ticket_reference_check"
+      ],
+      "reads": [
+        "n|tbl|public.audit_events",
+        "n|sch|public",
+        "n|col|public.audit_events.event_type",
+        "n|col|public.audit_events.ticket_id",
+        "n|col|public.audit_events.entity_id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "audit_events"],
+      "writes": [
+        "s|ck|public.audit_events.audit_events_organization_reference_check",
+        "n|ck|public.audit_events.audit_events_organization_reference_check",
+        "e|ck|public.audit_events.audit_events_organization_reference_check",
+        "n|con|public.audit_events.audit_events_organization_reference_check"
+      ],
+      "reads": [
+        "n|tbl|public.audit_events",
+        "n|sch|public",
+        "n|col|public.audit_events.event_type",
+        "n|col|public.audit_events.entity_id",
+        "n|col|public.audit_events.organization_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "audit_events",
+        "name": "audit_events_event_entity_type_check",
+        "value": "(\"event_type\" = 'organization.created' and \"entity_type\" = 'organization')\n        or (\"event_type\" like 'ticket.%' and \"entity_type\" = 'ticket')\n        or (\"event_type\" like 'membership.%' and \"entity_type\" = 'membership')\n        or (\"event_type\" like 'invitation.%' and \"entity_type\" = 'invitation')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "audit_events",
+        "name": "audit_events_ticket_reference_check",
+        "value": "(\"event_type\" like 'ticket.%' and \"ticket_id\" is not null and \"entity_id\" = \"ticket_id\")\n        or (\"event_type\" not like 'ticket.%' and \"ticket_id\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "audit_events",
+        "name": "audit_events_organization_reference_check",
+        "value": "\"event_type\" <> 'organization.created' or \"entity_id\" = \"organization_id\"",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

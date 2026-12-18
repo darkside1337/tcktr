@@ -1,0 +1,54 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d96c6de4-f48f-4fae-81f0-cbc14d09191e",
+  "prevIds": ["651b5cf9-8eb7-4448-816f-c36c225f57db"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "notifications",
+        "notifications_recipient_user_id_unread_idx"
+      ],
+      "writes": [
+        "s|idx|public.notifications_recipient_user_id_unread_idx",
+        "n|idx|public.notifications_recipient_user_id_unread_idx",
+        "e|idx|public.notifications_recipient_user_id_unread_idx",
+        "n|rel|public.notifications_recipient_user_id_unread_idx"
+      ],
+      "reads": [
+        "n|tbl|public.notifications",
+        "n|sch|public",
+        "n|col|public.notifications.recipient_user_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "notifications",
+        "name": "notifications_recipient_user_id_unread_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "recipient_user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"read_at\" is null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}
