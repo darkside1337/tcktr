@@ -5,25 +5,33 @@ import { InlineNotice } from "../../../components/shared/inline-notice";
 import { MessageEntry } from "../../conversations/components/message-entry";
 import { useThreadPagination } from "../../conversations/components/use-thread-pagination";
 import type { PublicMessage } from "../../conversations/queries";
+import type { TicketHistoryEvent } from "../../audit/domain";
+import { TicketEventLine } from "../../audit/components/ticket-event-line";
+import {
+  THREAD_ENTRY_FOCUS_SELECTOR,
+  visibleThreadEntries,
+} from "../../audit/components/thread-timeline";
 
-// P-11's phone window shows the latest five entries until the reader reveals
-// them. With more than one page, the same control loads older pages from the
-// server and reveals them; the window stays CSS-driven so the server render
-// and first client render agree exactly. Focus moves to the oldest entry when
-// the control disappears, and the list scroll position is anchored when older
-// entries are prepended.
+// P-11's phone window shows the latest five merged entries (messages and
+// event lines) until the reader reveals them. With more than one page, the
+// same control loads older pages from the server and reveals them; the window
+// stays CSS-driven so the server render and first client render agree exactly.
+// Focus moves to the oldest entry when the control disappears, and the list
+// scroll position is anchored when older entries are prepended.
 const LATEST_ON_PHONE = 5;
 
 export function CustomerThread({
   orgSlug,
   ticketId,
   messages: initialMessages,
+  events,
   hasMore: initialHasMore,
   nextCursor: initialNextCursor,
 }: {
   orgSlug: string;
   ticketId: string;
   messages: readonly PublicMessage[];
+  events: readonly TicketHistoryEvent[];
   hasMore: boolean;
   nextCursor: string | null;
 }) {
@@ -47,8 +55,9 @@ export function CustomerThread({
     initialNextCursor,
   });
 
+  const entries = visibleThreadEntries(messages, events, hasMore);
   const revealOnly = !hasMore;
-  const canReveal = messages.length > LATEST_ON_PHONE && !revealed;
+  const canReveal = entries.length > LATEST_ON_PHONE && !revealed;
   const showLoadEarlier = hasMore || canReveal;
   const controlWasShown = useRef(showLoadEarlier);
 
@@ -60,18 +69,18 @@ export function CustomerThread({
     }
     scrolledToLatest.current = true;
     const list = listRef.current;
-    if (!list || revealed || messages.length <= LATEST_ON_PHONE) {
+    if (!list || revealed || entries.length <= LATEST_ON_PHONE) {
       return;
     }
     if (window.matchMedia("(max-width: 767px)").matches) {
       list.scrollTop = list.scrollHeight;
     }
-  }, [listRef, messages.length, revealed]);
+  }, [listRef, entries.length, revealed]);
 
   useEffect(() => {
     if (controlWasShown.current && !showLoadEarlier) {
       listRef.current
-        ?.querySelector<HTMLElement>("[data-message-entry]")
+        ?.querySelector<HTMLElement>(THREAD_ENTRY_FOCUS_SELECTOR)
         ?.focus();
     }
     controlWasShown.current = showLoadEarlier;
@@ -130,9 +139,17 @@ export function CustomerThread({
         data-revealed={revealed ? "true" : "false"}
         className="m-0 flex min-h-0 flex-1 list-none flex-col gap-3 overflow-y-auto overscroll-contain pt-0 pb-4 md:gap-6 [&[data-revealed=false]>li:nth-last-child(n+6)]:max-md:hidden"
       >
-        {messages.map((message) => (
-          <MessageEntry key={message.id} message={message} />
-        ))}
+        {entries.map((entry) =>
+          entry.kind === "message" ? (
+            <MessageEntry key={`message-${entry.id}`} message={entry.message} />
+          ) : (
+            <TicketEventLine
+              key={`event-${entry.id}`}
+              event={entry.event}
+              viewer="customer"
+            />
+          ),
+        )}
       </ul>
     </div>
   );
