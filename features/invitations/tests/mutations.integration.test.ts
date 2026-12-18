@@ -1187,28 +1187,79 @@ describe("revokeInvitation", () => {
     expect(await auditRowsFor(seeded.invitationId)).toHaveLength(1);
   });
 
-  it("rejects accepted, expired and already revoked invitations without writing audit", async () => {
+  it("rejects accepted and already revoked invitations without writing audit", async () => {
     const accepted = await seedRevokeInvitation({
       acceptedAt: new Date(),
       email: "revoke.accepted@example.test",
-    });
-    const expired = await seedRevokeInvitation({
-      expiresAt: new Date(Date.now() - 60_000),
-      email: "revoke.expired@example.test",
     });
     const revoked = await seedRevokeInvitation({
       revokedAt: new Date(),
       email: "revoke.already@example.test",
     });
 
-    for (const seeded of [accepted, expired, revoked]) {
+    for (const seeded of [accepted, revoked]) {
       await expect(
         revokeInvitation(claimsFor(ids.owner), ids.orgA, seeded.invitationId),
       ).rejects.toBeInstanceOf(ConflictError);
       expect(await auditRowsFor(seeded.invitationId)).toHaveLength(0);
     }
     expect((await invitationRow(accepted.invitationId)).revoked_at).toBeNull();
-    expect((await invitationRow(expired.invitationId)).revoked_at).toBeNull();
+  });
+
+  it("revokes an expired invitation, frees its address and writes exactly one audit event", async () => {
+    const email = "revoke.expired-success@example.test";
+    const seeded = await seedRevokeInvitation({
+      expiresAt: new Date(Date.now() - 60_000),
+      email,
+      role: "agent",
+    });
+
+    const result = await revokeInvitation(
+      claimsFor(ids.admin),
+      ids.orgA,
+      seeded.invitationId,
+    );
+
+    expect(result).toEqual({
+      invitationId: seeded.invitationId,
+      email,
+      role: "agent",
+    });
+    const stored = await invitationRow(seeded.invitationId);
+    expect(stored.revoked_at).not.toBeNull();
+    expect(stored.accepted_at).toBeNull();
+
+    const audit = await auditRowsFor(seeded.invitationId);
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      organization_id: ids.orgA,
+      actor_user_id: ids.admin,
+      actor_type: "user",
+      entity_type: "invitation",
+      entity_id: seeded.invitationId,
+      event_type: "invitation.revoked",
+      payload: { email, role: "agent" },
+    });
+
+    // The partial unique index no longer holds the address, so the same email
+    // can be invited again in another role.
+    const created = await createInvitation(claimsFor(ids.owner), ids.orgA, {
+      email,
+      role: "customer",
+    });
+    run.track("invitations", created.invitationId);
+    expect(created.role).toBe("customer");
+    expect((await invitationRow(created.invitationId)).email).toBe(email);
+
+    // A second revoke conflicts and writes no duplicate event.
+    await expect(
+      revokeInvitation(claimsFor(ids.owner), ids.orgA, seeded.invitationId),
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(error).toBeInstanceOf(ConflictError);
+      expect((error as ConflictError).message).toBe("invitation");
+      return true;
+    });
+    expect(await auditRowsFor(seeded.invitationId)).toHaveLength(1);
   });
 
   it("rejects non-admin actors, cross-org targets, missing rows, invalid ids and missing claims", async () => {

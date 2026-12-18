@@ -162,14 +162,18 @@ describe("P-14 invitation row revoke states", () => {
     expect(revokeButton).not.toMatch(/\sdisabled=/);
   });
 
-  it("offers only Resend on an expired row", () => {
+  it("offers a live Revoke beside Resend on an expired row", () => {
     const html = renderRow(
       invitation({ expiresAt: "2020-01-01T00:00:00.000Z" }),
     );
 
     expect(html).toContain("Resend invitation");
-    expect(html).not.toContain(">Revoke</button>");
+    expect(html).toContain(">Revoke</button>");
     expect(html).not.toContain("later release");
+    const revokeButton = /<button[^>]*>Revoke<\/button>/.exec(html)?.[0] ?? "";
+    expect(revokeButton).not.toBe("");
+    expect(revokeButton).not.toContain("aria-disabled");
+    expect(revokeButton).not.toMatch(/\sdisabled=/);
   });
 
   it("offers no actions on revoked and accepted rows", () => {

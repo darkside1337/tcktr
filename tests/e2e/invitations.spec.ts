@@ -380,7 +380,7 @@ test.describe("P-14 invitations", () => {
     ).toHaveCount(0);
     await page.keyboard.press("Escape");
 
-    // Expired keeps only Resend.
+    // Expired offers Resend and a live Revoke.
     await openRowMenu(page, expired.email);
     const expiredMenu = page.getByRole("dialog", {
       name: `Actions for ${expired.email}`,
@@ -388,9 +388,9 @@ test.describe("P-14 invitations", () => {
     await expect(
       expiredMenu.getByRole("button", { name: "Resend invitation" }),
     ).toBeVisible();
-    await expect(
-      expiredMenu.getByRole("button", { name: "Revoke" }),
-    ).toHaveCount(0);
+    const expiredRevoke = expiredMenu.getByRole("button", { name: "Revoke" });
+    await expect(expiredRevoke).toBeVisible();
+    await expect(expiredRevoke).not.toHaveAttribute("aria-disabled", "true");
     await page.keyboard.press("Escape");
     await expect(
       page.getByRole("button", { name: `Actions for ${expired.email}` }),

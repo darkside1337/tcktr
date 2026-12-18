@@ -94,14 +94,12 @@ export function InvitationRow({ invitation }: InvitationRowProps) {
                   role: invitation.role,
                 }}
               />
-              {status === "pending" ? (
-                <RevokeInvitationButton
-                  invitation={{
-                    id: invitation.id,
-                    email: invitation.email,
-                  }}
-                />
-              ) : null}
+              <RevokeInvitationButton
+                invitation={{
+                  id: invitation.id,
+                  email: invitation.email,
+                }}
+              />
             </RowMenu>
           </div>
         ) : null}

@@ -402,10 +402,8 @@ export async function revokeInvitation(
       role: string;
       accepted_at: Date | null;
       revoked_at: Date | null;
-      expired: boolean;
     }>(
-      sql`select id, email, role, accepted_at, revoked_at,
-                 (expires_at <= now()) as expired
+      sql`select id, email, role, accepted_at, revoked_at
             from public.invitations
            where id = ${target.invitationId}::uuid
              and organization_id = ${target.organizationId}::uuid
@@ -416,11 +414,7 @@ export async function revokeInvitation(
     if (!previous) {
       throw new NotFoundError();
     }
-    if (
-      previous.accepted_at !== null ||
-      previous.revoked_at !== null ||
-      previous.expired
-    ) {
+    if (previous.accepted_at !== null || previous.revoked_at !== null) {
       throw new ConflictError("invitation");
     }
 
