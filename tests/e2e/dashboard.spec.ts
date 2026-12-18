@@ -521,6 +521,17 @@ test.describe("P-16 dashboard journey", () => {
     await expect(page.getByText("14 tickets", { exact: true })).toBeVisible({
       timeout: 20_000,
     });
+    await expect(
+      page.getByRole("searchbox", { name: "Search tickets" }),
+    ).toBeFocused();
+    await expect(
+      page.getByText(
+        "A teammate changed tickets since this page loaded. These counts may be out of date.",
+      ),
+    ).toHaveCount(0);
+    await expect(page.locator("[data-counts-announcer]")).toHaveText(
+      "Counts refreshed",
+    );
   });
 
   test("navigation marks the exact screen: dashboard only at the root, queue on subpaths", async ({

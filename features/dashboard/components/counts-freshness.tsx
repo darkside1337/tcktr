@@ -12,6 +12,9 @@ type CountsFreshnessProps = {
   organizationSlug: string;
   revision: string;
   updatedAt: string;
+  // Id of the control that takes focus after a refresh on pages without a
+  // StatCard (P-08 has none). Without it focus would fall to <body>.
+  fallbackFocusId?: string;
   children?: React.ReactNode;
 };
 
@@ -24,6 +27,7 @@ export function CountsFreshness({
   organizationSlug,
   revision,
   updatedAt,
+  fallbackFocusId,
   children,
 }: CountsFreshnessProps) {
   const router = useRouter();
@@ -100,20 +104,31 @@ export function CountsFreshness({
 
   // After the refresh commits: restore focus to the first card and announce
   // the result. The notice itself is already retired by the new updatedAt.
+  // Pages without cards (P-08) name a fallback control; the wrapper is the
+  // last resort so focus never falls back to <body>.
   useEffect(() => {
     if (isPending) return;
     refreshPending.current = false;
     if (!refreshRequested.current) return;
     refreshRequested.current = false;
-    document.querySelector<HTMLElement>("[data-stat-card]")?.focus();
+    const card = document.querySelector<HTMLElement>("[data-stat-card]");
+    if (card) {
+      card.focus();
+    } else {
+      const fallback = fallbackFocusId
+        ? document.getElementById(fallbackFocusId)
+        : null;
+      (fallback ?? wrapper.current)?.focus({ preventScroll: true });
+    }
     if (announcer.current) announcer.current.textContent = "Counts refreshed";
-  }, [isPending]);
+  }, [fallbackFocusId, isPending]);
 
   return (
     <div
       ref={wrapper}
       data-counts-freshness
       data-counts-ready="false"
+      tabIndex={-1}
       className="flex flex-col gap-4"
     >
       <span
