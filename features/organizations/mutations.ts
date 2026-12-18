@@ -9,6 +9,7 @@ import {
   ForbiddenError,
   NotFoundError,
   OrganizationChangedError,
+  ProfileDeletedError,
   UnauthenticatedError,
   ValidationError,
 } from "../../lib/observability/errors";
@@ -174,6 +175,11 @@ export async function createOrganization(
     // The definer raises 28000 when the bound claim is not a usable identity.
     if (code === "28000") {
       throw new UnauthenticatedError();
+    }
+
+    // The definer raises 42501 profile_deleted for an anonymised profile.
+    if (code === "42501") {
+      throw new ProfileDeletedError();
     }
 
     throw error;

@@ -21,6 +21,7 @@ export type AccountOverview = {
   displayName: string;
   avatarPath: string | null;
   avatarUrl: string | null; // `/api/avatars/${profileId}` when avatarPath exists, else null
+  isDeleted: boolean; // true when only the Auth identity is left to delete
   memberships: AccountMembership[];
   activeOwnedOrganizationNames: string[]; // sorted by name, id
 };
@@ -32,6 +33,7 @@ type ProfileRow = {
   id: string;
   display_name: string;
   avatar_path: string | null;
+  is_deleted: boolean;
 };
 
 type MembershipRow = {
@@ -51,10 +53,9 @@ export async function getAccountOverviewForClaims(
 
   return withUserTransaction(verifiedClaims, async (tx) => {
     const profiles = await tx.execute<ProfileRow>(
-      sql`select p.id, p.display_name, p.avatar_path
+      sql`select p.id, p.display_name, p.avatar_path, p.is_deleted
             from public.profiles p
            where p.id = (select private.current_user_id())
-             and p.is_deleted = false
            limit 1`,
       "objects",
     );
@@ -93,6 +94,7 @@ export async function getAccountOverviewForClaims(
       displayName: profile.display_name,
       avatarPath: profile.avatar_path,
       avatarUrl: profile.avatar_path ? `/api/avatars/${profile.id}` : null,
+      isDeleted: profile.is_deleted,
       memberships,
       activeOwnedOrganizationNames,
     };

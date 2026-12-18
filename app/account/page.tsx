@@ -24,6 +24,9 @@ export default async function AccountPage() {
   if (!overview || !user?.email) {
     notFound();
   }
+  if (overview.isDeleted) {
+    redirect("/account/delete");
+  }
 
   return (
     <AccountView

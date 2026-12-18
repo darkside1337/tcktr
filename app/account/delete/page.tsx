@@ -23,6 +23,7 @@ export default async function DeleteAccountPage() {
     <DeleteAccountForm
       email={user.email}
       ownerOrganizationNames={overview.activeOwnedOrganizationNames}
+      isDeleted={overview.isDeleted}
     />
   );
 }

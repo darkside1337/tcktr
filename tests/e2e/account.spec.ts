@@ -17,7 +17,7 @@ const P20_WARNING_2 =
 const P20_HELPER =
   "The address must match exactly. Delete account stays held until it does.";
 const P20_FAILURE_COPY =
-  "Nothing has changed. Your account, memberships and tickets are as they were.";
+  "The result could not be confirmed, so reload the page to check your account before trying again.";
 const DELETED_LOGIN_BODY =
   "You have been signed out. Your history stays with your tickets, shown as Deleted User.";
 const P21_HEADING = "This page does not exist";
@@ -474,6 +474,44 @@ test.describe("S-11 P-19/P-20/P-21 account", () => {
     await expect(
       page.getByRole("button", { name: "Continue with Google" }),
     ).toBeVisible();
+  });
+
+  test("P-20 finishes a deletion whose profile is already deleted but whose sign-in survived", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), loner);
+    await run.pg.query(
+      "update public.profiles set is_deleted = true, display_name = 'Deleted User' where id = $1",
+      [loner.id],
+    );
+
+    await page.goto("/account");
+    await page.waitForURL("**/account/delete");
+
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Finish deleting your account",
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "Your sign-in still exists, so this account is not fully deleted yet.",
+      ),
+    ).toBeVisible();
+
+    const input = page.getByLabel(`Type ${loner.email} to confirm`);
+    await input.fill(loner.email);
+    await page.getByRole("button", { name: "Finish deleting" }).click();
+
+    await page.waitForURL(/\/login\?reason=account-deleted$/);
+    await expect(page.getByText("Account deleted")).toBeVisible();
+    const authUser = await run.pg.query<{ id: string }>(
+      "select id from auth.users where id = $1",
+      [loner.id],
+    );
+    expect(authUser.rowCount).toBe(0);
   });
 
   test("P-20 deletes a non-owner account, lands on P-01, and the stale session gets P-21 with no data", async ({

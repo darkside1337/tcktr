@@ -9,9 +9,11 @@ const INITIAL_STATE: DeleteAccountActionState = { status: "idle" };
 export function DeleteAccountForm({
   email,
   ownerOrganizationNames,
+  isDeleted = false,
 }: {
   email: string;
   ownerOrganizationNames: readonly string[];
+  isDeleted?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(
     deleteAccountAction,
@@ -23,6 +25,7 @@ export function DeleteAccountForm({
     <DeleteAccountView
       email={email}
       ownerOrganizationNames={ownerOrganizationNames}
+      isDeleted={isDeleted}
       state={state}
       confirmation={confirmation}
       pending={pending}

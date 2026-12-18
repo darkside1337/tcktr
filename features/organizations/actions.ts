@@ -10,6 +10,7 @@ import {
   ForbiddenError,
   NotFoundError,
   OrganizationChangedError,
+  ProfileDeletedError,
   UnauthenticatedError,
   ValidationError,
 } from "../../lib/observability/errors";
@@ -34,7 +35,7 @@ export type OrganizationFormValues = {
 };
 
 export type CreateOrganizationActionErrorCode =
-  "validation" | "conflict" | "unauthenticated" | "unknown";
+  "validation" | "conflict" | "unauthenticated" | "profile-deleted" | "unknown";
 
 export type CreateOrganizationActionState =
   | { status: "idle" }
@@ -125,6 +126,14 @@ export async function createOrganizationAction(
         "unauthenticated",
         values,
         "Your session has expired. Sign in again and try again.",
+      );
+    }
+
+    if (error instanceof ProfileDeletedError) {
+      return errorState(
+        "profile-deleted",
+        values,
+        "Account deletion is incomplete. Finish deleting your account before creating an organisation.",
       );
     }
 

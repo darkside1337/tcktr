@@ -988,6 +988,27 @@ describe("acceptInvitation", () => {
     }
   });
 
+  it("rejects a deleted profile with ForbiddenError and writes nothing", async () => {
+    const seeded = await seedAcceptance({ key: "accept-deleted-profile" });
+    await postgres.query(
+      "update public.profiles set is_deleted = true, display_name = 'Deleted User' where id = $1",
+      [seeded.user.id],
+    );
+
+    await expect(
+      acceptInvitation(claimsFor(seeded.user.id), seeded.token),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+
+    expect((await invitationRow(seeded.invitationId)).accepted_at).toBeNull();
+    expect(
+      await postgres.query(
+        "select id from public.memberships where organization_id = $1 and user_id = $2",
+        [seeded.organizationId, seeded.user.id],
+      ),
+    ).toMatchObject({ rowCount: 0 });
+    expect(await auditRowsFor(seeded.invitationId)).toHaveLength(0);
+  });
+
   it("rejects an expired invitation", async () => {
     const seeded = await seedAcceptance({
       key: "accept-expired",

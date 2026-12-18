@@ -2,6 +2,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../db/client";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
+import { ForbiddenError } from "../../observability/errors";
 import { ensureProfile, type ProfileUser } from "../ensure-profile";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -76,6 +77,30 @@ describe("ensureProfile", () => {
       [ids.fullName]: "Ada Lovelace",
       [ids.emailOnly]: "grace.hopper",
       [ids.noName]: "User",
+    });
+  });
+
+  it("rejects a deleted profile with ForbiddenError and leaves it unchanged", async () => {
+    const deletedId = run.uuid();
+    run.trackProfile(deletedId);
+    await postgres.query(
+      "insert into public.profiles (id, display_name, is_deleted) values ($1, 'Deleted User', true)",
+      [deletedId],
+    );
+
+    await expect(
+      ensureProfile(profileUser({ id: deletedId, email: "gone@example.test" })),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+
+    const row = await postgres.query<{
+      display_name: string;
+      is_deleted: boolean;
+    }>("select display_name, is_deleted from public.profiles where id = $1", [
+      deletedId,
+    ]);
+    expect(row.rows[0]).toEqual({
+      display_name: "Deleted User",
+      is_deleted: true,
     });
   });
 });

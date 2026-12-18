@@ -15,6 +15,7 @@ const CONFIRMATION_ERROR_ID = "delete-account-confirmation-error";
 export type DeleteAccountViewProps = {
   email: string;
   ownerOrganizationNames?: readonly string[];
+  isDeleted?: boolean;
   state?: DeleteAccountActionState;
   confirmation?: string;
   pending?: boolean;
@@ -25,6 +26,7 @@ export type DeleteAccountViewProps = {
 export function DeleteAccountView({
   email,
   ownerOrganizationNames = [],
+  isDeleted = false,
   state = { status: "idle" },
   confirmation = "",
   pending = false,
@@ -40,15 +42,35 @@ export function DeleteAccountView({
     state.status === "error" && state.code === "validation" ? state : null;
   const session =
     state.status === "error" && state.code === "unauthenticated" ? state : null;
+  const incomplete =
+    state.status === "error" && state.code === "deletion-incomplete";
+  // A deleted profile whose Auth user survived, or a deletion that committed
+  // but could not remove the identity, both continue in the recovery flow.
+  const recovery = isDeleted || incomplete;
   const failure =
-    state.status === "error" && state.code === "unknown" ? state : null;
+    state.status === "error" &&
+    (state.code === "unknown" || state.code === "deletion-incomplete")
+      ? state
+      : null;
   const fieldError = validation?.fieldErrors.confirmation;
   const describedBy = `${CONFIRMATION_HELP_ID}${
     fieldError ? ` ${CONFIRMATION_ERROR_ID}` : ""
   }`;
   const canDelete =
     matchesDeletionConfirmation(confirmation, email) && !pending && !session;
-  const warning = (
+  const warning = recovery ? (
+    <div className="flex flex-col gap-3">
+      <p className="text-base leading-[1.65] text-foreground">
+        Your profile, memberships, sent invitations and ticket assignments are
+        already cleared. Your sign-in still exists, so this account is not fully
+        deleted yet.
+      </p>
+      <p className="text-base leading-[1.65] text-muted-foreground">
+        Tickets, replies, internal notes, attachments and audit history stay,
+        with your name shown as Deleted User.
+      </p>
+    </div>
+  ) : (
     <div className="flex flex-col gap-3">
       <p className="text-base leading-[1.65] text-foreground">
         Your sign-in, display name, avatar and memberships are deleted. Assigned
@@ -71,7 +93,7 @@ export function DeleteAccountView({
       >
         <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-6">
           <h1 className="text-[22px] leading-[30px] font-semibold text-foreground">
-            Delete account
+            {recovery ? "Finish deleting your account" : "Delete account"}
           </h1>
 
           {warning}
@@ -83,13 +105,13 @@ export function DeleteAccountView({
               />
               <div className="flex justify-end gap-2">
                 <Link
-                  href="/account"
+                  href={recovery ? "/organisations" : "/account"}
                   className={buttonVariants({
                     variant: "outline",
                     className: "pointer-coarse:h-10",
                   })}
                 >
-                  Back to account
+                  {recovery ? "Go to organisations" : "Back to account"}
                 </Link>
               </div>
             </>
@@ -117,15 +139,20 @@ export function DeleteAccountView({
               {failure ? (
                 <InlineNotice
                   tone="error"
-                  title="Account could not be deleted"
+                  title={
+                    recovery
+                      ? "Deletion did not finish"
+                      : "Account could not be deleted"
+                  }
                   action={
-                    <Button type="submit" variant="outline" size="sm">
-                      Try again
-                    </Button>
+                    recovery ? undefined : (
+                      <Button type="submit" variant="outline" size="sm">
+                        Try again
+                      </Button>
+                    )
                   }
                 >
-                  Nothing has changed. Your account, memberships and tickets are
-                  as they were.
+                  {failure.notice}
                 </InlineNotice>
               ) : null}
 
@@ -145,7 +172,7 @@ export function DeleteAccountView({
                       aria-busy="true"
                       className="pointer-coarse:h-11"
                     >
-                      Deleting account
+                      {recovery ? "Finishing deletion" : "Deleting account"}
                     </Button>
                   </div>
                 </div>
@@ -188,22 +215,24 @@ export function DeleteAccountView({
                   </div>
 
                   <div className="flex justify-end gap-2">
-                    <Link
-                      href="/account"
-                      className={buttonVariants({
-                        variant: "outline",
-                        className: "pointer-coarse:h-10",
-                      })}
-                    >
-                      Cancel
-                    </Link>
+                    {recovery ? null : (
+                      <Link
+                        href="/account"
+                        className={buttonVariants({
+                          variant: "outline",
+                          className: "pointer-coarse:h-10",
+                        })}
+                      >
+                        Cancel
+                      </Link>
+                    )}
                     <Button
                       type="submit"
                       variant="destructive"
                       disabled={!canDelete}
                       className="pointer-coarse:h-10"
                     >
-                      Delete account
+                      {recovery ? "Finish deleting" : "Delete account"}
                     </Button>
                   </div>
                 </>

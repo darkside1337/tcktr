@@ -14,7 +14,10 @@ import {
   UnauthenticatedError,
   ValidationError,
 } from "../../lib/observability/errors";
-import { matchesDeletionConfirmation } from "./domain";
+import {
+  AccountDeletionIncompleteError,
+  matchesDeletionConfirmation,
+} from "./domain";
 import {
   AVATAR_MAX_BYTES,
   AVATAR_MIME_TYPES,
@@ -308,7 +311,13 @@ export async function deleteOwnAccount(
   if (row.previous_avatar_path) {
     await removeObjectBestEffort(row.previous_avatar_path);
   }
-  await deleteAuthUser(claims.sub);
+  try {
+    await deleteAuthUser(claims.sub);
+  } catch {
+    // P-7 committed, so this is not a clean failure. A retry re-runs the
+    // idempotent P-7 no-op and only attempts the identity removal again.
+    throw new AccountDeletionIncompleteError();
+  }
 
   return { status: "deleted" };
 }

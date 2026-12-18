@@ -10,7 +10,10 @@ import {
   UnauthenticatedError,
   ValidationError,
 } from "../../lib/observability/errors";
-import { ACCOUNT_DELETED_LOGIN_REASON } from "./domain";
+import {
+  ACCOUNT_DELETED_LOGIN_REASON,
+  AccountDeletionIncompleteError,
+} from "./domain";
 import {
   deleteOwnAccount,
   removeOwnAvatar,
@@ -33,7 +36,9 @@ const DELETE_MISMATCH_NOTICE =
 const DELETE_OWNER_BLOCK_NOTICE =
   "Ownership cannot be transferred in this version, so this account cannot be deleted.";
 const DELETE_UNKNOWN_NOTICE =
-  "Account could not be deleted. Nothing has changed. Your account, memberships and tickets are as they were. Try again.";
+  "The result could not be confirmed, so reload the page to check your account before trying again.";
+const DELETE_INCOMPLETE_NOTICE =
+  "Your profile and memberships were deleted, but your sign-in still exists. Try again to finish deleting the account.";
 
 export type UpdateProfileActionState =
   | { status: "idle" }
@@ -219,7 +224,12 @@ export type DeleteAccountActionState =
   | { status: "idle" }
   | {
       status: "error";
-      code: "validation" | "unauthenticated" | "owner-blocked" | "unknown";
+      code:
+        | "validation"
+        | "unauthenticated"
+        | "owner-blocked"
+        | "deletion-incomplete"
+        | "unknown";
       fieldErrors: { confirmation?: string };
       organizationNames?: string[];
       notice: string;
@@ -285,6 +295,14 @@ export async function deleteAccountAction(
         code: "validation",
         fieldErrors: { confirmation: message },
         notice: message,
+      };
+    }
+    if (error instanceof AccountDeletionIncompleteError) {
+      return {
+        status: "error",
+        code: "deletion-incomplete",
+        fieldErrors: {},
+        notice: DELETE_INCOMPLETE_NOTICE,
       };
     }
     return {

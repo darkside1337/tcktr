@@ -21,6 +21,16 @@ export class ForbiddenError extends Error {
   }
 }
 
+// The profile is already anonymised (is_deleted), so the account may only
+// finish deletion. A subclass of ForbiddenError so existing forbidden handling
+// stays correct while actions can offer deleted-account copy.
+export class ProfileDeletedError extends ForbiddenError {
+  constructor(message = "Profile deleted") {
+    super(message);
+    this.name = "ProfileDeletedError";
+  }
+}
+
 export class NotFoundError extends Error {
   constructor(message = "Not found") {
     super(message);

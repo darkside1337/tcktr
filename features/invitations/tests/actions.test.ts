@@ -3,6 +3,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  ProfileDeletedError,
   RateLimitError,
   UnauthenticatedError,
   ValidationError,
@@ -463,6 +464,33 @@ describe("acceptInvitationAction", () => {
     expect(mocks.requireUser).not.toHaveBeenCalled();
     expect(mocks.ensureProfile).not.toHaveBeenCalled();
     expect(mocks.acceptInvitation).not.toHaveBeenCalled();
+  });
+
+  it("maps a deleted profile to its own notice and preserves the token", async () => {
+    for (const reject of [
+      () =>
+        mocks.ensureProfile.mockRejectedValueOnce(new ProfileDeletedError()),
+      () =>
+        mocks.acceptInvitation.mockRejectedValueOnce(new ProfileDeletedError()),
+    ]) {
+      vi.clearAllMocks();
+      mocks.requireUser.mockResolvedValue(user);
+      mocks.ensureProfile.mockResolvedValue(undefined);
+      reject();
+
+      const state = await acceptInvitationAction(idle, acceptForm());
+
+      expect(state).toMatchObject({
+        status: "error",
+        code: "forbidden",
+        token: TOKEN,
+      });
+      expect(state.status === "error" && state.notice).toBe(
+        "Account deletion is incomplete. Finish deleting your account before accepting an invitation.",
+      );
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+      expect(mocks.redirect).not.toHaveBeenCalled();
+    }
   });
 
   it("provisions the profile only after a session exists and before the acceptance call", async () => {

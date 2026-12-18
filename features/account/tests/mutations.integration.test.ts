@@ -25,6 +25,7 @@ import {
 } from "../../../tests/support/integration-run";
 import { sqlState } from "../../../tests/support/attachments";
 import { requiredEnv } from "../../../tests/support/env";
+import { AccountDeletionIncompleteError } from "../domain";
 import {
   deleteOwnAccount,
   removeOwnAvatar,
@@ -785,16 +786,19 @@ describe("deleteOwnAccount feature operation", () => {
 
     await expect(
       deleteOwnAccount(claimsFor(caller), confirmation(email), email),
-    ).rejects.toThrow(/auth admin temporarily unavailable/);
+    ).rejects.toBeInstanceOf(AccountDeletionIncompleteError);
 
     // P-7 committed before the auth failure.
     const profile = await postgres.query<{
       is_deleted: boolean;
       display_name: string;
-    }>("select is_deleted, display_name from public.profiles where id = $1", [
-      caller,
-    ]);
-    expect(profile.rows[0]).toEqual({
+      updated_at: Date;
+      xmin: string;
+    }>(
+      "select is_deleted, display_name, updated_at, xmin::text as xmin from public.profiles where id = $1",
+      [caller],
+    );
+    expect(profile.rows[0]).toMatchObject({
       is_deleted: true,
       display_name: "Deleted User",
     });
@@ -834,6 +838,101 @@ describe("deleteOwnAccount feature operation", () => {
     expect(adminMocks.deleteAuthUser).toHaveBeenCalledTimes(2);
     const auditAfter = await auditForOrganization(org.id);
     expect(auditAfter).toHaveLength(auditBefore.length);
+    const profileAfter = await postgres.query<{
+      updated_at: Date;
+      xmin: string;
+    }>(
+      "select updated_at, xmin::text as xmin from public.profiles where id = $1",
+      [caller],
+    );
+    expect(profileAfter.rows[0]).toEqual({
+      updated_at: profile.rows[0].updated_at,
+      xmin: profile.rows[0].xmin,
+    });
+  });
+
+  it("stays on the recovery path across repeated auth failures without another P-7 write", async () => {
+    const email = "repeat-retry@example.test";
+    const caller = await seedProfile("Repeat Retry User");
+    const owner = await seedProfile("Repeat Retry Owner");
+    const customer = await seedProfile("Repeat Retry Customer");
+    const org = await seedOrganization("Repeat Retry Org");
+    await seedMembership(org.id, owner, "owner", "active");
+    await seedMembership(org.id, customer, "customer", "active");
+    const membershipId = await seedMembership(
+      org.id,
+      caller,
+      "agent",
+      "active",
+    );
+    const ticketId = await seedTicket({
+      organizationId: org.id,
+      number: 1,
+      customerId: customer,
+      assigneeId: caller,
+      status: "open",
+    });
+
+    adminMocks.deleteAuthUser
+      .mockRejectedValueOnce(new Error("auth admin down"))
+      .mockRejectedValueOnce(new Error("auth admin still down"))
+      .mockResolvedValueOnce(undefined);
+
+    await expect(
+      deleteOwnAccount(claimsFor(caller), confirmation(email), email),
+    ).rejects.toBeInstanceOf(AccountDeletionIncompleteError);
+
+    const afterFirst = await postgres.query<{
+      updated_at: Date;
+      xmin: string;
+    }>(
+      "select updated_at, xmin::text as xmin from public.profiles where id = $1",
+      [caller],
+    );
+    const auditAfterFirst = await auditForOrganization(org.id);
+
+    await expect(
+      deleteOwnAccount(claimsFor(caller), confirmation(email), email),
+    ).rejects.toBeInstanceOf(AccountDeletionIncompleteError);
+
+    const afterSecond = await postgres.query<{
+      updated_at: Date;
+      xmin: string;
+    }>(
+      "select updated_at, xmin::text as xmin from public.profiles where id = $1",
+      [caller],
+    );
+    expect(afterSecond.rows[0]).toEqual(afterFirst.rows[0]);
+    expect(await auditForOrganization(org.id)).toEqual(auditAfterFirst);
+    expect(
+      (
+        await postgres.query<{ status: string }>(
+          "select status from public.memberships where id = $1",
+          [membershipId],
+        )
+      ).rows[0].status,
+    ).toBe("deleted_user");
+    expect(
+      (
+        await postgres.query<{ assignee_user_id: string | null }>(
+          "select assignee_user_id from public.tickets where id = $1",
+          [ticketId],
+        )
+      ).rows[0].assignee_user_id,
+    ).toBeNull();
+
+    await expect(
+      deleteOwnAccount(claimsFor(caller), confirmation(email), email),
+    ).resolves.toEqual({ status: "deleted" });
+    expect(adminMocks.deleteAuthUser).toHaveBeenCalledTimes(3);
+    const finalProfile = await postgres.query<{
+      updated_at: Date;
+      xmin: string;
+    }>(
+      "select updated_at, xmin::text as xmin from public.profiles where id = $1",
+      [caller],
+    );
+    expect(finalProfile.rows[0]).toEqual(afterFirst.rows[0]);
   });
 });
 
@@ -1047,6 +1146,7 @@ describe("account queries", () => {
     expect(overview).toMatchObject({
       profileId: userId,
       displayName: "Overview User",
+      isDeleted: false,
       avatarUrl: `/api/avatars/${userId}`,
     });
     expect(overview?.memberships.map((m) => m.organizationName).sort()).toEqual(
@@ -1078,6 +1178,30 @@ describe("account queries", () => {
     });
   });
 
+  it("exposes a deleted profile with isDeleted and keeps active memberships for the owner check", async () => {
+    const userId = await seedProfile("Deleted Overview");
+    const otherOwner = await seedProfile("Deleted Overview Owner");
+    const org = await seedOrganization("Deleted Overview Org");
+    await seedMembership(org.id, otherOwner, "admin", "active");
+    await seedMembership(org.id, userId, "owner", "active");
+    await postgres.query(
+      "update public.profiles set is_deleted = true, display_name = 'Deleted User', avatar_path = null where id = $1",
+      [userId],
+    );
+
+    const overview = await getAccountOverviewForClaims(claimsFor(userId));
+
+    expect(overview).toMatchObject({
+      profileId: userId,
+      displayName: "Deleted User",
+      isDeleted: true,
+      avatarPath: null,
+      avatarUrl: null,
+      activeOwnedOrganizationNames: ["Deleted Overview Org"],
+    });
+    expect(overview?.memberships).toHaveLength(1);
+  });
+
   it("resolves the visible avatar path only through RLS visibility", async () => {
     const userId = await seedProfile("Visible Avatar", "some/path.png");
     const otherOrgOwner = await seedProfile("Other Avatar Owner");
@@ -1099,5 +1223,79 @@ describe("account queries", () => {
     expect(
       await getVisibleAvatarPathForClaims(claimsFor(userId), "not-a-uuid"),
     ).toBeNull();
+  });
+});
+
+describe("account deletion guard catalog", () => {
+  const guarded = [
+    "accept_invitation",
+    "create_organization",
+    "delete_account",
+    "ensure_profile",
+  ] as const;
+
+  it("keeps the replaced definers postgres-owned, SECURITY DEFINER, search_path-pinned and tcktr_app-only", async () => {
+    const functions = await postgres.query<{
+      oid: string;
+      name: string;
+      args: string;
+      definer: boolean;
+      config: string[] | null;
+      owner: string;
+    }>(
+      `select p.oid::text as oid,
+              p.proname as name,
+              pg_get_function_identity_arguments(p.oid) as args,
+              p.prosecdef as definer,
+              p.proconfig as config,
+              p.proowner::regrole::text as owner
+         from pg_proc p
+         join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'private' and p.proname = any($1::text[])
+        order by p.proname`,
+      [guarded],
+    );
+    expect(functions.rows.map((row) => row.name)).toEqual([...guarded]);
+    for (const fn of functions.rows) {
+      expect(fn.definer, fn.name).toBe(true);
+      expect(fn.owner, fn.name).toBe("postgres");
+      expect(fn.config, fn.name).toEqual(['search_path=""']);
+    }
+
+    for (const fn of functions.rows) {
+      const grants = await postgres.query<{
+        grantee: string;
+        privilege: string;
+      }>(
+        `select coalesce(r.rolname, 'PUBLIC') as grantee,
+                a.privilege_type as privilege
+           from pg_proc p
+           join pg_namespace n on n.oid = p.pronamespace
+           cross join lateral aclexplode(p.proacl) a
+           left join pg_roles r on r.oid = a.grantee
+          where n.nspname = 'private'
+            and p.proname = $1
+            and pg_get_function_identity_arguments(p.oid) = $2
+          order by 1, 2`,
+        [fn.name, fn.args],
+      );
+      expect(grants.rows, fn.name).toEqual([
+        { grantee: "postgres", privilege: "EXECUTE" },
+        { grantee: "tcktr_app", privilege: "EXECUTE" },
+      ]);
+
+      for (const role of [
+        "anon",
+        "authenticated",
+        "service_role",
+        "tcktr_login",
+      ]) {
+        const allowed = await postgres.query<{ allowed: boolean }>(
+          "select has_function_privilege($1, $2::oid, 'EXECUTE') as allowed",
+          [role, fn.oid],
+        );
+        expect(allowed.rows[0]?.allowed, `${role} ${fn.name}`).toBe(false);
+      }
+    }
   });
 });

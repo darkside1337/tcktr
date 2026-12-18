@@ -10,6 +10,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  ProfileDeletedError,
   UnauthenticatedError,
   ValidationError,
 } from "../../lib/observability/errors";
@@ -526,6 +527,9 @@ export async function acceptInvitation(
       case "P0002":
         throw new NotFoundError();
       case "42501":
+        if (failure.message.includes("profile_deleted")) {
+          throw new ProfileDeletedError();
+        }
         throw new ForbiddenError();
       case "28000":
         throw new UnauthenticatedError();

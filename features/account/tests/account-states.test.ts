@@ -498,6 +498,8 @@ describe("P-20 delete account route content", () => {
   });
 
   it("keeps retry copy on failure and maps an owner block without a field", () => {
+    const failureNotice =
+      "The result could not be confirmed, so reload the page to check your account before trying again.";
     const failure = render(DeleteAccountView, {
       email: EMAIL,
       ownerOrganizationNames: [],
@@ -505,17 +507,15 @@ describe("P-20 delete account route content", () => {
         status: "error",
         code: "unknown",
         fieldErrors: {},
-        notice:
-          "Account could not be deleted. Nothing has changed. Your account, memberships and tickets are as they were. Try again.",
+        notice: failureNotice,
       },
       confirmation: EMAIL,
     });
 
     expect(failure).toContain('role="alert"');
     expect(failure).toContain("Account could not be deleted");
-    expect(failure).toContain(
-      "Nothing has changed. Your account, memberships and tickets are as they were.",
-    );
+    expect(failure).toContain(failureNotice);
+    expect(failure).not.toContain("Nothing has changed");
     expect(failure).toContain("Try again");
     expect(failure).toContain(`value="${EMAIL}"`);
 
@@ -554,6 +554,69 @@ describe("P-20 delete account route content", () => {
     expect(ownerRace).toContain("Back to account");
     expect(ownerRace).toContain('href="/account"');
     expect(ownerRace).not.toContain(">Delete account</button>");
+  });
+
+  it("renders the finish-deleting recovery state for a deleted profile with a surviving sign-in", () => {
+    const html = render(DeleteAccountView, {
+      email: EMAIL,
+      ownerOrganizationNames: [],
+      isDeleted: true,
+      state: idleDelete,
+      confirmation: "",
+    });
+
+    expect(html).toContain("Finish deleting your account");
+    expect(html).toContain(
+      "Your profile, memberships, sent invitations and ticket assignments are already cleared.",
+    );
+    expect(html).toContain(
+      "Your sign-in still exists, so this account is not fully deleted yet.",
+    );
+    expect(html).toContain(`Type ${EMAIL} to confirm`);
+    expect(html).toMatch(
+      /<button[^>]*\sdisabled=""[^>]*>Finish deleting<\/button>/,
+    );
+  });
+
+  it("keeps the recovery page and its retry control after an incomplete deletion", () => {
+    const notice =
+      "Your profile and memberships were deleted, but your sign-in still exists. Try again to finish deleting the account.";
+    const html = render(DeleteAccountView, {
+      email: EMAIL,
+      ownerOrganizationNames: [],
+      state: {
+        status: "error",
+        code: "deletion-incomplete",
+        fieldErrors: {},
+        notice,
+      },
+      confirmation: EMAIL,
+    });
+
+    expect(html).toContain("Finish deleting your account");
+    expect(html).toContain(notice);
+    expect(html).toContain(`value="${EMAIL}"`);
+    expect(html).toMatch(/<button[^>]*>Finish deleting<\/button>/);
+  });
+
+  it("reuses the owner block in recovery and offers no deletion control", () => {
+    const html = render(DeleteAccountView, {
+      email: EMAIL,
+      ownerOrganizationNames: ["Northwind"],
+      isDeleted: true,
+      state: idleDelete,
+      confirmation: EMAIL,
+    });
+
+    expect(html).toContain("Account deletion is unavailable");
+    expect(html).toContain(
+      "You are the owner of Northwind. Ownership cannot be transferred in this version, so this account cannot be deleted.",
+    );
+    expect(html).not.toContain('name="confirmation"');
+    expect(html).not.toContain(">Finish deleting</button>");
+    expect(html).toContain("Go to organisations");
+    expect(html).toContain('href="/organisations"');
+    expect(html).not.toContain("Back to account");
   });
 
   it("renders validation and session-expiry states", () => {

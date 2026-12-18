@@ -560,6 +560,26 @@ describe("private.accept_invitation rejections", () => {
     expect((await invitationRow(seeded.invitationId)).accepted_at).toBeNull();
   });
 
+  it("rejects a deleted profile with 42501 profile_deleted and changes nothing", async () => {
+    const seeded = await seedInvitation({ key: "deleted-profile" });
+    await postgres.query(
+      "update public.profiles set is_deleted = true, display_name = 'Deleted User' where id = $1",
+      [seeded.user.id],
+    );
+
+    const error = await callAccept(seeded.tokenHash, seeded.user.id).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(postgresError(error).code).toBe("42501");
+    expect(postgresError(error).message).toContain("profile_deleted");
+    expect((await invitationRow(seeded.invitationId)).accepted_at).toBeNull();
+    expect(
+      await membershipRows(seeded.organizationId, seeded.user.id),
+    ).toHaveLength(0);
+    expect(await auditRowsFor(seeded.invitationId)).toHaveLength(0);
+  });
+
   it("rejects an unauthenticated caller with 28000", async () => {
     const seeded = await expectAcceptRejected(
       { key: "unauthenticated" },

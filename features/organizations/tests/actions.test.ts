@@ -4,6 +4,7 @@ import {
   ForbiddenError,
   NotFoundError,
   OrganizationChangedError,
+  ProfileDeletedError,
   UnauthenticatedError,
   ValidationError,
 } from "../../../lib/observability/errors";
@@ -167,6 +168,38 @@ describe("createOrganizationAction", () => {
     expect(state).toMatchObject({ status: "error", code: "unknown" });
     expect(state.status === "error" && state.notice).toBeTruthy();
     expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("maps a deleted profile to its own notice without creating or redirecting", async () => {
+    for (const reject of [
+      () =>
+        mocks.ensureProfile.mockRejectedValueOnce(new ProfileDeletedError()),
+      () =>
+        mocks.createOrganization.mockRejectedValueOnce(
+          new ProfileDeletedError(),
+        ),
+    ]) {
+      vi.clearAllMocks();
+      mocks.requireUser.mockResolvedValue(user);
+      mocks.ensureProfile.mockResolvedValue(undefined);
+      reject();
+
+      const state = await createOrganizationAction(
+        idle,
+        form({ name: "Northwind", slug: "northwind" }),
+      );
+
+      expect(state).toMatchObject({
+        status: "error",
+        code: "profile-deleted",
+        values: { name: "Northwind", slug: "northwind" },
+      });
+      expect(state.status === "error" && state.notice).toBe(
+        "Account deletion is incomplete. Finish deleting your account before creating an organisation.",
+      );
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+      expect(mocks.redirect).not.toHaveBeenCalled();
+    }
   });
 });
 

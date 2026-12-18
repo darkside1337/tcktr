@@ -70,6 +70,7 @@ const slugs = {
   hijack: run.slug("hijack"),
   noSession: run.slug("no-session"),
   malformed: run.slug("malformed"),
+  deletedProfile: run.slug("deleted-profile"),
 } as const;
 
 let postgres: pg.Client;
@@ -378,6 +379,29 @@ describe("createOrganization", () => {
     ).rejects.toBeInstanceOf(UnauthenticatedError);
 
     expect(await countsFor(slugs.invalid)).toEqual({
+      organizations: 0,
+      slugs: 0,
+      memberships: 0,
+      audits: 0,
+    });
+  });
+
+  it("rejects a deleted profile with ForbiddenError and writes nothing", async () => {
+    const deletedId = run.uuid();
+    run.trackProfile(deletedId);
+    await postgres.query(
+      "insert into public.profiles (id, display_name, is_deleted) values ($1, 'Deleted User', true)",
+      [deletedId],
+    );
+
+    await expect(
+      createOrganization(claimsFor(deletedId), {
+        name: "Deleted Owner",
+        slug: slugs.deletedProfile,
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+
+    expect(await countsFor(slugs.deletedProfile)).toEqual({
       organizations: 0,
       slugs: 0,
       memberships: 0,

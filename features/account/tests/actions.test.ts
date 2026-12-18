@@ -36,6 +36,7 @@ import {
   updateProfileAction,
   uploadAvatarAction,
 } from "../actions";
+import { AccountDeletionIncompleteError } from "../domain";
 const user = {
   id: "98000000-0000-4000-8000-000000000001",
   email: "tom.okafor@northwind.co",
@@ -388,9 +389,32 @@ describe("deleteAccountAction", () => {
       if (state.status === "error") {
         expect(["unauthenticated", "unknown"]).toContain(state.code);
         expect(state.notice).toBeTruthy();
+        expect(state.notice).not.toContain("Nothing has changed");
       }
       expect(mocks.signOutCurrentSession).not.toHaveBeenCalled();
       expect(mocks.redirect).not.toHaveBeenCalled();
     }
+  });
+
+  it("maps a committed-but-incomplete deletion to its own code with no sign-out or redirect", async () => {
+    mocks.deleteOwnAccount.mockRejectedValueOnce(
+      new AccountDeletionIncompleteError(),
+    );
+
+    const state = await deleteAccountAction(
+      idle,
+      form({ confirmation: EMAIL }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "deletion-incomplete",
+    });
+    expect(state.status === "error" && state.notice).toMatch(/sign-in/i);
+    expect(state.status === "error" && state.notice).not.toContain(
+      "Nothing has changed",
+    );
+    expect(mocks.signOutCurrentSession).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
   });
 });

@@ -9,6 +9,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  ProfileDeletedError,
   RateLimitError,
   UnauthenticatedError,
   ValidationError,
@@ -563,6 +564,14 @@ export async function acceptInvitationAction(
     // here, outside the try, where nothing can swallow it.
     if (error instanceof UnauthenticatedError) {
       redirect(SIGN_IN_HREF);
+    }
+
+    if (error instanceof ProfileDeletedError) {
+      return acceptErrorState(
+        "forbidden",
+        token,
+        "Account deletion is incomplete. Finish deleting your account before accepting an invitation.",
+      );
     }
 
     const mapped = mapInvitationError(error, {
