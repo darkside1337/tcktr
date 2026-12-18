@@ -1298,4 +1298,27 @@ describe("account deletion guard catalog", () => {
       }
     }
   });
+
+  it("locks the caller's profile row in every guarded definer", async () => {
+    const functions = await postgres.query<{
+      name: string;
+      definition: string;
+    }>(
+      `select p.proname as name, pg_get_functiondef(p.oid) as definition
+         from pg_proc p
+         join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'private' and p.proname = any($1::text[])
+        order by p.proname`,
+      [guarded],
+    );
+
+    expect(functions.rows.map((row) => row.name)).toEqual([...guarded]);
+    for (const fn of functions.rows) {
+      // Each guard selects the caller's profile row with FOR UPDATE before it
+      // decides, so a concurrent deletion or rename serialises behind it.
+      expect(fn.definition, fn.name).toMatch(
+        /from public\.profiles p\s+where p\.id = v_user_id\s+for update/i,
+      );
+    }
+  });
 });

@@ -594,6 +594,49 @@ describe("private.accept_invitation rejections", () => {
   });
 });
 
+describe("private.accept_invitation profile lock", () => {
+  it("waits on the caller's profile row lock before deciding, and writes nothing when it times out", async () => {
+    // An expired invitation fails after the profile decision in the old body,
+    // so an uncommitted profile lock is the only thing that can hold it.
+    const seeded = await seedInvitation({
+      key: "accept-profile-lock",
+      expiresAt: new Date(Date.now() - 1_000),
+    });
+    const lock = new pg.Client({ connectionString: directDatabaseUrl });
+    await lock.connect();
+
+    try {
+      await lock.query("begin");
+      await lock.query(
+        "select id from public.profiles where id = $1 for update",
+        [seeded.user.id],
+      );
+
+      const error = await withUserTransaction(
+        claimsFor(seeded.user.id),
+        async (tx) => {
+          await tx.execute(sql`set local lock_timeout = '150ms'`);
+          return tx.execute<AcceptRow>(
+            sql`select * from private.accept_invitation(${seeded.tokenHash})`,
+            "objects",
+          );
+        },
+      ).catch((caught: unknown) => caught);
+
+      expect(postgresError(error).code).toBe("55P03");
+    } finally {
+      await lock.query("rollback").catch(() => undefined);
+      await lock.end();
+    }
+
+    expect((await invitationRow(seeded.invitationId)).accepted_at).toBeNull();
+    expect(
+      await membershipRows(seeded.organizationId, seeded.user.id),
+    ).toHaveLength(0);
+    expect(await auditRowsFor(seeded.invitationId)).toHaveLength(0);
+  });
+});
+
 describe("private.accept_invitation membership matrix", () => {
   it("reuses an active membership with the same role without duplicating it", async () => {
     const seeded = await seedInvitation({

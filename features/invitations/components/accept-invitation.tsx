@@ -21,11 +21,15 @@ const INITIAL_STATE: AcceptInvitationActionState = { status: "idle" };
 
 const GO_TO_ORGANISATIONS_HREF = "/organisations";
 const GO_TO_ORGANISATIONS_LABEL = "Go to organisations";
+const FINISH_DELETION_HREF = "/account/delete";
+const FINISH_DELETION_LABEL = "Finish deleting your account";
 
 type FailureCopy = {
   title: string;
   body: string;
   terminal: boolean;
+  terminalHref: string;
+  terminalLabel: string;
 };
 
 // Each typed conflict uses its shared acceptance copy; an unknown failure is
@@ -34,6 +38,16 @@ function failureCopy(
   code: AcceptInvitationActionErrorCode,
   organizationName: string,
 ): FailureCopy {
+  if (code === "profile-deleted") {
+    return {
+      title: "Account deletion is incomplete",
+      body: "Finish deleting your account before accepting an invitation.",
+      terminal: true,
+      terminalHref: FINISH_DELETION_HREF,
+      terminalLabel: FINISH_DELETION_LABEL,
+    };
+  }
+
   const outcome: AcceptanceOutcome | undefined =
     ACCEPTANCE_OUTCOMES[code as AcceptanceOutcomeCode];
 
@@ -42,6 +56,8 @@ function failureCopy(
       title: "The invitation could not be accepted",
       body: "Nothing was changed. Try again.",
       terminal: false,
+      terminalHref: GO_TO_ORGANISATIONS_HREF,
+      terminalLabel: GO_TO_ORGANISATIONS_LABEL,
     };
   }
 
@@ -52,7 +68,13 @@ function failureCopy(
     ? outcome.body.slice(title.length).replace(/^[.\s]+/, "")
     : outcome.body;
 
-  return { title, body, terminal: true };
+  return {
+    title,
+    body,
+    terminal: true,
+    terminalHref: GO_TO_ORGANISATIONS_HREF,
+    terminalLabel: GO_TO_ORGANISATIONS_LABEL,
+  };
 }
 
 type AcceptInvitationProps = {
@@ -90,10 +112,10 @@ export function AcceptInvitation({
 
       {failure?.terminal ? (
         <Link
-          href={GO_TO_ORGANISATIONS_HREF}
+          href={failure.terminalHref}
           className="inline-flex h-9 w-full items-center justify-center rounded-full border border-input px-4 text-[13px] leading-5 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
         >
-          {GO_TO_ORGANISATIONS_LABEL}
+          {failure.terminalLabel}
         </Link>
       ) : (
         <form action={formAction} className="flex flex-col gap-3">

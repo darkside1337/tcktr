@@ -11,6 +11,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  ProfileDeletedError,
   RateLimitError,
   UnauthenticatedError,
   ValidationError,
@@ -997,7 +998,7 @@ describe("acceptInvitation", () => {
 
     await expect(
       acceptInvitation(claimsFor(seeded.user.id), seeded.token),
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    ).rejects.toBeInstanceOf(ProfileDeletedError);
 
     expect((await invitationRow(seeded.invitationId)).accepted_at).toBeNull();
     expect(

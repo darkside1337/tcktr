@@ -47,7 +47,7 @@ const ensureProfileFor = cache(async (userId: string, displayName: string) => {
       },
     );
   } catch (error) {
-    // P-6's definer raises profile_deleted for an anonymised profile.
+    // P-1's definer raises profile_deleted for an anonymised profile.
     if (postgresErrorCode(error) === "42501") {
       throw new ProfileDeletedError();
     }

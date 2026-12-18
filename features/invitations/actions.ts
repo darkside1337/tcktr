@@ -140,6 +140,7 @@ export type AcceptInvitationActionErrorCode =
   | "validation"
   | "unauthenticated"
   | "forbidden"
+  | "profile-deleted"
   | "not-found"
   | "expired"
   | "revoked"
@@ -568,7 +569,7 @@ export async function acceptInvitationAction(
 
     if (error instanceof ProfileDeletedError) {
       return acceptErrorState(
-        "forbidden",
+        "profile-deleted",
         token,
         "Account deletion is incomplete. Finish deleting your account before accepting an invitation.",
       );

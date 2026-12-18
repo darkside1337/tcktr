@@ -6,7 +6,7 @@
 -- All four functions stay SECURITY DEFINER, owned by postgres, pinned to
 -- search_path = '', and executable only by tcktr_app.
 
--- P-6: reject a deleted profile instead of silently doing nothing.
+-- P-1: reject a deleted profile instead of silently doing nothing.
 create or replace function private.ensure_profile(p_display_name text)
 returns void
 language plpgsql
@@ -15,18 +15,24 @@ set search_path = ''
 as $$
 declare
   v_user_id uuid;
+  v_is_deleted boolean;
 begin
   v_user_id := private.current_user_id();
   if v_user_id is null then
     raise exception 'unauthenticated' using errcode = '28000';
   end if;
-  if exists (
-    select 1
-      from public.profiles p
-     where p.id = v_user_id
-       and p.is_deleted
-  ) then
-    raise exception 'profile_deleted' using errcode = '42501';
+  -- Lock the caller's row so a concurrent anonymisation cannot slip between
+  -- the deleted check and the insert.
+  select p.is_deleted
+    into v_is_deleted
+    from public.profiles p
+   where p.id = v_user_id
+   for update;
+  if found then
+    if v_is_deleted then
+      raise exception 'profile_deleted' using errcode = '42501';
+    end if;
+    return;
   end if;
   insert into public.profiles (id, display_name)
   values (v_user_id, coalesce(nullif(btrim(p_display_name), ''), 'User'))
@@ -38,7 +44,7 @@ revoke all on function private.ensure_profile(text)
   from public, anon, authenticated, service_role;
 grant execute on function private.ensure_profile(text) to tcktr_app;
 
--- P-7: reject a deleted profile before creating anything.
+-- P-2: reject a deleted profile before creating anything.
 create or replace function private.create_organization(p_name text, p_slug text)
 returns uuid
 language plpgsql
@@ -50,17 +56,18 @@ declare
   v_organization_id uuid;
   v_name text;
   v_slug text;
+  v_profile_deleted boolean;
 begin
   v_user_id := private.current_user_id();
   if v_user_id is null then
     raise exception 'unauthenticated' using errcode = '28000';
   end if;
-  if exists (
-    select 1
-      from public.profiles p
-     where p.id = v_user_id
-       and p.is_deleted
-  ) then
+  select p.is_deleted
+    into v_profile_deleted
+    from public.profiles p
+   where p.id = v_user_id
+   for update;
+  if found and v_profile_deleted then
     raise exception 'profile_deleted' using errcode = '42501';
   end if;
   v_name := btrim(p_name);
@@ -127,17 +134,18 @@ declare
   v_membership_role text;
   v_membership_status text;
   v_reactivated boolean := false;
+  v_profile_deleted boolean;
 begin
   v_user_id := private.current_user_id();
   if v_user_id is null then
     raise exception 'unauthenticated' using errcode = '28000';
   end if;
-  if exists (
-    select 1
-      from public.profiles p
-     where p.id = v_user_id
-       and p.is_deleted
-  ) then
+  select p.is_deleted
+    into v_profile_deleted
+    from public.profiles p
+   where p.id = v_user_id
+   for update;
+  if found and v_profile_deleted then
     raise exception 'profile_deleted' using errcode = '42501';
   end if;
 
@@ -276,6 +284,8 @@ declare
   v_user_id uuid;
   v_blocking_names text[];
   v_avatar_path text;
+  v_profile_found boolean;
+  v_profile_deleted boolean;
   v_membership record;
   v_invitation record;
 begin
@@ -283,6 +293,15 @@ begin
   if v_user_id is null then
     raise exception 'unauthenticated' using errcode = '28000';
   end if;
+
+  -- Lock the caller's profile row first: a concurrent deletion or profile
+  -- change serialises here instead of racing the write below.
+  select p.is_deleted, p.avatar_path
+    into v_profile_deleted, v_avatar_path
+    from public.profiles p
+   where p.id = v_user_id
+   for update;
+  v_profile_found := found;
 
   select coalesce(array_agg(o.name order by o.name asc, o.id asc), '{}'::text[])
     into v_blocking_names
@@ -316,12 +335,18 @@ begin
     raise exception 'account_deletion_inactive_assignment' using errcode = '23514';
   end if;
 
-  select p.avatar_path
-    into v_avatar_path
-    from public.profiles p
-   where p.id = v_user_id;
-  if not found then
+  if not v_profile_found then
     raise exception 'profile_not_found' using errcode = 'P0002';
+  end if;
+
+  -- A retry after the anonymisation committed is a true no-op: only the Auth
+  -- identity removal is left, so no writes or loops run again.
+  if v_profile_deleted then
+    outcome := 'deleted';
+    blocking_organizations := '{}'::text[];
+    previous_avatar_path := null;
+    return next;
+    return;
   end if;
 
   -- Pending invitations sent by the caller are revoked with a system event.

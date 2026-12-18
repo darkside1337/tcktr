@@ -482,7 +482,7 @@ describe("acceptInvitationAction", () => {
 
       expect(state).toMatchObject({
         status: "error",
-        code: "forbidden",
+        code: "profile-deleted",
         token: TOKEN,
       });
       expect(state.status === "error" && state.notice).toBe(
