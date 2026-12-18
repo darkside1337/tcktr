@@ -85,7 +85,7 @@ export function DashboardQueues({
 }: DashboardQueuesProps) {
   return (
     <section aria-label="Queues" className="flex flex-col gap-4">
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4">
         <QueuePanel
           id="dashboard-your-work"
           title="Your work"

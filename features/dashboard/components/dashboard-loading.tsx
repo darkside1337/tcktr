@@ -32,7 +32,7 @@ export function DashboardLoading() {
           </div>
         ))}
       </div>
-      <div aria-hidden="true" className="grid gap-4 lg:grid-cols-2">
+      <div aria-hidden="true" className="grid gap-4">
         <Skeleton className="h-[420px] rounded-xl" />
         <Skeleton className="h-[420px] rounded-xl" />
       </div>
