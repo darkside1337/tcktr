@@ -4,7 +4,10 @@ import {
   createTicketInputSchema,
   hasActiveFilters,
   parseQueueSearchParams,
+  parseTicketNumberParam,
+  parseTicketNumberSearch,
   TICKET_DESCRIPTION_MAX,
+  TICKET_NUMBER_MAX,
   TICKET_SUBJECT_MAX,
 } from "../schemas";
 
@@ -126,6 +129,52 @@ describe("queue search params", () => {
     ).toBe(
       "/o/acme/tickets?q=a%26b%3Dc+%23d&status=waiting_for_customer&priority=urgent&assignee=11111111-1111-4111-8111-111111111111&page=4",
     );
+  });
+});
+
+describe("ticket number parsing", () => {
+  it("accepts the int4 range for a URL segment and normalises leading zeros", () => {
+    expect(parseTicketNumberParam("1")).toBe(1);
+    expect(parseTicketNumberParam("0001")).toBe(1);
+    expect(parseTicketNumberParam("2147483647")).toBe(TICKET_NUMBER_MAX);
+  });
+
+  it("rejects a URL segment outside 1..int4 max or not made of digits", () => {
+    for (const value of [
+      "0",
+      "2147483648",
+      "3000000000",
+      "9007199254740991",
+      "9007199254740992",
+      "1".repeat(200),
+      "TCK-7",
+      "tck-7",
+      "",
+      "-1",
+      "1.5",
+    ]) {
+      expect(parseTicketNumberParam(value)).toBeNull();
+    }
+  });
+
+  it("treats only an in-range ticket number search as numeric", () => {
+    expect(parseTicketNumberSearch("2147483647")).toBe(TICKET_NUMBER_MAX);
+    expect(parseTicketNumberSearch("tck-2147483647")).toBe(TICKET_NUMBER_MAX);
+    expect(parseTicketNumberSearch("TCK-2147483647")).toBe(TICKET_NUMBER_MAX);
+    expect(parseTicketNumberSearch("0002")).toBe(2);
+  });
+
+  it("falls back to a subject term for an out-of-range or non-numeric search", () => {
+    for (const q of [
+      "2147483648",
+      "TCK-2147483648",
+      "9007199254740991",
+      "1".repeat(200),
+      "0",
+      "refund",
+    ]) {
+      expect(parseTicketNumberSearch(q)).toBeNull();
+    }
   });
 });
 

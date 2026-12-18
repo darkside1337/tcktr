@@ -49,6 +49,9 @@ const ids = {
   ticketE5: run.uuid(),
   ticketE6: run.uuid(),
   ticketE7: run.uuid(),
+  ticketE8: run.uuid(),
+  ticketE9: run.uuid(),
+  ticketE10: run.uuid(),
 } as const;
 
 const profileIds = [
@@ -89,6 +92,9 @@ const ticketIds = [
   ids.ticketE5,
   ids.ticketE6,
   ids.ticketE7,
+  ids.ticketE8,
+  ids.ticketE9,
+  ids.ticketE10,
 ];
 
 for (const profileId of profileIds) {
@@ -239,6 +245,8 @@ beforeAll(async () => {
     [ids.ticketE5, 5, "Windows C:\\temp folder"],
     [ids.ticketE6, 6, "Trailing slash C:\\"],
     [ids.ticketE7, 7, "Backslash C:temp"],
+    [ids.ticketE8, 8, "Callback 2147483648 requested"],
+    [ids.ticketE9, 9, "Reference 9007199254740991"],
   ] as const;
   for (const [id, number, subject] of searchTickets) {
     await postgres.query(
@@ -248,6 +256,18 @@ beforeAll(async () => {
       [id, ids.orgE, number, ids.customerE, subject],
     );
   }
+  // assign_ticket_number adds one to an explicit number, so an insert at the
+  // int4 maximum overflows. The boundary row is reached by updating afterwards.
+  await postgres.query(
+    `insert into public.tickets
+       (id, organization_id, number, customer_user_id, subject, status, priority, updated_at)
+     values ($1, $2, $3, $4, 'Boundary maximum ticket', 'open', 'normal', now())`,
+    [ids.ticketE10, ids.orgE, 2_147_483_646, ids.customerE],
+  );
+  await postgres.query("update public.tickets set number = $1 where id = $2", [
+    2_147_483_647,
+    ids.ticketE10,
+  ]);
 });
 
 afterAll(async () => {
@@ -540,6 +560,52 @@ describe("listTickets", () => {
       filters({ q: "\\" }),
     );
     expect(backslashOnly.rows.map((row) => row.number)).toEqual([5, 6]);
+  });
+
+  it("bounds numeric search to the int4 range without failing the queue", async () => {
+    const overflow = await listTickets(
+      claimsFor(ids.ownerE),
+      ids.orgE,
+      filters({ q: "2147483648" }),
+    );
+    expect(overflow.total).toBe(1);
+    expect(overflow.rows.map((row) => row.number)).toEqual([8]);
+
+    const max = await listTickets(
+      claimsFor(ids.ownerE),
+      ids.orgE,
+      filters({ q: "2147483647" }),
+    );
+    expect(max.rows.map((row) => row.number)).toEqual([2_147_483_647]);
+
+    const maxPrefixed = await listTickets(
+      claimsFor(ids.ownerE),
+      ids.orgE,
+      filters({ q: "TCK-2147483647" }),
+    );
+    expect(maxPrefixed.rows.map((row) => row.number)).toEqual([2_147_483_647]);
+
+    const unsafe = await listTickets(
+      claimsFor(ids.ownerE),
+      ids.orgE,
+      filters({ q: "9007199254740991" }),
+    );
+    expect(unsafe.rows.map((row) => row.number)).toEqual([9]);
+
+    const huge = await listTickets(
+      claimsFor(ids.ownerE),
+      ids.orgE,
+      filters({ q: "9".repeat(200) }),
+    );
+    expect(huge.total).toBe(0);
+    expect(huge.rows).toEqual([]);
+
+    const summary = await countTickets(
+      claimsFor(ids.ownerE),
+      ids.orgE,
+      filters({ q: "2147483648" }),
+    );
+    expect(summary).toEqual({ total: 1, page: 1, pageCount: 1 });
   });
 
   it("reuses a known summary for a search filter", async () => {

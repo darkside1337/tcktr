@@ -24,6 +24,28 @@ export const QUEUE_PAGE_SIZE = 10;
 const SEARCH_MAX_LENGTH = 200;
 const PAGE_MAX = 100_000;
 
+// Mirrors the integer column public.tickets.number. A value outside int4 can
+// never match a row, and Postgres rejects the comparison instead of returning
+// none, so the detail URL and the queue search both bound through here.
+export const TICKET_NUMBER_MAX = 2_147_483_647;
+
+function boundedTicketNumber(digits: string): number | null {
+  if (!/^\d+$/.test(digits)) return null;
+  const value = Number(digits);
+  return Number.isSafeInteger(value) && value >= 1 && value <= TICKET_NUMBER_MAX
+    ? value
+    : null;
+}
+
+export function parseTicketNumberParam(value: string): number | null {
+  return boundedTicketNumber(value);
+}
+
+export function parseTicketNumberSearch(q: string): number | null {
+  const digits = /^tck-(\d+)$/i.exec(q)?.[1] ?? /^(\d+)$/.exec(q)?.[1];
+  return digits === undefined ? null : boundedTicketNumber(digits);
+}
+
 // Every field is independent: an invalid status never discards a valid search
 // term or page number. `catch` is the fallback, so the page never throws on a
 // hand-edited URL.

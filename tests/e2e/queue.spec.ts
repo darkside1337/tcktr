@@ -187,6 +187,29 @@ test.describe("P-08 staff queue", () => {
     ).toHaveValue("");
   });
 
+  test("a numeric search beyond int4 stays a subject search", async ({
+    page,
+    request,
+  }) => {
+    await run.seedTicket({
+      organizationId,
+      number: 8,
+      customerUserId: customer.id,
+      subject: "Callback 2147483648 requested",
+    });
+
+    await run.signIn(request, page.context(), staff);
+    await page.goto(`/o/${orgSlug}/tickets?q=2147483648`);
+    await expect(page.getByText("Callback 2147483648 requested")).toBeVisible();
+
+    // The same digits as a TCK- number are out of range, so they match no row
+    // instead of failing the queue with an int4 overflow.
+    await page.goto(`/o/${orgSlug}/tickets?q=TCK-2147483648`);
+    await expect(
+      page.getByText("No tickets match these filters"),
+    ).toBeVisible();
+  });
+
   test("filters combine, reset the page and preserve the unrelated filter", async ({
     page,
     request,

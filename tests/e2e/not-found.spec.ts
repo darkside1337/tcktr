@@ -195,6 +195,22 @@ test.describe("P-21 not found and no access", () => {
     await expect(page).toHaveTitle("Ticket not available · Tcktr");
   });
 
+  test("an int4 boundary ticket number is not available, never an error", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), owner);
+    for (const number of ["2147483647", "2147483648"]) {
+      const response = await page.goto(`/o/${orgSlug}/tickets/${number}`);
+      await expectP21Surface(page, response?.status() ?? 0, {
+        exitLabel: "Go to the queue",
+        exitHref: `/o/${orgSlug}/tickets`,
+        status: 200,
+      });
+      await expect(page).toHaveTitle("Ticket not available · Tcktr");
+    }
+  });
+
   test("signing in with another account signs out and returns to P-01", async ({
     page,
     request,

@@ -6,6 +6,7 @@ import {
   type VerifiedClaims,
 } from "../../lib/db/with-user-transaction";
 import {
+  parseTicketNumberSearch,
   QUEUE_PAGE_SIZE,
   type AssigneeOption,
   type QueueFilters,
@@ -67,12 +68,13 @@ function ticketWhere(organizationId: string, filters: QueueFilters): SQL {
   if (filters.q) {
     const escaped = filters.q.replace(/[\\%_]/g, "\\$&");
     const like = `%${escaped}%`;
-    const numeric =
-      /^(\d+)$/.exec(filters.q)?.[1] ?? /^tck-(\d+)$/i.exec(filters.q)?.[1];
+    // A number outside int4 can never match a row and would make Postgres
+    // reject the comparison, so it stays a subject term like any other text.
+    const ticketNumber = parseTicketNumberSearch(filters.q);
     conditions.push(
-      numeric
-        ? sql`(t.subject ilike ${like} escape E'\\\\' or t.number = ${Number(numeric)})`
-        : sql`t.subject ilike ${like} escape E'\\\\'`,
+      ticketNumber === null
+        ? sql`t.subject ilike ${like} escape E'\\\\'`
+        : sql`(t.subject ilike ${like} escape E'\\\\' or t.number = ${ticketNumber})`,
     );
   }
 

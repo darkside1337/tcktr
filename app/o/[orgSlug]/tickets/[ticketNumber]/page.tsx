@@ -37,6 +37,7 @@ import {
   type StaffTicketDetail,
   type TicketDetail,
 } from "../../../../../features/tickets/queries";
+import { parseTicketNumberParam } from "../../../../../features/tickets/schemas";
 import { isStaffRole } from "../../../../../lib/permissions/roles";
 
 export const dynamic = "force-dynamic";
@@ -45,12 +46,6 @@ type TicketDetailPageProps = {
   params: Promise<{ orgSlug: string; ticketNumber: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-function parseTicketNumber(value: string): number | null {
-  if (!/^\d+$/.test(value)) return null;
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
-}
 
 function queueBackHref(
   organizationSlug: string,
@@ -264,7 +259,7 @@ export default async function TicketDetailPage({
   searchParams,
 }: TicketDetailPageProps) {
   const { orgSlug, ticketNumber: rawTicketNumber } = await params;
-  const ticketNumber = parseTicketNumber(rawTicketNumber);
+  const ticketNumber = parseTicketNumberParam(rawTicketNumber);
   if (ticketNumber === null) {
     notFound();
   }
