@@ -115,7 +115,12 @@ export function HeaderActions({
     return (
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label={`Account menu for ${initials}`}
+          // The drawer row shows the initials, name and address, so the
+          // accessible name must contain every visible part
+          // (label-content-name-mismatch).
+          aria-label={`Account menu for ${[initials, userName, userEmail]
+            .filter(Boolean)
+            .join(", ")}`}
           className="flex min-h-14 w-full items-center gap-2 rounded-md p-2 text-left text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <span
@@ -123,13 +128,13 @@ export function HeaderActions({
             className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-container text-[13px] leading-5 font-medium text-foreground"
           >
             {initials}
-          </span>
+          </span>{" "}
           <span className="flex min-w-0 flex-col">
             {userName ? (
               <span className="truncate text-[13px] leading-5 font-medium text-foreground">
                 {userName}
               </span>
-            ) : null}
+            ) : null}{" "}
             <span className="truncate text-[13px] leading-5 text-muted-foreground">
               {userEmail}
             </span>

@@ -145,10 +145,14 @@ test.describe("P-08 staff queue", () => {
       page.getByRole("button", { name: "Members", exact: true }),
     ).toHaveCount(0);
 
-    for (const label of ["Dashboard", "Audit log"]) {
-      const item = page.getByRole("button", { name: label });
-      await expect(item).toHaveAttribute("aria-disabled", "true");
-    }
+    // P-16 makes Dashboard a live landing for every staff role; the audit log
+    // stays the visible, described placeholder.
+    await expect(
+      page.getByRole("link", { name: "Dashboard", exact: true }),
+    ).toHaveAttribute("href", `/o/${orgSlug}`);
+    await expect(
+      page.getByRole("button", { name: "Audit log" }),
+    ).toHaveAttribute("aria-disabled", "true");
 
     // Settings is no longer a placeholder: an owner gets a live link.
     await expect(

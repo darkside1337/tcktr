@@ -6,11 +6,13 @@ test.describe("P-07 organisation selection and creation", () => {
   let run: Run;
   let noOrg: E2eUser;
   let oneOrg: E2eUser;
+  let oneOrgCustomer: E2eUser;
   let manyOrgs: E2eUser;
   let suspended: E2eUser;
   let conflict: E2eUser;
   let oneOrgSlug: string;
   let manyOrgNames: string[];
+  let manyOrgSlugs: string[];
   let suspendedHiddenName: string;
   let conflictSlug: string;
 
@@ -20,6 +22,10 @@ test.describe("P-07 organisation selection and creation", () => {
 
     noOrg = await run.createUser("no-org", "No Org");
     oneOrg = await run.createUser("one-org", "One Org");
+    oneOrgCustomer = await run.createUser(
+      "one-org-customer",
+      "One Org Customer",
+    );
     manyOrgs = await run.createUser("many-orgs", "Many Orgs");
     suspended = await run.createUser("suspended", "Suspended");
     conflict = await run.createUser("conflict", "Conflict");
@@ -28,20 +34,24 @@ test.describe("P-07 organisation selection and creation", () => {
     await run.seedOrganization({
       name: `E2E ${runId} One`,
       slug: oneOrgSlug,
-      members: [{ userId: oneOrg.id, role: "owner" }],
+      members: [
+        { userId: oneOrg.id, role: "owner" },
+        { userId: oneOrgCustomer.id, role: "customer" },
+      ],
     });
 
     const manyA = `E2E ${runId} Many A`;
     const manyB = `E2E ${runId} Many B`;
     manyOrgNames = [manyA, manyB];
+    manyOrgSlugs = [`e2e-${runId}-many-a`, `e2e-${runId}-many-b`];
     await run.seedOrganization({
       name: manyA,
-      slug: `e2e-${runId}-many-a`,
+      slug: manyOrgSlugs[0],
       members: [{ userId: manyOrgs.id, role: "owner" }],
     });
     await run.seedOrganization({
       name: manyB,
-      slug: `e2e-${runId}-many-b`,
+      slug: manyOrgSlugs[1],
       members: [{ userId: manyOrgs.id, role: "customer" }],
     });
 
@@ -93,17 +103,29 @@ test.describe("P-07 organisation selection and creation", () => {
     await page.waitForURL(`**/o/e2e-${run.id}-created-edited/tickets`);
   });
 
-  test("one organisation redirects straight through", async ({
+  test("one organisation redirects straight through to the role landing", async ({
     page,
     request,
   }) => {
     await run.signIn(request, page.context(), oneOrg);
     await page.goto("/organisations");
 
-    await page.waitForURL(`**/o/${oneOrgSlug}/tickets`);
+    // Staff land on the dashboard (P-16), not the queue.
+    await page.waitForURL(`**/o/${oneOrgSlug}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Dashboard" }),
+    ).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Choose an organisation" }),
     ).toHaveCount(0);
+
+    // A customer with one organisation still lands on P-09.
+    await run.signIn(request, page.context(), oneOrgCustomer);
+    await page.goto("/organisations");
+    await page.waitForURL(`**/o/${oneOrgSlug}/tickets`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Your requests" }),
+    ).toBeVisible();
   });
 
   test("a one-organisation user can create a second organisation from the account menu", async ({
@@ -143,12 +165,13 @@ test.describe("P-07 organisation selection and creation", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Choose an organisation" }),
     ).toBeVisible();
+    // Staff memberships open P-16 and customer memberships open P-09.
     await expect(
       page.getByRole("link", { name: new RegExp(manyOrgNames[0]) }),
-    ).toBeVisible();
+    ).toHaveAttribute("href", `/o/${manyOrgSlugs[0]}`);
     await expect(
       page.getByRole("link", { name: new RegExp(manyOrgNames[1]) }),
-    ).toBeVisible();
+    ).toHaveAttribute("href", `/o/${manyOrgSlugs[1]}/tickets`);
     await expect(page.getByText("Owner", { exact: true })).toBeVisible();
     await expect(page.getByText("Customer", { exact: true })).toBeVisible();
     await expect(page.getByText("Many Orgs")).toBeVisible();

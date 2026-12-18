@@ -1,0 +1,136 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { checkTicketCountsRevisionAction } from "../actions";
+import { isCountsRevisionStale } from "../domain";
+import { StaleCountsNotice } from "./stale-counts-notice";
+
+const CHECK_INTERVAL_MS = 30_000;
+
+type CountsFreshnessProps = {
+  organizationSlug: string;
+  revision: string;
+  updatedAt: string;
+  children?: React.ReactNode;
+};
+
+type StaleAt = { revision: string; updatedAt: string };
+
+// Owns the stale-counts check and the refresh transition for P-16 and P-08.
+// It probes only the aggregate revision: a null, failed or rejected check is
+// silent and keeps the last counts on screen.
+export function CountsFreshness({
+  organizationSlug,
+  revision,
+  updatedAt,
+  children,
+}: CountsFreshnessProps) {
+  const router = useRouter();
+  const [staleAt, setStaleAt] = useState<StaleAt | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const wrapper = useRef<HTMLDivElement>(null);
+  const announcer = useRef<HTMLSpanElement>(null);
+  const checkInFlight = useRef(false);
+  const generation = useRef(0);
+  const refreshPending = useRef(false);
+  const refreshRequested = useRef(false);
+
+  // The checked revision only counts while the page props it was checked
+  // against are still current: a refresh changes updatedAt, which retires the
+  // notice without a second state write.
+  const stale =
+    staleAt !== null &&
+    staleAt.updatedAt === updatedAt &&
+    isCountsRevisionStale(revision, staleAt.revision);
+
+  // The mount-ready attribute gives the e2e suite a deterministic hydration
+  // signal instead of a sleep.
+  useEffect(() => {
+    wrapper.current?.setAttribute("data-counts-ready", "true");
+  }, []);
+
+  const check = useCallback(async () => {
+    if (checkInFlight.current || refreshPending.current) return;
+    const startedAt = ++generation.current;
+    checkInFlight.current = true;
+    const pageRevision = revision;
+    const pageUpdatedAt = updatedAt;
+    try {
+      const result = await checkTicketCountsRevisionAction(organizationSlug);
+      if (startedAt !== generation.current) return;
+      if (result && isCountsRevisionStale(pageRevision, result.revision)) {
+        setStaleAt({ revision: result.revision, updatedAt: pageUpdatedAt });
+      }
+    } catch {
+      // A failed check is silent; the next focus or interval retries.
+    } finally {
+      if (startedAt === generation.current) checkInFlight.current = false;
+    }
+  }, [organizationSlug, revision, updatedAt]);
+
+  useEffect(() => {
+    const onFocus = () => {
+      void check();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void check();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void check();
+    }, CHECK_INTERVAL_MS);
+
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.clearInterval(timer);
+    };
+  }, [check]);
+
+  const refresh = () => {
+    if (refreshPending.current) return;
+    refreshPending.current = true;
+    refreshRequested.current = true;
+    startTransition(() => {
+      router.refresh();
+    });
+  };
+
+  // After the refresh commits: restore focus to the first card and announce
+  // the result. The notice itself is already retired by the new updatedAt.
+  useEffect(() => {
+    if (isPending) return;
+    refreshPending.current = false;
+    if (!refreshRequested.current) return;
+    refreshRequested.current = false;
+    document.querySelector<HTMLElement>("[data-stat-card]")?.focus();
+    if (announcer.current) announcer.current.textContent = "Counts refreshed";
+  }, [isPending]);
+
+  return (
+    <div
+      ref={wrapper}
+      data-counts-freshness
+      data-counts-ready="false"
+      className="flex flex-col gap-4"
+    >
+      <span
+        ref={announcer}
+        role="status"
+        aria-live="polite"
+        className="sr-only"
+        data-counts-announcer
+      />
+      {stale ? (
+        <StaleCountsNotice
+          updatedAt={updatedAt}
+          pending={isPending}
+          onRefresh={refresh}
+        />
+      ) : null}
+      {children}
+    </div>
+  );
+}
