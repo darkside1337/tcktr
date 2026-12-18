@@ -24,9 +24,12 @@ import { InlineNotice } from "../../../components/shared/inline-notice";
 import { ROLE_LABELS } from "../../../lib/permissions/roles";
 import {
   regenerateInvitationAction,
+  revokeInvitationAction,
   type RegenerateInvitationActionState,
+  type RevokeInvitationActionState,
 } from "../actions";
 import type { InvitationRole } from "../schemas";
+import { RevokeInvitationDialog } from "./revoke-invitation-dialog";
 
 export type IssuedInvitationLink = {
   kind: "created" | "resent";
@@ -41,11 +44,20 @@ type ResendInvitation = {
   role: InvitationRole;
 };
 
+type RevokeInvitation = {
+  id: string;
+  email: string;
+};
+
 type InvitationsPanelContextValue = {
   issued: IssuedInvitationLink | null;
+  revokeSuccess: string | null;
   requestResend: (invitation: ResendInvitation) => void;
   showIssuedLink: (result: IssuedInvitationLink) => void;
+  requestRevoke: (invitation: RevokeInvitation) => void;
 };
+
+const IDLE_REVOKE: RevokeInvitationActionState = { status: "idle" };
 
 const InvitationsPanelContext =
   createContext<InvitationsPanelContextValue | null>(null);
@@ -68,7 +80,7 @@ export function InvitationsPanel({
   children,
 }: {
   organizationId: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const [issued, setIssued] = useState<IssuedInvitationLink | null>(null);
   const [resendTarget, setResendTarget] = useState<ResendInvitation | null>(
@@ -76,8 +88,15 @@ export function InvitationsPanel({
   );
   const [resendNotice, setResendNotice] = useState<string | null>(null);
   const [resending, startTransition] = useTransition();
+  const [revokeTarget, setRevokeTarget] = useState<RevokeInvitation | null>(
+    null,
+  );
+  const [revokeNotice, setRevokeNotice] = useState<string | null>(null);
+  const [revokeSuccess, setRevokeSuccess] = useState<string | null>(null);
+  const [revoking, startRevokeTransition] = useTransition();
 
   const showIssuedLink = useCallback((result: IssuedInvitationLink) => {
+    setRevokeSuccess(null);
     setIssued(result);
   }, []);
 
@@ -86,10 +105,23 @@ export function InvitationsPanel({
     setResendTarget(invitation);
   }, []);
 
+  const requestRevoke = useCallback((invitation: RevokeInvitation) => {
+    setRevokeNotice(null);
+    setRevokeSuccess(null);
+    setRevokeTarget(invitation);
+  }, []);
+
   function handleOpenChange(open: boolean) {
     if (!open && !resending) {
       setResendTarget(null);
       setResendNotice(null);
+    }
+  }
+
+  function handleRevokeOpenChange(open: boolean) {
+    if (!open && !revoking) {
+      setRevokeTarget(null);
+      setRevokeNotice(null);
     }
   }
 
@@ -122,9 +154,39 @@ export function InvitationsPanel({
     });
   }
 
+  function confirmRevoke() {
+    if (!revokeTarget || revoking) return;
+
+    const formData = new FormData();
+    formData.set("organizationId", organizationId);
+    formData.set("invitationId", revokeTarget.id);
+
+    startRevokeTransition(async () => {
+      const result = await revokeInvitationAction(IDLE_REVOKE, formData);
+
+      if (result.status === "success") {
+        setRevokeTarget(null);
+        setRevokeNotice(null);
+        setRevokeSuccess(result.email);
+        return;
+      }
+
+      if (result.status === "error") {
+        // Keep the list and the dialog; the action's notice is the recovery.
+        setRevokeNotice(result.notice);
+      }
+    });
+  }
+
   const contextValue = useMemo(
-    () => ({ issued, requestResend, showIssuedLink }),
-    [issued, requestResend, showIssuedLink],
+    () => ({
+      issued,
+      revokeSuccess,
+      requestResend,
+      showIssuedLink,
+      requestRevoke,
+    }),
+    [issued, revokeSuccess, requestResend, showIssuedLink, requestRevoke],
   );
 
   return (
@@ -157,16 +219,26 @@ export function InvitationsPanel({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <RevokeInvitationDialog
+        open={revokeTarget !== null}
+        email={revokeTarget?.email ?? ""}
+        notice={revokeNotice}
+        pending={revoking}
+        onOpenChange={handleRevokeOpenChange}
+        onConfirm={confirmRevoke}
+      />
     </InvitationsPanelContext.Provider>
   );
 }
 
-// The one-time link region. It renders only while this page instance still
+// The one-time link panel. It renders only while this page instance still
 // holds the issued result; a reload returns to the list with no link.
-export function InvitationLinkNotice() {
-  const { issued } = useInvitationsPanel();
-  if (!issued) return null;
-
+export function InvitationLinkCard({
+  issued,
+}: {
+  issued: IssuedInvitationLink;
+}) {
   const created = issued.kind === "created";
 
   return (
@@ -180,9 +252,11 @@ export function InvitationLinkNotice() {
       >
         {created
           ? "Copy this link now. It is shown once and cannot be retrieved."
-          : "Copy the new link now. The previous link no longer works."}{" "}
-        Invitation for {issued.email} as {ROLE_LABELS[issued.role]}.
+          : "Copy the new link now. The previous link no longer works."}
       </InlineNotice>
+      <p className="text-base leading-[1.65] break-words text-foreground">
+        Invitation for {issued.email} as {ROLE_LABELS[issued.role]}.
+      </p>
       <CopyField label="Invitation link" value={issued.link} />
     </div>
   );

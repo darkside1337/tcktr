@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import nextConfig from "../../next.config";
 
 describe("next.config headers", () => {
+  it("allows the 3 MB avatar server-action body limit", () => {
+    expect(nextConfig.experimental?.serverActions?.bodySizeLimit).toBe("3mb");
+  });
+
   it("applies security headers to all routes", async () => {
     const headers = await nextConfig.headers!();
 

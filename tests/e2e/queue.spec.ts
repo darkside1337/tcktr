@@ -125,8 +125,8 @@ test.describe("P-08 staff queue", () => {
       await expect(control).not.toHaveAttribute("aria-disabled", "true");
     }
 
-    // The invite action and the rail entry are live for owners; every other
-    // unbuilt destination stays visible and described.
+    // The invite action and the Invitations/Members/Settings entries are live;
+    // every unbuilt destination stays visible and described.
     await expect(
       page.getByRole("link", { name: "Invite a customer" }),
     ).toHaveAttribute("href", `/o/${orgSlug}/invitations`);
@@ -134,7 +134,18 @@ test.describe("P-08 staff queue", () => {
       page.getByRole("link", { name: "Invitations", exact: true }),
     ).toHaveAttribute("href", `/o/${orgSlug}/invitations`);
 
-    for (const label of ["Dashboard", "Members", "Audit log"]) {
+    // Members is a live staff link; the unbuilt destinations stay described.
+    const membersLink = page.getByRole("link", {
+      name: "Members",
+      exact: true,
+    });
+    await expect(membersLink).toHaveAttribute("href", `/o/${orgSlug}/members`);
+    await expect(membersLink).not.toHaveAttribute("aria-disabled", "true");
+    await expect(
+      page.getByRole("button", { name: "Members", exact: true }),
+    ).toHaveCount(0);
+
+    for (const label of ["Dashboard", "Audit log"]) {
       const item = page.getByRole("button", { name: label });
       await expect(item).toHaveAttribute("aria-disabled", "true");
     }

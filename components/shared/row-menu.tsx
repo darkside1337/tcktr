@@ -41,9 +41,9 @@ export function RowMenu({ label, children, className }: RowMenuProps) {
       ref={triggerRef}
       type="button"
       variant="ghost"
-      size="icon-sm"
+      size="icon"
       aria-label={label}
-      className={cn("[@media(pointer:coarse)]:size-11", className)}
+      className={className}
     >
       <MoreHorizontalIcon aria-hidden="true" />
     </Button>

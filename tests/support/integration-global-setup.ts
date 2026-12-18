@@ -4,6 +4,7 @@ import pg from "pg";
 import { assertLocalValue } from "../../lib/db/local-url";
 import {
   deleteRunAttachmentObjects,
+  deleteRunAvatarObjects,
   deleteRunOwnedRows,
   findRunAttachmentPaths,
   findRunOrganizationIds,
@@ -82,6 +83,7 @@ function parseMarker(raw: unknown): IntegrationRunMarker {
     trackedIds,
     authUserIds: stringArray(record.authUserIds, "authUserIds"),
     attachmentPaths: stringArray(record.attachmentPaths, "attachmentPaths"),
+    avatarPaths: stringArray(record.avatarPaths, "avatarPaths"),
   };
 }
 
@@ -94,6 +96,7 @@ function emptyMarker(runId: string): IntegrationRunMarker {
     trackedIds: {},
     authUserIds: [],
     attachmentPaths: [],
+    avatarPaths: [],
   };
 }
 
@@ -112,6 +115,7 @@ function mergeJournal(
     profileIds: [...base.profileIds],
     authUserIds: [...base.authUserIds],
     attachmentPaths: [...base.attachmentPaths],
+    avatarPaths: [...base.avatarPaths],
     trackedIds: Object.fromEntries(
       Object.entries(base.trackedIds).map(([table, ids]) => [
         table,
@@ -131,6 +135,7 @@ function mergeJournal(
       merged.attachmentPaths,
       delta.attachmentPaths,
     );
+    merged.avatarPaths = union(merged.avatarPaths, delta.avatarPaths);
     for (const [table, ids] of Object.entries(delta.trackedIds ?? {})) {
       const key = table as TrackedTable;
       merged.trackedIds[key] = union([...(merged.trackedIds[key] ?? [])], ids);
@@ -276,6 +281,9 @@ export async function sweepIntegrationMarkers(
         ];
         if (paths.length > 0) {
           await deleteRunAttachmentObjects(admin, paths);
+        }
+        if (marker.avatarPaths.length > 0) {
+          await deleteRunAvatarObjects(admin, marker.avatarPaths);
         }
         await deleteRunOwnedRows(database, owned);
 

@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "hash": "0989cd282812a3548f325948c209eefc1bdf1ff1ca29a560f60f81a7e3464b07",
+  "hash": "8aa26bc363548cca657d93d2c392129ba1de20b799d15f45408e6b4c19a7449f",
   "counts": {
     "tables": 10,
     "policies": 23,
-    "functions": 34,
-    "triggers": 14,
-    "grants": 84,
+    "functions": 36,
+    "triggers": 15,
+    "grants": 86,
     "indexes": 41,
     "constraints": 68,
     "reachableSchemas": 11,
     "reachableTables": 28,
-    "reachableFunctions": 233,
+    "reachableFunctions": 235,
     "privateTables": 1,
     "storagePolicies": 2,
     "realtimePolicies": 1

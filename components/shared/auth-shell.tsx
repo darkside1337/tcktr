@@ -48,7 +48,14 @@ export function AuthShell({
             treatment="reverse"
             width={51}
             decorative
-            className="h-[22px] w-auto"
+            className="hidden h-[22px] w-auto dark:block"
+          />
+          <TcktrLogo
+            arrangement="horizontal"
+            treatment="primary"
+            width={51}
+            decorative
+            className="block h-[22px] w-auto dark:hidden"
           />
         </span>
         <div className="flex flex-col">{children}</div>

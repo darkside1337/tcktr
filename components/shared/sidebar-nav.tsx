@@ -26,8 +26,8 @@ type SidebarNavProps = {
   // Two instances can render at once (desktop rail and phone sheet), so the
   // described-by ids must be unique per instance.
   idPrefix: string;
-  // Owners and admins see the live Settings and Invitations entries; agents do
-  // not.
+  // Owners and admins see the live Settings and Invitations entries; all active
+  // staff see the live Members entry.
   canManageOrganization: boolean;
   // "drawer" is the phone navigation: the frame's 16px inset and the account
   // row in the foot. "rail" is the desktop 200px rail.
@@ -103,6 +103,7 @@ export function SidebarNav({
 }: SidebarNavProps) {
   const pathname = usePathname() ?? "";
   const queueHref = `/o/${organizationSlug}/tickets`;
+  const membersHref = `/o/${organizationSlug}/members`;
   const invitationsHref = `/o/${organizationSlug}/invitations`;
   const settingsHref = `/o/${organizationSlug}/settings`;
 
@@ -135,7 +136,7 @@ export function SidebarNav({
       key: "members",
       label: "Members",
       icon: Users,
-      disabledReason: "Member management arrives in a later release.",
+      href: membersHref,
     },
     invitations,
     {

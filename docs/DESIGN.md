@@ -137,7 +137,7 @@ The staff shell is a 1440px frame with a 200px sidebar and a 1240px main column 
 
 Spacing is deliberately generous rather than dense. Panels are separated by the canvas, not by shadows, and a context rail is 280px wide so the conversation keeps its measure. At 320px the columns drop, rows stack and the composer stays inline; no page scrolls horizontally.
 
-**Admin tables (P-13, P-14, P-17).** Members, invitations and audit share one six-column grid, set per table as `--admin-grid: minmax(0, 1fr) 148px 132px 112px 128px 56px`: the record cell first, four fixed information columns, then a 56px trailing action cell. The panel is 1176px at 1440 (1440 − 200 rail − 2×32 padding). The header is 40px in caption weight 600 on `surface-container` with a hairline below; rows are 64px with a hairline divider and 16px column gaps. Member headers read Member / Role / Status / Added / Last active / (empty); invitation headers read Recipient / Role / Status / Sent / Expires / (empty). Status is text, never colour alone: Active uses `success`, Suspended `error`, Removed `disabled`; Pending uses `on-surface-variant`, Expired and Revoked `disabled`. At 900px and below the table becomes stacked record cards with no header row.
+**Admin tables (P-13, P-14, P-17).** Members, invitations and audit share one six-column grid, set per table as `--admin-grid: minmax(0, 1fr) 148px 132px 112px 128px 56px`: the record cell first, four fixed information columns, then a 56px trailing action cell. The panel is 1176px at 1440 (1440 − 200 rail − 2×32 padding). The header is 40px in caption weight 600 on `surface-container` with a hairline below; rows are 64px with a hairline divider and 16px column gaps. Member headers read Member / Role / Status / Added / Last active / (empty); invitation headers read Recipient / Role / Status / Sent / Expires / (empty). Status is text, never colour alone: Active uses `success`, Suspended `error`, Removed `disabled`, and Deleted (`deleted_user`) `disabled` with the display name `Deleted User`; Pending uses `on-surface-variant`, Expired and Revoked `disabled`. A deleted member row carries no action cell and no restore note. No new design system or component family is introduced for member and account screens: they reuse the admin tables, `AvatarField`, `MembershipRow`, `ThemeToggle`, `AlertDialog`, `RowMenu`, `SettingsSection` and `AuthShell`. At 900px and below the table becomes stacked record cards with no header row.
 
 ```yaml
 spacing:
@@ -489,7 +489,7 @@ The core components and one-job roles above are the vocabulary; these are the na
 - `AttachmentField` — the file input in two variants over one transport. `dropzone` (P-12): the "Attachments (optional)" label, limits plus types, a dashed zone with upload glyph, "Drop files here or choose files" and the secondary "Choose files" pill, drawn in the error treatment when a row is rejected and replaced by the list while uploading. `composer`: a quiet paperclip trigger, "Attach file" for staff and "Add attachment" for customers. Rows are flat hairline-divided rows — glyph, truncated name, right-aligned size and percentage, a determinate bar with "x of y" while uploading, "✓ Uploaded", a "Too large" tag for size only, and quiet `Remove` (retained while uploading so an upload can be aborted) and `Try again`.
 - `AttachmentRow` — the flat full-width download row inside a message and in the rail/sheet Attachments section: file glyph, truncated name (full name in `title`), right-aligned size with no parentheses, download arrow, and a 44px target at coarse pointers. Its accessible name keeps the formatted size: "Download {name} {size}".
 - `RequestHead` — the create-request head: `h1` "New request" plus its lead sentence. Attachment limits and types belong to the `AttachmentField` dropzone, not to this head.
-- `MemberRow` — one 64px admin table row: member, role, status, added, last active and the action cell.
+- `MemberRow` — one 64px admin table row: member, role, status, added, last active and the action cell; a deleted member shows `Deleted User` and `Deleted` in `disabled` ink with no action cell.
 - `RowMenu` — the trailing 56px action-cell trigger opening a menu of status-appropriate actions; a sheet at 390.
 - `InvitationRow` — the invitation table row: recipient, role, status, sent, expires and the action cell.
 - `CopyField` — the read-only one-time link field with a Copy action and `copied` feedback.
@@ -498,8 +498,8 @@ The core components and one-job roles above are the vocabulary; these are the na
 - `AuditRow` — the 64px audit table row: actor, action, target and time as `<time>`, inside a `role="table"`.
 - `NotificationPanel` — the bell's 380px popover on `surface` with the 12px radius and 1px border, no scrim at wide width, a full-height sheet at 390.
 - `NotificationItem` — one 64px alert link: type glyph, organisation and relative time in caption, and the title; unread adds a dot in focus ink.
-- `AvatarField` — the profile photo control: the current avatar, upload and Remove, gated on a non-empty photo.
-- `MembershipRow` — one membership record: organisation, role and status, with hidden cell labels at 390.
+- `AvatarField` — the profile photo control: the current avatar or initials, the "Upload photo" input, and "Remove" gated on a non-empty photo.
+- `MembershipRow` — one active membership record: organisation, role and status, with hidden cell labels at 390.
 - `StateSurface` — the page or inline state panel: 480px at page size with a 34/44 `h1`, or inline inside the shell, always a title, a cause and one exit.
 
 ### Logo

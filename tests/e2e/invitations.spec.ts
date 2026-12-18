@@ -77,15 +77,27 @@ test.describe("P-14 invitations", () => {
     await page.getByLabel("Email address").fill("grace.tan@northwind.co");
     await page.getByRole("button", { name: "Create invitation" }).click();
 
-    await expect(page.getByText("Invitation created")).toBeVisible();
+    const createdNotice = page
+      .getByRole("status")
+      .filter({ hasText: "Invitation created" });
+    await expect(createdNotice).toBeVisible();
     await expect(
       page.getByText(
         "Copy this link now. It is shown once and cannot be retrieved.",
       ),
     ).toBeVisible();
+    await expect(createdNotice).not.toContainText("Invitation for");
     await expect(
       page.getByText("Invitation for grace.tan@northwind.co as Customer."),
     ).toBeVisible();
+    await expect(
+      page.getByText("Sending a new invitation replaces this link."),
+    ).toHaveCount(0);
+    const createBox = await box(page.locator("[data-invitation-create]"));
+    const issuedBox = await box(page.locator("[data-issued-link]"));
+    expect(issuedBox.x).toBeGreaterThan(createBox.x + createBox.width);
+    expect(Math.round(issuedBox.y)).toBe(Math.round(createBox.y));
+    expect(issuedBox.width).toBeLessThan(500);
 
     const link = await page.getByLabel("Invitation link").inputValue();
     expect(link).toMatch(/\/invite\/[A-Za-z0-9_-]{43}$/);
@@ -187,6 +199,9 @@ test.describe("P-14 invitations", () => {
       page.getByText(
         "Copy the new link now. The previous link no longer works.",
       ),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Invitation for noah.klein@northwind.co as Customer."),
     ).toBeVisible();
     const newLink = await page.getByLabel("Invitation link").inputValue();
     expect(newLink).toMatch(/\/invite\/[A-Za-z0-9_-]{43}$/);
@@ -347,8 +362,7 @@ test.describe("P-14 invitations", () => {
     await expect(row(page, accepted.email)).toContainText("Accepted");
     await expect(row(page, revoked.email)).toContainText("Revoked");
 
-    // Pending offers Resend and a visibly disabled Revoke with its reason; the
-    // disabled item opens no dialog.
+    // Pending offers Resend and a live Revoke action.
     await openRowMenu(page, pending.email);
     const pendingMenu = page.getByRole("dialog", {
       name: `Actions for ${pending.email}`,
@@ -356,15 +370,15 @@ test.describe("P-14 invitations", () => {
     await expect(
       pendingMenu.getByRole("button", { name: "Resend invitation" }),
     ).toBeVisible();
-    const revoke = pendingMenu.getByRole("button", { name: "Revoke" });
-    await expect(revoke).toHaveAttribute("aria-disabled", "true");
+    const pendingRevoke = pendingMenu.getByRole("button", { name: "Revoke" });
+    await expect(pendingRevoke).toBeVisible();
+    await expect(pendingRevoke).not.toHaveAttribute("aria-disabled", "true");
     await expect(
       pendingMenu.getByText(
         "Revoking an invitation arrives in a later release.",
       ),
-    ).toBeVisible();
-    await revoke.click({ force: true });
-    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
 
     // Expired keeps only Resend.
     await openRowMenu(page, expired.email);
@@ -397,7 +411,66 @@ test.describe("P-14 invitations", () => {
       0,
     );
 
+    // Revoking is a live alertdialog that updates the row and announces it.
+    await openRowMenu(page, pending.email);
+    const livePendingMenu = page.getByRole("dialog", {
+      name: `Actions for ${pending.email}`,
+    });
+    await livePendingMenu.getByRole("button", { name: "Revoke" }).click();
+    const confirmation = page.getByRole("alertdialog", {
+      name: "Revoke Pending Person's invitation?",
+    });
+    await expect(confirmation).toBeVisible();
+    await expect(confirmation).toContainText(
+      "The link stops working immediately. The invitation stays in this list as revoked. Pending needs a new invitation to join.",
+    );
+    await confirmation
+      .getByRole("button", { name: "Revoke invitation" })
+      .click();
+
+    const revokeSuccess = page
+      .getByRole("status")
+      .filter({ hasText: "Invitation revoked" });
+    await expect(revokeSuccess).toBeVisible();
+    await expect(
+      page.getByText(
+        "The link for pending.person@northwind.co no longer works. The invitation stays in the list.",
+      ),
+    ).toBeVisible();
+    const createBox = await box(page.locator("[data-invitation-create]"));
+    const resultBox = await box(page.locator("[data-invitation-result]"));
+    expect(resultBox.x).toBeGreaterThan(createBox.x + createBox.width);
+    expect(Math.round(resultBox.y)).toBe(Math.round(createBox.y));
+    expect(resultBox.width).toBeLessThan(500);
+    await expect(
+      page.locator("[data-invitation-create]").getByText("Invitation revoked"),
+    ).toHaveCount(0);
+    await expect(row(page, pending.email)).toHaveCount(1);
+    await expect(row(page, pending.email)).toContainText("Revoked");
+    await expect(
+      row(page, pending.email).getByRole("button", {
+        name: `Actions for ${pending.email}`,
+      }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText("Revoking an invitation arrives in a later release."),
+    ).toHaveCount(0);
+
     await expectNoBlockingAxe(page);
+
+    // The revoked link is refused when opened.
+    await page.goto(`/invite/${pending.token}`);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "This invitation was revoked",
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "The link no longer works. Ask an administrator for a new invitation.",
+      ),
+    ).toBeVisible();
   });
 
   test("first load keeps the header and form and announces the loader once", async ({
@@ -441,11 +514,12 @@ test.describe("P-14 invitations", () => {
     await expect(page.getByText("Loading invitations")).toHaveCount(0);
   });
 
-  test("an empty list shows the no-data copy and the create path", async ({
+  test("an empty list shows the no-data copy and the create path without scrolling at 900", async ({
     page,
     request,
   }) => {
     await run.signIn(request, page.context(), owner);
+    await page.setViewportSize({ width: 1440, height: 900 });
     await open(page);
 
     await expect(
@@ -460,9 +534,12 @@ test.describe("P-14 invitations", () => {
     await expect(
       page.getByRole("link", { name: "Create invitation" }),
     ).toHaveCount(1);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight),
+    ).toBeLessThanOrEqual(900);
   });
 
-  test("390 stacks the row and opens the shared menu as a sheet", async ({
+  test("390 stacks record cards and opens the shared menu as a sheet", async ({
     page,
     request,
   }) => {
@@ -478,10 +555,33 @@ test.describe("P-14 invitations", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page);
 
-    await expect(page.getByText("Recipient", { exact: true })).toBeHidden();
-    await expect(row(page, seeded.email)).toBeVisible();
+    await expect(
+      page.locator("[data-invitations-list] [data-admin-header]"),
+    ).toBeHidden();
+    const invitationRow = row(page, seeded.email);
+    await expect(invitationRow).toBeVisible();
+    expect(
+      await invitationRow.evaluate(
+        (element) => getComputedStyle(element).display,
+      ),
+    ).toBe("flex");
+    const card = await invitationRow.evaluate((element) => {
+      const parent = element.parentElement;
+      if (!parent) throw new Error("missing invitation card");
+      const style = getComputedStyle(parent);
+      return { radius: style.borderRadius, borderWidth: style.borderTopWidth };
+    });
+    expect(card.radius).toBe("12px");
+    expect(card.borderWidth).toBe("1px");
+    expect(
+      await page
+        .locator("[data-invitations-list] ul")
+        .evaluate((element) => getComputedStyle(element).rowGap),
+    ).toBe("8px");
+    await expect(invitationRow).toContainText(/Sent\s+\d/);
+    await expect(invitationRow).toContainText(/Expires\s+\d/);
 
-    const trigger = row(page, seeded.email).getByRole("button", {
+    const trigger = invitationRow.getByRole("button", {
       name: `Actions for ${seeded.email}`,
     });
     await openRowMenu(page, seeded.email);
@@ -624,9 +724,11 @@ test.describe("P-14 invitations", () => {
 
     const createBox = await box(page.locator("[data-invitation-create]"));
     expect(Math.round(createBox.width)).toBe(720);
+    expect(Math.round(createBox.y)).toBe(174);
 
     const listBox = await box(page.locator("[data-invitations-list]"));
     expect(Math.round(listBox.width)).toBe(1176);
+    expect(Math.round(listBox.y)).toBe(577);
 
     const rowBox = await box(page.locator("[data-invitation-row]").first());
     expect(Math.round(rowBox.height)).toBe(64);

@@ -9,6 +9,7 @@ import {
   invitationTokenSchema,
   organizationIdSchema,
   regenerateInvitationInputSchema,
+  revokeInvitationInputSchema,
 } from "../schemas";
 
 const ORGANIZATION_ID = "9a400000-0000-4000-8000-000000000001";
@@ -105,6 +106,23 @@ describe("UUID targets", () => {
 
     expect(
       regenerateInvitationInputSchema.safeParse({
+        organizationId: ORGANIZATION_ID,
+        invitationId: INVITATION_ID,
+      }).success,
+    ).toBe(true);
+  });
+});
+
+describe("revokeInvitationInputSchema", () => {
+  it("validates both ids in the revoke input", () => {
+    expect(
+      revokeInvitationInputSchema.safeParse({
+        organizationId: ORGANIZATION_ID,
+        invitationId: "not-a-uuid",
+      }).success,
+    ).toBe(false);
+    expect(
+      revokeInvitationInputSchema.safeParse({
         organizationId: ORGANIZATION_ID,
         invitationId: INVITATION_ID,
       }).success,

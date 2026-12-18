@@ -742,10 +742,19 @@ test.describe("P-06 invitation acceptance", () => {
       "update public.tickets set assignee_user_id = $1 where id = $2",
       [removedAgent.id, ticketId],
     );
-    await run.pg.query(
-      "update public.memberships set status = 'removed' where organization_id = $1 and user_id = $2",
-      [organizationId, removedAgent.id],
-    );
+    // P-23 normally unassigns non-closed tickets when a membership leaves
+    // active status; this stale-state fixture disables triggers for that
+    // update so P-3's defensive removed-with-assigned-tickets guard stays
+    // reachable.
+    await run.pg.query("set session_replication_role = replica");
+    try {
+      await run.pg.query(
+        "update public.memberships set status = 'removed' where organization_id = $1 and user_id = $2",
+        [organizationId, removedAgent.id],
+      );
+    } finally {
+      await run.pg.query("set session_replication_role = default");
+    }
 
     const invitation = await seedInvite({ email: removedAgent.email });
 
