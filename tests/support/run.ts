@@ -225,6 +225,17 @@ export class Run {
     return { id: data.user.id, email, password };
   }
 
+  // Removes only the Auth identity, leaving the browser's still-valid JWT
+  // cookie in place. Cleanup tolerates the identity already being gone.
+  async deleteAuthIdentity(userId: string): Promise<void> {
+    const { error } = await this.admin.auth.admin.deleteUser(userId);
+    if (error && !isMissingAuthUserError(error)) {
+      throw new Error(
+        `Could not delete the e2e auth identity ${userId}: ${error.message}`,
+      );
+    }
+  }
+
   async seedOrganization(seed: OrganizationSeed): Promise<string> {
     const inserted = await this.pg.query<{ id: string }>(
       "insert into public.organizations (name, slug) values ($1, $2) returning id",

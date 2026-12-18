@@ -129,6 +129,33 @@ test.describe("P-01 sign in", () => {
   });
 });
 
+test.describe("stale local claims", () => {
+  test("a valid JWT whose Auth user is gone renders login instead of looping, and keeps the account-deleted notice", async ({
+    page,
+    request,
+    run,
+  }) => {
+    const user = await run.createUser("stale-claims", "Stale Claims");
+    await run.signIn(request, page.context(), user);
+
+    // Asymmetric local verification accepts the JWT without asking Auth,
+    // while getUser no longer finds this identity: the two redirect gates
+    // must not bounce between each other.
+    await run.deleteAuthIdentity(user.id);
+
+    await page.goto("/login");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Sign in" }),
+    ).toBeVisible();
+
+    await page.goto("/login?reason=account-deleted");
+    await expect(page.getByText("Account deleted")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Continue with Google" }),
+    ).toBeVisible();
+  });
+});
+
 test.describe("with a session", () => {
   test.use({ storageState: "test-results/auth.json" });
 
