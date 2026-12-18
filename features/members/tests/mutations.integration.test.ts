@@ -548,6 +548,82 @@ describe("updateMemberStatus", () => {
     });
   });
 
+  it("suspends a former customer with an assigned historical ticket and audits the unassignment", async () => {
+    const ws = await seedWorkspace();
+    const ticketId = await seedTicket({
+      organizationId: ws.orgId,
+      number: 1,
+      customerId: ws.customerId,
+      assigneeId: ws.agentId,
+      status: "open",
+    });
+    // The requester was a customer when the ticket was created, then became
+    // staff; the ticket still names them as its customer.
+    await postgres.query(
+      "update public.memberships set role = 'agent' where id = $1",
+      [ws.membershipIds.customer],
+    );
+    // Trusted fixture: assign the historical ticket without re-running the
+    // ticket guard, so P-23 is the step under test.
+    await postgres.query("begin");
+    try {
+      await postgres.query("set local session_replication_role = replica");
+      await postgres.query(
+        "update public.tickets set assignee_user_id = $1 where id = $2",
+        [ws.customerId, ticketId],
+      );
+      await postgres.query("commit");
+    } catch (error) {
+      await postgres.query("rollback").catch(() => undefined);
+      throw error;
+    }
+
+    const result = await updateMemberStatus(claimsFor(ws.adminId), {
+      organizationId: ws.orgId,
+      membershipId: ws.membershipIds.customer,
+      action: "suspend",
+      expectedStatus: "active",
+    });
+
+    expect(result).toMatchObject({
+      membershipId: ws.membershipIds.customer,
+      userId: ws.customerId,
+      role: "agent",
+      status: "suspended",
+    });
+    expect(await membershipRow(ws.membershipIds.customer)).toEqual({
+      role: "agent",
+      status: "suspended",
+    });
+    expect((await ticketStates([ticketId])).get(ticketId)).toMatchObject({
+      assignee_user_id: null,
+      version: 2,
+    });
+
+    const ticketAudit = await postgres.query<{
+      actor_type: string;
+      actor_user_id: string | null;
+      event_type: string;
+      payload: Record<string, unknown>;
+    }>(
+      `select actor_type, actor_user_id, event_type, payload
+         from public.audit_events
+        where ticket_id = $1 and event_type = 'ticket.unassigned'`,
+      [ticketId],
+    );
+    expect(ticketAudit.rows).toEqual([
+      {
+        actor_type: "system",
+        actor_user_id: null,
+        event_type: "ticket.unassigned",
+        payload: {
+          from_assignee_user_id: ws.customerId,
+          to_assignee_user_id: null,
+        },
+      },
+    ]);
+  });
+
   it("removes active and suspended members, and reactivates without restoring assignments", async () => {
     const ws = await seedWorkspace();
     const ticketId = await seedTicket({

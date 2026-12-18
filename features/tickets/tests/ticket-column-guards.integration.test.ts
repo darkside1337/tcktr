@@ -249,6 +249,36 @@ async function setCounterDirectWithClaims(
   }
 }
 
+// Runs as the table owner with optional JWT claims bound, so RLS and column
+// grants do not mask the membership-role trigger's own branches.
+async function runAsTableOwner(
+  userId: string | null,
+  statement: string,
+  params: string[] = [],
+): Promise<void> {
+  const client = new pg.Client({ connectionString: directDatabaseUrl });
+  await client.connect();
+  try {
+    await client.query("begin");
+    if (userId) {
+      await client.query("select set_config('request.jwt.claims', $1, true)", [
+        JSON.stringify({ sub: userId, role: "authenticated" }),
+      ]);
+      await client.query(
+        "select set_config('request.jwt.claim.sub', $1, true)",
+        [userId],
+      );
+    }
+    await client.query(statement, params);
+    await client.query("rollback");
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
@@ -318,6 +348,67 @@ describe("ticket column immutability for customers", () => {
 
     expect((await readTicket(seeded.ticketId)).assignee_user_id).toBe(
       seeded.otherAssigneeId,
+    );
+  });
+});
+
+describe("ticket customer role guard scope", () => {
+  it("still rejects an insert whose requester is not a customer with 23514", async () => {
+    const seeded = await seedOrganization("insert-non-customer");
+
+    await expect(
+      runAsTableOwner(
+        null,
+        `insert into public.tickets
+           (organization_id, number, customer_user_id, subject, status)
+         values ($1, 50, $2, 'Non-customer requester', 'open')`,
+        [seeded.organizationId, seeded.assigneeId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    const rows = await postgres.query(
+      "select 1 from public.tickets where organization_id = $1 and subject = 'Non-customer requester'",
+      [seeded.organizationId],
+    );
+    expect(rows.rowCount).toBe(0);
+  });
+
+  it("still rejects changing the requester to a non-customer with 23514", async () => {
+    const seeded = await seedOrganization("update-non-customer");
+    const before = await readTicket(seeded.ticketId);
+
+    await expect(
+      runAsTableOwner(
+        null,
+        "update public.tickets set customer_user_id = $1 where id = $2",
+        [seeded.assigneeId, seeded.ticketId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    expect((await readTicket(seeded.ticketId)).number).toBe(before.number);
+    const customer = await postgres.query<{ customer_user_id: string }>(
+      "select customer_user_id from public.tickets where id = $1",
+      [seeded.ticketId],
+    );
+    expect(customer.rows[0]?.customer_user_id).toBe(seeded.customerId);
+  });
+
+  it("allows assignment after a historical requester becomes staff", async () => {
+    const seeded = await seedOrganization("historical-requester");
+    await postgres.query(
+      "update public.memberships set role = 'agent' where organization_id = $1 and user_id = $2",
+      [seeded.organizationId, seeded.customerId],
+    );
+
+    await withUserTransaction(claimsFor(seeded.adminId), (tx) =>
+      tx.execute(
+        sql`update public.tickets set assignee_user_id = ${seeded.customerId}
+            where id = ${seeded.ticketId}`,
+      ),
+    );
+
+    expect((await readTicket(seeded.ticketId)).assignee_user_id).toBe(
+      seeded.customerId,
     );
   });
 });
