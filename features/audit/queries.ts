@@ -1,20 +1,232 @@
 import "server-only";
-import type { VerifiedClaims } from "../../lib/db/with-user-transaction";
-import type {
-  OrganizationAuditLogActor,
-  OrganizationAuditLogEntry,
-  TicketHistoryEvent,
+import { sql } from "drizzle-orm";
+import {
+  withUserTransaction,
+  type VerifiedClaims,
+} from "../../lib/db/with-user-transaction";
+import {
+  CUSTOMER_VISIBLE_TICKET_EVENTS,
+  auditLogTargetKind,
+  describeAuditLogTarget,
+  type OrganizationAuditLogActor,
+  type OrganizationAuditLogEntry,
+  type TicketHistoryEvent,
 } from "./domain";
-import type { AuditLogFilters } from "./schemas";
+import {
+  AUDIT_LOG_PAGE_SIZE,
+  type AuditDateRange,
+  type AuditLogFilters,
+} from "./schemas";
 
 export type { OrganizationAuditLogActor, OrganizationAuditLogEntry };
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DELETED_ACTOR = "Deleted User";
+const SYSTEM_ACTOR = "System";
+
+type TicketEventRow = {
+  id: string;
+  event_type: string;
+  actor_type: string;
+  actor_display_name: string | null;
+  actor_is_deleted: boolean | null;
+  from_status: string | null;
+  to_status: string | null;
+  from_priority: string | null;
+  to_priority: string | null;
+  from_assignee_user_id: string | null;
+  to_assignee_user_id: string | null;
+  created_at: Date | string;
+};
+
+type AuditEntryRow = {
+  id: string;
+  event_type: string;
+  actor_type: string;
+  actor_display_name: string | null;
+  actor_is_deleted: boolean | null;
+  payload: unknown;
+  created_at: Date | string;
+};
+
+type ActorRow = {
+  actor_user_id: string;
+  display_name: string | null;
+  is_deleted: boolean | null;
+};
+
+function iso(value: Date | string): string {
+  return new Date(value).toISOString();
+}
+
+function textOrNull(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+// A missing or anonymised profile is the same person to the reader.
+function resolvedProfileName(
+  displayName: string | null,
+  isDeleted: boolean | null,
+): string {
+  return isDeleted === true || displayName === null
+    ? DELETED_ACTOR
+    : displayName;
+}
+
+function resolveAssignee(
+  value: string | null,
+  namesById: Map<string, string>,
+): string | null {
+  if (value === null || !UUID_PATTERN.test(value)) return null;
+  return namesById.get(value) ?? null;
+}
+
+function payloadObject(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function rangeClause(range: AuditDateRange) {
+  switch (range) {
+    case "24h":
+      return sql`and e.created_at >= now() - interval '24 hours'`;
+    case "7d":
+      return sql`and e.created_at >= now() - interval '7 days'`;
+    case "30d":
+      return sql`and e.created_at >= now() - interval '30 days'`;
+    default:
+      return sql``;
+  }
+}
+
+function compareActors(
+  a: OrganizationAuditLogActor,
+  b: OrganizationAuditLogActor,
+): number {
+  if (a.displayName !== b.displayName) {
+    return a.displayName < b.displayName ? -1 : 1;
+  }
+  return a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0;
+}
+
+// Staff get the full ticket history. A customer is scoped by RLS to their own
+// tickets, and the allowlist is repeated in SQL as defence in depth so a future
+// policy mistake cannot surface assignment, priority or internal-note events.
 export async function listTicketEvents(
   verifiedClaims: VerifiedClaims | null,
   organizationId: string,
   ticketId: string,
 ): Promise<TicketHistoryEvent[]> {
-  throw new Error("not implemented");
+  if (!verifiedClaims) {
+    return [];
+  }
+
+  return withUserTransaction(verifiedClaims, async (tx) => {
+    const staffRows = await tx.execute<{ is_staff: boolean }>(
+      sql`select private.is_active_staff(${organizationId}) as is_staff`,
+      "objects",
+    );
+    const isStaff = staffRows[0]?.is_staff === true;
+
+    const rows = await tx.execute<TicketEventRow>(
+      sql`select e.id,
+                 e.event_type,
+                 e.actor_type,
+                 p.display_name as actor_display_name,
+                 p.is_deleted as actor_is_deleted,
+                 case when jsonb_typeof(e.payload -> 'from_status') = 'string'
+                      then e.payload ->> 'from_status' end as from_status,
+                 case when jsonb_typeof(e.payload -> 'to_status') = 'string'
+                      then e.payload ->> 'to_status' end as to_status,
+                 case when jsonb_typeof(e.payload -> 'from_priority') = 'string'
+                      then e.payload ->> 'from_priority' end as from_priority,
+                 case when jsonb_typeof(e.payload -> 'to_priority') = 'string'
+                      then e.payload ->> 'to_priority' end as to_priority,
+                 case when jsonb_typeof(e.payload -> 'from_assignee_user_id') = 'string'
+                      then e.payload ->> 'from_assignee_user_id' end as from_assignee_user_id,
+                 case when jsonb_typeof(e.payload -> 'to_assignee_user_id') = 'string'
+                      then e.payload ->> 'to_assignee_user_id' end as to_assignee_user_id,
+                 e.created_at
+            from public.audit_events e
+            left join public.profiles p on p.id = e.actor_user_id
+           where e.organization_id = ${organizationId}
+             and e.ticket_id = ${ticketId}
+             ${
+               isStaff
+                 ? sql``
+                 : sql`and e.event_type in (${sql.join(
+                     CUSTOMER_VISIBLE_TICKET_EVENTS.map((type) => sql`${type}`),
+                     sql`, `,
+                   )})`
+             }
+           order by e.created_at asc, e.id asc`,
+      "objects",
+    );
+
+    // Assignee ids are payload text: resolve them only after the UUID check, and
+    // only for staff, who are the only viewer allowed to see assignee names.
+    const assigneeIds = isStaff
+      ? [
+          ...new Set(
+            rows
+              .flatMap((row) => [
+                row.from_assignee_user_id,
+                row.to_assignee_user_id,
+              ])
+              .filter(
+                (value): value is string =>
+                  value !== null && UUID_PATTERN.test(value),
+              ),
+          ),
+        ]
+      : [];
+    const namesById = new Map<string, string>();
+    if (assigneeIds.length > 0) {
+      const profiles = await tx.execute<{
+        id: string;
+        display_name: string | null;
+        is_deleted: boolean | null;
+      }>(
+        sql`select id, display_name, is_deleted
+              from public.profiles
+             where id in (${sql.join(
+               assigneeIds.map((id) => sql`${id}::uuid`),
+               sql`, `,
+             )})`,
+        "objects",
+      );
+      for (const profile of profiles) {
+        namesById.set(
+          profile.id,
+          resolvedProfileName(profile.display_name, profile.is_deleted),
+        );
+      }
+    }
+
+    return rows.map((row): TicketHistoryEvent => {
+      const actorType = row.actor_type === "system" ? "system" : "user";
+      return {
+        id: row.id,
+        eventType: row.event_type,
+        actorType,
+        actorName:
+          actorType === "system"
+            ? null
+            : resolvedProfileName(row.actor_display_name, row.actor_is_deleted),
+        fromStatus: textOrNull(row.from_status),
+        toStatus: textOrNull(row.to_status),
+        fromPriority: textOrNull(row.from_priority),
+        toPriority: textOrNull(row.to_priority),
+        assigneeNames: {
+          from: resolveAssignee(row.from_assignee_user_id, namesById),
+          to: resolveAssignee(row.to_assignee_user_id, namesById),
+        },
+        createdAt: iso(row.created_at),
+      };
+    });
+  });
 }
 
 export type OrganizationAuditLogPage = {
@@ -25,10 +237,111 @@ export type OrganizationAuditLogPage = {
   actors: OrganizationAuditLogActor[];
 };
 
+function emptyAuditLogPage(): OrganizationAuditLogPage {
+  return { entries: [], total: 0, page: 1, pageCount: 0, actors: [] };
+}
+
+// The organisation log is owner/admin only. The check is explicit in addition
+// to RLS (ADR-0015), and the scope is membership/invitation rows only: ticket
+// events and organization.created never reach the P-17 log.
 export async function listOrganizationAuditLog(
   verifiedClaims: VerifiedClaims | null,
   organizationId: string,
   filters: AuditLogFilters,
 ): Promise<OrganizationAuditLogPage> {
-  throw new Error("not implemented");
+  if (!verifiedClaims) {
+    return emptyAuditLogPage();
+  }
+
+  return withUserTransaction(verifiedClaims, async (tx) => {
+    const allowedRows = await tx.execute<{ allowed: boolean }>(
+      sql`select private.is_active_admin_or_owner(${organizationId}) as allowed`,
+      "objects",
+    );
+    if (allowedRows[0]?.allowed !== true) {
+      return emptyAuditLogPage();
+    }
+
+    const where = sql`e.organization_id = ${organizationId}
+      and e.ticket_id is null
+      and e.entity_type in ('membership', 'invitation')
+      ${filters.type ? sql`and e.event_type = ${filters.type}` : sql``}
+      ${filters.actor ? sql`and e.actor_user_id = ${filters.actor}::uuid` : sql``}
+      ${rangeClause(filters.range)}`;
+
+    const countRows = await tx.execute<{ total: string }>(
+      sql`select count(*)::text as total
+            from public.audit_events e
+           where ${where}`,
+      "objects",
+    );
+    const total = Number(countRows[0]?.total ?? 0);
+    const offset = (filters.page - 1) * AUDIT_LOG_PAGE_SIZE;
+
+    const rows = await tx.execute<AuditEntryRow>(
+      sql`select e.id,
+                 e.event_type,
+                 e.actor_type,
+                 e.payload,
+                 e.created_at,
+                 p.display_name as actor_display_name,
+                 p.is_deleted as actor_is_deleted
+            from public.audit_events e
+            left join public.profiles p on p.id = e.actor_user_id
+           where ${where}
+           order by e.created_at desc, e.id desc
+           limit ${AUDIT_LOG_PAGE_SIZE} offset ${offset}`,
+      "objects",
+    );
+
+    // Actor options describe the whole log, not the filtered page, so changing
+    // a filter never hides the actor you need to switch to.
+    const actorRows = await tx.execute<ActorRow>(
+      sql`select e.actor_user_id,
+                 p.display_name,
+                 p.is_deleted
+            from public.audit_events e
+            left join public.profiles p on p.id = e.actor_user_id
+           where e.organization_id = ${organizationId}
+             and e.ticket_id is null
+             and e.entity_type in ('membership', 'invitation')
+             and e.actor_user_id is not null
+           group by e.actor_user_id, p.display_name, p.is_deleted`,
+      "objects",
+    );
+    const actors: OrganizationAuditLogActor[] = actorRows.map((row) => ({
+      userId: row.actor_user_id,
+      displayName: resolvedProfileName(row.display_name, row.is_deleted),
+    }));
+    actors.sort(compareActors);
+    if (
+      filters.actor &&
+      !actors.some((actor) => actor.userId === filters.actor)
+    ) {
+      actors.push({ userId: filters.actor, displayName: "Unknown actor" });
+    }
+
+    const entries = rows.map((row): OrganizationAuditLogEntry => {
+      const payload = payloadObject(row.payload);
+      return {
+        id: row.id,
+        eventType: row.event_type,
+        actorName:
+          row.actor_type === "system"
+            ? SYSTEM_ACTOR
+            : resolvedProfileName(row.actor_display_name, row.actor_is_deleted),
+        targetKind: auditLogTargetKind(row.event_type),
+        targetLabel: describeAuditLogTarget(row.event_type, payload),
+        createdAt: iso(row.created_at),
+      };
+    });
+
+    return {
+      entries,
+      total,
+      page: filters.page,
+      pageCount: Math.ceil(total / AUDIT_LOG_PAGE_SIZE),
+      actors,
+    };
+  });
 }
