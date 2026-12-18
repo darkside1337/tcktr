@@ -321,6 +321,7 @@ async function StaffTickets({
           organizationSlug={organization.slug}
           revision={countsRevision.revision}
           updatedAt={countsRevision.updatedAt}
+          fallbackFocusId="queue-search"
         />
       ) : null}
 
