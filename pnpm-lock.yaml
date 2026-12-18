@@ -181,6 +181,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  next-themes@0.4.6: ce907403740eb8e665b9c7ee2de580295d955d8fed7fb6e0c1e3acb606111105
+
 importers:
 
   .:
@@ -211,7 +214,7 @@ importers:
         version: 16.5.1(@babel/core@7.29.17(supports-color@7.2.0))(@playwright/test@1.66.0)(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       next-themes:
         specifier: 0.4.6
-        version: 0.4.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.4.6(patch_hash=ce907403740eb8e665b9c7ee2de580295d955d8fed7fb6e0c1e3acb606111105)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       pg:
         specifier: 8.23.1
         version: 8.23.1
@@ -5927,7 +5930,7 @@ snapshots:
 
   natural-compare@1.4.0: {}
 
-  next-themes@0.4.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  next-themes@0.4.6(patch_hash=ce907403740eb8e665b9c7ee2de580295d955d8fed7fb6e0c1e3acb606111105)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
