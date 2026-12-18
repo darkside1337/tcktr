@@ -7,6 +7,8 @@ import {
   reconstruct,
 } from "drizzle-kit/api-postgres";
 
+// Uses drizzle-kit's RC API subpath; keep drizzle-kit exact-pinned in package.json.
+
 // The Drizzle snapshot chain is the only record of applied declarative state.
 // A stale or broken leaf makes `db:generate` re-emit DDL that already ran, so
 // the gate checks the chain itself, not just the database catalog.
