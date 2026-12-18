@@ -110,28 +110,28 @@ test.describe("S-01 two-organisation switching and no-store", () => {
     ).toBeVisible();
 
     // The header organisation link is the switch surface; the picker lists
-    // both active memberships.
+    // both active memberships, and both land on P-16 because the person is
+    // staff in each organisation.
     await page.getByRole("link", { name: /Switch organisation/ }).click();
     await page.waitForURL("**/organisations");
     await expect(
       page.getByRole("link", { name: new RegExp(nameA) }),
-    ).toBeVisible();
+    ).toHaveAttribute("href", `/o/${slugA}`);
     await expect(
       page.getByRole("link", { name: new RegExp(nameB) }),
-    ).toBeVisible();
+    ).toHaveAttribute("href", `/o/${slugB}`);
 
-    // Opening the other organisation is a client navigation; its RSC response
-    // must carry the same no-store policy as a document response.
+    // Opening the other organisation is a client navigation to P-16; its RSC
+    // response must carry the same no-store policy as a document response.
     const navigation = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return (
-        url.pathname === `/o/${slugB}/tickets` &&
-        response.request().method() === "GET"
+        url.pathname === `/o/${slugB}` && response.request().method() === "GET"
       );
     });
     await page.getByRole("link", { name: new RegExp(nameB) }).click();
     expectNoStore(await navigation);
-    await page.waitForURL(`**/o/${slugB}/tickets`);
+    await page.waitForURL(`**/o/${slugB}`);
 
     await expectOnlyTenant(page, "Tenant B ticket", "Tenant A ticket");
     await expect(
@@ -142,7 +142,7 @@ test.describe("S-01 two-organisation switching and no-store", () => {
     await page.getByRole("link", { name: /Switch organisation/ }).click();
     await page.waitForURL("**/organisations");
     await page.getByRole("link", { name: new RegExp(nameA) }).click();
-    await page.waitForURL(`**/o/${slugA}/tickets`);
+    await page.waitForURL(`**/o/${slugA}`);
     await expectOnlyTenant(page, "Tenant A ticket", "Tenant B ticket");
 
     // A hard load and reload of B must not replay A's document.
@@ -170,7 +170,7 @@ test.describe("S-01 two-organisation switching and no-store", () => {
     await page.waitForURL("**/organisations");
 
     await page.getByRole("link", { name: new RegExp(nameB) }).click();
-    await page.waitForURL(`**/o/${slugB}/tickets`);
+    await page.waitForURL(`**/o/${slugB}`);
     await expectOnlyTenant(page, "Tenant B ticket", "Tenant A ticket");
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),

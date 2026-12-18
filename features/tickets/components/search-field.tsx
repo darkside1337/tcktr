@@ -31,7 +31,7 @@ export function SearchField({
         aria-label={label}
         placeholder="Search by number or subject"
         defaultValue={defaultValue}
-        className="h-9 w-full min-w-0 rounded-md border border-input bg-card py-1 pr-3 pl-9 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
+        className="h-9 w-full min-w-0 rounded-md border border-input bg-card py-1 pr-3 pl-9 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
       />
     </div>
   );

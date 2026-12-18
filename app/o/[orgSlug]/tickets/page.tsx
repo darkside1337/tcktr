@@ -14,6 +14,8 @@ import {
   resolveOrganization,
   type ResolvedOrganization,
 } from "../../../../lib/tenant/resolve-organization";
+import { CountsFreshness } from "../../../../features/dashboard/components/counts-freshness";
+import { getTicketCountsRevisionForClaims } from "../../../../features/dashboard/queries";
 import { JoinedNotice } from "../../../../features/tickets/components/joined-notice";
 import { QueueEmpty } from "../../../../features/tickets/components/queue-empty";
 import { QueueLoading } from "../../../../features/tickets/components/queue-loading";
@@ -270,14 +272,17 @@ async function StaffTickets({
     redirect(buildQueueHref(organization.slug, filters));
   }
 
-  const summary = await readSummary(claims, organization.id, filters);
-
-  let assignees: AssigneeOption[] = [];
-  try {
-    assignees = await listAssignableStaff(claims, organization.id);
-  } catch {
-    // A failed staff list hides names; the queue still renders.
-  }
+  // Three independent reads: the filtered summary, the assignee options and
+  // the counts revision the freshness notice compares against. A failed staff
+  // list hides names and a failed revision stays silent; the queue still
+  // renders.
+  const [summary, assignees, countsRevision] = await Promise.all([
+    readSummary(claims, organization.id, filters),
+    listAssignableStaff(claims, organization.id).catch(
+      (): AssigneeOption[] => [],
+    ),
+    getTicketCountsRevisionForClaims(claims, organization.id).catch(() => null),
+  ]);
 
   const lastPage = Math.max(summary?.pageCount ?? 1, 1);
   if (summary && filters.page > lastPage) {
@@ -310,6 +315,15 @@ async function StaffTickets({
       </Suspense>
 
       <PageHeader title="Queue" meta={countLabel} />
+
+      {summary && countsRevision ? (
+        <CountsFreshness
+          organizationSlug={organization.slug}
+          revision={countsRevision.revision}
+          updatedAt={countsRevision.updatedAt}
+          fallbackFocusId="queue-search"
+        />
+      ) : null}
 
       <section
         aria-labelledby="queue-heading"

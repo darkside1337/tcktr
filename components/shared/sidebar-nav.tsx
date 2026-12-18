@@ -18,6 +18,9 @@ type NavEntry = {
   label: string;
   icon: LucideIcon;
   href?: string;
+  // The dashboard root is a prefix of every staff path, so it matches only
+  // its own URL; the queue is a section and stays current on its subpaths.
+  exact?: boolean;
   disabledReason?: string;
 };
 
@@ -73,7 +76,8 @@ function SidebarNavItem({
   // The current screen comes from the pathname, never a hardcoded item.
   const active =
     entry.href !== undefined &&
-    (pathname === entry.href || pathname.startsWith(`${entry.href}/`));
+    (pathname === entry.href ||
+      (!entry.exact && pathname.startsWith(`${entry.href}/`)));
 
   return (
     <Link
@@ -112,7 +116,8 @@ export function SidebarNav({
       key: "dashboard",
       label: "Dashboard",
       icon: LayoutDashboard,
-      disabledReason: "The dashboard arrives in a later release.",
+      href: `/o/${organizationSlug}`,
+      exact: true,
     },
     {
       key: "queue",
