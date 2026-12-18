@@ -6,9 +6,10 @@ import { UnauthenticatedError } from "../../lib/observability/errors";
 import { organizationIdSchema } from "../organizations/schemas";
 import { markAllNotificationsRead, markNotificationRead } from "./mutations";
 import {
-  getUnreadCount,
+  getUnreadCounts,
   listNotifications,
   type NotificationDto,
+  type UnreadCounts,
 } from "./queries";
 import {
   listNotificationsInputSchema,
@@ -45,10 +46,23 @@ export async function listNotificationsAction(
 }
 
 // The bell's count is user-global and RLS-scoped: the panel can only prove it
-// from a short page, so the client asks for it explicitly.
-export async function getUnreadCountAction(): Promise<number> {
+// from a short page, so the client asks for it explicitly. With an
+// organisation in scope the same query also proves that organisation's unread
+// total, which is what mark-all may act on.
+export async function getUnreadCountsAction(
+  organizationId?: string,
+): Promise<UnreadCounts> {
+  let organization: string | undefined;
+  if (organizationId !== undefined) {
+    const parsed = organizationIdSchema.safeParse(organizationId);
+    if (!parsed.success) {
+      return { total: 0, organization: 0 };
+    }
+    organization = parsed.data;
+  }
+
   await requireSession();
-  return getUnreadCount();
+  return getUnreadCounts(organization);
 }
 
 export async function markNotificationReadAction(id: string): Promise<boolean> {

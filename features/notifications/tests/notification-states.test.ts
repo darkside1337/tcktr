@@ -142,6 +142,20 @@ describe("P-18 notification panel states", () => {
     expect(outsideOrg).not.toContain("Mark all as read");
   });
 
+  it("hides mark all when only other organisations have unread alerts", () => {
+    // The count and the list stay user-global; mark-all only clears the
+    // current organisation. Cross-organisation unread alerts must not offer a
+    // control whose action would change nothing.
+    const html = renderPanel({
+      notifications: [notification()],
+      unreadCount: 5,
+      canMarkAll: false,
+    });
+
+    expect(html).toContain("5 unread");
+    expect(html).not.toContain("Mark all as read");
+  });
+
   it("falls back for an unknown type and never renders the title as HTML", () => {
     const html = renderItem({
       type: "ticket.mystery",

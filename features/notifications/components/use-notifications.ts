@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createBrowserSupabaseClient } from "../../../lib/auth/browser";
 import {
-  getUnreadCountAction,
+  getUnreadCountsAction,
   listNotificationsAction,
   markAllNotificationsReadAction,
   markNotificationReadAction,
@@ -15,6 +15,7 @@ import {
   notificationsRealtimeFilter,
   notificationsRealtimeTopic,
 } from "../realtime";
+import { createRefreshScheduler } from "./refresh-scheduler";
 
 export const NOTIFICATIONS_PAGE_SIZE = 30;
 
@@ -33,6 +34,7 @@ type RefreshOptions = { announce?: boolean };
 export type UseNotificationsResult = {
   notifications: NotificationDto[];
   unreadCount: number;
+  organizationUnreadCount: number;
   status: NotificationsStatus;
   announcement: string;
   markingAll: boolean;
@@ -65,6 +67,9 @@ export function useNotifications({
 }: UseNotificationsOptions): UseNotificationsResult {
   const [notifications, setNotifications] = useState<NotificationDto[]>([]);
   const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
+  // The current organisation's share of the count. Mark-all only clears that
+  // organisation, so it may not be offered from the user-global total.
+  const [organizationUnreadCount, setOrganizationUnreadCount] = useState(0);
   const [status, setStatus] = useState<NotificationsStatus>("loading");
   const [announcement, setAnnouncement] = useState("");
   const [markingAll, setMarkingAll] = useState(false);
@@ -89,22 +94,24 @@ export function useNotifications({
       try {
         // The newest page is capped, so its length can never prove the
         // user-global unread total. The count comes from its own RLS-scoped
-        // query on every refresh, full page or not.
-        const [rows, totalUnread] = await Promise.all([
+        // query on every refresh, full page or not; the same query also
+        // returns the current organisation's share for mark-all.
+        const [rows, counts] = await Promise.all([
           listNotificationsAction({ limit: pageSize }),
-          getUnreadCountAction(),
+          getUnreadCountsAction(organizationId),
         ]);
         if (request !== latestRequest.current) {
           return;
         }
         setNotifications(rows);
         setStatus("ready");
-        setUnreadCount(totalUnread);
+        setUnreadCount(counts.total);
+        setOrganizationUnreadCount(counts.organization);
 
         const known = knownIds.current;
         if (known === null) {
           // No baseline yet: only a count that grew can prove an arrival.
-          const grew = totalUnread > previousUnread.current;
+          const grew = counts.total > previousUnread.current;
           const newestUnread = rows.find((row) => row.readAt === null);
           if (announce && grew && newestUnread) {
             setAnnouncement(announcementFor(newestUnread.title));
@@ -119,7 +126,7 @@ export function useNotifications({
           ...(known ?? []),
           ...rows.map((row) => row.id),
         ]);
-        previousUnread.current = totalUnread;
+        previousUnread.current = counts.total;
       } catch {
         if (request !== latestRequest.current) {
           return;
@@ -127,7 +134,7 @@ export function useNotifications({
         setStatus("error");
       }
     },
-    [pageSize],
+    [organizationId, pageSize],
   );
 
   // First load establishes the announcement baseline. A failure leaves the
@@ -179,10 +186,11 @@ export function useNotifications({
     try {
       const marked = await markAllNotificationsReadAction(organizationId);
       // Mark-all is organisation-scoped while the count is user-global:
-      // subtract exactly what the action changed (never below zero), then let
-      // the re-query below settle the authoritative total.
+      // subtract exactly what the action changed (never below zero) from both
+      // totals, then let the re-query below settle the authoritative numbers.
       if (marked > 0) {
         setUnreadCount((count) => Math.max(0, count - marked));
+        setOrganizationUnreadCount((count) => Math.max(0, count - marked));
       }
     } catch {
       setAnnouncement("Could not mark alerts as read.");
@@ -201,6 +209,10 @@ export function useNotifications({
     const topic = notificationsRealtimeTopic(userId, instanceId);
     // Private: the realtime.messages policy authorizes only this user's topic.
     const channel = client.channel(topic, { config: { private: true } });
+    // Mark-all updates every unread row, and each UPDATE is its own event:
+    // coalesce the burst into one re-query instead of two server actions per
+    // row.
+    const refreshes = createRefreshScheduler(() => refresh());
 
     channel.on(
       "postgres_changes",
@@ -211,7 +223,7 @@ export function useNotifications({
         filter: notificationsRealtimeFilter(userId),
       },
       () => {
-        void refresh();
+        refreshes.schedule();
       },
     );
 
@@ -266,6 +278,7 @@ export function useNotifications({
 
     return () => {
       cancelled = true;
+      refreshes.cancel();
       data.subscription.unsubscribe();
       void client.removeChannel(channel);
     };
@@ -278,6 +291,7 @@ export function useNotifications({
   return {
     notifications,
     unreadCount,
+    organizationUnreadCount,
     status,
     announcement,
     markingAll,

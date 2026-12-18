@@ -47,6 +47,7 @@ export function NotificationBell({
   const {
     notifications,
     unreadCount,
+    organizationUnreadCount,
     status,
     announcement,
     markingAll,
@@ -105,7 +106,7 @@ export function NotificationBell({
         notifications={notifications}
         unreadCount={unreadCount}
         status={status}
-        canMarkAll={Boolean(organizationId)}
+        canMarkAll={Boolean(organizationId) && organizationUnreadCount > 0}
         markingAll={markingAll}
         onMarkAll={() => {
           // The mark-all control unmounts once every dot is gone; keep

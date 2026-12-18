@@ -15,7 +15,7 @@ type ServerReferenceManifest = { node: Record<string, ServerReference> };
 
 const NOTIFICATION_LOAD_ACTIONS = new Set([
   "features/notifications/actions.ts#listNotificationsAction",
-  "features/notifications/actions.ts#getUnreadCountAction",
+  "features/notifications/actions.ts#getUnreadCountsAction",
 ]);
 
 let notificationLoadActionIds: Set<string> | undefined;

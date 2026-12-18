@@ -4,7 +4,7 @@ import { UnauthenticatedError } from "../../../lib/observability/errors";
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
   listNotifications: vi.fn(),
-  getUnreadCount: vi.fn(),
+  getUnreadCounts: vi.fn(),
   markNotificationRead: vi.fn(),
   markAllNotificationsRead: vi.fn(),
   revalidatePath: vi.fn(),
@@ -16,7 +16,7 @@ vi.mock("../../../lib/auth/server", () => ({
 }));
 vi.mock("../queries", () => ({
   listNotifications: mocks.listNotifications,
-  getUnreadCount: mocks.getUnreadCount,
+  getUnreadCounts: mocks.getUnreadCounts,
 }));
 vi.mock("../mutations", () => ({
   markNotificationRead: mocks.markNotificationRead,
@@ -24,7 +24,7 @@ vi.mock("../mutations", () => ({
 }));
 
 import {
-  getUnreadCountAction,
+  getUnreadCountsAction,
   listNotificationsAction,
   markAllNotificationsReadAction,
   markNotificationReadAction,
@@ -105,22 +105,44 @@ describe("listNotificationsAction", () => {
   });
 });
 
-describe("getUnreadCountAction", () => {
-  it("returns the caller's unread total after requiring a session", async () => {
-    mocks.getUnreadCount.mockResolvedValue(31);
+describe("getUnreadCountsAction", () => {
+  it("returns the caller's global total and current-organisation total from one session", async () => {
+    mocks.getUnreadCounts.mockResolvedValue({ total: 31, organization: 4 });
 
-    expect(await getUnreadCountAction()).toBe(31);
+    expect(await getUnreadCountsAction(ORGANIZATION_ID)).toEqual({
+      total: 31,
+      organization: 4,
+    });
     expect(mocks.requireUser).toHaveBeenCalledTimes(1);
-    expect(mocks.getUnreadCount).toHaveBeenCalledTimes(1);
+    expect(mocks.getUnreadCounts).toHaveBeenCalledWith(ORGANIZATION_ID);
+  });
+
+  it("keeps the global total when no organisation is in scope", async () => {
+    mocks.getUnreadCounts.mockResolvedValue({ total: 7, organization: 0 });
+
+    expect(await getUnreadCountsAction()).toEqual({
+      total: 7,
+      organization: 0,
+    });
+    expect(mocks.getUnreadCounts).toHaveBeenCalledWith(undefined);
+  });
+
+  it("rejects a malformed organisation id before requiring a session", async () => {
+    expect(await getUnreadCountsAction("not-a-uuid")).toEqual({
+      total: 0,
+      organization: 0,
+    });
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.getUnreadCounts).not.toHaveBeenCalled();
   });
 
   it("surfaces the session notice when the session has expired", async () => {
     mocks.requireUser.mockRejectedValue(new UnauthenticatedError());
 
-    await expect(getUnreadCountAction()).rejects.toThrow(
+    await expect(getUnreadCountsAction(ORGANIZATION_ID)).rejects.toThrow(
       SESSION_EXPIRED_NOTICE,
     );
-    expect(mocks.getUnreadCount).not.toHaveBeenCalled();
+    expect(mocks.getUnreadCounts).not.toHaveBeenCalled();
   });
 });
 

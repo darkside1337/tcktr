@@ -78,19 +78,37 @@ export async function listNotifications(
   }));
 }
 
-export async function getUnreadCount(): Promise<number> {
+export type UnreadCounts = {
+  // Everything the caller can see, across every organisation.
+  total: number;
+  // The same caller's unread alerts in one organisation, or 0 without one.
+  organization: number;
+};
+
+// One query proves both counts: the bell and the list stay user-global while
+// mark-all is organisation-scoped and may only be offered for its own rows.
+export async function getUnreadCounts(
+  organizationId?: string,
+): Promise<UnreadCounts> {
   const claims = await getVerifiedClaims();
   if (!claims) {
-    return 0;
+    return { total: 0, organization: 0 };
   }
 
   const rows = await withUserTransaction(claims, (tx) =>
-    tx.execute<{ total: number }>(
-      sql`select count(*)::int as total
+    tx.execute<{ total: number; organization: number }>(
+      sql`select count(*)::int as total,
+                 count(*) filter (
+                   where organization_id = ${organizationId ?? null}::uuid
+                 )::int as organization
             from public.notifications
            where read_at is null`,
       "objects",
     ),
   );
-  return rows[0]?.total ?? 0;
+  return rows[0] ?? { total: 0, organization: 0 };
+}
+
+export async function getUnreadCount(): Promise<number> {
+  return (await getUnreadCounts()).total;
 }
