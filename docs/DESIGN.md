@@ -472,7 +472,7 @@ The core components and one-job roles above are the vocabulary; these are the na
 - `InviteDetails` — the facts panel of organisation, role and invited address, each a caption label over its value on `surface-container`.
 - `AccountLine` — the signed-in identity line: monogram avatar, name and address, with a `QuietAction` to sign in, switch account or sign out.
 - `OrgPickerRow` — a 56px `surface` row with the organisation monogram, name and role, the whole row one link, lifting to `surface-container` on hover.
-- `QueueRow` — the staff queue row: 56px desktop and 72px at 390, one anchor carrying subject, ticket key, `StatusBadge`, priority, assignee (the display name, `Unassigned` when null) and activity, a hairline divider between rows and no column header.
+- `QueueRow` — the staff queue row: 56px desktop and 72px at 390, one anchor carrying subject, ticket key, `StatusBadge`, priority, assignee (the display name, `Unassigned` when null) and activity, a hairline divider between rows and no column header; the P-16 queue previews reuse it.
 - `StatusBadge` — the dot+word status pill used in both shells: transparent with no border or fill, a 6px dot in the status colour before the word and the word set in that colour. Staff wording ("Waiting for customer") and customer wording ("Waiting for you") both render through it; the dot is redundant to the word.
 - `FilterSelect` — a 36px inline `select` with a `control` boundary for one preset filter; at 390 it collapses into a sheet.
 - `SearchField` — a 36px inline input with a leading search glyph and a clear action; the typed term lives in the URL.
@@ -494,7 +494,7 @@ The core components and one-job roles above are the vocabulary; these are the na
 - `InvitationRow` — the invitation table row: recipient, role, status, sent, expires and the action cell.
 - `CopyField` — the read-only one-time link field with a Copy action and `copied` feedback.
 - `SettingsSection` — the 720px settings block: an `h2`, a short description, its fields and Save and Discard.
-- `StatCard` — the dashboard count card: a number, its label and a link carrying the filter query.
+- `StatCard` — the dashboard count card: one `next/link` anchor over the whole card carrying the filter query, with the number, its label and `of {total} tickets` (singular `ticket` when the total is 1); all eleven cards, including `Assigned to you` and `Unassigned`, carry the total line.
 - `AuditRow` — the 64px audit table row: actor, action, target and time as `<time>`, inside a `role="table"`.
 - `NotificationPanel` — the bell's 380px popover on `surface` with the 12px radius and 1px border, no scrim at wide width, a full-height sheet at 390.
 - `NotificationItem` — one 64px alert link: type glyph, organisation and relative time in caption, and the title; unread adds a dot in focus ink.
