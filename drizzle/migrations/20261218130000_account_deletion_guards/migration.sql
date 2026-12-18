@@ -21,6 +21,7 @@ begin
   if v_user_id is null then
     raise exception 'unauthenticated' using errcode = '28000';
   end if;
+  -- Lock order: caller profile row first; no earlier row locks.
   -- Lock the caller's row so a concurrent anonymisation cannot slip between
   -- the deleted check and the insert.
   select p.is_deleted
@@ -62,6 +63,7 @@ begin
   if v_user_id is null then
     raise exception 'unauthenticated' using errcode = '28000';
   end if;
+  -- Lock order: caller profile row first, then organisation/slug/membership writes.
   select p.is_deleted
     into v_profile_deleted
     from public.profiles p
@@ -140,6 +142,7 @@ begin
   if v_user_id is null then
     raise exception 'unauthenticated' using errcode = '28000';
   end if;
+  -- Lock order: caller profile row first, then invitation/membership row locks.
   select p.is_deleted
     into v_profile_deleted
     from public.profiles p
@@ -294,6 +297,7 @@ begin
     raise exception 'unauthenticated' using errcode = '28000';
   end if;
 
+  -- Lock order: caller profile row first, then invitation/membership row locks.
   -- Lock the caller's profile row first: a concurrent deletion or profile
   -- change serialises here instead of racing the write below.
   select p.is_deleted, p.avatar_path
