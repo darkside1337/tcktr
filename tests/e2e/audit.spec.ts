@@ -809,7 +809,7 @@ test.describe("S-10 audit log and ticket history", () => {
         from_assignee_user_id: null,
         to_assignee_user_id: agent.id,
       },
-      createdAt: at(55_500),
+      createdAt: at(54_500),
     });
 
     await run.signIn(request, page.context(), owner);
