@@ -8,7 +8,11 @@ vi.mock("../maintenance", () => ({
   runAttachmentCleanup: mocks.runAttachmentCleanup,
 }));
 
-import { GET, dynamic } from "../../../app/api/cron/attachments/route";
+import {
+  GET,
+  dynamic,
+  maxDuration,
+} from "../../../app/api/cron/attachments/route";
 
 const summary = {
   reaped: { attempted: 1, reclaimed: 1, failed: 0 },
@@ -75,7 +79,8 @@ describe("attachment cleanup cron Route Handler", () => {
     });
   });
 
-  it("exports a force-dynamic route", () => {
+  it("exports a force-dynamic route with a bounded maxDuration", () => {
     expect(dynamic).toBe("force-dynamic");
+    expect(maxDuration).toBe(60);
   });
 });

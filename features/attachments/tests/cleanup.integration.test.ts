@@ -266,7 +266,7 @@ describe("attachment cleanup job", () => {
 
       // The cron path bypasses the lock and drains via SKIP LOCKED + leases.
       const summary = await runAttachmentCleanup({
-        listObjects: async () => [],
+        listPage: async () => ({ paths: [], nextOffset: null }),
         deleteObject: async () => undefined,
       });
       expect(summary.reaped).toEqual({

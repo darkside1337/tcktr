@@ -197,31 +197,57 @@ export async function createAvatarSignedUrl(path: string): Promise<string> {
   return result.data.signedUrl;
 }
 
-// Admin-only inventory used by the daily cleanup job; flat UUID object names.
-export async function listStoredObjects(): Promise<{ path: string }[]> {
+export const STORAGE_LIST_PAGE_SIZE = 1000;
+
+export type StoredObjectPage = {
+  paths: string[];
+  nextOffset: number | null;
+};
+
+export type StorageAdmin = {
+  listPage: (input?: {
+    offset?: number;
+    limit?: number;
+  }) => Promise<StoredObjectPage>;
+  deleteObject: (path: string) => Promise<void>;
+};
+
+// One Supabase client for a whole maintenance run: listing pages and deleting
+// every object in the run share it instead of building a client per call.
+export function createStorageAdmin(): StorageAdmin {
   const admin = storageAdminClient();
-  const entries: { path: string }[] = [];
-  const limit = 1000;
-  let offset = 0;
-  for (;;) {
-    const result = await admin.storage
-      .from(ATTACHMENTS_BUCKET)
-      .list("", { limit, offset });
-    if (result.error) {
-      throw new Error(
-        `Could not list stored objects: ${result.error.message ?? "unknown error"}`,
-      );
-    }
-    const page = result.data ?? [];
-    for (const item of page) {
-      if (item.id !== null && item.name) {
-        entries.push({ path: item.name });
+  return {
+    async listPage(input = {}) {
+      const limit = input.limit ?? STORAGE_LIST_PAGE_SIZE;
+      const offset = input.offset ?? 0;
+      const result = await admin.storage
+        .from(ATTACHMENTS_BUCKET)
+        .list("", { limit, offset });
+      if (result.error) {
+        throw new Error(
+          `Could not list stored objects: ${result.error.message ?? "unknown error"}`,
+        );
       }
-    }
-    if (page.length < limit) {
-      break;
-    }
-    offset += limit;
-  }
-  return entries;
+      const page = result.data ?? [];
+      return {
+        paths: page
+          .filter((item) => item.id !== null && item.name)
+          .map((item) => item.name),
+        nextOffset: page.length < limit ? null : offset + limit,
+      };
+    },
+    async deleteObject(path) {
+      const result = await admin.storage
+        .from(ATTACHMENTS_BUCKET)
+        .remove([path]);
+      if (result.error) {
+        if (isNotFoundError(result.error)) {
+          return;
+        }
+        throw new Error(
+          `Could not delete stored object: ${result.error.message ?? "unknown error"}`,
+        );
+      }
+    },
+  };
 }

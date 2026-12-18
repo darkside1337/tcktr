@@ -51,6 +51,8 @@ export type AttachmentReapOptions = {
   limit?: number;
   maxBatches?: number;
   respectLock?: boolean;
+  deadlineAt?: number;
+  now?: () => number;
 };
 
 export type AttachmentStorageDeps = {
@@ -512,16 +514,21 @@ export async function reapAttachments(
   const limit = options.limit ?? ATTACHMENT_INLINE_REAP_LIMIT;
   const maxBatches = options.maxBatches ?? 1;
   const respectLock = options.respectLock ?? true;
+  const now = options.now ?? Date.now;
+  const deadlineAt = options.deadlineAt ?? Number.POSITIVE_INFINITY;
   let attempted = 0;
   let reclaimed = 0;
   let failed = 0;
 
   for (let batch = 0; batch < maxBatches; batch += 1) {
+    if (now() >= deadlineAt) break;
     const rows = await claimExpiredBatch(limit, respectLock);
-    attempted += rows.length;
     if (rows.length === 0) break;
 
+    let processed = 0;
     for (const row of rows) {
+      if (now() >= deadlineAt) break;
+      processed += 1;
       try {
         await deleteObject(row.storage_path);
         const reclaimedNow = await withUserTransaction(null, async (tx) => {
@@ -549,7 +556,11 @@ export async function reapAttachments(
         }
       }
     }
+    attempted += processed;
 
+    // A deadline stop leaves the unprocessed claims to lease expiry, which is
+    // idempotent; the next run picks them up.
+    if (processed < rows.length) break;
     if (rows.length < limit) break;
   }
   return { attempted, reclaimed, failed };

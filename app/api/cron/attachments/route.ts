@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { runAttachmentCleanup } from "../../../../features/attachments/maintenance";
 
 export const dynamic = "force-dynamic";
+// The cleanup job enforces its own 50 s budget; leave headroom for the response.
+export const maxDuration = 60;
 
 function isAuthorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET;
