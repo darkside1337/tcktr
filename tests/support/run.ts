@@ -89,6 +89,8 @@ export type TicketSeed = {
   status?: TicketStatus;
   priority?: TicketPriority;
   assigneeUserId?: string;
+  // Applied on INSERT only; a later UPDATE is overwritten by the row trigger.
+  updatedAt?: string;
 };
 
 export type MessageSeed = {
@@ -274,8 +276,8 @@ export class Run {
   async seedTicket(seed: TicketSeed): Promise<string> {
     const inserted = await this.pg.query<{ id: string }>(
       `insert into public.tickets
-         (organization_id, number, customer_user_id, subject, status, priority, assignee_user_id)
-       values ($1, $2, $3, $4, $5, $6, $7)
+         (organization_id, number, customer_user_id, subject, status, priority, assignee_user_id, updated_at)
+       values ($1, $2, $3, $4, $5, $6, $7, coalesce($8::timestamptz, now()))
        returning id`,
       [
         seed.organizationId,
@@ -285,6 +287,7 @@ export class Run {
         seed.status ?? "open",
         seed.priority ?? "normal",
         seed.assigneeUserId ?? null,
+        seed.updatedAt ?? null,
       ],
     );
     const ticketId = inserted.rows[0].id;

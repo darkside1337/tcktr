@@ -8,6 +8,7 @@ import { CreateOrganizationDialog } from "../../features/organizations/component
 import { OrgPickerRow } from "../../features/organizations/components/org-picker-row";
 import { listOrganizationsForUser } from "../../features/organizations/queries";
 import { getVerifiedClaims, getVerifiedUser } from "../../lib/auth/server";
+import { isStaffRole } from "../../lib/permissions/roles";
 import { SignOutAction } from "./sign-out-action";
 
 export const dynamic = "force-dynamic";
@@ -33,11 +34,16 @@ export default async function OrganisationsPage({
 
   const organizations = await listOrganizationsForUser();
 
-  // One organisation is not a choice: go straight to its queue without
-  // rendering the picker. The explicit account-menu entry (create=1) bypasses
-  // that straight-through path so a second organisation can be created.
+  // One organisation is not a choice: go straight to that role's landing
+  // without rendering the picker. Staff land on the dashboard (P-16),
+  // customers on their requests (P-09). The explicit account-menu entry
+  // (create=1) bypasses that straight-through path so a second organisation
+  // can be created.
   if (organizations.length === 1 && !openCreate) {
-    redirect(`/o/${organizations[0].slug}/tickets`);
+    const only = organizations[0];
+    redirect(
+      isStaffRole(only.role) ? `/o/${only.slug}` : `/o/${only.slug}/tickets`,
+    );
   }
 
   const user = await getVerifiedUser();
@@ -83,7 +89,11 @@ export default async function OrganisationsPage({
                 <OrgPickerRow
                   organization={organization}
                   monogram={monogramFor(organization.name)}
-                  href={`/o/${organization.slug}/tickets`}
+                  href={
+                    isStaffRole(organization.role)
+                      ? `/o/${organization.slug}`
+                      : `/o/${organization.slug}/tickets`
+                  }
                 />
               </li>
             ))}
