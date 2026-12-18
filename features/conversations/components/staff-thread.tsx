@@ -4,20 +4,30 @@ import { useEffect, useRef } from "react";
 import { InlineNotice } from "../../../components/shared/inline-notice";
 import { useThreadPagination } from "./use-thread-pagination";
 import type { ThreadMessage } from "../queries";
+import type { TicketHistoryEvent } from "../../audit/domain";
+import { TicketEventLine } from "../../audit/components/ticket-event-line";
+import {
+  THREAD_ENTRY_FOCUS_SELECTOR,
+  visibleThreadEntries,
+} from "../../audit/components/thread-timeline";
 import { MessageEntry } from "./message-entry";
 
 // Staff thread stream: newest page server-rendered, older pages fetched with
 // the same opaque keyset cursor. Internal notes stay in the stream under RLS.
+// Ticket event lines merge with the messages at render time; while older
+// pages remain, events older than the oldest loaded message stay hidden.
 export function StaffThread({
   orgSlug,
   ticketId,
   messages: initialMessages,
+  events,
   hasMore: initialHasMore,
   nextCursor: initialNextCursor,
 }: {
   orgSlug: string;
   ticketId: string;
   messages: readonly ThreadMessage[];
+  events: readonly TicketHistoryEvent[];
   hasMore: boolean;
   nextCursor: string | null;
 }) {
@@ -38,11 +48,12 @@ export function StaffThread({
     initialNextCursor,
   });
   const controlWasShown = useRef(hasMore);
+  const entries = visibleThreadEntries(messages, events, hasMore);
 
   useEffect(() => {
     if (controlWasShown.current && !hasMore) {
       listRef.current
-        ?.querySelector<HTMLElement>("[data-message-entry]")
+        ?.querySelector<HTMLElement>(THREAD_ENTRY_FOCUS_SELECTOR)
         ?.focus();
     }
     controlWasShown.current = hasMore;
@@ -90,9 +101,17 @@ export function StaffThread({
         data-staff-thread
         className="m-0 flex min-h-0 flex-1 list-none flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3 md:gap-6 md:px-6 md:py-4"
       >
-        {messages.map((message) => (
-          <MessageEntry key={message.id} message={message} />
-        ))}
+        {entries.map((entry) =>
+          entry.kind === "message" ? (
+            <MessageEntry key={`message-${entry.id}`} message={entry.message} />
+          ) : (
+            <TicketEventLine
+              key={`event-${entry.id}`}
+              event={entry.event}
+              viewer="staff"
+            />
+          ),
+        )}
       </ul>
     </>
   );

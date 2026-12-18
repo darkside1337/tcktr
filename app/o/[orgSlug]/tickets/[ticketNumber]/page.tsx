@@ -20,6 +20,8 @@ import {
   type ThreadMessage,
   type ThreadPage,
 } from "../../../../../features/conversations/queries";
+import { listTicketEvents } from "../../../../../features/audit/queries";
+import type { TicketHistoryEvent } from "../../../../../features/audit/domain";
 import { BackToRequests } from "../../../../../features/tickets/components/back-to-requests";
 import { CustomerThread } from "../../../../../features/tickets/components/customer-thread";
 import { RequestClosedNotice } from "../../../../../features/tickets/components/request-closed-notice";
@@ -66,6 +68,7 @@ function CustomerTicketDetail({
   organizationName,
   detail,
   messages,
+  events,
   hasMore,
   nextCursor,
   initialIdempotencyKey,
@@ -75,6 +78,7 @@ function CustomerTicketDetail({
   organizationName: string;
   detail: TicketDetail;
   messages: PublicMessage[];
+  events: TicketHistoryEvent[];
   hasMore: boolean;
   nextCursor: string | null;
   initialIdempotencyKey: string;
@@ -103,6 +107,7 @@ function CustomerTicketDetail({
           orgSlug={organizationSlug}
           ticketId={detail.id}
           messages={messages}
+          events={events}
           hasMore={hasMore}
           nextCursor={nextCursor}
         />
@@ -141,6 +146,7 @@ function StaffTicketDetailView({
   organizationSlug,
   detail,
   messages,
+  events,
   hasMore,
   nextCursor,
   backHref,
@@ -151,6 +157,7 @@ function StaffTicketDetailView({
   organizationSlug: string;
   detail: StaffTicketDetail;
   messages: ThreadMessage[];
+  events: TicketHistoryEvent[];
   hasMore: boolean;
   nextCursor: string | null;
   backHref: string;
@@ -162,8 +169,8 @@ function StaffTicketDetailView({
   // the loaded thread pages in thread order; older pages add their attachments
   // to the stream but not to this server-rendered rail. Staff-only surface:
   // internal-note files are included here and never reach the customer page,
-  // which receives only its public messages. Ticket history stays absent
-  // until S-10.
+  // which receives only its public messages. Ticket history is the thread's
+  // merged event lines, not a rail section.
   const ticketAttachments = messages.flatMap((message) => message.attachments);
 
   // Bounded-height column scoped to this route (see CustomerTicketDetail):
@@ -219,6 +226,7 @@ function StaffTicketDetailView({
               orgSlug={organizationSlug}
               ticketId={detail.id}
               messages={messages}
+              events={events}
               hasMore={hasMore}
               nextCursor={nextCursor}
             />
@@ -293,8 +301,12 @@ export default async function TicketDetailPage({
     }
 
     let page: ThreadPage<PublicMessage>;
+    let events: TicketHistoryEvent[];
     try {
-      page = await listPublicMessages(claims, organization.id, detail.id);
+      [page, events] = await Promise.all([
+        listPublicMessages(claims, organization.id, detail.id),
+        listTicketEvents(claims, organization.id, detail.id),
+      ]);
     } catch {
       return <RequestDetailFailure retryHref={customerRetryHref} />;
     }
@@ -305,6 +317,7 @@ export default async function TicketDetailPage({
         organizationName={organization.name}
         detail={detail}
         messages={page.messages}
+        events={events}
         hasMore={page.hasMore}
         nextCursor={page.nextCursor}
         initialIdempotencyKey={replyIdempotencyKey}
@@ -329,8 +342,12 @@ export default async function TicketDetailPage({
   }
 
   let page: ThreadPage<ThreadMessage>;
+  let events: TicketHistoryEvent[];
   try {
-    page = await listThreadMessages(claims, organization.id, detail.id);
+    [page, events] = await Promise.all([
+      listThreadMessages(claims, organization.id, detail.id),
+      listTicketEvents(claims, organization.id, detail.id),
+    ]);
   } catch {
     return <StaffTicketFailure retryHref={retryHref} />;
   }
@@ -351,6 +368,7 @@ export default async function TicketDetailPage({
       organizationSlug={organization.slug}
       detail={detail}
       messages={messages}
+      events={events}
       hasMore={page.hasMore}
       nextCursor={page.nextCursor}
       backHref={queueBackHref(organization.slug, from)}

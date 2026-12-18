@@ -29,8 +29,8 @@ type SidebarNavProps = {
   // Two instances can render at once (desktop rail and phone sheet), so the
   // described-by ids must be unique per instance.
   idPrefix: string;
-  // Owners and admins see the live Settings and Invitations entries; all active
-  // staff see the live Members entry.
+  // Owners and admins see the live Settings, Invitations and Audit log
+  // entries; all active staff see the live Members entry.
   canManageOrganization: boolean;
   // "drawer" is the phone navigation: the frame's 16px inset and the account
   // row in the foot. "rail" is the desktop 200px rail.
@@ -109,6 +109,7 @@ export function SidebarNav({
   const queueHref = `/o/${organizationSlug}/tickets`;
   const membersHref = `/o/${organizationSlug}/members`;
   const invitationsHref = `/o/${organizationSlug}/invitations`;
+  const auditHref = `/o/${organizationSlug}/audit`;
   const settingsHref = `/o/${organizationSlug}/settings`;
 
   const workspace: NavEntry[] = [
@@ -148,7 +149,9 @@ export function SidebarNav({
       key: "audit",
       label: "Audit log",
       icon: ScrollText,
-      disabledReason: "The audit log arrives in a later release.",
+      ...(canManageOrganization
+        ? { href: auditHref }
+        : { disabledReason: "Only owners and admins can read the audit log." }),
     },
   ];
 
