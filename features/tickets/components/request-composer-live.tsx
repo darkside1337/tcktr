@@ -9,6 +9,11 @@ import {
 } from "react";
 import { InlineNotice } from "../../../components/shared/inline-notice";
 import { buttonVariants } from "../../../components/ui/button";
+import {
+  clearDraft,
+  readDraft,
+  writeDraft,
+} from "../../../lib/drafts/session-drafts";
 import { AttachmentHiddenInputs } from "../../attachments/components/attachment-hidden-inputs";
 import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
 import { useAttachmentUploads } from "../../attachments/components/use-attachment-uploads";
@@ -33,6 +38,7 @@ function signInHrefForCurrentUrl(): string {
 type RequestComposerLiveProps = {
   orgSlug: string;
   ticketId: string;
+  viewerId: string;
   version: number;
   reviewHref: string;
   initialIdempotencyKey: string;
@@ -116,6 +122,7 @@ function requestNotices({
 export function RequestComposerLive({
   orgSlug,
   ticketId,
+  viewerId,
   version,
   reviewHref,
   initialIdempotencyKey,
@@ -132,11 +139,27 @@ export function RequestComposerLive({
   const formRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const handledState = useRef<ReplyActionState | null>(null);
+  const expiredSaved = useRef(false);
 
   const uploads = useAttachmentUploads({
     orgSlug,
     onAnnounce: setAttachmentAnnouncement,
   });
+
+  // Restore a draft saved before the sign-in round trip after mount, so the
+  // server render never touches storage and typed state wins over an old copy.
+  useEffect(() => {
+    const restore = () => {
+      const saved = readDraft({
+        viewerId,
+        orgSlug,
+        ticketId,
+        visibility: "public",
+      });
+      setDraft((current) => current || saved?.body || "");
+    };
+    restore();
+  }, [viewerId, orgSlug, ticketId]);
 
   const conflict = isConflictState(state);
   const held = conflict || uploads.uploading;
@@ -153,12 +176,18 @@ export function RequestComposerLive({
     uploads.clearLocal();
     setAttachmentAnnouncement("");
     setDraft("");
+    clearDraft({
+      viewerId,
+      orgSlug,
+      ticketId,
+      visibility: "public",
+    });
     setIdempotencyKey(crypto.randomUUID());
     const entries = document.querySelectorAll<HTMLElement>(
       "[data-message-entry]",
     );
     entries[entries.length - 1]?.focus();
-  }, [state, uploads]);
+  }, [state, uploads, viewerId, orgSlug, ticketId]);
 
   // The conflict's only exit is a full reload, so focus lands on that link.
   useEffect(() => {
@@ -193,6 +222,20 @@ export function RequestComposerLive({
     setExpiredSeen(expired);
     setSavedAt(expired ? new Date().toISOString() : null);
   }
+
+  // The saved-reply card shows the submitted values, not the draft state, so
+  // persist exactly what it shows at the unauthenticated transition.
+  useEffect(() => {
+    if (!isExpiredState(state) || expiredSaved.current) {
+      return;
+    }
+    expiredSaved.current = true;
+    writeDraft(
+      { viewerId, orgSlug, ticketId, visibility: "public" },
+      state.values.body,
+      savedAt ?? undefined,
+    );
+  }, [state, savedAt, viewerId, orgSlug, ticketId]);
 
   return (
     <div data-request-composer-live>
@@ -233,7 +276,13 @@ export function RequestComposerLive({
             onRetryAttachment={(key) => {
               void uploads.retry(key);
             }}
-            onDraftChange={setDraft}
+            onDraftChange={(value) => {
+              setDraft(value);
+              writeDraft(
+                { viewerId, orgSlug, ticketId, visibility: "public" },
+                value,
+              );
+            }}
             onKeyDown={handleKeyDown}
             textareaRef={textareaRef}
             notice={requestNotices({

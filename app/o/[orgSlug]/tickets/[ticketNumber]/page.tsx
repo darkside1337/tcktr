@@ -69,6 +69,7 @@ function CustomerTicketDetail({
   nextCursor,
   initialIdempotencyKey,
   reviewHref,
+  viewerId,
 }: {
   organizationSlug: string;
   organizationName: string;
@@ -79,6 +80,7 @@ function CustomerTicketDetail({
   nextCursor: string | null;
   initialIdempotencyKey: string;
   reviewHref: string;
+  viewerId: string;
 }) {
   // Bounded-height column, scoped to this route so the shared shell keeps
   // its page scroll for every other screen. Both shells use a fixed
@@ -127,6 +129,7 @@ function CustomerTicketDetail({
             <RequestComposerLive
               orgSlug={organizationSlug}
               ticketId={detail.id}
+              viewerId={viewerId}
               version={detail.version}
               reviewHref={reviewHref}
               initialIdempotencyKey={initialIdempotencyKey}
@@ -149,6 +152,7 @@ function StaffTicketDetailView({
   initialIdempotencyKeys,
   reviewHref,
   assignment,
+  viewerId,
 }: {
   organizationSlug: string;
   detail: StaffTicketDetail;
@@ -160,6 +164,7 @@ function StaffTicketDetailView({
   initialIdempotencyKeys: Record<ReplyVisibility, string>;
   reviewHref: string;
   assignment: AssignmentProps;
+  viewerId: string;
 }) {
   // The rail and sheet Attachments sections list available attachments from
   // the loaded thread pages in thread order; older pages add their attachments
@@ -237,6 +242,7 @@ function StaffTicketDetailView({
               <ReplyComposerLive
                 orgSlug={organizationSlug}
                 ticketId={detail.id}
+                viewerId={viewerId}
                 version={detail.version}
                 reviewHref={reviewHref}
                 initialIdempotencyKeys={initialIdempotencyKeys}
@@ -323,6 +329,7 @@ export default async function TicketDetailPage({
         nextCursor={page.nextCursor}
         initialIdempotencyKey={replyIdempotencyKeys.public}
         reviewHref={customerRetryHref}
+        viewerId={claims.sub}
       />
     );
   }
@@ -375,6 +382,7 @@ export default async function TicketDetailPage({
       backHref={queueBackHref(organization.slug, from)}
       initialIdempotencyKeys={replyIdempotencyKeys}
       reviewHref={retryHref}
+      viewerId={claims.sub}
       assignment={{
         orgSlug: organization.slug,
         assignableStaff,

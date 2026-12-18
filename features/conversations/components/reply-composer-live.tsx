@@ -10,6 +10,11 @@ import {
 } from "react";
 import { InlineNotice } from "../../../components/shared/inline-notice";
 import { buttonVariants } from "../../../components/ui/button";
+import {
+  clearDraft,
+  readDraft,
+  writeDraft,
+} from "../../../lib/drafts/session-drafts";
 import { AttachmentHiddenInputs } from "../../attachments/components/attachment-hidden-inputs";
 import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
 import {
@@ -35,6 +40,7 @@ function signInHrefForCurrentUrl(): string {
 type ReplyComposerLiveProps = {
   orgSlug: string;
   ticketId: string;
+  viewerId: string;
   version: number;
   reviewHref: string;
   initialIdempotencyKeys: Record<ReplyVisibility, string>;
@@ -113,6 +119,7 @@ function replyNotices({
 export function ReplyComposerLive({
   orgSlug,
   ticketId,
+  viewerId,
   version,
   reviewHref,
   initialIdempotencyKeys,
@@ -136,6 +143,7 @@ export function ReplyComposerLive({
   const internalRef = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const handledState = useRef<ReplyActionState | null>(null);
+  const expiredSaved = useRef(false);
 
   const publicUploads = useAttachmentUploads({
     orgSlug,
@@ -156,6 +164,33 @@ export function ReplyComposerLive({
   const attachmentSessionExpired =
     publicUploads.sessionExpired || internalUploads.sessionExpired;
 
+  // Restore drafts saved before the sign-in round trip. This runs after mount,
+  // so the server render and first paint never touch storage, and the existing
+  // panel state wins over an older saved copy.
+  useEffect(() => {
+    const restore = () => {
+      const saved = {
+        public: readDraft({
+          viewerId,
+          orgSlug,
+          ticketId,
+          visibility: "public",
+        }),
+        internal: readDraft({
+          viewerId,
+          orgSlug,
+          ticketId,
+          visibility: "internal",
+        }),
+      };
+      setDrafts((current) => ({
+        public: current.public || saved.public?.body || "",
+        internal: current.internal || saved.internal?.body || "",
+      }));
+    };
+    restore();
+  }, [viewerId, orgSlug, ticketId]);
+
   const conflict = isConflictState(state);
   const held = conflict || activePanelUploading;
 
@@ -172,6 +207,12 @@ export function ReplyComposerLive({
     sentUploads.clearLocal();
     setAttachmentAnnouncement("");
     setDrafts((current) => ({ ...current, [state.visibility]: "" }));
+    clearDraft({
+      viewerId,
+      orgSlug,
+      ticketId,
+      visibility: state.visibility,
+    });
     setIdempotencyKeys((current) => ({
       ...current,
       [state.visibility]: crypto.randomUUID(),
@@ -180,7 +221,7 @@ export function ReplyComposerLive({
       "[data-message-entry]",
     );
     entries[entries.length - 1]?.focus();
-  }, [state, uploadsByVisibility]);
+  }, [state, uploadsByVisibility, viewerId, orgSlug, ticketId]);
 
   // The conflict's only exit is a full reload, so focus lands on that link.
   useEffect(() => {
@@ -203,6 +244,7 @@ export function ReplyComposerLive({
 
   function handleDraftChange(visibility: ReplyVisibility, value: string) {
     setDrafts((current) => ({ ...current, [visibility]: value }));
+    writeDraft({ viewerId, orgSlug, ticketId, visibility }, value);
   }
 
   // Enter sends the active panel's draft through the same form as the button;
@@ -228,6 +270,25 @@ export function ReplyComposerLive({
     setExpiredSeen(expired);
     setSavedAt(expired ? new Date().toISOString() : null);
   }
+
+  // The saved-reply card shows the submitted values, not the panel state, so
+  // persist exactly what it shows at the unauthenticated transition.
+  useEffect(() => {
+    if (!isExpiredState(state) || expiredSaved.current) {
+      return;
+    }
+    expiredSaved.current = true;
+    writeDraft(
+      {
+        viewerId,
+        orgSlug,
+        ticketId,
+        visibility: state.values.visibility,
+      },
+      state.values.body,
+      savedAt ?? undefined,
+    );
+  }, [state, savedAt, viewerId, orgSlug, ticketId]);
 
   return (
     <div data-reply-composer-live>

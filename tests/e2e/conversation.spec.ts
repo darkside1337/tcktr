@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { DRAFT_STORAGE_PREFIX } from "../../lib/drafts/session-drafts";
 import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
 import { expect, test, type E2eUser, type Run } from "../support/run";
@@ -16,6 +17,16 @@ const CLOSED_SUBJECT = "Old request";
 function politeStatus(scope: Page | Locator) {
   return scope.locator(
     '[role="status"][aria-live="polite"]:not([data-notification-live]):not([data-thread-status])',
+  );
+}
+
+// Reads the persisted composer drafts by key only: the value is another
+// user's reply body and the test never needs it.
+function draftKeys(page: Page): Promise<string[]> {
+  return page.evaluate(
+    (prefix) =>
+      Object.keys(sessionStorage).filter((key) => key.startsWith(prefix)),
+    `${DRAFT_STORAGE_PREFIX}:`,
   );
 }
 
@@ -331,6 +342,114 @@ test.describe("S-05 conversation journey", () => {
       page.getByRole("link", { name: "Go to the queue" }),
     ).toHaveAttribute("href", `/o/${orgSlug}/tickets`);
     await expectNoBlockingAxe(page);
+  });
+
+  test("a customer saved reply survives the sign-in round trip and clears after sending", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+
+    const draft = "Customer draft kept across sign-in.";
+    await page.locator("#reply-body").fill(draft);
+    await page.context().clearCookies();
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(
+      page.getByRole("heading", { level: 3, name: "Saved reply" }),
+    ).toBeVisible();
+
+    await run.signIn(request, page.context(), customer);
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await expect(page.locator("#reply-body")).toHaveValue(draft);
+
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(politeStatus(page)).toHaveText("Reply sent");
+    await expect(
+      page.locator("[data-message-entry]", { hasText: draft }),
+    ).toHaveCount(1);
+    expect(await draftKeys(page)).toEqual([]);
+  });
+
+  test("a staff internal-note draft survives the sign-in round trip and clears after sending", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), agent);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+
+    await page.getByRole("tab", { name: "Internal note" }).click();
+    const draft = "Internal draft kept across sign-in.";
+    await page.locator("#reply-body-internal").fill(draft);
+    await page.context().clearCookies();
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(
+      page.getByRole("heading", { level: 3, name: "Saved reply" }),
+    ).toBeVisible();
+
+    await run.signIn(request, page.context(), agent);
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await page.getByRole("tab", { name: "Internal note" }).click();
+    await expect(page.locator("#reply-body-internal")).toHaveValue(draft);
+
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(
+      politeStatus(page.locator("[data-reply-composer-live]")),
+    ).toHaveText("Internal note added");
+    await expect(
+      page.locator('[data-message-entry][data-visibility="internal"]', {
+        hasText: draft,
+      }),
+    ).toHaveCount(1);
+    expect(await draftKeys(page)).toEqual([]);
+  });
+
+  test("a saved draft is scoped to its viewer and never restored for another user", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), agent);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+
+    const draft = "Agent-only draft.";
+    await page.locator("#reply-body-public").fill(draft);
+    const agentKeys = await draftKeys(page);
+    expect(agentKeys).toHaveLength(1);
+    expect(agentKeys[0]).toContain(agent.id);
+
+    // A different staff user on the same browser and ticket: the key is
+    // viewer-scoped, so the composer is empty and the first draft is untouched.
+    await run.signIn(request, page.context(), owner);
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await expect(page.locator("#reply-body-public")).toHaveValue("");
+    expect(await draftKeys(page)).toEqual(agentKeys);
+  });
+
+  test("signing out clears saved drafts before the next user signs in", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), agent);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+
+    await page
+      .locator("#reply-body-public")
+      .fill("Draft that must not outlive sign-out.");
+    expect(await draftKeys(page)).toHaveLength(1);
+
+    await page.getByRole("button", { name: /Account menu for/ }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await page.waitForURL("**/login");
+
+    expect(await draftKeys(page)).toEqual([]);
+
+    await run.signIn(request, page.context(), owner);
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await expect(page.locator("#reply-body-public")).toHaveValue("");
   });
 
   test("a resolved reply warns, reopens and announces; closed has no composer", async ({

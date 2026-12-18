@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { clearAllDrafts } from "../drafts/session-drafts";
 import { createBrowserSupabaseClient } from "./browser";
 
 export function useSignOut() {
@@ -38,7 +39,9 @@ export function useSignOut() {
     }
 
     // Full navigation drops the client router cache; replacing the entry
-    // keeps Back from returning to the signed-in page.
+    // keeps Back from returning to the signed-in page. Drafts are cleared only
+    // once the session is confirmed gone, so a failed sign-out keeps them.
+    clearAllDrafts();
     window.location.replace("/login");
   }
 
