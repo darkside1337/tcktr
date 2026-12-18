@@ -10,8 +10,16 @@ vi.mock("@supabase/supabase-js", () => ({
 
 import { createStorageAdmin } from "../index";
 
+type ListResult = {
+  data: Array<{ id: string | null; name: string }>;
+  error: null;
+};
+
 function mockClient() {
-  const list = vi.fn(async () => ({ data: [], error: null }));
+  const list = vi.fn(async (): Promise<ListResult> => ({
+    data: [],
+    error: null,
+  }));
   const remove = vi.fn(async () => ({ data: [], error: null }));
   mocks.createClient.mockReturnValue({
     storage: {
