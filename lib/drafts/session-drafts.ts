@@ -4,6 +4,7 @@
 // organisation, ticket and visibility.
 
 export const DRAFT_STORAGE_PREFIX = "tcktr:draft:v1";
+export const PENDING_STORAGE_PREFIX = "tcktr:pending:v1";
 
 const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -21,9 +22,28 @@ export type SavedDraft = {
   savedAt: string;
 };
 
+// A send whose response may have been lost. `key` is the idempotency key the
+// server saw and `bodyHash` identifies the exact normalised body sent with it,
+// so a restored draft can reuse the key only when the body still matches.
+export type PendingSend = {
+  key: string;
+  bodyHash: string;
+  savedAt: string;
+};
+
 function draftKey(scope: DraftScope): string {
   return [
     DRAFT_STORAGE_PREFIX,
+    encodeURIComponent(scope.viewerId),
+    encodeURIComponent(scope.orgSlug),
+    encodeURIComponent(scope.ticketId),
+    scope.visibility,
+  ].join(":");
+}
+
+function pendingKey(scope: DraftScope): string {
+  return [
+    PENDING_STORAGE_PREFIX,
     encodeURIComponent(scope.viewerId),
     encodeURIComponent(scope.orgSlug),
     encodeURIComponent(scope.ticketId),
@@ -127,6 +147,114 @@ export function clearDraft(scope: DraftScope): void {
   }
 }
 
+// FNV-1a over code points, trimmed first: the server action receives
+// z.string().trim(), so a draft that differs only in surrounding whitespace is
+// the same payload and must keep the same idempotency key. Synchronous on
+// purpose: it runs inside submit and change handlers, and this is only an
+// equality check, never a security boundary.
+export function hashBody(body: string): string {
+  let hash = 0xcbf29ce484222325n;
+  const prime = 0x100000001b3n;
+  const mask = 0xffffffffffffffffn;
+  for (const character of body.trim()) {
+    hash ^= BigInt(character.codePointAt(0) ?? 0);
+    hash = (hash * prime) & mask;
+  }
+  return hash.toString(16).padStart(16, "0");
+}
+
+function parsePending(raw: string): PendingSend | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const { key, bodyHash, savedAt } = value as {
+    key?: unknown;
+    bodyHash?: unknown;
+    savedAt?: unknown;
+  };
+  if (typeof key !== "string" || key.length === 0) {
+    return null;
+  }
+  if (typeof bodyHash !== "string" || bodyHash.length === 0) {
+    return null;
+  }
+  if (typeof savedAt !== "string" || !Number.isFinite(Date.parse(savedAt))) {
+    return null;
+  }
+  return { key, bodyHash, savedAt };
+}
+
+export function readPendingSend(scope: DraftScope): PendingSend | null {
+  const storage = sessionStorageOrNull();
+  if (!storage) {
+    return null;
+  }
+
+  const key = pendingKey(scope);
+  let raw: string | null;
+  try {
+    raw = storage.getItem(key);
+  } catch {
+    return null;
+  }
+  if (raw === null) {
+    return null;
+  }
+
+  const pending = parsePending(raw);
+  if (!pending || Date.now() - Date.parse(pending.savedAt) > DRAFT_TTL_MS) {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // A failing remove must not break the composer either.
+    }
+    return null;
+  }
+  return pending;
+}
+
+export function writePendingSend(
+  scope: DraftScope,
+  pending: { key: string; bodyHash: string },
+  savedAt: string = new Date().toISOString(),
+): void {
+  const storage = sessionStorageOrNull();
+  if (!storage) {
+    return;
+  }
+  try {
+    storage.setItem(
+      pendingKey(scope),
+      JSON.stringify({
+        key: pending.key,
+        bodyHash: pending.bodyHash,
+        savedAt,
+      }),
+    );
+  } catch {
+    // Storage can be full or disabled; losing the record only costs a
+    // duplicate on retry, never the send itself.
+  }
+}
+
+export function clearPendingSend(scope: DraftScope): void {
+  const storage = sessionStorageOrNull();
+  if (!storage) {
+    return;
+  }
+  try {
+    storage.removeItem(pendingKey(scope));
+  } catch {
+    // Nothing to recover: the next read simply finds no usable record.
+  }
+}
+
 export function clearAllDrafts(): void {
   const storage = sessionStorageOrNull();
   if (!storage) {
@@ -136,7 +264,10 @@ export function clearAllDrafts(): void {
     const keys: string[] = [];
     for (let index = 0; index < storage.length; index += 1) {
       const key = storage.key(index);
-      if (key?.startsWith(`${DRAFT_STORAGE_PREFIX}:`)) {
+      if (
+        key?.startsWith(`${DRAFT_STORAGE_PREFIX}:`) ||
+        key?.startsWith(`${PENDING_STORAGE_PREFIX}:`)
+      ) {
         keys.push(key);
       }
     }

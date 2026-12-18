@@ -11,8 +11,12 @@ import { InlineNotice } from "../../../components/shared/inline-notice";
 import { buttonVariants } from "../../../components/ui/button";
 import {
   clearDraft,
+  clearPendingSend,
+  hashBody,
   readDraft,
+  readPendingSend,
   writeDraft,
+  writePendingSend,
 } from "../../../lib/drafts/session-drafts";
 import { AttachmentHiddenInputs } from "../../attachments/components/attachment-hidden-inputs";
 import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
@@ -23,6 +27,7 @@ import {
 } from "../../conversations/actions";
 import { submitsOnEnter } from "../../conversations/components/enter-to-send";
 import { ReplyComposerExpired } from "../../conversations/components/reply-composer-saved";
+import { REPLY_BODY_MAX } from "../../conversations/schemas";
 import { RequestComposer } from "./request-composer";
 
 const INITIAL_STATE: ReplyActionState = { status: "idle" };
@@ -140,6 +145,11 @@ export function RequestComposerLive({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const handledState = useRef<ReplyActionState | null>(null);
   const expiredSaved = useRef(false);
+  const draftRef = useRef(draft);
+
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
 
   const uploads = useAttachmentUploads({
     orgSlug,
@@ -148,17 +158,31 @@ export function RequestComposerLive({
 
   // Restore a draft saved before the sign-in round trip after mount, so the
   // server render never touches storage and typed state wins over an old copy.
+  // A pending send keeps its key only while the restored body still hashes to
+  // what was sent; a changed body gets a fresh key.
   useEffect(() => {
-    const restore = () => {
-      const saved = readDraft({
-        viewerId,
-        orgSlug,
-        ticketId,
-        visibility: "public",
-      });
-      setDraft((current) => current || saved?.body || "");
+    const scope = {
+      viewerId,
+      orgSlug,
+      ticketId,
+      visibility: "public" as const,
     };
-    restore();
+    const saved = readDraft(scope);
+    const restored = draftRef.current || saved?.body || "";
+    let keyOverride: string | undefined;
+    const pending = readPendingSend(scope);
+    if (pending) {
+      if (pending.bodyHash === hashBody(restored)) {
+        keyOverride = pending.key;
+      } else {
+        clearPendingSend(scope);
+        keyOverride = crypto.randomUUID();
+      }
+    }
+    setDraft(restored);
+    if (keyOverride) {
+      setIdempotencyKey(keyOverride);
+    }
   }, [viewerId, orgSlug, ticketId]);
 
   const conflict = isConflictState(state);
@@ -177,6 +201,12 @@ export function RequestComposerLive({
     setAttachmentAnnouncement("");
     setDraft("");
     clearDraft({
+      viewerId,
+      orgSlug,
+      ticketId,
+      visibility: "public",
+    });
+    clearPendingSend({
       viewerId,
       orgSlug,
       ticketId,
@@ -213,6 +243,36 @@ export function RequestComposerLive({
     formRef.current?.requestSubmit();
   }
 
+  function handleDraftChange(value: string) {
+    setDraft(value);
+    const scope = {
+      viewerId,
+      orgSlug,
+      ticketId,
+      visibility: "public" as const,
+    };
+    writeDraft(scope, value);
+    const pending = readPendingSend(scope);
+    if (pending && pending.bodyHash !== hashBody(value)) {
+      clearPendingSend(scope);
+      setIdempotencyKey(crypto.randomUUID());
+    }
+  }
+
+  // Record what is about to be sent before the response can be lost. No
+  // preventDefault: React's form action still runs. An empty or over-long body
+  // fails validation on the server, so it creates no pending record.
+  function handleSubmit() {
+    const trimmed = draft.trim();
+    if (trimmed.length === 0 || trimmed.length > REPLY_BODY_MAX) {
+      return;
+    }
+    writePendingSend(
+      { viewerId, orgSlug, ticketId, visibility: "public" },
+      { key: idempotencyKey, bodyHash: hashBody(draft) },
+    );
+  }
+
   const expired = isExpiredState(state);
 
   // Capture the save time at the unauthenticated transition (adjusted
@@ -242,7 +302,7 @@ export function RequestComposerLive({
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      <form action={formAction} ref={formRef}>
+      <form action={formAction} ref={formRef} onSubmit={handleSubmit}>
         <input type="hidden" name="orgSlug" value={orgSlug} />
         <input type="hidden" name="ticketId" value={ticketId} />
         <input type="hidden" name="version" value={version} />
@@ -276,13 +336,7 @@ export function RequestComposerLive({
             onRetryAttachment={(key) => {
               void uploads.retry(key);
             }}
-            onDraftChange={(value) => {
-              setDraft(value);
-              writeDraft(
-                { viewerId, orgSlug, ticketId, visibility: "public" },
-                value,
-              );
-            }}
+            onDraftChange={handleDraftChange}
             onKeyDown={handleKeyDown}
             textareaRef={textareaRef}
             notice={requestNotices({

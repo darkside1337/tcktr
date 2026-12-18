@@ -12,8 +12,12 @@ import { InlineNotice } from "../../../components/shared/inline-notice";
 import { buttonVariants } from "../../../components/ui/button";
 import {
   clearDraft,
+  clearPendingSend,
+  hashBody,
   readDraft,
+  readPendingSend,
   writeDraft,
+  writePendingSend,
 } from "../../../lib/drafts/session-drafts";
 import { AttachmentHiddenInputs } from "../../attachments/components/attachment-hidden-inputs";
 import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
@@ -22,7 +26,7 @@ import {
   type AttachmentUploads,
 } from "../../attachments/components/use-attachment-uploads";
 import { replyAction, type ReplyActionState } from "../actions";
-import type { ReplyVisibility } from "../schemas";
+import { REPLY_BODY_MAX, type ReplyVisibility } from "../schemas";
 import { submitsOnEnter } from "./enter-to-send";
 import { ReplyComposer } from "./reply-composer";
 import { ReplyComposerExpired } from "./reply-composer-saved";
@@ -144,6 +148,11 @@ export function ReplyComposerLive({
   const formRef = useRef<HTMLFormElement>(null);
   const handledState = useRef<ReplyActionState | null>(null);
   const expiredSaved = useRef(false);
+  const draftsRef = useRef(drafts);
+
+  useEffect(() => {
+    draftsRef.current = drafts;
+  }, [drafts]);
 
   const publicUploads = useAttachmentUploads({
     orgSlug,
@@ -166,29 +175,41 @@ export function ReplyComposerLive({
 
   // Restore drafts saved before the sign-in round trip. This runs after mount,
   // so the server render and first paint never touch storage, and the existing
-  // panel state wins over an older saved copy.
+  // panel state wins over an older saved copy. A pending send keeps its key
+  // only while the restored body still hashes to what was sent: the server
+  // replays any body on the same key, so a changed body needs a fresh one.
   useEffect(() => {
-    const restore = () => {
-      const saved = {
-        public: readDraft({
-          viewerId,
-          orgSlug,
-          ticketId,
-          visibility: "public",
-        }),
-        internal: readDraft({
-          viewerId,
-          orgSlug,
-          ticketId,
-          visibility: "internal",
-        }),
-      };
-      setDrafts((current) => ({
-        public: current.public || saved.public?.body || "",
-        internal: current.internal || saved.internal?.body || "",
-      }));
+    const scopeFor = (visibility: ReplyVisibility) => ({
+      viewerId,
+      orgSlug,
+      ticketId,
+      visibility,
+    });
+    const saved = {
+      public: readDraft(scopeFor("public")),
+      internal: readDraft(scopeFor("internal")),
     };
-    restore();
+    const current = draftsRef.current;
+    const restored: Record<ReplyVisibility, string> = {
+      public: current.public || saved.public?.body || "",
+      internal: current.internal || saved.internal?.body || "",
+    };
+    const keyOverrides: Partial<Record<ReplyVisibility, string>> = {};
+    for (const visibility of ["public", "internal"] as const) {
+      const scope = scopeFor(visibility);
+      const pending = readPendingSend(scope);
+      if (!pending) {
+        continue;
+      }
+      if (pending.bodyHash === hashBody(restored[visibility])) {
+        keyOverrides[visibility] = pending.key;
+      } else {
+        clearPendingSend(scope);
+        keyOverrides[visibility] = crypto.randomUUID();
+      }
+    }
+    setDrafts(restored);
+    setIdempotencyKeys((keys) => ({ ...keys, ...keyOverrides }));
   }, [viewerId, orgSlug, ticketId]);
 
   const conflict = isConflictState(state);
@@ -208,6 +229,12 @@ export function ReplyComposerLive({
     setAttachmentAnnouncement("");
     setDrafts((current) => ({ ...current, [state.visibility]: "" }));
     clearDraft({
+      viewerId,
+      orgSlug,
+      ticketId,
+      visibility: state.visibility,
+    });
+    clearPendingSend({
       viewerId,
       orgSlug,
       ticketId,
@@ -244,7 +271,31 @@ export function ReplyComposerLive({
 
   function handleDraftChange(visibility: ReplyVisibility, value: string) {
     setDrafts((current) => ({ ...current, [visibility]: value }));
-    writeDraft({ viewerId, orgSlug, ticketId, visibility }, value);
+    const scope = { viewerId, orgSlug, ticketId, visibility };
+    writeDraft(scope, value);
+    const pending = readPendingSend(scope);
+    if (pending && pending.bodyHash !== hashBody(value)) {
+      clearPendingSend(scope);
+      setIdempotencyKeys((current) => ({
+        ...current,
+        [visibility]: crypto.randomUUID(),
+      }));
+    }
+  }
+
+  // Record what is about to be sent before the response can be lost. No
+  // preventDefault: React's form action still runs. An empty or over-long body
+  // fails validation on the server, so it creates no pending record.
+  function handleSubmit() {
+    const body = drafts[active];
+    const trimmed = body.trim();
+    if (trimmed.length === 0 || trimmed.length > REPLY_BODY_MAX) {
+      return;
+    }
+    writePendingSend(
+      { viewerId, orgSlug, ticketId, visibility: active },
+      { key: idempotencyKeys[active], bodyHash: hashBody(body) },
+    );
   }
 
   // Enter sends the active panel's draft through the same form as the button;
@@ -295,7 +346,7 @@ export function ReplyComposerLive({
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      <form action={formAction} ref={formRef}>
+      <form action={formAction} ref={formRef} onSubmit={handleSubmit}>
         <input type="hidden" name="orgSlug" value={orgSlug} />
         <input type="hidden" name="ticketId" value={ticketId} />
         <input type="hidden" name="version" value={version} />

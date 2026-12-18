@@ -1,5 +1,8 @@
-import type { Locator, Page } from "@playwright/test";
-import { DRAFT_STORAGE_PREFIX } from "../../lib/drafts/session-drafts";
+import type { Locator, Page, Route } from "@playwright/test";
+import {
+  DRAFT_STORAGE_PREFIX,
+  PENDING_STORAGE_PREFIX,
+} from "../../lib/drafts/session-drafts";
 import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
 import { expect, test, type E2eUser, type Run } from "../support/run";
@@ -22,12 +25,51 @@ function politeStatus(scope: Page | Locator) {
 
 // Reads the persisted composer drafts by key only: the value is another
 // user's reply body and the test never needs it.
-function draftKeys(page: Page): Promise<string[]> {
+function storageKeys(page: Page, prefix: string): Promise<string[]> {
   return page.evaluate(
-    (prefix) =>
-      Object.keys(sessionStorage).filter((key) => key.startsWith(prefix)),
-    `${DRAFT_STORAGE_PREFIX}:`,
+    (startsWith) =>
+      Object.keys(sessionStorage).filter((key) => key.startsWith(startsWith)),
+    `${prefix}:`,
   );
+}
+
+function draftKeys(page: Page): Promise<string[]> {
+  return storageKeys(page, DRAFT_STORAGE_PREFIX);
+}
+
+function pendingKeys(page: Page): Promise<string[]> {
+  return storageKeys(page, PENDING_STORAGE_PREFIX);
+}
+
+// Forwards the reply POST so the server really commits, then answers 500:
+// the client loses the response while the message exists. Returns the
+// idempotency key read from the intercepted payload.
+async function loseReplyResponse(page: Page, ticketPath: string) {
+  let sentKey = "";
+  const pattern = `**${ticketPath}`;
+  const handler = async (route: Route) => {
+    const request = route.request();
+    if (request.method() !== "POST" || !request.headers()["next-action"]) {
+      await route.continue();
+      return;
+    }
+    const body = request.postData() ?? "";
+    sentKey =
+      /idempotencyKey[^\r\n]*[\s\S]{0,200}?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(
+        body,
+      )?.[1] ?? "";
+    await route.fetch();
+    await route.fulfill({
+      status: 500,
+      contentType: "text/plain",
+      body: "forced lost response",
+    });
+  };
+  await page.route(pattern, handler);
+  return {
+    sentKey: () => sentKey,
+    stop: () => page.unroute(pattern, handler),
+  };
 }
 
 const CONVERSATION = 'section[aria-label="Conversation"]';
@@ -298,6 +340,135 @@ test.describe("S-05 conversation journey", () => {
     await page.getByRole("button", { name: "Send reply" }).click();
     await expect(status).toHaveText("Reply sent");
     await expect(key).not.toHaveValue(initialKey);
+  });
+
+  test("a lost reply response keeps the pending key so the retry does not duplicate", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), agent);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const ticketPath = `/o/${orgSlug}/tickets/1`;
+    await page.goto(ticketPath);
+
+    const composer = page.locator("[data-reply-composer-live]");
+    const key = composer.locator('input[name="idempotencyKey"]');
+    const status = politeStatus(composer);
+    const entry = page.locator("[data-message-entry]", {
+      hasText: `Lost response ${run.id}`,
+    });
+    await page.locator("#reply-body-public").fill(`Lost response ${run.id}`);
+    const firstKey = await key.inputValue();
+
+    const lost = await loseReplyResponse(page, ticketPath);
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(page.getByText("Something went wrong")).toBeVisible();
+    expect(lost.sentKey()).toBe(firstKey);
+    await lost.stop();
+
+    // The server committed even though the client saw a failure.
+    await page.reload();
+    await expect(entry).toHaveCount(1);
+    // The restored draft carries the key it was sent with, not a fresh one.
+    await expect(page.locator("#reply-body-public")).toHaveValue(
+      `Lost response ${run.id}`,
+    );
+    await expect(key).toHaveValue(firstKey);
+    expect(await pendingKeys(page)).toHaveLength(1);
+
+    // The other visibility keeps its own key and empty draft.
+    await page.getByRole("tab", { name: "Internal note" }).click();
+    await expect(key).not.toHaveValue(firstKey);
+    await expect(page.locator("#reply-body-internal")).toHaveValue("");
+    await page.getByRole("tab", { name: "Reply", exact: true }).click();
+
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(status).toHaveText("Reply sent");
+    await expect(entry).toHaveCount(1);
+    expect(await draftKeys(page)).toEqual([]);
+    expect(await pendingKeys(page)).toEqual([]);
+  });
+
+  test("editing a restored draft after a lost response rotates the pending key", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), agent);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const ticketPath = `/o/${orgSlug}/tickets/1`;
+    await page.goto(ticketPath);
+
+    const composer = page.locator("[data-reply-composer-live]");
+    const key = composer.locator('input[name="idempotencyKey"]');
+    const status = politeStatus(composer);
+    const firstBody = `First body ${run.id}`;
+    const secondBody = `Edited body ${run.id}`;
+    await page.locator("#reply-body-public").fill(firstBody);
+    const firstKey = await key.inputValue();
+
+    const lost = await loseReplyResponse(page, ticketPath);
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(page.getByText("Something went wrong")).toBeVisible();
+    await lost.stop();
+
+    await page.reload();
+    await expect(key).toHaveValue(firstKey);
+
+    // A different normalised body can never reuse the old key: the server
+    // would replay the first message and silently drop this content.
+    await page.locator("#reply-body-public").fill(secondBody);
+    await expect(key).not.toHaveValue(firstKey);
+    expect(await pendingKeys(page)).toEqual([]);
+
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(status).toHaveText("Reply sent");
+    // Both messages exist: the trade-off of showing the new content.
+    await expect(
+      page.locator("[data-message-entry]", { hasText: firstBody }),
+    ).toHaveCount(1);
+    await expect(
+      page.locator("[data-message-entry]", { hasText: secondBody }),
+    ).toHaveCount(1);
+    expect(await draftKeys(page)).toEqual([]);
+    expect(await pendingKeys(page)).toEqual([]);
+  });
+
+  test("signing out clears a pending send and another viewer never restores it", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), agent);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const ticketPath = `/o/${orgSlug}/tickets/1`;
+    await page.goto(ticketPath);
+
+    const composer = page.locator("[data-reply-composer-live]");
+    const key = composer.locator('input[name="idempotencyKey"]');
+    const body = `Pending across sign-out ${run.id}`;
+    await page.locator("#reply-body-public").fill(body);
+    const firstKey = await key.inputValue();
+
+    const lost = await loseReplyResponse(page, ticketPath);
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(page.getByText("Something went wrong")).toBeVisible();
+    await lost.stop();
+
+    await page.reload();
+    await expect(key).toHaveValue(firstKey);
+    expect(await pendingKeys(page)).toHaveLength(1);
+
+    await page.getByRole("button", { name: /Account menu for/ }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await page.waitForURL("**/login");
+
+    expect(await draftKeys(page)).toEqual([]);
+    expect(await pendingKeys(page)).toEqual([]);
+
+    // Another account on the same browser sees no restored draft or key.
+    await run.signIn(request, page.context(), owner);
+    await page.goto(ticketPath);
+    await expect(page.locator("#reply-body-public")).toHaveValue("");
+    await expect(key).not.toHaveValue(firstKey);
   });
 
   test("a reply after the session is lost becomes a saved reply with both exits", async ({

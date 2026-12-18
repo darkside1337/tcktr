@@ -2,8 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearAllDrafts,
   clearDraft,
+  clearPendingSend,
+  hashBody,
   readDraft,
+  readPendingSend,
   writeDraft,
+  writePendingSend,
   type DraftScope,
 } from "../session-drafts";
 
@@ -198,5 +202,161 @@ describe("session drafts", () => {
     expect(
       [...Array(storage.length).keys()].map((i) => storage.key(i)),
     ).toEqual(["tcktr:other", "unrelated"]);
+  });
+});
+
+const PENDING = {
+  key: "11111111-1111-4111-8111-111111111111",
+  bodyHash: hashBody("Pending body"),
+};
+
+describe("pending sends", () => {
+  it("round-trips a pending send and separates every part of the scope", () => {
+    writePendingSend(scope(), PENDING);
+
+    expect(readPendingSend(scope())).toMatchObject(PENDING);
+    expect(readPendingSend(scope({ viewerId: "another-viewer" }))).toBeNull();
+    expect(readPendingSend(scope({ orgSlug: "other-org" }))).toBeNull();
+    expect(readPendingSend(scope({ ticketId: "another-ticket" }))).toBeNull();
+    expect(readPendingSend(scope({ visibility: "internal" }))).toBeNull();
+  });
+
+  it("returns null and deletes an expired pending send", () => {
+    const savedAt = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+    writePendingSend(scope(), PENDING, savedAt);
+
+    expect(readPendingSend(scope())).toBeNull();
+    expect(storage.length).toBe(0);
+  });
+
+  it("keeps a pending send inside the 24 hour window", () => {
+    const savedAt = new Date(Date.now() - 23 * 60 * 60 * 1000).toISOString();
+    writePendingSend(scope(), PENDING, savedAt);
+
+    expect(readPendingSend(scope())?.key).toBe(PENDING.key);
+  });
+
+  it("returns null for malformed JSON or an invalid shape", () => {
+    writePendingSend(scope(), PENDING);
+    const key = storage.key(0) ?? "";
+
+    storage.setItem(key, "not-json");
+    expect(readPendingSend(scope())).toBeNull();
+
+    storage.setItem(key, JSON.stringify({ bodyHash: PENDING.bodyHash }));
+    expect(readPendingSend(scope())).toBeNull();
+
+    storage.setItem(key, JSON.stringify({ key: PENDING.key }));
+    expect(readPendingSend(scope())).toBeNull();
+
+    storage.setItem(
+      key,
+      JSON.stringify({
+        ...PENDING,
+        key: "",
+        savedAt: new Date().toISOString(),
+      }),
+    );
+    expect(readPendingSend(scope())).toBeNull();
+
+    storage.setItem(key, JSON.stringify({ ...PENDING, savedAt: "not-a-date" }));
+    expect(readPendingSend(scope())).toBeNull();
+
+    storage.setItem(
+      key,
+      JSON.stringify({ ...PENDING, savedAt: new Date().toISOString() }),
+    );
+    expect(readPendingSend(scope())?.key).toBe(PENDING.key);
+  });
+
+  it("never throws when storage access throws", () => {
+    const throwing = {
+      get length(): number {
+        throw new Error("storage disabled");
+      },
+      getItem() {
+        throw new Error("storage disabled");
+      },
+      setItem() {
+        throw new Error("storage disabled");
+      },
+      removeItem() {
+        throw new Error("storage disabled");
+      },
+      key() {
+        throw new Error("storage disabled");
+      },
+      clear() {
+        throw new Error("storage disabled");
+      },
+    } as unknown as Storage;
+    vi.stubGlobal("window", { sessionStorage: throwing });
+
+    expect(readPendingSend(scope())).toBeNull();
+    expect(() => writePendingSend(scope(), PENDING)).not.toThrow();
+    expect(() => clearPendingSend(scope())).not.toThrow();
+  });
+
+  it("is a no-op during server rendering", () => {
+    vi.stubGlobal("window", undefined);
+
+    expect(readPendingSend(scope())).toBeNull();
+    expect(() => writePendingSend(scope(), PENDING)).not.toThrow();
+    expect(() => clearPendingSend(scope())).not.toThrow();
+  });
+
+  it("clears one pending send without touching its draft or the other visibility", () => {
+    writeDraft(scope({ visibility: "public" }), "Public draft");
+    writeDraft(scope({ visibility: "internal" }), "Internal draft");
+    writePendingSend(scope({ visibility: "public" }), PENDING);
+    writePendingSend(scope({ visibility: "internal" }), {
+      key: "22222222-2222-4222-8222-222222222222",
+      bodyHash: hashBody("Internal body"),
+    });
+
+    clearPendingSend(scope({ visibility: "public" }));
+
+    expect(readPendingSend(scope({ visibility: "public" }))).toBeNull();
+    expect(readPendingSend(scope({ visibility: "internal" }))?.key).toBe(
+      "22222222-2222-4222-8222-222222222222",
+    );
+    expect(readDraft(scope({ visibility: "public" }))?.body).toBe(
+      "Public draft",
+    );
+    expect(readDraft(scope({ visibility: "internal" }))?.body).toBe(
+      "Internal draft",
+    );
+  });
+
+  it("clears drafts and pending sends together but leaves unrelated keys", () => {
+    writeDraft(scope({ visibility: "public" }), "Public draft");
+    writePendingSend(scope({ visibility: "internal" }), PENDING);
+    storage.setItem("tcktr:other", "keep");
+    storage.setItem("unrelated", "keep");
+
+    clearAllDrafts();
+
+    expect(readDraft(scope({ visibility: "public" }))).toBeNull();
+    expect(readPendingSend(scope({ visibility: "internal" }))).toBeNull();
+    expect(storage.getItem("tcktr:other")).toBe("keep");
+    expect(storage.getItem("unrelated")).toBe("keep");
+  });
+});
+
+describe("hashBody", () => {
+  it("treats leading and trailing whitespace as the same body", () => {
+    expect(hashBody("  Hello world\n")).toBe(hashBody("Hello world"));
+    expect(hashBody("\tHello world  ")).toBe(hashBody("Hello world"));
+  });
+
+  it("differs when the content differs", () => {
+    expect(hashBody("Hello")).not.toBe(hashBody("Hello!"));
+    expect(hashBody("Hello world")).not.toBe(hashBody("Hello  world"));
+    expect(hashBody("abc")).not.toBe(hashBody("acb"));
+  });
+
+  it("is stable for code points outside the BMP", () => {
+    expect(hashBody("😀")).toBe(hashBody("😀"));
+    expect(hashBody("😀")).not.toBe(hashBody("😁"));
   });
 });
