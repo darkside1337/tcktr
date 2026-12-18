@@ -46,6 +46,8 @@ type AuditEntryRow = {
   actor_type: string;
   actor_display_name: string | null;
   actor_is_deleted: boolean | null;
+  target_display_name: string | null;
+  target_is_deleted: boolean | null;
   payload: unknown;
   created_at: Date | string;
 };
@@ -285,9 +287,16 @@ export async function listOrganizationAuditLog(
                  e.payload,
                  e.created_at,
                  p.display_name as actor_display_name,
-                 p.is_deleted as actor_is_deleted
+                 p.is_deleted as actor_is_deleted,
+                 tp.display_name as target_display_name,
+                 tp.is_deleted as target_is_deleted
             from public.audit_events e
             left join public.profiles p on p.id = e.actor_user_id
+            left join public.memberships m
+              on e.entity_type = 'membership'
+             and m.id = e.entity_id
+             and m.organization_id = e.organization_id
+            left join public.profiles tp on tp.id = m.user_id
            where ${where}
            order by e.created_at desc, e.id desc
            limit ${AUDIT_LOG_PAGE_SIZE} offset ${offset}`,
@@ -323,6 +332,10 @@ export async function listOrganizationAuditLog(
 
     const entries = rows.map((row): OrganizationAuditLogEntry => {
       const payload = payloadObject(row.payload);
+      const resolvedTargetName =
+        row.target_display_name === null && row.target_is_deleted === null
+          ? null
+          : resolvedProfileName(row.target_display_name, row.target_is_deleted);
       return {
         id: row.id,
         eventType: row.event_type,
@@ -331,7 +344,11 @@ export async function listOrganizationAuditLog(
             ? SYSTEM_ACTOR
             : resolvedProfileName(row.actor_display_name, row.actor_is_deleted),
         targetKind: auditLogTargetKind(row.event_type),
-        targetLabel: describeAuditLogTarget(row.event_type, payload),
+        targetLabel: describeAuditLogTarget(
+          row.event_type,
+          payload,
+          resolvedTargetName,
+        ),
         createdAt: iso(row.created_at),
       };
     });

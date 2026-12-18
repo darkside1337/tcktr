@@ -452,6 +452,50 @@ describe("describeAuditLogTarget", () => {
     ).toBe("Deleted User");
   });
 
+  it("prefers a resolved membership target name over the payload snapshot", () => {
+    expect(
+      describeAuditLogTarget(
+        "membership.removed",
+        { displayName: "Old Snapshot" },
+        "Ada Lovelace",
+      ),
+    ).toBe("Ada Lovelace");
+    expect(
+      describeAuditLogTarget(
+        "membership.removed",
+        { displayName: "Old Snapshot" },
+        "Deleted User",
+      ),
+    ).toBe("Deleted User");
+  });
+
+  it("falls back to the payload when no membership target resolves", () => {
+    expect(
+      describeAuditLogTarget(
+        "membership.suspended",
+        { displayName: "Old Snapshot" },
+        null,
+      ),
+    ).toBe("Old Snapshot");
+    expect(
+      describeAuditLogTarget(
+        "membership.suspended",
+        { email: "ada@example.test" },
+        undefined,
+      ),
+    ).toBe("ada@example.test");
+  });
+
+  it("keeps invitation labels payload-derived even with a resolved name", () => {
+    expect(
+      describeAuditLogTarget(
+        "invitation.created",
+        { email: "ada@example.test", role: "agent" },
+        "Ada Lovelace",
+      ),
+    ).toBe("ada@example.test · Agent");
+  });
+
   it("tolerates null, arrays and wrong types", () => {
     const malformed = [
       null,

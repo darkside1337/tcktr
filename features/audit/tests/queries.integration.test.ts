@@ -39,6 +39,10 @@ const ids = {
   ownerB: run.uuid(),
   customerOther: run.uuid(),
   ownerC: run.uuid(),
+  targetDeleted: run.uuid(),
+  targetActive: run.uuid(),
+  membershipDeleted: run.uuid(),
+  membershipActive: run.uuid(),
   orgA: run.uuid(),
   orgB: run.uuid(),
   orgC: run.uuid(),
@@ -65,9 +69,11 @@ const profileNames: Record<string, string> = {
   [ids.ownerB]: "Audit Owner B",
   [ids.customerOther]: "Audit Customer Other",
   [ids.ownerC]: "Audit Owner C",
+  [ids.targetDeleted]: "Deleted User",
+  [ids.targetActive]: "Audit Target Active",
 };
 
-const deletedProfiles = new Set([ids.deletedUser]);
+const deletedProfiles = new Set([ids.deletedUser, ids.targetDeleted]);
 const invisibleProfiles = new Set([ids.outsider]);
 
 function actorDisplayName(userId: string): string {
@@ -270,6 +276,7 @@ type LogSeed = {
   entityType: "membership" | "invitation";
   actorUserId: string | null;
   actorType?: "user" | "system";
+  entityId?: string;
   payload: unknown;
   createdAt: Date;
 };
@@ -336,6 +343,28 @@ const logSeeds: LogSeed[] = [
     actorUserId: ids.outsider,
     payload: { displayName: "Missing Actor" },
     createdAt: at(-6 * HOUR),
+  },
+  {
+    key: "resolvedDeletedMember",
+    id: run.uuid(),
+    organizationId: ids.orgA,
+    eventType: "membership.removed",
+    entityType: "membership",
+    entityId: ids.membershipDeleted,
+    actorUserId: ids.owner,
+    payload: { displayName: "Old Deleted Snapshot" },
+    createdAt: at(-7 * HOUR),
+  },
+  {
+    key: "resolvedActiveMember",
+    id: run.uuid(),
+    organizationId: ids.orgA,
+    eventType: "membership.role_changed",
+    entityType: "membership",
+    entityId: ids.membershipActive,
+    actorUserId: ids.admin,
+    payload: { displayName: "Stale Active Snapshot" },
+    createdAt: at(-9 * HOUR),
   },
   ...paginationSeeds,
   {
@@ -568,6 +597,18 @@ beforeAll(async () => {
       ids.multiAdmin,
       ids.ownerC,
       ids.orgC,
+    ],
+  );
+  await postgres.query(
+    `insert into public.memberships (id, organization_id, user_id, role, status) values
+       ($1, $3, $4, 'customer', 'deleted_user'),
+       ($2, $3, $5, 'customer', 'active')`,
+    [
+      ids.membershipDeleted,
+      ids.membershipActive,
+      ids.orgA,
+      ids.targetDeleted,
+      ids.targetActive,
     ],
   );
   await postgres.query(
@@ -1107,6 +1148,14 @@ describe("listOrganizationAuditLog", () => {
     expect(seed("missingActor")).toMatchObject({
       actorName: "Deleted User",
       targetLabel: "Missing Actor",
+    });
+    expect(seed("resolvedDeletedMember")).toMatchObject({
+      targetKind: "membership",
+      targetLabel: "Deleted User",
+    });
+    expect(seed("resolvedActiveMember")).toMatchObject({
+      targetKind: "membership",
+      targetLabel: "Audit Target Active",
     });
 
     const invite = await listOrganizationAuditLog(

@@ -237,6 +237,7 @@ function roleLabel(role: string | null): string | null {
 export function describeAuditLogTarget(
   eventType: string,
   payload: Record<string, unknown>,
+  resolvedTargetName?: string | null,
 ): string {
   const fields = payloadFields(payload);
 
@@ -246,6 +247,14 @@ export function describeAuditLogTarget(
     if (email && role) return `${email} · ${role}`;
     return email ?? role ?? "Invitation";
   }
+
+  // The live membership/profile name wins over the payload snapshot; a null
+  // resolution means the row is gone or unreadable, so the snapshot is all we have.
+  const resolved =
+    typeof resolvedTargetName === "string" && resolvedTargetName.trim() !== ""
+      ? resolvedTargetName
+      : null;
+  if (resolved) return resolved;
 
   return (
     stringField(fields, "displayName") ??
