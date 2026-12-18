@@ -177,6 +177,7 @@ const expectedIndexes = [
   "memberships_pkey",
   "memberships_user_id_idx",
   "message_attachments_organization_id_message_id_idx",
+  "message_attachments_pending_expiry_idx",
   "message_attachments_pkey",
   "message_attachments_reap_idx",
   "message_attachments_status_idx",

@@ -305,6 +305,9 @@ export const messageAttachments = pgTable(
     index("message_attachments_reap_idx")
       .on(t.reapAttempts, t.createdAt, t.id)
       .where(sql`${t.status} = 'expired'`),
+    index("message_attachments_pending_expiry_idx")
+      .on(t.createdAt, t.id)
+      .where(sql`${t.status} = 'pending'`),
     foreignKey({
       name: "message_attachments_organization_id_organizations_id_fkey",
       columns: [t.organizationId],
