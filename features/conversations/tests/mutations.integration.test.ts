@@ -10,7 +10,11 @@ import {
   expect,
   it,
 } from "vitest";
-import { getPool } from "../../../lib/db/client";
+import {
+  configureTestPool,
+  getPool,
+  resetTestPoolConfig,
+} from "../../../lib/db/client";
 import {
   withUserTransaction,
   type DbTransaction,
@@ -28,7 +32,10 @@ import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { listThreadMessages } from "../queries";
 import { createReply, insertReply } from "../mutations";
 import type { ReplyInput } from "../schemas";
-import { claimsFor } from "../../../tests/support/attachments";
+import {
+  claimsFor,
+  waitForApplicationLock,
+} from "../../../tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -39,6 +46,7 @@ if (!directDatabaseUrl) {
 }
 
 const run = createIntegrationRun("conversations-mutations");
+const APP_NAME = `conv-mutations-${run.id}`;
 const SEEDED_UPDATED_AT = "2026-12-01T11:00:00.000Z";
 
 let postgres: pg.Client;
@@ -269,11 +277,8 @@ async function clearRateLimitCounters(
   );
 }
 
-function delay(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
 beforeAll(async () => {
+  configureTestPool({ max: 1, applicationName: APP_NAME });
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
 });
@@ -287,10 +292,17 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
-  await clearRateLimitCounters(run.ownedIds().userIds);
-  await run.cleanup({ db: postgres });
-  await postgres?.end();
-  await getPool().end();
+  try {
+    await clearRateLimitCounters(run.ownedIds().userIds);
+    await run.cleanup({ db: postgres });
+  } finally {
+    await postgres?.end();
+    try {
+      await getPool().end();
+    } finally {
+      resetTestPoolConfig();
+    }
+  }
 });
 
 describe("createReply authorization and validation", () => {
@@ -871,22 +883,25 @@ describe("createReply concurrency and atomicity", () => {
         [workspace.openTicketId],
       );
 
+      let settled = false;
       const reply = createReply(
         claimsFor(workspace.customerAId),
         workspace.organizationId,
         workspace.openTicketId,
         replyInput({ body: "Racing reply" }),
       ).then(
-        (value) => ({ status: "resolved" as const, value }),
-        (error: unknown) => ({ status: "rejected" as const, error }),
+        (value) => {
+          settled = true;
+          return { status: "resolved" as const, value };
+        },
+        (error: unknown) => {
+          settled = true;
+          return { status: "rejected" as const, error };
+        },
       );
 
-      expect(
-        await Promise.race([
-          reply.then(() => false),
-          delay(300).then(() => true),
-        ]),
-      ).toBe(true);
+      await waitForApplicationLock(postgres, APP_NAME, () => settled);
+      expect(settled).toBe(false);
 
       await lock.query(
         "update public.tickets set status = 'closed' where id = $1",

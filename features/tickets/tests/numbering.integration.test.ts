@@ -1,10 +1,17 @@
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
+import {
+  configureTestPool,
+  getPool,
+  resetTestPoolConfig,
+} from "../../../lib/db/client";
 import { withUserTransaction } from "../../../lib/db/with-user-transaction";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { claimsFor } from "../../../tests/support/attachments";
+import {
+  claimsFor,
+  waitForApplicationLock,
+} from "../../../tests/support/attachments";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -16,6 +23,7 @@ if (!databaseUrl || !directDatabaseUrl) {
 }
 
 const run = createIntegrationRun("numbering");
+const APP_NAME = `numbering-${run.id}`;
 const INSERT_TICKET = `
   insert into public.tickets (organization_id, customer_user_id, subject, status)
   values ($1, $2, $3, 'open')
@@ -113,11 +121,8 @@ async function startCustomerTransaction(
   ]);
 }
 
-function delay(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
 beforeAll(async () => {
+  configureTestPool({ max: 1, applicationName: APP_NAME });
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
 });
@@ -127,7 +132,11 @@ afterAll(async () => {
     await run.cleanup({ db: postgres });
   } finally {
     await postgres?.end();
-    await getPool().end();
+    try {
+      await getPool().end();
+    } finally {
+      resetTestPoolConfig();
+    }
   }
 });
 
@@ -179,8 +188,16 @@ describe("ticket number allocation", () => {
     const { organizationId, customerId } = await seedOrganization();
     await setCounter(organizationId, 100);
 
-    const first = new pg.Client({ connectionString: databaseUrl });
-    const second = new pg.Client({ connectionString: databaseUrl });
+    const firstName = `${APP_NAME}-race-first`;
+    const secondName = `${APP_NAME}-race-second`;
+    const first = new pg.Client({
+      connectionString: databaseUrl,
+      application_name: firstName,
+    });
+    const second = new pg.Client({
+      connectionString: databaseUrl,
+      application_name: secondName,
+    });
     await first.connect();
     await second.connect();
 
@@ -195,18 +212,22 @@ describe("ticket number allocation", () => {
         customerId,
         "Race first",
       ]);
-      const secondInsert = second.query(INSERT_TICKET, [
-        organizationId,
-        customerId,
-        "Race second",
-      ]);
+      let settled = false;
+      const secondInsert = second
+        .query(INSERT_TICKET, [organizationId, customerId, "Race second"])
+        .then(
+          (value) => {
+            settled = true;
+            return value;
+          },
+          (error: unknown) => {
+            settled = true;
+            throw error;
+          },
+        );
 
-      expect(
-        await Promise.race([
-          secondInsert.then(() => false),
-          delay(300).then(() => true),
-        ]),
-      ).toBe(true);
+      await waitForApplicationLock(postgres, secondName, () => settled);
+      expect(settled).toBe(false);
 
       await first.query("commit");
       const secondResult = await secondInsert;
@@ -236,21 +257,24 @@ describe("ticket number allocation", () => {
         [organizationId],
       );
 
+      let settled = false;
       const insertion = insertWithoutNumber(
         organizationId,
         customerId,
         "Locked request",
       ).then(
-        (value) => ({ status: "resolved" as const, value }),
-        (error: unknown) => ({ status: "rejected" as const, error }),
+        (value) => {
+          settled = true;
+          return { status: "resolved" as const, value };
+        },
+        (error: unknown) => {
+          settled = true;
+          return { status: "rejected" as const, error };
+        },
       );
 
-      expect(
-        await Promise.race([
-          insertion.then(() => false),
-          delay(300).then(() => true),
-        ]),
-      ).toBe(true);
+      await waitForApplicationLock(postgres, APP_NAME, () => settled);
+      expect(settled).toBe(false);
 
       await lock.query("rollback");
 

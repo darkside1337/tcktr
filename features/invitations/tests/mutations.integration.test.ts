@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
+import {
+  configureTestPool,
+  getPool,
+  resetTestPoolConfig,
+} from "../../../lib/db/client";
 import {
   createIntegrationRun,
   type TestAuthUser,
@@ -27,7 +31,10 @@ import {
   seedInvitationWorkspace,
   type InvitationWorkspaceIds,
 } from "./support/workspace";
-import { claimsFor } from "../../../tests/support/attachments";
+import {
+  claimsFor,
+  waitForApplicationLock,
+} from "../../../tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -38,6 +45,7 @@ if (!directDatabaseUrl) {
 }
 
 const run = createIntegrationRun("inv-mutations");
+const APP_NAME = `inv-mutations-${run.id}`;
 
 const ids: InvitationWorkspaceIds = {
   owner: run.uuid(),
@@ -378,6 +386,7 @@ async function seedAcceptance(
 }
 
 beforeAll(async () => {
+  configureTestPool({ max: 1, applicationName: APP_NAME });
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
 
@@ -397,10 +406,16 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await run.cleanup({ db: postgres });
-
-  await postgres?.end();
-  await getPool().end();
+  try {
+    await run.cleanup({ db: postgres });
+  } finally {
+    await postgres?.end();
+    try {
+      await getPool().end();
+    } finally {
+      resetTestPoolConfig();
+    }
+  }
 });
 
 describe("createInvitation", () => {
@@ -672,21 +687,24 @@ describe("regenerateInvitation", () => {
         [seeded.invitationId],
       );
 
-      const settled = regenerateInvitation(
+      let settled = false;
+      const regenerate = regenerateInvitation(
         claimsFor(ids.owner),
         seeded.organizationId,
         seeded.invitationId,
       ).then(
-        (value) => ({ status: "resolved" as const, value }),
-        (error: unknown) => ({ status: "rejected" as const, error }),
+        (value) => {
+          settled = true;
+          return { status: "resolved" as const, value };
+        },
+        (error: unknown) => {
+          settled = true;
+          return { status: "rejected" as const, error };
+        },
       );
 
-      const notYet = Symbol("not-yet");
-      const raced = await Promise.race([
-        settled,
-        new Promise((resolve) => setTimeout(() => resolve(notYet), 300)),
-      ]);
-      expect(raced).toBe(notYet);
+      await waitForApplicationLock(postgres, APP_NAME, () => settled);
+      expect(settled).toBe(false);
 
       await lock.query(
         "update public.invitations set accepted_at = now() where id = $1",
@@ -694,7 +712,7 @@ describe("regenerateInvitation", () => {
       );
       await lock.query("commit");
 
-      const result = await settled;
+      const result = await regenerate;
       expect(result.status).toBe("rejected");
       if (result.status === "rejected") {
         expect(result.error).toBeInstanceOf(ConflictError);
