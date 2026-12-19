@@ -1,4 +1,5 @@
 node_modules/
 .next/
+.next-prod/
 coverage/
 pnpm-lock.yaml

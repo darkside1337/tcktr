@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { defineConfig, devices } from "@playwright/test";
+import { e2eProdOutputDir } from "./tests/support/run-dir";
 
 // .env.test is authoritative: override inherited values so a shell export or
 // .env.local can never point this run at the hosted project.
@@ -17,8 +18,8 @@ if (existsSync(".env.test")) {
 // more than the ~3 minute budget that would justify a separate CI job. CI runs
 // the dev-server suite; run this before a release.
 //
-// A dedicated port keeps the production smoke run independent of the dev
-// server (3000) and the e2e dev server (3100).
+// A dedicated port and distDir keep the production smoke independent of the dev
+// server (3000) and the e2e dev server (3100) and of their .next/ build output.
 const baseURL = "http://localhost:3200";
 
 const serverEnv = Object.fromEntries(
@@ -26,10 +27,11 @@ const serverEnv = Object.fromEntries(
     (entry): entry is [string, string] => entry[1] !== undefined,
   ),
 );
+serverEnv.NEXT_DIST_DIR = ".next-prod";
 
 export default defineConfig({
   testDir: "./tests/e2e/smoke",
-  outputDir: "test-results/prod",
+  outputDir: e2eProdOutputDir(),
   fullyParallel: false,
   workers: 1,
   forbidOnly: Boolean(process.env.CI),

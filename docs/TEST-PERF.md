@@ -7,7 +7,8 @@ developer machine (12 logical cores, 15.7 GB RAM), not an estimate. CI runners
 Raw junit reports for the two Vitest suites are committed next to this file:
 `docs/test-perf/baseline-unit-junit.xml` and
 `docs/test-perf/baseline-integration-junit.xml`. The E2E junit is a run
-artifact (`test-results/junit.xml`, git-ignored), so no E2E report is committed.
+artifact (`test-results/<invocation-id>/junit.xml`, git-ignored), so no E2E
+report is committed.
 
 ## Baseline (2026-12-16, branch `chore/test-suite-speed`, from `3959885`)
 

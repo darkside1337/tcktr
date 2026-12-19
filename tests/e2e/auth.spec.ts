@@ -1,6 +1,7 @@
 import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
 import { expect, test } from "../support/run";
+import { e2eAuthStatePath } from "../support/run-dir";
 
 test.describe("P-01 sign in", () => {
   test("signed out, it has one Google action and no credential fields", async ({
@@ -157,7 +158,7 @@ test.describe("stale local claims", () => {
 });
 
 test.describe("with a session", () => {
-  test.use({ storageState: "test-results/auth.json" });
+  test.use({ storageState: e2eAuthStatePath() });
 
   test("signed-in /login and / redirect to /organisations", async ({
     page,

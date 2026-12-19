@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { expect, test as setup } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { assertLocalValue } from "../lib/db/local-url";
-import { e2eRunDir } from "./support/run-dir";
+import { e2eAuthStatePath, e2eRunDir } from "./support/run-dir";
 
 if (existsSync(".env.test")) {
   process.loadEnvFile(".env.test");
@@ -24,6 +24,7 @@ const runId =
 const email = `e2e+${runId}@example.test`;
 const password = `E2e-${randomUUID()}-aA1!`;
 const runIdsDir = e2eRunDir();
+const authStatePath = e2eAuthStatePath();
 
 // Record the run id before creating anything: if user creation or sign-in
 // fails, teardown can still find and remove the user by this id.
@@ -77,7 +78,7 @@ setup(
     });
     expect(response.ok()).toBeTruthy();
 
-    mkdirSync("test-results", { recursive: true });
-    await request.storageState({ path: "test-results/auth.json" });
+    mkdirSync(dirname(authStatePath), { recursive: true });
+    await request.storageState({ path: authStatePath });
   },
 );

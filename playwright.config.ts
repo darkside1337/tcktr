@@ -1,7 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { defineConfig, devices } from "@playwright/test";
-import { e2eRunDir } from "./tests/support/run-dir";
+import {
+  e2eHtmlReportDir,
+  e2eJunitPath,
+  e2eOutputDir,
+  e2eRunDir,
+} from "./tests/support/run-dir";
 
 // .env.test is authoritative: override inherited values so a shell export or
 // .env.local can never point this run at the hosted project.
@@ -35,7 +40,7 @@ const serverEnv = Object.fromEntries(
 
 export default defineConfig({
   testDir: "./tests",
-  outputDir: "test-results",
+  outputDir: e2eOutputDir(),
   fullyParallel: false,
   workers: process.env.PW_WORKERS
     ? Number(process.env.PW_WORKERS)
@@ -46,8 +51,8 @@ export default defineConfig({
   retries: 0,
   reporter: [
     ["list"],
-    ["html", { open: "never" }],
-    ["junit", { outputFile: "test-results/junit.xml" }],
+    ["html", { open: "never", outputFolder: e2eHtmlReportDir() }],
+    ["junit", { outputFile: e2eJunitPath() }],
   ],
   globalTeardown: "./tests/global-teardown.ts",
   use: {

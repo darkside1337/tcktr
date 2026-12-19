@@ -4,6 +4,7 @@ const config = [
   {
     ignores: [
       ".next/**",
+      ".next-prod/**",
       "node_modules/**",
       "coverage/**",
       "drizzle/migrations/**",
