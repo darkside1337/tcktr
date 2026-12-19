@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+
+import { formats } from "@/i18n/formats";
+import {
+  formatAttachmentSize,
+  formatCount,
+  formatCountsUpdatedAtUtc,
+  formatList,
+  formatNumber,
+  formatRelativeTime,
+  formatSavedAtLocal,
+  formatUtcLongDate,
+  formatUtcShortDate,
+} from "@/lib/i18n/format";
+import { formatAttachmentSize as existingAttachmentSize } from "@/features/attachments/components/attachment-copy";
+import { formatRelativeTime as existingRelativeTime } from "@/lib/time/relative-time";
+import { formatCountsUpdatedAt as existingCountsUpdatedAt } from "@/features/dashboard/domain";
+
+describe("i18n formats config", () => {
+  it("defines named UTC formats and no global timeZone", () => {
+    expect(formats.dateTime.utcShortDate.timeZone).toBe("UTC");
+    expect(formats.dateTime.utcLongDate.timeZone).toBe("UTC");
+    expect(formats.dateTime.utcTime.timeZone).toBe("UTC");
+    expect(formats.dateTime.utcTime.hourCycle).toBe("h23");
+    expect("timeZone" in formats).toBe(false);
+  });
+});
+
+describe("formatting English parity", () => {
+  it("matches existing UTC short date output", () => {
+    expect(formatUtcShortDate("2026-12-05T15:04:05Z", "en-GB")).toBe(
+      "5 Dec 2026",
+    );
+  });
+
+  it("matches existing UTC long date output", () => {
+    expect(formatUtcLongDate("2026-12-05T15:04:05Z", "en-GB")).toBe(
+      "5 December 2026",
+    );
+  });
+
+  it("matches existing UTC counts HH:MM output", () => {
+    expect(formatCountsUpdatedAtUtc("2026-12-05T09:41:00Z")).toBe("09:41");
+    expect(formatCountsUpdatedAtUtc("2026-12-05T09:41:00Z")).toBe(
+      existingCountsUpdatedAt("2026-12-05T09:41:00Z"),
+    );
+  });
+
+  it("keeps relative time thresholds and English output byte-identical", () => {
+    const now = new Date("2026-12-19T12:00:00Z");
+    const cases = [
+      "2026-12-19T11:59:30Z",
+      "2026-12-19T11:59:00Z",
+      "2026-12-19T11:58:59Z",
+      "2026-12-19T11:00:00Z",
+      "2026-12-19T10:59:59Z",
+      "2026-12-18T12:00:00Z",
+      "2026-11-19T12:00:00Z",
+      "2026-10-20T12:00:00Z",
+    ];
+
+    for (const value of cases) {
+      expect(formatRelativeTime(value, now, "en-GB")).toBe(
+        existingRelativeTime(value, now),
+      );
+    }
+  });
+
+  it("formats browser-local saved-at date/time with English parity", () => {
+    const value = "2026-12-05T15:04:05Z";
+    const date = new Date(value);
+    const day = new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "short",
+    }).format(date);
+    const time = new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(date);
+    expect(formatSavedAtLocal(value, "en-GB")).toBe(`Saved ${day} at ${time}`);
+    expect(formatSavedAtLocal("not-a-date", "en-GB")).toBeNull();
+  });
+
+  it("uses Intl.ListFormat with no Oxford comma for en-GB", () => {
+    expect(formatList(["a", "b"], "en-GB")).toBe("a and b");
+    expect(formatList(["a", "b", "c"], "en-GB")).toBe("a, b and c");
+  });
+
+  it("matches existing attachment size formatting", () => {
+    const values = [0, 1, 999, 1024, 1536, 1024 * 1024, 5 * 1024 * 1024];
+    for (const value of values) {
+      expect(formatAttachmentSize(value)).toBe(existingAttachmentSize(value));
+    }
+  });
+
+  it("formats numbers/counts with Latin digits", () => {
+    expect(formatCount(1234, "en-GB")).toBe("1,234");
+    expect(formatNumber(1234.5, "en-GB", { maximumFractionDigits: 1 })).toBe(
+      "1,234.5",
+    );
+  });
+});

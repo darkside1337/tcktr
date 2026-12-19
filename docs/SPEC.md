@@ -631,6 +631,7 @@ Separate local, preview/test, and production environments:
 - `SUPABASE_SECRET_KEY` (server-only, never imported in client bundles or ordinary feature queries).
 - `NEXT_PUBLIC_APP_URL` (used when formatting copyable `/invite/[token]` links in `OD-08`).
 - `CRON_SECRET` (server-only shared bearer secret for the daily `/api/cron/attachments` cleanup route; required in production and never exposed to the browser).
+- `I18N_ARABIC_ENABLED` (server-only release flag; `0` disables Arabic and falls back to English, `1` allows Arabic when requested; never expose as `NEXT_PUBLIC_*`; Vercel preview `1`, production `0` until M5 release gate is complete).
 - **Security headers:** `next.config.ts` applies `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and `Strict-Transport-Security: max-age=31536000; includeSubDomains` on `/:path*`; unit tests pin the list.
 
 ## 18. Migration and schema workflow

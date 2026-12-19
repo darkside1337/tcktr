@@ -87,6 +87,7 @@ const envFile = [
   `SUPABASE_SECRET_KEY=${status.SECRET_KEY}`,
   "NEXT_PUBLIC_APP_URL=http://localhost:3100",
   "E2E_TEST_AUTH=1",
+  "I18N_ARABIC_ENABLED=1",
   "",
 ].join("\n");
 

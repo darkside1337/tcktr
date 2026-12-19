@@ -14,7 +14,7 @@ afterEach(() => {
 
 async function loadConfig() {
   const mod = await import("../../next.config");
-  return mod.default;
+  return mod.nextConfig;
 }
 
 describe("next.config distDir", () => {

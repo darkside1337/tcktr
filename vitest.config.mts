@@ -22,8 +22,15 @@ export default defineConfig({
     // `server-only` throws unless resolved with the react-server condition;
     // Vitest has no such condition, so point it at the package's empty module.
     alias: {
+      "@": fileURLToPath(new URL("./", import.meta.url)),
       "server-only": fileURLToPath(
         new URL("./node_modules/server-only/empty.js", import.meta.url),
+      ),
+      "use-intl": fileURLToPath(
+        new URL(
+          "./node_modules/.pnpm/use-intl@4.16.2_@types+react@19.3.3_react@19.3.1/node_modules/use-intl/dist/esm/production/index.js",
+          import.meta.url,
+        ),
       ),
     },
   },
@@ -39,7 +46,14 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "html", "lcov"],
-      include: ["features/**", "lib/**", "app/**", "proxy.ts", "components/**"],
+      include: [
+        "features/**",
+        "lib/**",
+        "app/**",
+        "i18n/**",
+        "proxy.ts",
+        "components/**",
+      ],
       exclude: [
         "**/*.test.ts",
         "**/*.test.tsx",
