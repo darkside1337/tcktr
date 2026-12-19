@@ -321,4 +321,79 @@ test.describe("P-07 organisation selection and creation", () => {
     await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
   });
+
+  test("the create dialog fits a short viewport and scrolls to its field and submit", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), manyOrgs);
+    await page.setViewportSize({ width: 360, height: 420 });
+    await page.goto("/organisations");
+
+    await page.getByRole("button", { name: "Create organisation" }).click();
+    const dialog = page.getByRole("dialog", { name: "Create organisation" });
+    await expect(dialog).toBeVisible();
+
+    const dialogBox = await box(dialog);
+    expect(Math.round(dialogBox.y)).toBeGreaterThanOrEqual(0);
+    expect(Math.round(dialogBox.y + dialogBox.height)).toBeLessThanOrEqual(420);
+
+    // The dialog itself is the scroll container. Without it the footer sits
+    // outside the viewport and cannot be reached while the page scroll is locked.
+    expect(
+      await dialog.evaluate(
+        (element) =>
+          element.scrollHeight > element.clientHeight &&
+          ["auto", "scroll"].includes(getComputedStyle(element).overflowY),
+      ),
+    ).toBe(true);
+
+    const name = dialog.getByLabel("Organisation name");
+    await name.scrollIntoViewIfNeeded();
+    await name.fill(`E2E ${run.id} Short`);
+    const submit = dialog.getByRole("button", { name: "Create organisation" });
+    await submit.scrollIntoViewIfNeeded();
+    await submit.click();
+
+    await page.waitForURL(`**/o/e2e-${run.id}-short/tickets`);
+  });
+
+  test("the create dialog scrolls at 200% text and keeps its field and submit reachable", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), manyOrgs);
+    await page.setViewportSize({ width: 360, height: 420 });
+    await page.goto("/organisations");
+
+    // 200% text size doubles the root font, so every rem-based size grows.
+    await page.addStyleTag({
+      content: "html { font-size: 32px !important; }",
+    });
+
+    await page.getByRole("button", { name: "Create organisation" }).click();
+    const dialog = page.getByRole("dialog", { name: "Create organisation" });
+    await expect(dialog).toBeVisible();
+
+    const dialogBox = await box(dialog);
+    expect(Math.round(dialogBox.y)).toBeGreaterThanOrEqual(0);
+    expect(Math.round(dialogBox.y + dialogBox.height)).toBeLessThanOrEqual(420);
+
+    expect(
+      await dialog.evaluate(
+        (element) =>
+          element.scrollHeight > element.clientHeight &&
+          ["auto", "scroll"].includes(getComputedStyle(element).overflowY),
+      ),
+    ).toBe(true);
+
+    const name = dialog.getByLabel("Organisation name");
+    await name.scrollIntoViewIfNeeded();
+    await name.fill(`E2E ${run.id} Big Text`);
+    const submit = dialog.getByRole("button", { name: "Create organisation" });
+    await submit.scrollIntoViewIfNeeded();
+    await submit.click();
+
+    await page.waitForURL(`**/o/e2e-${run.id}-big-text/tickets`);
+  });
 });

@@ -825,4 +825,35 @@ test.describe("P-13 members", () => {
     await expect(sheet).toBeHidden();
     await expect(trigger).toBeFocused();
   });
+
+  test("320 keeps the suspend confirmation inside the viewport gutter", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), admin);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await open(page);
+
+    await page.getByRole("button", { name: "Actions for Bob Agent" }).click();
+    await menu(page, "Bob Agent")
+      .getByRole("button", { name: "Suspend member" })
+      .click();
+
+    const dialog = page.getByRole("alertdialog", {
+      name: "Suspend Bob Agent?",
+    });
+    await expect(dialog).toBeVisible();
+
+    const dialogBox = await box(dialog);
+    expect(Math.round(dialogBox.x)).toBe(16);
+    expect(Math.round(dialogBox.width)).toBe(288);
+    expect(Math.round(dialogBox.x + dialogBox.width)).toBe(304);
+    expect(Math.round(dialogBox.y)).toBeGreaterThanOrEqual(0);
+    expect(Math.round(dialogBox.y + dialogBox.height)).toBeLessThanOrEqual(568);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(320);
+
+    await page.keyboard.press("Escape");
+  });
 });
