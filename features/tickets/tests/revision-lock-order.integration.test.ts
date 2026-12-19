@@ -99,13 +99,19 @@ async function readNextNumber(organizationId: string): Promise<number> {
   return result.rows[0].next_ticket_number;
 }
 
-async function connect(name: string): Promise<pg.Client> {
+type ProbeClient = { client: pg.Client; pid: number; name: string };
+
+async function connect(name: string): Promise<ProbeClient> {
+  const scopedName = `${name}-${run.id}`;
   const client = new pg.Client({ connectionString: directDatabaseUrl });
   await client.connect();
+  const pidResult = await client.query<{ pid: number }>(
+    "select pg_backend_pid() as pid",
+  );
   await client.query("select set_config('application_name', $1, false)", [
-    name,
+    scopedName,
   ]);
-  return client;
+  return { client, pid: pidResult.rows[0].pid, name: scopedName };
 }
 
 async function begin(client: pg.Client): Promise<void> {
@@ -113,27 +119,29 @@ async function begin(client: pg.Client): Promise<void> {
   await client.query("set local lock_timeout = '5s'");
 }
 
-// Deterministic synchronisation: poll the server's lock table until `name` has
-// an ungranted lock. The transaction is already blocked by then, so the probe
-// observes an ordering the row locks enforce; it never creates one.
+// Deterministic synchronisation: poll the server's lock table until the target
+// backend (identified by PID and run-scoped application name) has an ungranted
+// lock. The transaction is already blocked by then, so the probe observes an
+// ordering the row locks enforce; it never creates one.
 async function waitUntilWaiting(
   observer: pg.Client,
-  name: string,
+  target: ProbeClient,
 ): Promise<void> {
   for (let attempt = 0; attempt < 1000; attempt += 1) {
     const result = await observer.query(
       `select 1
          from pg_locks l
          join pg_stat_activity a on a.pid = l.pid
-        where a.application_name = $1
+        where a.pid = $1
+          and a.application_name = $2
           and not l.granted
         limit 1`,
-      [name],
+      [target.pid, target.name],
     );
     if (result.rowCount === 1) return;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
-  throw new Error(`${name} never waited on a lock`);
+  throw new Error(`${target.name} (pid ${target.pid}) never waited on a lock`);
 }
 
 beforeAll(async () => {
@@ -161,26 +169,30 @@ describe("ticket revision counter lock order", () => {
     const observer = await connect("revision-update-observer");
 
     try {
-      await begin(a);
-      await a.query(
+      await begin(a.client);
+      await a.client.query(
         "update public.tickets set updated_at = now() where id = $1",
         [first],
       );
 
-      await begin(b);
-      const secondUpdate = b.query(
+      await begin(b.client);
+      const secondUpdate = b.client.query(
         "update public.tickets set updated_at = now() where id = $1",
         [second],
       );
-      await waitUntilWaiting(observer, "revision-update-b");
+      await waitUntilWaiting(observer.client, b);
 
-      await a.query("commit");
+      await a.client.query("commit");
       await secondUpdate;
-      await b.query("commit");
+      await b.client.query("commit");
 
       expect(await readRevision(seeded.organizationId)).toBe(start + 2);
     } finally {
-      await Promise.all([a.end(), b.end(), observer.end()]);
+      await Promise.all([
+        a.client.end(),
+        b.client.end(),
+        observer.client.end(),
+      ]);
     }
   });
 
@@ -195,29 +207,33 @@ describe("ticket revision counter lock order", () => {
     const observer = await connect("revision-insert-observer");
 
     try {
-      await begin(a);
-      await a.query(
+      await begin(a.client);
+      await a.client.query(
         `insert into public.tickets
            (organization_id, customer_user_id, subject, status)
          values ($1, $2, 'Inserted', 'open')`,
         [seeded.organizationId, seeded.customerId],
       );
 
-      await begin(b);
-      const update = b.query(
+      await begin(b.client);
+      const update = b.client.query(
         "update public.tickets set updated_at = now() where id = $1",
         [existing],
       );
-      await waitUntilWaiting(observer, "revision-insert-b");
+      await waitUntilWaiting(observer.client, b);
 
-      await a.query("commit");
+      await a.client.query("commit");
       await update;
-      await b.query("commit");
+      await b.client.query("commit");
 
       expect(await readRevision(seeded.organizationId)).toBe(start + 2);
       expect(await readNextNumber(seeded.organizationId)).toBe(startNumber + 1);
     } finally {
-      await Promise.all([a.end(), b.end(), observer.end()]);
+      await Promise.all([
+        a.client.end(),
+        b.client.end(),
+        observer.client.end(),
+      ]);
     }
   });
 
@@ -231,8 +247,8 @@ describe("ticket revision counter lock order", () => {
     const observer = await connect("revision-number-observer");
 
     try {
-      await begin(a);
-      const firstInsert = a.query(
+      await begin(a.client);
+      const firstInsert = await a.client.query<{ number: number }>(
         `insert into public.tickets
            (organization_id, customer_user_id, subject, status)
          values ($1, $2, 'First insert', 'open')
@@ -240,28 +256,31 @@ describe("ticket revision counter lock order", () => {
         [seeded.organizationId, seeded.customerId],
       );
 
-      await begin(b);
-      const secondInsert = b.query(
+      await begin(b.client);
+      const secondInsert = b.client.query<{ number: number }>(
         `insert into public.tickets
            (organization_id, customer_user_id, subject, status)
          values ($1, $2, 'Second insert', 'open')
          returning number`,
         [seeded.organizationId, seeded.customerId],
       );
-      await waitUntilWaiting(observer, "revision-number-b");
+      await waitUntilWaiting(observer.client, b);
 
-      await a.query("commit");
-      const first = await firstInsert;
+      await a.client.query("commit");
       const second = await secondInsert;
-      await b.query("commit");
+      await b.client.query("commit");
 
-      expect([first.rows[0].number, second.rows[0].number]).toEqual([
+      expect([firstInsert.rows[0].number, second.rows[0].number]).toEqual([
         startNumber,
         startNumber + 1,
       ]);
       expect(await readRevision(seeded.organizationId)).toBe(start + 2);
     } finally {
-      await Promise.all([a.end(), b.end(), observer.end()]);
+      await Promise.all([
+        a.client.end(),
+        b.client.end(),
+        observer.client.end(),
+      ]);
     }
   });
 
@@ -284,26 +303,27 @@ describe("ticket revision counter lock order", () => {
       // Hold the second ticket first: the membership trigger locks its ticket
       // set in id order before it bumps the counter, so it waits here instead
       // of holding the counter while it waits.
-      await begin(b);
-      await b.query("select 1 from public.tickets where id = $1 for update", [
-        second,
-      ]);
+      await begin(b.client);
+      await b.client.query(
+        "select 1 from public.tickets where id = $1 for update",
+        [second],
+      );
 
-      await begin(a);
-      const suspend = a.query(
+      await begin(a.client);
+      const suspend = a.client.query(
         "update public.memberships set status = 'suspended' where id = $1",
         [membership.rows[0].id],
       );
-      await waitUntilWaiting(observer, "revision-suspend-a");
+      await waitUntilWaiting(observer.client, a);
 
-      await b.query(
+      await b.client.query(
         "update public.tickets set updated_at = now() where id = $1",
         [second],
       );
-      await b.query("commit");
+      await b.client.query("commit");
 
       await suspend;
-      await a.query("commit");
+      await a.client.query("commit");
 
       const assigned = await postgres.query(
         "select count(*)::int as count from public.tickets where id in ($1, $2) and assignee_user_id is not null",
@@ -312,7 +332,90 @@ describe("ticket revision counter lock order", () => {
       expect(assigned.rows[0].count).toBe(0);
       expect(await readRevision(seeded.organizationId)).toBe(start + 3);
     } finally {
-      await Promise.all([a.end(), b.end(), observer.end()]);
+      await Promise.all([
+        a.client.end(),
+        b.client.end(),
+        observer.client.end(),
+      ]);
+    }
+  });
+
+  it("ignores a decoy blocked session with the old unscoped name and waits for the actual target pid", async () => {
+    const seeded = await seedOrganization();
+    const target = await seedTicket(seeded, "Probe target");
+    const unrelated = await seedTicket(seeded, "Unrelated row");
+
+    const a = await connect("probe-real-a");
+    const b = await connect("probe-real-b");
+    const observer = await connect("probe-real-observer");
+    const decoyHolder = await connect("decoy-holder");
+    const decoyWaiter = await connect("decoy-waiter");
+
+    try {
+      // Decoy: an unrelated blocked session carrying the old unscoped literal
+      // name. The probe must ignore it.
+      await begin(decoyHolder.client);
+      await decoyHolder.client.query(
+        "select 1 from public.tickets where id = $1 for update",
+        [unrelated],
+      );
+      await begin(decoyWaiter.client);
+      await decoyWaiter.client.query(
+        "select set_config('application_name', $1, false)",
+        ["probe-real-b"],
+      );
+      const decoyBlocked = decoyWaiter.client.query(
+        "select 1 from public.tickets where id = $1 for update",
+        [unrelated],
+      );
+      for (let attempt = 0; attempt < 1000; attempt += 1) {
+        const result = await observer.client.query(
+          `select 1 from pg_locks l join pg_stat_activity a on a.pid = l.pid
+            where a.pid = $1 and not l.granted limit 1`,
+          [decoyWaiter.pid],
+        );
+        if (result.rowCount === 1) break;
+        if (attempt === 999) throw new Error("decoy never waited");
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+
+      // Real target blocks on the ticket row under test.
+      await begin(a.client);
+      await a.client.query(
+        "update public.tickets set updated_at = now() where id = $1",
+        [target],
+      );
+      await begin(b.client);
+      const realBlocked = b.client.query(
+        "update public.tickets set updated_at = now() where id = $1",
+        [target],
+      );
+
+      await waitUntilWaiting(observer.client, b);
+
+      const decoyState = await observer.client.query<{ granted: boolean }>(
+        `select l.granted
+           from pg_locks l
+           join pg_stat_activity a on a.pid = l.pid
+          where a.pid = $1 and not l.granted
+          limit 1`,
+        [decoyWaiter.pid],
+      );
+      expect(decoyState.rows[0]?.granted).toBe(false);
+
+      await decoyHolder.client.query("rollback");
+      await decoyBlocked.catch(() => undefined);
+      await decoyWaiter.client.query("rollback").catch(() => undefined);
+
+      await a.client.query("commit");
+      await realBlocked;
+      await b.client.query("commit");
+    } finally {
+      await Promise.all(
+        [a, b, observer, decoyHolder, decoyWaiter].map((entry) =>
+          entry.client.end(),
+        ),
+      );
     }
   });
 });
