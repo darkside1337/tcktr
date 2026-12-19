@@ -5,9 +5,15 @@ on:
   push:
     branches: [main]
 
+# Cancel superseded pull request runs, but let pushes to main queue: each one
+# is a deployment source and should finish.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Least privilege: CI only reads the repository.
+permissions:
+  contents: read
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
@@ -15,17 +21,18 @@ env:
 jobs:
   static:
     name: Static checks and unit tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      # package.json pins pnpm through packageManager; a version input here
+      # would be a second source of truth.
+      - uses: pnpm/action-setup@v6
         with:
-          version: 12.23.0
           run_install: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
@@ -39,26 +46,25 @@ jobs:
       - run: pnpm test:unit
 
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vitest-unit-report
           path: test-reports/vitest-junit.xml
           retention-days: 7
-          if-no-files-found: ignore
+          if-no-files-found: warn
 
   database:
     name: Integration and schema gates
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
-          version: 12.23.0
           run_install: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
@@ -67,17 +73,59 @@ jobs:
 
       # The security migration depends on the Supabase roles and schemas, so a
       # bare Postgres service container cannot host this suite.
-      # Host ports (5432x) sit inside the ephemeral range, so a transient
-      # outbound connection can make the first start fail to bind; retry.
+      # A failed start is normally an image pull: retry only a registry rate
+      # limit, and fail fast with logs for anything else.
       - name: Start the local Supabase stack
+        timeout-minutes: 10
         run: |
+          set -euo pipefail
+          mkdir -p supabase-diagnostics
+          combined=supabase-diagnostics/supabase-start.log
+          : > "$combined"
           for attempt in 1 2 3; do
-            pnpm exec supabase start -x studio,imgproxy,edge-runtime && exit 0
-            echo "supabase start failed (attempt $attempt), retrying..." >&2
-            pnpm exec supabase stop --no-backup || true
-            sleep 10
+            attempt_log="supabase-diagnostics/supabase-start-attempt-$attempt.log"
+            if pnpm exec supabase start -x studio,imgproxy,edge-runtime 2>&1 | tee "$attempt_log"; then
+              cat "$attempt_log" >> "$combined"
+              exit 0
+            fi
+            cat "$attempt_log" >> "$combined"
+            if [ "$attempt" -lt 3 ] && grep -Eqi 'rate exceeded|rate limit|toomanyrequests|429 Too Many Requests' "$attempt_log"; then
+              echo "Supabase image pull was rate limited; retrying in 30s (attempt $attempt/3)." >&2
+              pnpm exec supabase stop --no-backup || true
+              sleep 30
+              continue
+            fi
+            echo "supabase start failed for a non-transient reason; see the diagnostics artifact." >&2
+            exit 1
           done
           exit 1
+
+      # supabase start waits for its own health check, but the database and auth
+      # containers can still be settling; gate on both before migrations run.
+      - name: Verify the Supabase database and auth are ready
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          supabase_env="$(pnpm exec supabase status -o env)"
+          api_url="$(printf '%s\n' "$supabase_env" | sed -n 's/^API_URL="\(.*\)"$/\1/p')"
+          publishable_key="$(printf '%s\n' "$supabase_env" | sed -n 's/^PUBLISHABLE_KEY="\(.*\)"$/\1/p')"
+          db_container="$(docker ps --filter 'name=supabase_db_' --format '{{.Names}}')"
+          db_container="${db_container%%$'\n'*}"
+          if [ -z "$api_url" ] || [ -z "$publishable_key" ] || [ -z "$db_container" ]; then
+            echo "Supabase status is missing API_URL, PUBLISHABLE_KEY or the db container." >&2
+            pnpm exec supabase status >&2 || true
+            exit 1
+          fi
+          for _ in $(seq 1 30); do
+            if docker exec "$db_container" pg_isready -U postgres -d postgres; then
+              break
+            fi
+            sleep 2
+          done
+          docker exec "$db_container" pg_isready -U postgres -d postgres
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-connrefused \
+            -H "apikey: $publishable_key" "$api_url/auth/v1/health"
+
       - run: pnpm db:reset
       - run: pnpm db:env
 
@@ -87,83 +135,167 @@ jobs:
       - run: pnpm test:integration
 
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vitest-integration-report
           path: test-reports/vitest-junit.xml
           retention-days: 7
-          if-no-files-found: ignore
+          if-no-files-found: warn
 
-      - if: always()
-        run: pnpm exec supabase stop --no-backup
+      - name: Collect Supabase and Docker diagnostics
+        if: failure()
+        run: |
+          mkdir -p supabase-diagnostics
+          pnpm exec supabase status > supabase-diagnostics/status.txt 2>&1 || true
+          docker ps -a > supabase-diagnostics/docker-ps.txt 2>&1 || true
+          for container in $(docker ps -a --format '{{.Names}}' | grep '^supabase_' || true); do
+            docker logs "$container" > "supabase-diagnostics/$container.log" 2>&1 || true
+          done
+
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: supabase-diagnostics-database
+          path: supabase-diagnostics/
+          retention-days: 7
+          if-no-files-found: warn
 
   e2e:
     name: Browser journeys
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    # Prod build + workers:1 need more headroom than the dev-server run; the
+    # Playwright globalTimeout must stay below this so reports are written.
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
-          version: 12.23.0
           run_install: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
 
-      # Keyed on the lockfile, which pins @playwright/test: a browser upgrade
-      # can never be served from a stale cache.
+      # Key on the exact installed Playwright version and never restore an older
+      # key: a browser upgrade must not be served from a stale cache.
+      - name: Resolve Playwright version
+        id: playwright-version
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
       - name: Cache Playwright browsers
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: playwright-${{ runner.os }}-
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
 
-      # Only .next/cache (Turbopack/dev compile output), never .next itself.
-      - name: Cache Next.js build cache
-        uses: actions/cache@v4
+      # The E2E server is a production build in .next-prod, so only that
+      # build's cache is useful. Key it on source hashes with no fallback:
+      # restoring a cache from different sources produces wrong incremental
+      # output.
+      - name: Cache Next.js production build cache
+        uses: actions/cache@v6
         with:
-          path: .next/cache
-          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+          path: ${{ github.workspace }}/.next-prod/cache
+          key: next-prod-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'proxy.ts', 'app/**', 'components/**', 'features/**', 'lib/**', 'i18n/**', 'messages/**') }}
 
       - run: pnpm exec playwright install --with-deps chromium
 
+      # A failed start is normally an image pull: retry only a registry rate
+      # limit, and fail fast with logs for anything else.
       - name: Start the local Supabase stack
+        timeout-minutes: 10
         run: |
+          set -euo pipefail
+          mkdir -p supabase-diagnostics
+          combined=supabase-diagnostics/supabase-start.log
+          : > "$combined"
           for attempt in 1 2 3; do
-            pnpm exec supabase start -x studio,imgproxy,edge-runtime && exit 0
-            echo "supabase start failed (attempt $attempt), retrying..." >&2
-            pnpm exec supabase stop --no-backup || true
-            sleep 10
+            attempt_log="supabase-diagnostics/supabase-start-attempt-$attempt.log"
+            if pnpm exec supabase start -x studio,imgproxy,edge-runtime 2>&1 | tee "$attempt_log"; then
+              cat "$attempt_log" >> "$combined"
+              exit 0
+            fi
+            cat "$attempt_log" >> "$combined"
+            if [ "$attempt" -lt 3 ] && grep -Eqi 'rate exceeded|rate limit|toomanyrequests|429 Too Many Requests' "$attempt_log"; then
+              echo "Supabase image pull was rate limited; retrying in 30s (attempt $attempt/3)." >&2
+              pnpm exec supabase stop --no-backup || true
+              sleep 30
+              continue
+            fi
+            echo "supabase start failed for a non-transient reason; see the diagnostics artifact." >&2
+            exit 1
           done
           exit 1
+
+      - name: Verify the Supabase database and auth are ready
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          supabase_env="$(pnpm exec supabase status -o env)"
+          api_url="$(printf '%s\n' "$supabase_env" | sed -n 's/^API_URL="\(.*\)"$/\1/p')"
+          publishable_key="$(printf '%s\n' "$supabase_env" | sed -n 's/^PUBLISHABLE_KEY="\(.*\)"$/\1/p')"
+          db_container="$(docker ps --filter 'name=supabase_db_' --format '{{.Names}}')"
+          db_container="${db_container%%$'\n'*}"
+          if [ -z "$api_url" ] || [ -z "$publishable_key" ] || [ -z "$db_container" ]; then
+            echo "Supabase status is missing API_URL, PUBLISHABLE_KEY or the db container." >&2
+            pnpm exec supabase status >&2 || true
+            exit 1
+          fi
+          for _ in $(seq 1 30); do
+            if docker exec "$db_container" pg_isready -U postgres -d postgres; then
+              break
+            fi
+            sleep 2
+          done
+          docker exec "$db_container" pg_isready -U postgres -d postgres
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-connrefused \
+            -H "apikey: $publishable_key" "$api_url/auth/v1/health"
+
       - run: pnpm db:reset
       - run: pnpm db:env
 
-      # The production smoke (`pnpm test:e2e:prod`) stays manual-only: its
-      # config runs another `next build` and starts a second server on :3200,
-      # duplicating the static job's build for more than the ~3 minute budget a
-      # CI job would need to justify. Run it before a release instead.
-      - run: pnpm test:e2e
+      # The public smoke (`pnpm test:e2e:prod`) stays manual-only: it builds and
+      # starts its own `.next-prod` server on port 3100 (refusing reuse), then
+      # runs only tests/e2e/smoke. It cannot run alongside the main invocation;
+      # keep it as a release check.
+      - name: Run E2E
+        run: |
+          set -o pipefail
+          mkdir -p failure-logs
+          pnpm test:e2e 2>&1 | tee failure-logs/e2e.log
+
+      - name: Collect Supabase and Docker diagnostics
+        if: failure()
+        run: |
+          mkdir -p supabase-diagnostics
+          pnpm exec supabase status > supabase-diagnostics/status.txt 2>&1 || true
+          docker ps -a > supabase-diagnostics/docker-ps.txt 2>&1 || true
+          for container in $(docker ps -a --format '{{.Names}}' | grep '^supabase_' || true); do
+            docker logs "$container" > "supabase-diagnostics/$container.log" 2>&1 || true
+          done
+
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-failure-logs
+          path: |
+            failure-logs/
+            supabase-diagnostics/
+          retention-days: 7
+          if-no-files-found: warn
 
       # Always upload: the junit report and html report are the timing
       # history, and only exist now that the reporters are configured.
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-artifacts
           path: |
             playwright-report/
             test-results/
           retention-days: 7
-          if-no-files-found: ignore
-
-      - if: always()
-        run: pnpm exec supabase stop --no-backup
+          if-no-files-found: warn
