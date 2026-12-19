@@ -140,42 +140,56 @@ export function formatCountsUpdatedAtUtc(iso: string): string {
   return `${hours}:${minutes}`;
 }
 
-export function formatSavedAtLocal(
+export type SavedAtParts = {
+  day: string;
+  time: string;
+};
+
+export function formatSavedAtLocalParts(
   value: string,
   locale: string = "en-GB",
-): string | null {
+): SavedAtParts | null {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
   const tag = resolveIntlLocale(locale);
-  const day = getDateTimeFormatter(tag, LOCAL_SAVED_DAY).format(date);
-  const time = getDateTimeFormatter(tag, LOCAL_SAVED_TIME).format(date);
-  return `Saved ${day} at ${time}`;
+  return {
+    day: getDateTimeFormatter(tag, LOCAL_SAVED_DAY).format(date),
+    time: getDateTimeFormatter(tag, LOCAL_SAVED_TIME).format(date),
+  };
 }
+
+export type RelativeTimeValue =
+  | { kind: "just-now" }
+  | { kind: "minutes" | "hours" | "days"; value: number; text: string }
+  | { kind: "absolute"; text: string };
 
 export function formatRelativeTime(
   value: string,
   now: Date = new Date(),
   locale: string = "en-GB",
-): string {
+): RelativeTimeValue {
   const moment = new Date(value);
   const elapsed = now.getTime() - moment.getTime();
   const tag = resolveIntlLocale(locale);
   const rtf = getRelativeFormatter(tag, { numeric: "always", style: "long" });
 
   if (elapsed < MINUTE) {
-    return "just now";
+    return { kind: "just-now" };
   }
   if (elapsed < HOUR) {
-    return rtf.format(-Math.floor(elapsed / MINUTE), "minute");
+    const value = Math.floor(elapsed / MINUTE);
+    return { kind: "minutes", value, text: rtf.format(-value, "minute") };
   }
   if (elapsed < DAY) {
-    return rtf.format(-Math.floor(elapsed / HOUR), "hour");
+    const value = Math.floor(elapsed / HOUR);
+    return { kind: "hours", value, text: rtf.format(-value, "hour") };
   }
   if (elapsed < MONTH) {
-    return rtf.format(-Math.floor(elapsed / DAY), "day");
+    const value = Math.floor(elapsed / DAY);
+    return { kind: "days", value, text: rtf.format(-value, "day") };
   }
 
-  return formatUtcShortDate(moment, tag);
+  return { kind: "absolute", text: formatUtcShortDate(moment, tag) };
 }
 
 export function formatList(items: string[], locale: string = "en-GB"): string {

@@ -57,4 +57,62 @@ test.describe("Phase 0 i18n locale resolution", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", "en-GB");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   });
+
+  test("Chromium Intl supports the Arabic locale contract", async ({
+    page,
+  }) => {
+    await page.goto("/login");
+
+    const result = await page.evaluate(() => {
+      const locale = "ar-u-ca-gregory-nu-latn";
+      return {
+        pluralCategories: [0, 1, 2, 3, 11, 100].map((n) =>
+          new Intl.PluralRules(locale).select(n),
+        ),
+        number: new Intl.NumberFormat(locale).format(12345),
+        date: new Intl.DateTimeFormat(locale, {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+          timeZone: "UTC",
+        }).format(new Date("2026-12-05T15:04:05Z")),
+        list: new Intl.ListFormat(locale, {
+          style: "long",
+          type: "conjunction",
+        }).format(["أ", "ب", "ج"]),
+        relative: new Intl.RelativeTimeFormat(locale, {
+          numeric: "always",
+          style: "long",
+        }).format(-3, "minute"),
+        enDate: new Intl.DateTimeFormat("en-GB", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          timeZone: "UTC",
+        }).format(new Date("2026-12-05T15:04:05Z")),
+        enList: new Intl.ListFormat("en-GB", {
+          style: "long",
+          type: "conjunction",
+        }).format(["a", "b", "c"]),
+      };
+    });
+
+    expect(result.pluralCategories).toEqual([
+      "zero",
+      "one",
+      "two",
+      "few",
+      "many",
+      "other",
+    ]);
+    expect(result.number).toBe("12,345");
+    expect(result.number).not.toMatch(/[٠-٩]/);
+    expect(result.date).toContain("2026");
+    expect(result.date).not.toMatch(/[٠-٩]/);
+    expect(result.list).toBe("أ وب وج");
+    expect(result.relative).toContain("3");
+    expect(result.relative).not.toMatch(/[٠-٩]/);
+    expect(result.enDate).toBe("5 Dec 2026");
+    expect(result.enList).toBe("a, b and c");
+  });
 });

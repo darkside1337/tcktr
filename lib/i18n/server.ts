@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getLocale, getTranslations } from "next-intl/server";
+import { getLocale } from "next-intl/server";
 import { cookies, headers } from "next/headers";
 import {
   DEFAULT_APP_LOCALE,
@@ -10,6 +10,8 @@ import {
 } from "@/i18n/config";
 import { isArabicEnabled, isPseudoRtlEnabled } from "@/i18n/server-config";
 import { appLocaleFromIntlLocaleStrict } from "./locale";
+
+export { getActionTranslator } from "./action-translator";
 
 export async function getAppLocale(): Promise<AppLocale> {
   // Prefer the real request resolution so pseudo-rtl is detected even though it
@@ -44,8 +46,4 @@ export async function getResolvedAppLocale() {
 export async function getDirection(): Promise<"ltr" | "rtl"> {
   const locale = await getResolvedAppLocale();
   return locale === "ar" || locale === "pseudo-rtl" ? "rtl" : "ltr";
-}
-
-export async function getActionTranslator() {
-  return getTranslations();
 }

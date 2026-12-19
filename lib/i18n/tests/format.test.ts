@@ -8,7 +8,7 @@ import {
   formatList,
   formatNumber,
   formatRelativeTime,
-  formatSavedAtLocal,
+  formatSavedAtLocalParts,
   formatUtcLongDate,
   formatUtcShortDate,
 } from "@/lib/i18n/format";
@@ -60,13 +60,13 @@ describe("formatting English parity", () => {
     ];
 
     for (const value of cases) {
-      expect(formatRelativeTime(value, now, "en-GB")).toBe(
-        existingRelativeTime(value, now),
-      );
+      const result = formatRelativeTime(value, now, "en-GB");
+      const text = result.kind === "just-now" ? "just now" : result.text;
+      expect(text).toBe(existingRelativeTime(value, now));
     }
   });
 
-  it("formats browser-local saved-at date/time with English parity", () => {
+  it("formats browser-local saved-at parts with English parity", () => {
     const value = "2026-12-05T15:04:05Z";
     const date = new Date(value);
     const day = new Intl.DateTimeFormat("en-GB", {
@@ -78,8 +78,8 @@ describe("formatting English parity", () => {
       minute: "2-digit",
       hour12: false,
     }).format(date);
-    expect(formatSavedAtLocal(value, "en-GB")).toBe(`Saved ${day} at ${time}`);
-    expect(formatSavedAtLocal("not-a-date", "en-GB")).toBeNull();
+    expect(formatSavedAtLocalParts(value, "en-GB")).toEqual({ day, time });
+    expect(formatSavedAtLocalParts("not-a-date", "en-GB")).toBeNull();
   });
 
   it("uses Intl.ListFormat with no Oxford comma for en-GB", () => {
@@ -99,5 +99,45 @@ describe("formatting English parity", () => {
     expect(formatNumber(1234.5, "en-GB", { maximumFractionDigits: 1 })).toBe(
       "1,234.5",
     );
+  });
+});
+
+describe("formatting locale safety (ar-u-ca-gregory-nu-latn)", () => {
+  const ar = "ar-u-ca-gregory-nu-latn";
+
+  it("returns locale-formatted relative time without hardcoded English prose", () => {
+    const now = new Date("2026-12-19T12:00:00Z");
+    expect(formatRelativeTime("2026-12-19T11:59:30Z", now, ar)).toEqual({
+      kind: "just-now",
+    });
+
+    const minutes = formatRelativeTime("2026-12-19T11:58:00Z", now, ar);
+    expect(minutes.kind).toBe("minutes");
+    if (minutes.kind === "minutes") {
+      expect(minutes.text).toBe("قبل دقيقتين");
+      expect(minutes.text).not.toMatch(/[٠-٩]/);
+    }
+
+    const absolute = formatRelativeTime("2026-10-20T12:00:00Z", now, ar);
+    expect(absolute.kind).toBe("absolute");
+    if (absolute.kind === "absolute") {
+      expect(absolute.text).toContain("2026");
+      expect(absolute.text).not.toMatch(/[٠-٩]/);
+    }
+  });
+
+  it("returns localized saved-at parts without hardcoded English prose", () => {
+    const parts = formatSavedAtLocalParts("2026-12-05T15:04:05Z", ar);
+    expect(parts).not.toBeNull();
+    expect(parts?.day).toContain("ديسمبر");
+    expect(parts?.time).toMatch(/\d{2}:\d{2}/);
+    expect(parts?.time).not.toMatch(/[٠-٩]/);
+  });
+
+  it("formats lists/dates/numbers in Arabic locale with Latin digits", () => {
+    expect(formatList(["أ", "ب", "ج"], ar)).toBe("أ وب وج");
+    expect(formatUtcShortDate("2026-12-05T15:04:05Z", ar)).toContain("2026");
+    expect(formatUtcShortDate("2026-12-05T15:04:05Z", ar)).not.toMatch(/[٠-٩]/);
+    expect(formatCount(1234, ar)).not.toMatch(/[٠-٩]/);
   });
 });
