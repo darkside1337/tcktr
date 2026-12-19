@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import {
   afterAll,
@@ -13,6 +15,7 @@ import { getPool } from "../../../lib/db/client";
 import { withUserTransaction } from "../../../lib/db/with-user-transaction";
 import {
   AttachmentRejectedError,
+  ConflictError,
   ForbiddenError,
   NotFoundError,
   QuotaExceededError,
@@ -268,6 +271,28 @@ async function attachmentRow(id: string) {
 // Plain stub for delete injections that are never asserted on; asserted
 // delete/inspect mocks stay per-test vi.fn()s below.
 async function noopDeleteObject(): Promise<void> {}
+
+// Deterministic pg_locks probe: waits until some backend is blocked by the
+// given pid. The waiter is already blocked when this returns; it never creates
+// a lock or relies on a sleep for ordering.
+async function waitUntilBlockedBy(
+  observer: pg.Client,
+  blockerPid: number,
+): Promise<void> {
+  for (let attempt = 0; attempt < 1000; attempt += 1) {
+    const result = await observer.query(
+      `select 1
+         from pg_stat_activity
+        where cardinality(pg_blocking_pids(pid)) > 0
+          and $1::int = any(pg_blocking_pids(pid))
+        limit 1`,
+      [blockerPid],
+    );
+    if (result.rowCount === 1) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`no transaction ever waited on pid ${blockerPid}`);
+}
 
 function okInspect(sizeBytes: number) {
   return vi.fn(async () => ({ status: "ok" as const, sizeBytes }));
@@ -944,7 +969,7 @@ describe("removeAttachmentUpload", () => {
     expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
 
-  it("leaves the row pending and quota held when delete fails, then succeeds on retry", async () => {
+  it("leaves the row expired and quota held when delete fails, then succeeds on retry", async () => {
     const ws = await seedWorkspace();
     const created = await createIntent(ws, ws.customerAId, { sizeBytes: 15 });
     await expect(
@@ -959,7 +984,9 @@ describe("removeAttachmentUpload", () => {
         },
       ),
     ).rejects.toThrow();
-    expect((await attachmentRow(created.attachmentId))?.status).toBe("pending");
+    // The row is out of the bindable state but its object may still exist, so
+    // the quota stays held until a later successful delete.
+    expect((await attachmentRow(created.attachmentId))?.status).toBe("expired");
     expect(await quotaOf(postgres, ws.orgId)).toBe(15);
 
     await removeAttachmentUpload(
@@ -976,7 +1003,33 @@ describe("removeAttachmentUpload", () => {
     expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
 
-  it("treats available and missing rows as NotFound and requires auth", async () => {
+  it("keeps the row expired and quota held after a delete failure until the reaper reclaims it", async () => {
+    const ws = await seedWorkspace();
+    const created = await createIntent(ws, ws.customerAId, { sizeBytes: 12 });
+    await expect(
+      removeAttachmentUpload(
+        claimsFor(ws.customerAId),
+        ws.orgId,
+        created.attachmentId,
+        {
+          deleteObject: vi.fn(async () => {
+            throw new Error("delete failed");
+          }),
+        },
+      ),
+    ).rejects.toThrow("Attachment removal failed");
+    expect((await attachmentRow(created.attachmentId))?.status).toBe("expired");
+    expect(await quotaOf(postgres, ws.orgId)).toBe(12);
+
+    const reaped = await reapAttachments({ deleteObject: noopDeleteObject });
+    expect(reaped.failed).toBe(0);
+    expect((await attachmentRow(created.attachmentId))?.status).toBe(
+      "reclaimed",
+    );
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
+  });
+
+  it("conflicts on an available row without deleting it, treats missing rows as NotFound and requires auth", async () => {
     const ws = await seedWorkspace();
     const created = await createIntent(ws, ws.customerAId);
     await postgres.query(
@@ -990,13 +1043,19 @@ describe("removeAttachmentUpload", () => {
         attachmentIds: [created.attachmentId],
       }),
     );
+    const deleteObject = vi.fn(async () => undefined);
     await expect(
       removeAttachmentUpload(
         claimsFor(ws.customerAId),
         ws.orgId,
         created.attachmentId,
+        { deleteObject },
       ),
-    ).rejects.toBeInstanceOf(NotFoundError);
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(deleteObject).not.toHaveBeenCalled();
+    expect((await attachmentRow(created.attachmentId))?.status).toBe(
+      "available",
+    );
     await expect(
       removeAttachmentUpload(claimsFor(ws.customerAId), ws.orgId, run.uuid()),
     ).rejects.toBeInstanceOf(NotFoundError);
@@ -1010,6 +1069,126 @@ describe("removeAttachmentUpload", () => {
     await expect(
       removeAttachmentUpload(null, ws.orgId, created.attachmentId),
     ).rejects.toBeInstanceOf(UnauthenticatedError);
+  });
+
+  it("bind wins the row lock: remove waits, then conflicts without deleting the bound object", async () => {
+    const ws = await seedWorkspace();
+    const attachmentId = await seedVerifiedPending(ws, ws.customerAId, {
+      filename: "bind-first.txt",
+      sizeBytes: 10,
+    });
+
+    // A separate real connection runs the real bind while holding its
+    // transaction open, so remove must wait on the same attachment row lock.
+    const binder = new pg.Client({
+      connectionString: databaseUrl,
+      application_name: `${run.id}-remove-bind-a`,
+    });
+    await binder.connect();
+    const db = drizzle({ client: binder });
+    const binderPid = (
+      await binder.query<{ pid: number }>("select pg_backend_pid() as pid")
+    ).rows[0].pid;
+
+    let releaseBind!: () => void;
+    const bindGate = new Promise<void>((resolve) => {
+      releaseBind = resolve;
+    });
+    let markBound!: () => void;
+    const bound = new Promise<void>((resolve) => {
+      markBound = resolve;
+    });
+    const bindTransaction = db.transaction(async (tx) => {
+      await tx.execute(sql`
+        select set_config('role', 'tcktr_app', true),
+               set_config('request.jwt.claims', ${JSON.stringify(claimsFor(ws.customerAId).claims)}, true),
+               set_config('request.jwt.claim.sub', ${ws.customerAId}, true)
+      `);
+      await bindAttachmentsInTransaction(tx, {
+        organizationId: ws.orgId,
+        messageId: ws.publicMessageId,
+        attachmentIds: [attachmentId],
+      });
+      markBound();
+      await bindGate;
+    });
+
+    const deleteObject = vi.fn(async () => undefined);
+    try {
+      await bound;
+      const removePromise = removeAttachmentUpload(
+        claimsFor(ws.customerAId),
+        ws.orgId,
+        attachmentId,
+        { deleteObject },
+      );
+      await waitUntilBlockedBy(postgres, binderPid);
+      releaseBind();
+      await bindTransaction;
+      await expect(removePromise).rejects.toBeInstanceOf(ConflictError);
+      expect(deleteObject).not.toHaveBeenCalled();
+    } finally {
+      releaseBind();
+      await bindTransaction.catch(() => undefined);
+      await binder.end();
+    }
+
+    const row = await attachmentRow(attachmentId);
+    expect(row?.status).toBe("available");
+    expect(row?.message_id).toBe(ws.publicMessageId);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(10);
+  });
+
+  it("remove wins first: a concurrent bind fails and quota is released only after the object is deleted", async () => {
+    const ws = await seedWorkspace();
+    const attachmentId = await seedVerifiedPending(ws, ws.customerAId, {
+      filename: "remove-first.txt",
+      sizeBytes: 15,
+    });
+
+    let releaseDelete!: () => void;
+    const deleteGate = new Promise<void>((resolve) => {
+      releaseDelete = resolve;
+    });
+    let markDeleteStarted!: () => void;
+    const deleteStarted = new Promise<void>((resolve) => {
+      markDeleteStarted = resolve;
+    });
+    const deleteObject = vi.fn(async () => {
+      markDeleteStarted();
+      await deleteGate;
+    });
+
+    const removePromise = removeAttachmentUpload(
+      claimsFor(ws.customerAId),
+      ws.orgId,
+      attachmentId,
+      { deleteObject },
+    );
+    await deleteStarted;
+
+    // The row left the bindable state and committed before storage ran.
+    const duringDelete = await attachmentRow(attachmentId);
+    expect(duringDelete?.status).toBe("expired");
+    expect(duringDelete?.message_id).toBeNull();
+    expect(await quotaOf(postgres, ws.orgId)).toBe(15);
+
+    await expect(
+      withUserTransaction(claimsFor(ws.customerAId), (tx) =>
+        bindAttachmentsInTransaction(tx, {
+          organizationId: ws.orgId,
+          messageId: ws.publicMessageId,
+          attachmentIds: [attachmentId],
+        }),
+      ),
+    ).rejects.toBeInstanceOf(AttachmentRejectedError);
+    expect((await attachmentRow(attachmentId))?.message_id).toBeNull();
+
+    releaseDelete();
+    await removePromise;
+    expect(deleteObject).toHaveBeenCalledTimes(1);
+    expect((await attachmentRow(attachmentId))?.status).toBe("reclaimed");
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
 });
 

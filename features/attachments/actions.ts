@@ -5,6 +5,7 @@ import { requireUser } from "../../lib/auth/server";
 import type { VerifiedClaims } from "../../lib/db/with-user-transaction";
 import {
   AttachmentRejectedError,
+  ConflictError,
   ForbiddenError,
   NotFoundError,
   QuotaExceededError,
@@ -23,6 +24,7 @@ import {
 } from "./mutations";
 import {
   ATTACHMENT_QUOTA_COPY,
+  ATTACHMENT_REMOVE_CONFLICT_COPY,
   ATTACHMENT_REMOVE_FAILED_COPY,
   ATTACHMENT_SESSION_EXPIRED_COPY,
   ATTACHMENT_UPLOAD_FAILED_COPY,
@@ -143,6 +145,13 @@ function mapRemoveError(error: unknown): AttachmentRemoveActionResult {
       status: "error",
       code: "not-found",
       notice: ATTACHMENT_REMOVE_FAILED_COPY,
+    };
+  }
+  if (error instanceof ConflictError) {
+    return {
+      status: "error",
+      code: "conflict",
+      notice: ATTACHMENT_REMOVE_CONFLICT_COPY,
     };
   }
   return removeFailure();

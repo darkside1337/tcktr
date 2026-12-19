@@ -117,6 +117,7 @@ export type AttachmentRemoveActionResult =
   | { status: "removed" }
   | {
       status: "error";
-      code: "unauthenticated" | "forbidden" | "not-found" | "failed";
+      code:
+        "unauthenticated" | "forbidden" | "not-found" | "conflict" | "failed";
       notice: string;
     };

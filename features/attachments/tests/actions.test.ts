@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AttachmentRejectedError,
+  ConflictError,
   ForbiddenError,
   NotFoundError,
   QuotaExceededError,
@@ -69,6 +70,7 @@ const NOTICES = {
     "The organisation has reached its 500 MB storage limit. You can send without this file.",
   upload: "The file could not be uploaded. Try again.",
   remove: "The file could not be removed. Try again.",
+  removeConflict: "This file was already sent and can no longer be removed.",
   session: "Your session has expired. Sign in again and try again.",
 } as const;
 
@@ -431,6 +433,15 @@ describe("removeAttachmentUploadAction", () => {
       "not-found",
       new NotFoundError(),
       { status: "error", code: "not-found", notice: NOTICES.remove },
+    ],
+    [
+      "conflict",
+      new ConflictError(),
+      {
+        status: "error",
+        code: "conflict",
+        notice: NOTICES.removeConflict,
+      },
     ],
     [
       "unknown failure",

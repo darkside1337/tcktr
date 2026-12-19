@@ -9,6 +9,7 @@ import {
 } from "../../lib/db/with-user-transaction";
 import {
   AttachmentRejectedError,
+  ConflictError,
   ForbiddenError,
   NotFoundError,
   QuotaExceededError,
@@ -471,28 +472,82 @@ export async function removeAttachmentUpload(
   const id = parseAttachmentId(attachmentId);
   const deleteObject = deps?.deleteObject ?? deleteStoredObject;
 
-  const { userId, row } = await loadOwnedAttachment(claims, orgId, id);
-  if (!row || row.status === "available") {
-    throw new NotFoundError();
-  }
-  if (row.status === "reclaimed") {
+  // Take the row lock before touching storage and move the row out of the
+  // bindable state in the same transaction. Binding takes the same row lock
+  // (its status = 'pending' UPDATE), so a concurrent send either commits
+  // first (we see 'available' and refuse) or waits and then sees 'expired'.
+  const locked = await withUserTransaction(claims, async (tx) => {
+    const userId = await activeUserId(tx, orgId);
+    // The update policy only exposes pending/expired rows to FOR UPDATE, so
+    // this locks exactly the rows this caller may still withdraw.
+    const rows = await tx.execute<{ storage_path: string; status: string }>(
+      sql`select storage_path, status
+            from public.message_attachments
+           where id = ${id}::uuid
+             and organization_id = ${orgId}::uuid
+             and uploaded_by = ${userId}::uuid
+           for update`,
+      "objects",
+    );
+    const row = rows[0];
+    if (row) {
+      if (row.status === "pending") {
+        await tx.execute(sql`
+          update public.message_attachments
+             set status = 'expired'
+           where id = ${id}::uuid
+             and organization_id = ${orgId}::uuid
+             and uploaded_by = ${userId}::uuid
+             and status = 'pending'
+        `);
+      }
+      return { storagePath: row.storage_path };
+    }
+    // Nothing was lockable: the row is missing, already reclaimed, or was
+    // bound to a sent message (available rows are hidden from the update
+    // policy). A fresh read classifies it; a concurrent bind has committed by
+    // the time our FOR UPDATE gave up waiting, so this sees its final state.
+    const current = await tx.execute<{ status: string }>(
+      sql`select status
+            from public.message_attachments
+           where id = ${id}::uuid
+             and organization_id = ${orgId}::uuid
+             and uploaded_by = ${userId}::uuid
+           limit 1`,
+      "objects",
+    );
+    const status = current[0]?.status;
+    if (!status) {
+      throw new NotFoundError();
+    }
+    if (status === "reclaimed") {
+      // Already gone: removal is idempotent.
+      return null;
+    }
+    if (status === "available") {
+      // A send bound it; never delete its object.
+      throw new ConflictError("Attachment was already sent");
+    }
+    // pending/expired are lockable, so the state changed under us; refusing is
+    // safer than deleting an object a send might now reference.
+    throw new ConflictError("Attachment state changed");
+  });
+  if (!locked) {
     return;
   }
 
   try {
-    await deleteObject(row.storage_path);
+    await deleteObject(locked.storagePath);
   } catch {
+    // The row stays 'expired' with its quota held, so the reaper retries the
+    // delete and reclaims it later.
     throw new Error("Attachment removal failed");
   }
 
-  await expireAndReclaim({
-    claims,
-    organizationId: orgId,
-    userId,
-    attachmentId: id,
-    storagePath: row.storage_path,
-    expirePending: row.status === "pending",
-    reclaim: true,
+  await withUserTransaction(claims, async (tx) => {
+    await tx.execute(
+      sql`select private.reclaim_expired_attachment(${locked.storagePath})`,
+    );
   });
 }
 
@@ -594,6 +649,9 @@ export async function bindAttachmentsInTransaction(
     return;
   }
 
+  // Sorted order keeps concurrent multi-attachment binds deadlock-free. Each
+  // UPDATE locks its row (status = 'pending' re-checked after any wait), which
+  // is the same row lock removeAttachmentUpload's SELECT ... FOR UPDATE takes.
   const sortedIds = [...seen].sort();
   for (const attachmentId of sortedIds) {
     try {

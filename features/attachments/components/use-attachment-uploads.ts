@@ -507,6 +507,13 @@ export function useAttachmentUploads({
         updateFiles((current) => current.filter((item) => item.key !== key));
         return;
       }
+      if (result.status === "error" && result.code === "conflict") {
+        // A send already bound it: the server object must stay, and retrying
+        // can never succeed. Drop the stale local row instead of looping.
+        updateFiles((current) => current.filter((item) => item.key !== key));
+        announce(result.notice);
+        return;
+      }
       if (result.status === "error" && result.code === "unauthenticated") {
         handleSessionExpiredForRow(key);
         return;
@@ -539,6 +546,15 @@ export function useAttachmentUploads({
         if (result.status === "error") {
           if (result.code === "unauthenticated") {
             handleSessionExpiredForRow(key);
+            return;
+          }
+          if (result.code === "conflict") {
+            // The row is already bound to a sent message; re-uploading would
+            // orphan the local row and never reach the server object.
+            updateFiles((current) =>
+              current.filter((item) => item.key !== key),
+            );
+            announce(result.notice);
             return;
           }
           if (result.code !== "not-found") {

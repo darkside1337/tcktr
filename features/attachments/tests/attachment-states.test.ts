@@ -16,6 +16,7 @@ import {
   ATTACHMENT_HELD_HELPER,
   ATTACHMENT_LIMITS_COPY,
   ATTACHMENT_LIMITS_WITH_TYPES_COPY,
+  ATTACHMENT_REMOVE_CONFLICT_COPY,
   ATTACHMENT_REMOVE_FAILED_COPY,
   ATTACHMENT_REMOVE_LABEL,
   ATTACHMENT_RETRY_LABEL,
@@ -183,6 +184,9 @@ describe("attachment copy contract", () => {
     );
     expect(ATTACHMENT_REMOVE_FAILED_COPY).toBe(
       "The file could not be removed. Try again.",
+    );
+    expect(ATTACHMENT_REMOVE_CONFLICT_COPY).toBe(
+      "This file was already sent and can no longer be removed.",
     );
   });
 

@@ -19,6 +19,8 @@ export const ATTACHMENT_UPLOAD_FAILED_COPY =
   "The file could not be uploaded. Try again.";
 export const ATTACHMENT_REMOVE_FAILED_COPY =
   "The file could not be removed. Try again.";
+export const ATTACHMENT_REMOVE_CONFLICT_COPY =
+  "This file was already sent and can no longer be removed.";
 
 export function attachmentRejectionNotice(
   reason: AttachmentFailureReason,
