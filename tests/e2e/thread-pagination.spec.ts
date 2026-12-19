@@ -1,47 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
 import { waitForPageHydration } from "../support/hydration";
 import { expect, test, type E2eUser, type Run } from "../support/run";
-
-type ServerReference = { filename?: string; exportedName?: string };
-type ServerReferenceManifest = { node: Record<string, ServerReference> };
+import { resolveServerActionIds } from "../support/server-actions";
 
 const LOAD_EARLIER_ACTION =
   "features/conversations/thread-actions.ts#loadEarlierRepliesAction";
 
-let loadEarlierActionIds: Set<string> | undefined;
-
 function loadEarlierIds(): Set<string> {
-  if (loadEarlierActionIds) {
-    return loadEarlierActionIds;
-  }
-  const manifestPath = join(
-    process.cwd(),
-    ".next/dev/server/server-reference-manifest.json",
-  );
-  const manifest = JSON.parse(
-    readFileSync(manifestPath, "utf8"),
-  ) as ServerReferenceManifest;
-  const ids = new Set(
-    Object.entries(manifest.node)
-      .filter(
-        ([, reference]) =>
-          `${reference.filename ?? ""}#${reference.exportedName ?? ""}` ===
-          LOAD_EARLIER_ACTION,
-      )
-      .map(([id]) => id),
-  );
-  if (ids.size === 0) {
-    throw new Error(
-      `No load-earlier action id found in ${manifestPath}; the manifest may be stale or the ticket route not yet compiled.`,
-    );
-  }
-  loadEarlierActionIds = ids;
-  return loadEarlierActionIds;
+  return resolveServerActionIds([LOAD_EARLIER_ACTION], { require: "all" });
 }
 
 async function messageBodies(page: Page): Promise<(string | null)[]> {
