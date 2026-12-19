@@ -8,6 +8,7 @@ import { MemberToolbar } from "../../../../features/members/components/member-to
 import { MemberNotices } from "../../../../features/members/components/members-panel";
 import { MembersEmpty } from "../../../../features/members/components/members-empty";
 import { MembersFailure } from "../../../../features/members/components/members-failure";
+import { MembersOutOfRange } from "../../../../features/members/components/members-out-of-range";
 import { MembersLoading } from "../../../../features/members/components/members-loading";
 import { MembersPanel } from "../../../../features/members/components/members-panel";
 import {
@@ -83,20 +84,31 @@ async function MembersList({
   }
 
   const page = result.page;
+  const lastPage = Math.max(page.pageCount, 1);
+  const clearFiltersHref = hasMemberListFilters(filters)
+    ? buildMemberListHref(
+        organizationSlug,
+        parseMemberListSearchParams(undefined),
+      )
+    : undefined;
 
-  if (page.members.length === 0) {
+  // An out-of-range page number is not a search miss: the rows exist, just
+  // not here, so offer the last valid page instead of "No members match".
+  if (page.members.length === 0 && page.total > 0 && page.page > lastPage) {
     return (
-      <MembersEmpty
-        clearFiltersHref={
-          hasMemberListFilters(filters)
-            ? buildMemberListHref(
-                organizationSlug,
-                parseMemberListSearchParams(undefined),
-              )
-            : undefined
-        }
+      <MembersOutOfRange
+        lastPage={lastPage}
+        lastPageHref={buildMemberListHref(organizationSlug, {
+          ...filters,
+          page: lastPage,
+        })}
+        clearFiltersHref={clearFiltersHref}
       />
     );
+  }
+
+  if (page.members.length === 0) {
+    return <MembersEmpty clearFiltersHref={clearFiltersHref} />;
   }
 
   const showPagination = page.total > 0 && page.pageCount > 1;

@@ -352,6 +352,47 @@ test.describe("P-13 members", () => {
     await expect(rows).toHaveCount(7);
   });
 
+  test("a page past the end offers a way back instead of an empty match state", async ({
+    page,
+    request,
+  }) => {
+    await seedExtraMembers();
+
+    await run.signIn(request, page.context(), owner);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, "?page=99");
+
+    await expect(page.getByText("No members match")).toHaveCount(0);
+    await expect(page.getByText("This page has no members")).toBeVisible();
+    const lastPage = page.getByRole("link", { name: "Go to page 2" });
+    await expect(lastPage).toHaveAttribute(
+      "href",
+      `/o/${orgSlug}/members?page=2`,
+    );
+    await lastPage.click();
+    await page.waitForURL(
+      (url) =>
+        url.pathname === `/o/${orgSlug}/members` && url.search === "?page=2",
+    );
+    await expect(page.locator("[data-member-row]")).toHaveCount(2);
+    await expect(page.getByText("Showing 9–10 of 10 members")).toBeVisible();
+
+    // A filtered out-of-range page keeps the filters on the way back and still
+    // offers the full clear action.
+    await open(page, "?role=agent&page=99");
+    await expect(page.getByText("No members match")).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: "Clear filters" }),
+    ).toHaveAttribute("href", `/o/${orgSlug}/members`);
+    await page.getByRole("link", { name: "Go to page 1" }).click();
+    await page.waitForURL(
+      (url) =>
+        url.pathname === `/o/${orgSlug}/members` &&
+        url.search === "?role=agent",
+    );
+    await expect(page.locator("[data-member-row]")).toHaveCount(7);
+  });
+
   test("an admin promotes and demotes an agent with exact confirmations and success copy", async ({
     page,
     request,

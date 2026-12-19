@@ -14,3 +14,4 @@
 - **Avatar orphan sweep (not built):** Avatar objects uploaded before a profile write fails, or left behind by a crash after commit, have no reaper; consider a periodic sweep or reconciliation against `profiles.avatar_path`. Not fixed now.
 - **Avatar action rate limit (not built):** Avatar upload/removal has no rate limit; add one when the action is exposed more widely. Not fixed now.
 - **Stale draft attachment quota (accepted as-is):** Dropped stale draft attachment rows keep their reserved quota until the reaper runs.
+- **Unbounded invitations history (not fixed):** The invitations list still returns every invitation for the organisation; paginate it later.
