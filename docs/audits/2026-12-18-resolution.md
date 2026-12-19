@@ -86,11 +86,43 @@ All open items are tracked in [docs/FOLLOW-UPS.md](../FOLLOW-UPS.md). Severity i
 
 The snapshot-only repairs (`f3a8273`, `50940f7`) contain no DDL. The later migrations are additive and old app code keeps working, but the new code needs the helpers from steps 5–6; deploy only after every migration is applied.
 
+### Backup, rollback and production dry run
+
+- Back up the database, or confirm point-in-time recovery (PITR) is enabled and restorable, before applying anything. The migrations replace functions/triggers and add an index plus a counter table; the practical rollback path is restoring the backup/PITR snapshot and redeploying the previous app build, not ad-hoc reverse SQL.
+- Rehearse all six migrations in order on a restored production-like copy or Supabase branch before production and record the real timings. The pending-expiry index is built inside Drizzle's migration transaction (so it cannot use `CONCURRENTLY`) and blocks writes to `message_attachments` for the duration of the build; plan a low-write window or expect brief attachment-table write blocking.
+- After applying the six migrations to the target, run `pnpm run db:gate` (or the production gate against that database) and confirm `private.ticket_revisions` has one row per organisation before deploying the app.
+
+### Migration dry run evidence (local, 2026-12-19)
+
+The six audit migrations were applied in order to a fresh local Supabase/Postgres database after applying the 24 pre-audit migrations from scratch and seeding realistic data: 40 organisations, 120 memberships, 5,000 tickets, 10,000 messages and 5,000 pending attachments. Each migration ran as its own implicit transaction, matching Drizzle's non-`CONCURRENTLY` path.
+
+| Migration                                        | Local wall time |
+| ------------------------------------------------ | --------------- |
+| `20261218130000_account_deletion_guards`         | 3.0 ms          |
+| `20261218140000_ticket_customer_role_guard`      | 1.3 ms          |
+| `20261218150000_ticket_audit_org_scope`          | 1.3 ms          |
+| `20261218233157_pending_attachment_expiry_index` | 4.8 ms          |
+| `20261218234000_ticket_write_prelock`            | 1.7 ms          |
+| `20261218235329_ticket_revision_counter`         | 3.9 ms          |
+
+- Seeded `private.ticket_revisions` rows after the counter migration: 40, equal to the 40 organisations (all revision 0). The pending-expiry partial index exists on `message_attachments`.
+- `pnpm run db:gate` on the migrated copy: OK — 10 tables, 23 policies, 38 functions, 42 indexes, hash `ba64fd5fc6da49c16f81e87a0d77a799f9f2166f9f438f24f0294b92f2a42dc8`.
+- These are small local-database timings (all 5,000 attachments were pending, a pessimistic count for the partial index); production-volume timing still needs the production-like copy rehearsal above.
+
 ### Deploy watch items
 
 - **Old tabs:** an old tab may show one stale notice because the ticket revision format changed; a reload clears it.
 - **Cron route:** `pnpm test:e2e:prod` is manual-only and must be run before a release (the CI comment documents why); `pnpm test:clean` sweeps stale crashed e2e run markers older than 24 hours.
 - **Production smoke:** run `pnpm test:e2e:prod` once before release; it builds and starts its own server on port 3200.
+
+### Post-deploy smoke checklist
+
+- Sign in as staff; confirm the dashboard and queue load, then create a ticket.
+- Post a public reply and an internal note; assign the ticket and check the dashboard stale notice still works.
+- Delete a test account and confirm the deleted-account sign-in path shows the account-deleted notice without a redirect loop.
+- Accept an invitation, including an expired invitation revoke/re-invite path.
+- Upload an attachment, send the message and download the attachment.
+- Open the audit log and confirm rows, filters, snapshot refresh link and paging render.
 
 ### Manual hosted Supabase checks (not verified by this local-only audit)
 
