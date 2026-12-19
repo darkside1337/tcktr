@@ -94,14 +94,18 @@ function payloadObject(value: unknown): Record<string, unknown> {
     : {};
 }
 
-function rangeClause(range: AuditDateRange) {
+// Relative ranges are measured back from the snapshot boundary, not request
+// time: a later page request must not drop a row that was inside the window on
+// first load. The snapshot clause already bounds the upper edge at asOf.
+function rangeClause(range: AuditDateRange, asOf: AuditLogSnapshot | null) {
+  if (!asOf) return sql``;
   switch (range) {
     case "24h":
-      return sql`and e.created_at >= now() - interval '24 hours'`;
+      return sql`and e.created_at >= ${asOf.createdAt}::timestamptz - interval '24 hours'`;
     case "7d":
-      return sql`and e.created_at >= now() - interval '7 days'`;
+      return sql`and e.created_at >= ${asOf.createdAt}::timestamptz - interval '7 days'`;
     case "30d":
-      return sql`and e.created_at >= now() - interval '30 days'`;
+      return sql`and e.created_at >= ${asOf.createdAt}::timestamptz - interval '30 days'`;
     default:
       return sql``;
   }
@@ -259,13 +263,17 @@ function emptyAuditLogPage(): OrganizationAuditLogPage {
 
 // The org-log scope, independent of the snapshot boundary: membership and
 // invitation rows only, narrowed by the toolbar filters.
-function auditLogScope(organizationId: string, filters: AuditLogFilters) {
+function auditLogScope(
+  organizationId: string,
+  filters: AuditLogFilters,
+  asOf: AuditLogSnapshot | null,
+) {
   return sql`e.organization_id = ${organizationId}
       and e.ticket_id is null
       and e.entity_type in ('membership', 'invitation')
       ${filters.type ? sql`and e.event_type = ${filters.type}` : sql``}
       ${filters.actor ? sql`and e.actor_user_id = ${filters.actor}::uuid` : sql``}
-      ${rangeClause(filters.range)}`;
+      ${rangeClause(filters.range, asOf)}`;
 }
 
 function snapshotClause(asOf: AuditLogSnapshot | null) {
@@ -399,7 +407,7 @@ export async function listOrganizationAuditLog(
     const asOf =
       parseAuditLogAsOf(filters.asOf) ??
       (await newestSnapshot(tx, organizationId));
-    const where = sql`${auditLogScope(organizationId, filters)}
+    const where = sql`${auditLogScope(organizationId, filters, asOf)}
       ${snapshotClause(asOf)}`;
 
     const countRows = await tx.execute<{ total: string }>(
@@ -439,7 +447,7 @@ export async function listOrganizationAuditLog(
           sql`select exists(
                 select 1
                   from public.audit_events e
-                 where ${auditLogScope(organizationId, filters)}
+                 where ${auditLogScope(organizationId, filters, asOf)}
                    and (e.created_at, e.id) > (${asOf.createdAt}::timestamptz, ${asOf.id}::uuid)
               ) as has_newer`,
           "objects",

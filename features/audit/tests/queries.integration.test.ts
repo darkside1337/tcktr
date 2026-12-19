@@ -47,6 +47,8 @@ const ids = {
   orgB: run.uuid(),
   orgC: run.uuid(),
   orgD: run.uuid(),
+  orgE: run.uuid(),
+  orgF: run.uuid(),
   ticketA: run.uuid(),
   ticketB: run.uuid(),
   ticketOther: run.uuid(),
@@ -56,6 +58,8 @@ const slugA = run.slug("audit-queries-a");
 const slugB = run.slug("audit-queries-b");
 const slugC = run.slug("audit-queries-c");
 const slugD = run.slug("audit-queries-d");
+const slugE = run.slug("audit-queries-e");
+const slugF = run.slug("audit-queries-f");
 
 const profileNames: Record<string, string> = {
   [ids.owner]: "Audit Owner",
@@ -473,6 +477,127 @@ function expectedSnapshotRows(): LogSeed[] {
   });
 }
 
+// Relative ranges are pinned to the snapshot boundary, so the edge fixtures
+// are placed from a fixed anchor rather than from request time.
+const rangeAnchor = at(-1 * HOUR);
+const rangeEdgeSeeds: LogSeed[] = [
+  {
+    key: "range-newest",
+    id: run.uuid(),
+    organizationId: ids.orgE,
+    eventType: "membership.suspended",
+    entityType: "membership",
+    actorUserId: ids.ownerC,
+    payload: { displayName: "Range Newest" },
+    createdAt: rangeAnchor,
+  },
+  ...Array.from({ length: 8 }, (_, index): LogSeed => {
+    return {
+      key: `range-filler-${index + 1}`,
+      id: run.uuid(),
+      organizationId: ids.orgE,
+      eventType: "membership.suspended",
+      entityType: "membership",
+      actorUserId: ids.ownerC,
+      payload: { displayName: `Range Filler ${index + 1}` },
+      createdAt: at(-(index + 2) * HOUR),
+    };
+  }),
+  {
+    key: "range-24h-boundary",
+    id: run.uuid(),
+    organizationId: ids.orgE,
+    eventType: "membership.suspended",
+    entityType: "membership",
+    actorUserId: ids.ownerC,
+    payload: { displayName: "Range 24h Boundary" },
+    createdAt: at(-25 * HOUR),
+  },
+  {
+    key: "range-24h-outside",
+    id: run.uuid(),
+    organizationId: ids.orgE,
+    eventType: "membership.suspended",
+    entityType: "membership",
+    actorUserId: ids.ownerC,
+    payload: { displayName: "Range 24h Outside" },
+    createdAt: at(-25 * HOUR - 60_000),
+  },
+  {
+    key: "range-7d-inside",
+    id: run.uuid(),
+    organizationId: ids.orgE,
+    eventType: "membership.suspended",
+    entityType: "membership",
+    actorUserId: ids.ownerC,
+    payload: { displayName: "Range 7d Inside" },
+    createdAt: new Date(rangeAnchor.getTime() - 7 * DAY + HOUR),
+  },
+  {
+    key: "range-7d-outside",
+    id: run.uuid(),
+    organizationId: ids.orgE,
+    eventType: "membership.suspended",
+    entityType: "membership",
+    actorUserId: ids.ownerC,
+    payload: { displayName: "Range 7d Outside" },
+    createdAt: new Date(rangeAnchor.getTime() - 7 * DAY - HOUR),
+  },
+];
+
+// Every event here is 40 days old: a request-time now() window would be empty,
+// while a window pinned to the snapshot still sees the rows around the anchor.
+const oldAnchor = at(-40 * DAY);
+const oldAnchorSeeds: LogSeed[] = [
+  {
+    key: "old-anchor-newest",
+    id: run.uuid(),
+    organizationId: ids.orgF,
+    eventType: "membership.removed",
+    entityType: "membership",
+    actorUserId: ids.ownerC,
+    payload: { displayName: "Old Anchor Newest" },
+    createdAt: oldAnchor,
+  },
+  {
+    key: "old-anchor-inside",
+    id: run.uuid(),
+    organizationId: ids.orgF,
+    eventType: "membership.removed",
+    entityType: "membership",
+    actorUserId: ids.ownerC,
+    payload: { displayName: "Old Anchor Inside" },
+    createdAt: new Date(oldAnchor.getTime() - 23 * HOUR),
+  },
+  {
+    key: "old-anchor-outside",
+    id: run.uuid(),
+    organizationId: ids.orgF,
+    eventType: "membership.removed",
+    entityType: "membership",
+    actorUserId: ids.ownerC,
+    payload: { displayName: "Old Anchor Outside" },
+    createdAt: new Date(oldAnchor.getTime() - 25 * HOUR),
+  },
+];
+
+function seedId(seeds: LogSeed[], key: string): string {
+  const seed = seeds.find((row) => row.key === key);
+  if (!seed) throw new Error(`missing seed ${key}`);
+  return seed.id;
+}
+
+function sortedIds(seeds: LogSeed[]): string[] {
+  return [...seeds]
+    .sort((a, b) => {
+      const byTime =
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      if (byTime !== 0) return byTime;
+      return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+    })
+    .map((seed) => seed.id);
+}
+
 const organizationCreatedSeed = {
   id: run.uuid(),
   organizationId: ids.orgA,
@@ -513,10 +638,15 @@ async function seedAudit(seed: {
   run.track("audit_events", seed.id);
 }
 
+// The newest log row is the snapshot anchor the query pins itself to.
+const newestLogAt = Math.max(
+  ...logSeeds.map((seed) => new Date(seed.createdAt).getTime()),
+);
+
 function inRange(createdAt: number, range: AuditDateRange): boolean {
   if (range === "all") return true;
   const window = range === "24h" ? DAY : range === "7d" ? 7 * DAY : 30 * DAY;
-  return createdAt >= logNow - window;
+  return createdAt >= newestLogAt - window && createdAt <= newestLogAt;
 }
 
 function expectedLogRows(filters: {
@@ -584,7 +714,14 @@ beforeAll(async () => {
   for (const profileId of Object.keys(profileNames)) {
     run.trackProfile(profileId);
   }
-  for (const organizationId of [ids.orgA, ids.orgB, ids.orgC, ids.orgD]) {
+  for (const organizationId of [
+    ids.orgA,
+    ids.orgB,
+    ids.orgC,
+    ids.orgD,
+    ids.orgE,
+    ids.orgF,
+  ]) {
     run.trackOrganization(organizationId);
   }
   for (const ticketId of [ids.ticketA, ids.ticketB, ids.ticketOther]) {
@@ -594,6 +731,8 @@ beforeAll(async () => {
   run.track("organization_slugs", slugB);
   run.track("organization_slugs", slugC);
   run.track("organization_slugs", slugD);
+  run.track("organization_slugs", slugE);
+  run.track("organization_slugs", slugF);
 
   const profileIds = Object.keys(profileNames);
   await postgres.query(
@@ -629,6 +768,23 @@ beforeAll(async () => {
     `insert into public.memberships (organization_id, user_id, role, status)
      values ($1, $2, 'owner', 'active')`,
     [ids.orgD, ids.ownerC],
+  );
+  await postgres.query(
+    `insert into public.organizations (id, name, slug) values
+       ($1, 'Audit Queries E', $3),
+       ($2, 'Audit Queries F', $4)`,
+    [ids.orgE, ids.orgF, slugE, slugF],
+  );
+  await postgres.query(
+    `insert into public.organization_slugs (slug, organization_id) values
+       ($1, $3), ($2, $4)`,
+    [slugE, slugF, ids.orgE, ids.orgF],
+  );
+  await postgres.query(
+    `insert into public.memberships (organization_id, user_id, role, status) values
+       ($1, $3, 'owner', 'active'),
+       ($2, $3, 'owner', 'active')`,
+    [ids.orgE, ids.orgF, ids.ownerC],
   );
   await postgres.query(
     `insert into public.memberships (organization_id, user_id, role, status) values
@@ -709,6 +865,12 @@ beforeAll(async () => {
     await seedAudit(seed);
   }
   for (const seed of snapshotSeeds) {
+    await seedAudit(seed);
+  }
+  for (const seed of rangeEdgeSeeds) {
+    await seedAudit(seed);
+  }
+  for (const seed of oldAnchorSeeds) {
     await seedAudit(seed);
   }
   await seedAudit(orgBLogSeed);
@@ -1371,5 +1533,165 @@ describe("listOrganizationAuditLog snapshot boundary", () => {
     expect(page.asOf).not.toBeNull();
     expect(page.total).toBe(snapshotSeeds.length + 1);
     expect(page.hasNewer).toBe(false);
+  });
+});
+
+describe("listOrganizationAuditLog relative ranges", () => {
+  const windowMs: Record<AuditDateRange, number | null> = {
+    "24h": DAY,
+    "7d": 7 * DAY,
+    "30d": 30 * DAY,
+    all: null,
+  };
+
+  function expectedEdgeIds(range: AuditDateRange): string[] {
+    const window = windowMs[range];
+    return sortedIds(
+      window === null
+        ? rangeEdgeSeeds
+        : rangeEdgeSeeds.filter(
+            (seed) =>
+              new Date(seed.createdAt).getTime() >=
+              rangeAnchor.getTime() - window,
+          ),
+    );
+  }
+
+  async function everyPage(
+    organizationId: string,
+    filters: AuditLogFilters,
+  ): Promise<string[]> {
+    const seen: string[] = [];
+    for (let page = 1; page <= 3; page += 1) {
+      const result = await listOrganizationAuditLog(
+        claimsFor(ids.ownerC),
+        organizationId,
+        { ...filters, page },
+      );
+      seen.push(...result.entries.map((entry) => entry.id));
+    }
+    return seen;
+  }
+
+  it("anchors 24h and 7d to the snapshot boundary, including the exact edge", async () => {
+    const first = await listOrganizationAuditLog(
+      claimsFor(ids.ownerC),
+      ids.orgE,
+      { ...DEFAULTS, range: "24h" },
+    );
+    expect(first.asOf).not.toBeNull();
+
+    const expected24h = expectedEdgeIds("24h");
+    expect(first.total).toBe(expected24h.length);
+    expect(first.total).toBe(10);
+    expect(await everyPage(ids.orgE, { ...DEFAULTS, range: "24h" })).toEqual(
+      expected24h,
+    );
+    expect(expected24h).toContain(seedId(rangeEdgeSeeds, "range-24h-boundary"));
+    expect(expected24h).not.toContain(
+      seedId(rangeEdgeSeeds, "range-24h-outside"),
+    );
+
+    const expected7d = expectedEdgeIds("7d");
+    expect(expected7d).toHaveLength(12);
+    expect(await everyPage(ids.orgE, { ...DEFAULTS, range: "7d" })).toEqual(
+      expected7d,
+    );
+    expect(expected7d).toContain(seedId(rangeEdgeSeeds, "range-7d-inside"));
+    expect(expected7d).not.toContain(
+      seedId(rangeEdgeSeeds, "range-7d-outside"),
+    );
+  });
+
+  it("keeps a range window stable across pages when a new event arrives between them", async () => {
+    const owner = claimsFor(ids.ownerC);
+    const first = await listOrganizationAuditLog(owner, ids.orgE, {
+      ...DEFAULTS,
+      range: "24h",
+    });
+    if (!first.asOf) throw new Error("expected a snapshot boundary");
+    const asOf = first.asOf;
+    const filters: AuditLogFilters = { ...DEFAULTS, range: "24h", asOf };
+
+    const pageOne = await listOrganizationAuditLog(owner, ids.orgE, {
+      ...filters,
+      page: 1,
+    });
+    const pageTwo = await listOrganizationAuditLog(owner, ids.orgE, {
+      ...filters,
+      page: 2,
+    });
+    const before = [...pageOne.entries, ...pageTwo.entries].map(
+      (entry) => entry.id,
+    );
+    expect(pageOne.hasNewer).toBe(false);
+    expect(pageTwo.hasNewer).toBe(false);
+    expect(pageTwo.entries.map((entry) => entry.id)).toContain(
+      seedId(rangeEdgeSeeds, "range-24h-boundary"),
+    );
+
+    const insertedId = run.uuid();
+    await seedAudit({
+      id: insertedId,
+      organizationId: ids.orgE,
+      eventType: "invitation.created",
+      entityType: "invitation",
+      actorUserId: ids.ownerC,
+      payload: { email: "between-pages@example.test", role: "agent" },
+      createdAt: at(0),
+    });
+
+    const againOne = await listOrganizationAuditLog(owner, ids.orgE, {
+      ...filters,
+      page: 1,
+    });
+    const againTwo = await listOrganizationAuditLog(owner, ids.orgE, {
+      ...filters,
+      page: 2,
+    });
+    const after = [...againOne.entries, ...againTwo.entries].map(
+      (entry) => entry.id,
+    );
+
+    expect(after).toEqual(before);
+    expect(new Set(after).size).toBe(after.length);
+    expect(after).not.toContain(insertedId);
+    expect(againOne.total).toBe(before.length);
+    expect(againTwo.total).toBe(before.length);
+    expect(againOne.hasNewer).toBe(true);
+    expect(againTwo.hasNewer).toBe(true);
+
+    const otherType = await listOrganizationAuditLog(owner, ids.orgE, {
+      ...filters,
+      type: "membership.suspended",
+    });
+    expect(otherType.hasNewer).toBe(false);
+  });
+
+  it("measures a relative range from an old snapshot, not request time", async () => {
+    const owner = claimsFor(ids.ownerC);
+    const expected = [
+      seedId(oldAnchorSeeds, "old-anchor-newest"),
+      seedId(oldAnchorSeeds, "old-anchor-inside"),
+    ];
+
+    const first = await listOrganizationAuditLog(owner, ids.orgF, {
+      ...DEFAULTS,
+      range: "24h",
+    });
+    if (!first.asOf) throw new Error("expected a snapshot boundary");
+    expect(first.total).toBe(2);
+    expect(first.entries.map((entry) => entry.id)).toEqual(expected);
+    expect(expected).toContain(seedId(oldAnchorSeeds, "old-anchor-inside"));
+    expect(expected).not.toContain(
+      seedId(oldAnchorSeeds, "old-anchor-outside"),
+    );
+
+    const pinned = await listOrganizationAuditLog(owner, ids.orgF, {
+      ...DEFAULTS,
+      range: "24h",
+      asOf: first.asOf,
+    });
+    expect(pinned.entries.map((entry) => entry.id)).toEqual(expected);
   });
 });
