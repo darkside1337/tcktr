@@ -52,6 +52,7 @@ test.describe("S-00 journey", () => {
 
       await page.waitForURL(`**/o/${orgSlug}/tickets`);
       expect(new URL(page.url()).pathname).toBe(`/o/${orgSlug}/tickets`);
+      await run.trackOrganizationBySlug(orgSlug);
 
       // The P-08 surface: the shell, the real empty state, and the S-04
       // toolbar, whose search field and three filters are live.

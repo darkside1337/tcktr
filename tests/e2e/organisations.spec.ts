@@ -101,6 +101,7 @@ test.describe("P-07 organisation selection and creation", () => {
     await dialog.getByRole("button", { name: "Create organisation" }).click();
 
     await page.waitForURL(`**/o/e2e-${run.id}-created-edited/tickets`);
+    await run.trackOrganizationBySlug(`e2e-${run.id}-created-edited`);
   });
 
   test("one organisation redirects straight through to the role landing", async ({
@@ -153,6 +154,7 @@ test.describe("P-07 organisation selection and creation", () => {
     await dialog.getByRole("button", { name: "Create organisation" }).click();
 
     await page.waitForURL(`**/o/e2e-${run.id}-second/tickets`);
+    await run.trackOrganizationBySlug(`e2e-${run.id}-second`);
   });
 
   test("many organisations are listed with their roles", async ({
@@ -356,6 +358,7 @@ test.describe("P-07 organisation selection and creation", () => {
     await submit.click();
 
     await page.waitForURL(`**/o/e2e-${run.id}-short/tickets`);
+    await run.trackOrganizationBySlug(`e2e-${run.id}-short`);
   });
 
   test("the create dialog scrolls at 200% text and keeps its field and submit reachable", async ({
@@ -395,5 +398,6 @@ test.describe("P-07 organisation selection and creation", () => {
     await submit.click();
 
     await page.waitForURL(`**/o/e2e-${run.id}-big-text/tickets`);
+    await run.trackOrganizationBySlug(`e2e-${run.id}-big-text`);
   });
 });
