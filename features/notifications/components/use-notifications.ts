@@ -12,27 +12,29 @@ import { flushSync } from "react-dom";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createBrowserSupabaseClient } from "@/lib/auth/browser";
 import {
-  getUnreadCountsAction,
-  listNotificationsAction,
   markAllNotificationsReadAction,
   markNotificationReadAction,
 } from "@/features/notifications/actions";
+import {
+  fetchNotifications,
+  fetchUnreadCounts,
+} from "@/features/notifications/client-reads";
 import type { NotificationDto } from "@/features/notifications/queries";
 import {
   NOTIFICATIONS_REALTIME_TABLE,
   notificationsRealtimeFilter,
   notificationsRealtimeTopic,
 } from "@/features/notifications/realtime";
+import { NOTIFICATIONS_PAGE_SIZE } from "@/features/notifications/schemas";
 import { createAnnouncementScheduler } from "./announcement-scheduler";
 import { unreadCountsFromPage } from "./notification-refresh-state";
 import {
   countAfterMarkAll,
   decideNotificationRefresh,
   isCurrentNotificationRequest,
+  organizationCountAfterMarkOne,
 } from "./notification-refresh-state";
 import { createRefreshScheduler } from "./refresh-scheduler";
-
-export const NOTIFICATIONS_PAGE_SIZE = 30;
 
 export type NotificationsStatus = "loading" | "ready" | "error";
 
@@ -107,6 +109,9 @@ export function useNotifications({
   // later one, and duplicate or out-of-order events are idempotent because
   // each of them is just one more full re-query.
   const latestRequest = useRef(0);
+  // The read in flight, so a newer trigger (or a mark-read) can abort it
+  // instead of letting two requests and their server queries overlap.
+  const inFlight = useRef<AbortController | null>(null);
   // null until the first successful query. The baseline itself is never
   // announced; only rows that appear after it are.
   const knownIds = useRef<Set<string> | null>(null);
@@ -115,16 +120,22 @@ export function useNotifications({
   const refresh = useCallback(
     async ({ announce = true }: RefreshOptions = {}) => {
       const request = ++latestRequest.current;
+      inFlight.current?.abort();
+      const controller = new AbortController();
+      inFlight.current = controller;
       try {
         // A short page contains every visible row, so its counts are exact.
         // A full page is capped: the user-global unread total then comes from
         // its own RLS-scoped query, which also proves the current
         // organisation's share for mark-all.
-        const rows = await listNotificationsAction({ limit: pageSize });
+        const rows = await fetchNotifications(
+          { limit: pageSize },
+          controller.signal,
+        );
         const counts =
           rows.length < pageSize
             ? unreadCountsFromPage(rows, organizationId)
-            : await getUnreadCountsAction(organizationId);
+            : await fetchUnreadCounts(organizationId, controller.signal);
         if (!isCurrentNotificationRequest(request, latestRequest.current)) {
           return;
         }
@@ -148,31 +159,26 @@ export function useNotifications({
         knownIds.current = decision.knownIds;
         previousUnread.current = decision.previousUnread;
       } catch {
+        // An aborted read was superseded by a newer one (or unmount); the
+        // newer owner is responsible for the state.
+        if (controller.signal.aborted) {
+          return;
+        }
         if (!isCurrentNotificationRequest(request, latestRequest.current)) {
           return;
         }
         setStatus("error");
+      } finally {
+        if (inFlight.current === controller) {
+          inFlight.current = null;
+        }
       }
     },
     [announcements, organizationId, pageSize],
   );
 
-  // First load establishes the announcement baseline. A failure leaves the
-  // persisted bell and its server count working; only the panel shows the
-  // failure state.
-  useEffect(() => {
-    let active = true;
-    // Deferred so React StrictMode's discarded first mount never issues the
-    // initial queries; the surviving mount still establishes the baseline on
-    // the next task.
-    const timer = setTimeout(() => {
-      if (active) void refresh({ announce: false });
-    }, 0);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [refresh]);
+  // Leaving the screen stops the read it started.
+  useEffect(() => () => inFlight.current?.abort(), []);
 
   const markOne = useCallback(
     async (id: string) => {
@@ -185,13 +191,21 @@ export function useNotifications({
       // It is also newer than any refresh already in flight, so those
       // responses are made stale here: otherwise a read that started before
       // this update can resolve afterwards and resurrect the dot and count.
+      inFlight.current?.abort();
       latestRequest.current += 1;
       setNotifications((rows) =>
         rows.map((row) =>
           row.id === id ? { ...row, readAt: new Date().toISOString() } : row,
         ),
       );
-      setUnreadCount((count) => Math.max(0, count - 1));
+      setUnreadCount((count) => countAfterMarkAll(count, 1));
+      setOrganizationUnreadCount((count) =>
+        organizationCountAfterMarkOne(
+          count,
+          target.organizationId,
+          organizationId,
+        ),
+      );
 
       try {
         const changed = await markNotificationReadAction(id);
@@ -203,7 +217,7 @@ export function useNotifications({
         void refresh({ announce: false });
       }
     },
-    [refresh],
+    [organizationId, refresh],
   );
 
   const markAll = useCallback(async () => {
@@ -238,9 +252,14 @@ export function useNotifications({
     // Private: the realtime.messages policy authorizes only this user's topic.
     const channel = client.channel(topic, { config: { private: true } });
     // Mark-all updates every unread row, and each UPDATE is its own event:
-    // coalesce the burst into one re-query instead of two server actions per
-    // row.
-    const refreshes = createRefreshScheduler(() => refresh());
+    // coalesce the burst into one re-query instead of two reads per row. The
+    // mount baseline, the first join and the auth refresh share this scheduler
+    // so a burst of triggers merges into one read.
+    const refreshes = createRefreshScheduler((options) => refresh(options));
+    // First load establishes the announcement baseline silently. A failure
+    // leaves the persisted bell and its server count working; only the panel
+    // shows the failure state.
+    refreshes.schedule({ announce: false });
 
     channel.on(
       "postgres_changes",
@@ -251,7 +270,7 @@ export function useNotifications({
         filter: notificationsRealtimeFilter(userId),
       },
       () => {
-        refreshes.schedule();
+        refreshes.schedule({ announce: true });
       },
     );
 
@@ -279,7 +298,7 @@ export function useNotifications({
         // The join lands after the mount query, so anything written in that
         // gap is re-read here. The mount baseline keeps old rows silent, so
         // the first join may announce; a reconnect is silent.
-        void refresh({ announce: !subscribed });
+        refreshes.schedule({ announce: !subscribed });
         subscribed = true;
       });
     })();
@@ -306,7 +325,7 @@ export function useNotifications({
         // repeats the same session. A later token change means a real auth
         // update, so re-query to pick up anything missed while it expired.
         if (!firstEvent && changed && event !== "INITIAL_SESSION") {
-          void refresh({ announce: false });
+          refreshes.schedule({ announce: false });
         }
       }
     });

@@ -189,9 +189,11 @@ describe("fan-out notification ids", () => {
       [notification.id],
     );
     expect(updated.rows[0]?.read_at).toBeInstanceOf(Date);
-    expect(mocks.revalidatePath).toHaveBeenCalledWith("/", "layout");
+    // ADR-0026: the bell reconciles from its own RLS re-query, so a read mark
+    // does not purge the layout through revalidatePath.
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
 
     expect(await markNotificationReadAction(notification.id)).toBe(false);
-    expect(mocks.revalidatePath).toHaveBeenCalledTimes(1);
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 });

@@ -74,6 +74,20 @@ export function countAfterMarkAll(count: number, marked: number): number {
   return Math.max(0, count - marked);
 }
 
+// A single mark-read always lowers the user-global total by one, but the
+// organisation share only when the row belongs to the organisation in scope:
+// mark-all is organisation-scoped and must not be offered for another
+// organisation's unread rows.
+export function organizationCountAfterMarkOne(
+  organizationCount: number,
+  rowOrganizationId: string,
+  organizationId?: string,
+): number {
+  return organizationId !== undefined && rowOrganizationId === organizationId
+    ? Math.max(0, organizationCount - 1)
+    : organizationCount;
+}
+
 // The newest response wins: a slow earlier query (success or error) can never
 // overwrite a later one.
 export function isCurrentNotificationRequest(
