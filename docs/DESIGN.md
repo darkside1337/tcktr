@@ -131,6 +131,8 @@ typography:
     lineHeight: 20px
 ```
 
+**Arabic typography (ADR-0025, planned).** Arabic content uses **IBM Plex Sans Arabic** (400/500/600/700, `arabic` subset, `preload: false`) applied only under `:lang(ar)`; Sen remains the Latin face and the English tokens above are unchanged. Arabic line-heights are looser than English via CSS custom properties (starting values to confirm visually in Phase 1/slice 1: body ≈1.75–1.8, heading ≈36px, display ≈50–52px, lead ≈34px, caption ≈22px). Fixed-height rows (queue 56px, nav 36px, admin 64px) must not clip Arabic text; use `:lang(ar)` scoping, not `html[lang="ar"] *`, so English islands (including `/design-system`) keep English typography.
+
 ## Layout
 
 The staff shell is a 1440px frame with a 200px sidebar and a 1240px main column (1176px content measure with 32px gutters). The 200px sidebar belongs to that product staff shell only; the `/design-system` reference page deliberately has no page sidebar. 56px queue rows and 36px controls keep a real queue on one screen without shrinking type. A 4px base raises every gap: 8px inside a control cluster, 16px between cells, 24px inside a panel and 32–48px between regions.

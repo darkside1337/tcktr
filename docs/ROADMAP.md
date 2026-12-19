@@ -250,7 +250,8 @@ flowchart TD
 ## 7. Deferred and out of scope
 
 - **P2, deferred:** email notifications for selected events (`NOT-05`); response-time and workload trend reporting (`DASH-04`); the metrics deferred in PRD §13.
-- **v2 candidates, not in v1:** a background job queue (BullMQ) to replace inline work and Vercel Cron, and internationalization (i18n) of the UI and server-side messages. Revisit only after every v1 slice is complete; until then neither may enter a slice description.
+- **v2 candidates, not in v1:** a background job queue (BullMQ) to replace inline work and Vercel Cron. Revisit only after every v1 slice is complete; until then it may not enter a slice description.
+- **Internationalisation (i18n), approved track (ADR-0025):** English + Arabic (RTL) UI/server-message internationalisation is approved by [ADR-0025](adr/0025-internationalisation-and-arabic-support.md) (D0). Delivery follows [docs/plans/i18n-next-intl.md](plans/i18n-next-intl.md); Arabic must not be enabled in production before M4. This approval does not add i18n to v1 slice exit criteria except as tracked by that plan.
 - **Non-goals:** [PRD §4](PRD.md#4-non-goals-for-v1) remains the exhaustive list. Nothing deferred there may re-enter through a slice description.
 - **Design:** DESIGN.md is the normative visual contract from S-00; S-12 expands the screen-level accessibility and journey coverage, not the token contract. It is an enabler, never a slice, because design work has no standalone demo.
 - **Unresolved technical questions** do not become roadmap items. They are settled by the spike named in SPEC §21, and the affected slice absorbs the outcome.
