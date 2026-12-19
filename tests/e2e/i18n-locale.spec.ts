@@ -16,12 +16,13 @@ test.describe("Phase 0 i18n locale resolution", () => {
   test("Arabic cookie is honored when the Arabic flag is on", async ({
     context,
     page,
+    baseURL,
   }) => {
     await context.addCookies([
       {
         name: "tcktr_locale",
         value: "ar",
-        url: "http://localhost:3100",
+        url: baseURL ?? "http://localhost:3100",
       },
     ]);
 
@@ -37,12 +38,13 @@ test.describe("Phase 0 i18n locale resolution", () => {
   test("pseudo-rtl cookie is accepted outside production", async ({
     context,
     page,
+    baseURL,
   }) => {
     await context.addCookies([
       {
         name: "tcktr_locale",
         value: "pseudo-rtl",
-        url: "http://localhost:3100",
+        url: baseURL ?? "http://localhost:3100",
       },
     ]);
 

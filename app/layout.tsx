@@ -7,7 +7,7 @@ import { ThemeProvider } from "../components/shared/theme-provider";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { sen } from "../i18n/fonts";
 import { directionForLocale, htmlLangForLocale } from "../i18n/config";
-import { getResolvedAppLocale } from "../lib/i18n/server";
+import { getResolvedAppLocale } from "../lib/i18n/request-locale";
 
 export const metadata: Metadata = {
   title: "Tcktr",

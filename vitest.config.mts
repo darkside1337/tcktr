@@ -22,8 +22,8 @@ export default defineConfig({
     // `server-only` throws unless resolved with the react-server condition;
     // Vitest has no such condition, so point it at the package's empty module.
     alias: {
-      "@/lib/i18n/action-translator": fileURLToPath(
-        new URL("./tests/support/action-translator.ts", import.meta.url),
+      "@/lib/i18n/server": fileURLToPath(
+        new URL("./tests/support/server.ts", import.meta.url),
       ),
       "@": fileURLToPath(new URL("./", import.meta.url)),
       "server-only": fileURLToPath(
