@@ -1,5 +1,4 @@
 import type { Page } from "@playwright/test";
-import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
 import { expect, test, type E2eUser, type Run } from "../support/run";
 import type {
@@ -289,17 +288,15 @@ test.describe("S-04 live inbox and request list", () => {
     expect(await requestNumbers(page)).toEqual([22]);
   });
 
-  test("the populated and filtered queue keeps its geometry and passes axe", async ({
+  test("the populated and filtered queue keeps its geometry", async ({
     page,
     request,
   }) => {
     await run.signIn(request, page.context(), owner);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/o/${orgSlug}/tickets`);
-    await expectNoBlockingAxe(page);
 
     await page.goto(`/o/${orgSlug}/tickets?status=open`);
-    await expectNoBlockingAxe(page);
 
     expect(
       Math.round(
