@@ -144,6 +144,29 @@ async function waitUntilWaiting(
   throw new Error(`${target.name} (pid ${target.pid}) never waited on a lock`);
 }
 
+function hold<T>(promise: Promise<T>): Promise<T> {
+  void promise.catch(() => undefined);
+  return promise;
+}
+
+async function settle(
+  ...promises: Array<Promise<unknown> | undefined>
+): Promise<void> {
+  await Promise.allSettled(
+    promises.filter(
+      (promise): promise is Promise<unknown> => promise !== undefined,
+    ),
+  );
+}
+
+async function failAfterWaiting(
+  observer: pg.Client,
+  target: ProbeClient,
+): Promise<void> {
+  await waitUntilWaiting(observer, target);
+  throw new Error("probe failed");
+}
+
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
@@ -168,6 +191,7 @@ describe("ticket revision counter lock order", () => {
     const b = await connect("revision-update-b");
     const observer = await connect("revision-update-observer");
 
+    let secondUpdate: Promise<pg.QueryResult> | undefined;
     try {
       await begin(a.client);
       await a.client.query(
@@ -176,9 +200,11 @@ describe("ticket revision counter lock order", () => {
       );
 
       await begin(b.client);
-      const secondUpdate = b.client.query(
-        "update public.tickets set updated_at = now() where id = $1",
-        [second],
+      secondUpdate = hold(
+        b.client.query(
+          "update public.tickets set updated_at = now() where id = $1",
+          [second],
+        ),
       );
       await waitUntilWaiting(observer.client, b);
 
@@ -188,6 +214,9 @@ describe("ticket revision counter lock order", () => {
 
       expect(await readRevision(seeded.organizationId)).toBe(start + 2);
     } finally {
+      await a.client.query("rollback").catch(() => undefined);
+      await settle(secondUpdate);
+      await b.client.query("rollback").catch(() => undefined);
       await Promise.all([
         a.client.end(),
         b.client.end(),
@@ -206,6 +235,7 @@ describe("ticket revision counter lock order", () => {
     const b = await connect("revision-insert-b");
     const observer = await connect("revision-insert-observer");
 
+    let update: Promise<pg.QueryResult> | undefined;
     try {
       await begin(a.client);
       await a.client.query(
@@ -216,9 +246,11 @@ describe("ticket revision counter lock order", () => {
       );
 
       await begin(b.client);
-      const update = b.client.query(
-        "update public.tickets set updated_at = now() where id = $1",
-        [existing],
+      update = hold(
+        b.client.query(
+          "update public.tickets set updated_at = now() where id = $1",
+          [existing],
+        ),
       );
       await waitUntilWaiting(observer.client, b);
 
@@ -229,6 +261,9 @@ describe("ticket revision counter lock order", () => {
       expect(await readRevision(seeded.organizationId)).toBe(start + 2);
       expect(await readNextNumber(seeded.organizationId)).toBe(startNumber + 1);
     } finally {
+      await a.client.query("rollback").catch(() => undefined);
+      await settle(update);
+      await b.client.query("rollback").catch(() => undefined);
       await Promise.all([
         a.client.end(),
         b.client.end(),
@@ -246,6 +281,7 @@ describe("ticket revision counter lock order", () => {
     const b = await connect("revision-number-b");
     const observer = await connect("revision-number-observer");
 
+    let secondInsert: Promise<pg.QueryResult<{ number: number }>> | undefined;
     try {
       await begin(a.client);
       const firstInsert = await a.client.query<{ number: number }>(
@@ -257,12 +293,14 @@ describe("ticket revision counter lock order", () => {
       );
 
       await begin(b.client);
-      const secondInsert = b.client.query<{ number: number }>(
-        `insert into public.tickets
-           (organization_id, customer_user_id, subject, status)
-         values ($1, $2, 'Second insert', 'open')
-         returning number`,
-        [seeded.organizationId, seeded.customerId],
+      secondInsert = hold(
+        b.client.query<{ number: number }>(
+          `insert into public.tickets
+             (organization_id, customer_user_id, subject, status)
+           values ($1, $2, 'Second insert', 'open')
+           returning number`,
+          [seeded.organizationId, seeded.customerId],
+        ),
       );
       await waitUntilWaiting(observer.client, b);
 
@@ -276,6 +314,9 @@ describe("ticket revision counter lock order", () => {
       ]);
       expect(await readRevision(seeded.organizationId)).toBe(start + 2);
     } finally {
+      await a.client.query("rollback").catch(() => undefined);
+      await settle(secondInsert);
+      await b.client.query("rollback").catch(() => undefined);
       await Promise.all([
         a.client.end(),
         b.client.end(),
@@ -299,6 +340,7 @@ describe("ticket revision counter lock order", () => {
     const b = await connect("revision-suspend-b");
     const observer = await connect("revision-suspend-observer");
 
+    let suspend: Promise<pg.QueryResult> | undefined;
     try {
       // Hold the second ticket first: the membership trigger locks its ticket
       // set in id order before it bumps the counter, so it waits here instead
@@ -310,9 +352,11 @@ describe("ticket revision counter lock order", () => {
       );
 
       await begin(a.client);
-      const suspend = a.client.query(
-        "update public.memberships set status = 'suspended' where id = $1",
-        [membership.rows[0].id],
+      suspend = hold(
+        a.client.query(
+          "update public.memberships set status = 'suspended' where id = $1",
+          [membership.rows[0].id],
+        ),
       );
       await waitUntilWaiting(observer.client, a);
 
@@ -332,6 +376,9 @@ describe("ticket revision counter lock order", () => {
       expect(assigned.rows[0].count).toBe(0);
       expect(await readRevision(seeded.organizationId)).toBe(start + 3);
     } finally {
+      await b.client.query("rollback").catch(() => undefined);
+      await settle(suspend);
+      await a.client.query("rollback").catch(() => undefined);
       await Promise.all([
         a.client.end(),
         b.client.end(),
@@ -351,6 +398,8 @@ describe("ticket revision counter lock order", () => {
     const decoyHolder = await connect("decoy-holder");
     const decoyWaiter = await connect("decoy-waiter");
 
+    let decoyBlocked: Promise<pg.QueryResult> | undefined;
+    let realBlocked: Promise<pg.QueryResult> | undefined;
     try {
       // Decoy: an unrelated blocked session carrying the old unscoped literal
       // name. The probe must ignore it.
@@ -364,9 +413,11 @@ describe("ticket revision counter lock order", () => {
         "select set_config('application_name', $1, false)",
         ["probe-real-b"],
       );
-      const decoyBlocked = decoyWaiter.client.query(
-        "select 1 from public.tickets where id = $1 for update",
-        [unrelated],
+      decoyBlocked = hold(
+        decoyWaiter.client.query(
+          "select 1 from public.tickets where id = $1 for update",
+          [unrelated],
+        ),
       );
       for (let attempt = 0; attempt < 1000; attempt += 1) {
         const result = await observer.client.query(
@@ -386,9 +437,11 @@ describe("ticket revision counter lock order", () => {
         [target],
       );
       await begin(b.client);
-      const realBlocked = b.client.query(
-        "update public.tickets set updated_at = now() where id = $1",
-        [target],
+      realBlocked = hold(
+        b.client.query(
+          "update public.tickets set updated_at = now() where id = $1",
+          [target],
+        ),
       );
 
       await waitUntilWaiting(observer.client, b);
@@ -411,11 +464,72 @@ describe("ticket revision counter lock order", () => {
       await realBlocked;
       await b.client.query("commit");
     } finally {
+      await Promise.allSettled([
+        decoyHolder.client.query("rollback"),
+        a.client.query("rollback"),
+      ]);
+      await settle(decoyBlocked, realBlocked);
+      await Promise.allSettled([
+        decoyWaiter.client.query("rollback"),
+        b.client.query("rollback"),
+      ]);
       await Promise.all(
         [a, b, observer, decoyHolder, decoyWaiter].map((entry) =>
           entry.client.end(),
         ),
       );
+    }
+  });
+
+  it("handles a probe failure while a target query is blocked without an unhandled rejection", async () => {
+    const seeded = await seedOrganization();
+    const first = await seedTicket(seeded, "First");
+    const second = await seedTicket(seeded, "Second");
+
+    const a = await connect("revision-probe-fail-a");
+    const b = await connect("revision-probe-fail-b");
+    const observer = await connect("revision-probe-fail-observer");
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", onUnhandled);
+
+    let blocked: Promise<pg.QueryResult> | undefined;
+    try {
+      await begin(a.client);
+      await a.client.query(
+        "update public.tickets set updated_at = now() where id = $1",
+        [first],
+      );
+
+      await begin(b.client);
+      blocked = hold(
+        b.client.query(
+          "update public.tickets set updated_at = now() where id = $1",
+          [second],
+        ),
+      );
+
+      await expect(failAfterWaiting(observer.client, b)).rejects.toThrow(
+        "probe failed",
+      );
+    } finally {
+      await a.client.query("rollback").catch(() => undefined);
+      await settle(blocked);
+      await b.client.query("rollback").catch(() => undefined);
+      await Promise.all([
+        a.client.end(),
+        b.client.end(),
+        observer.client.end(),
+      ]);
+    }
+
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
     }
   });
 });

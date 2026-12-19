@@ -157,6 +157,29 @@ async function waitUntilWaiting(
   throw new Error(`${target.name} (pid ${target.pid}) never waited on a lock`);
 }
 
+function hold<T>(promise: Promise<T>): Promise<T> {
+  void promise.catch(() => undefined);
+  return promise;
+}
+
+async function settle(
+  ...promises: Array<Promise<unknown> | undefined>
+): Promise<void> {
+  await Promise.allSettled(
+    promises.filter(
+      (promise): promise is Promise<unknown> => promise !== undefined,
+    ),
+  );
+}
+
+async function failAfterWaiting(
+  observer: pg.Client,
+  target: ProbeClient,
+): Promise<void> {
+  await waitUntilWaiting(observer, target);
+  throw new Error("probe failed");
+}
+
 type Settled = PromiseSettledResult<unknown>;
 
 function failureCode(result: Settled): string | null {
@@ -237,6 +260,7 @@ describe("membership suspension ticket lock order", () => {
     const updater = await connect("write-lock-suspend-b");
     const observer = await connect("write-lock-suspend-observer");
 
+    let suspend: Promise<pg.QueryResult> | undefined;
     try {
       await begin(updater.client);
       await updater.client.query(
@@ -245,9 +269,11 @@ describe("membership suspension ticket lock order", () => {
       );
 
       await begin(suspender.client);
-      const suspend = suspender.client.query(
-        "update public.memberships set status = 'suspended' where id = $1",
-        [membershipId],
+      suspend = hold(
+        suspender.client.query(
+          "update public.memberships set status = 'suspended' where id = $1",
+          [membershipId],
+        ),
       );
       await waitUntilWaiting(observer.client, suspender);
 
@@ -268,6 +294,9 @@ describe("membership suspension ticket lock order", () => {
 
       expect(await countAssigned(ticketIds)).toBe(0);
     } finally {
+      await updater.client.query("rollback").catch(() => undefined);
+      await settle(suspend);
+      await suspender.client.query("rollback").catch(() => undefined);
       await Promise.all([
         suspender.client.end(),
         updater.client.end(),
@@ -294,6 +323,7 @@ describe("membership suspension ticket lock order", () => {
     const updater = await connect("write-lock-suspend-batches-b");
     const observer = await connect("write-lock-suspend-batches-observer");
 
+    let suspend: Promise<pg.QueryResult> | undefined;
     try {
       await begin(updater.client);
       await updater.client.query(
@@ -302,9 +332,11 @@ describe("membership suspension ticket lock order", () => {
       );
 
       await begin(suspender.client);
-      const suspend = suspender.client.query(
-        "update public.memberships set status = 'suspended' where id = $1",
-        [membershipId],
+      suspend = hold(
+        suspender.client.query(
+          "update public.memberships set status = 'suspended' where id = $1",
+          [membershipId],
+        ),
       );
       await waitUntilWaiting(observer.client, suspender);
 
@@ -325,6 +357,9 @@ describe("membership suspension ticket lock order", () => {
 
       expect(await countAssigned(ticketIds)).toBe(0);
     } finally {
+      await updater.client.query("rollback").catch(() => undefined);
+      await settle(suspend);
+      await suspender.client.query("rollback").catch(() => undefined);
       await Promise.all([
         suspender.client.end(),
         updater.client.end(),
@@ -358,6 +393,8 @@ describe("membership suspension ticket lock order", () => {
     const blocked = await connect("probe-real-blocked");
     const observer = await connect("probe-real-observer");
 
+    let decoyBlocked: Promise<pg.QueryResult> | undefined;
+    let realBlocked: Promise<pg.QueryResult> | undefined;
     try {
       // Decoy: unrelated blocked session carrying the old unscoped literal name.
       await begin(holder.client);
@@ -370,9 +407,11 @@ describe("membership suspension ticket lock order", () => {
         "select set_config('application_name', $1, false)",
         ["probe-real-blocked"],
       );
-      const decoyBlocked = decoy.client.query(
-        "select 1 from public.tickets where id = $1 for update",
-        [decoyRowId],
+      decoyBlocked = hold(
+        decoy.client.query(
+          "select 1 from public.tickets where id = $1 for update",
+          [decoyRowId],
+        ),
       );
       for (let attempt = 0; attempt < 1000; attempt += 1) {
         const result = await observer.client.query(
@@ -391,9 +430,11 @@ describe("membership suspension ticket lock order", () => {
         [targetTicketId],
       );
       await begin(blocked.client);
-      const realBlocked = blocked.client.query(
-        "update public.tickets set updated_at = now() where id = $1",
-        [targetTicketId],
+      realBlocked = hold(
+        blocked.client.query(
+          "update public.tickets set updated_at = now() where id = $1",
+          [targetTicketId],
+        ),
       );
 
       await waitUntilWaiting(observer.client, blocked);
@@ -416,11 +457,81 @@ describe("membership suspension ticket lock order", () => {
       await realBlocked;
       await blocked.client.query("commit");
     } finally {
+      await Promise.allSettled([
+        holder.client.query("rollback"),
+        locker.client.query("rollback"),
+      ]);
+      await settle(decoyBlocked, realBlocked);
+      await Promise.allSettled([
+        decoy.client.query("rollback"),
+        blocked.client.query("rollback"),
+      ]);
       await Promise.all(
         [holder, decoy, locker, blocked, observer].map((entry) =>
           entry.client.end(),
         ),
       );
+    }
+  });
+
+  it("handles a probe failure while a target query is blocked without an unhandled rejection", async () => {
+    const organizationId = await seedOrganization();
+    const staffId = await seedProfile("Probe fail staff");
+    const customerId = await seedProfile("Probe fail customer");
+    const membershipId = await seedMembership(organizationId, staffId, "agent");
+    await seedMembership(organizationId, customerId, "customer");
+    const [firstTicketId, lateTicketId] = await seedTickets(
+      organizationId,
+      customerId,
+      staffId,
+      2,
+    );
+    expect(firstTicketId).toBeTruthy();
+
+    const suspender = await connect("write-lock-probe-fail-a");
+    const updater = await connect("write-lock-probe-fail-b");
+    const observer = await connect("write-lock-probe-fail-observer");
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", onUnhandled);
+
+    let suspend: Promise<unknown> | undefined;
+    try {
+      await begin(updater.client);
+      await updater.client.query(
+        "select 1 from public.tickets where id = $1 for update",
+        [lateTicketId],
+      );
+
+      await begin(suspender.client);
+      suspend = hold(
+        suspender.client.query(
+          "update public.memberships set status = 'suspended' where id = $1",
+          [membershipId],
+        ),
+      );
+
+      await expect(
+        failAfterWaiting(observer.client, suspender),
+      ).rejects.toThrow("probe failed");
+    } finally {
+      await updater.client.query("rollback").catch(() => undefined);
+      await settle(suspend);
+      await suspender.client.query("rollback").catch(() => undefined);
+      await Promise.all([
+        suspender.client.end(),
+        updater.client.end(),
+        observer.client.end(),
+      ]);
+    }
+
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
     }
   });
 });
@@ -464,6 +575,7 @@ describe("account deletion ticket lock order", () => {
     const updater = await connect("write-lock-delete-multi-b");
     const observer = await connect("write-lock-delete-multi-observer");
 
+    let deletion: Promise<pg.QueryResult> | undefined;
     try {
       await begin(updater.client);
       await updater.client.query(
@@ -472,8 +584,8 @@ describe("account deletion ticket lock order", () => {
       );
 
       await beginAsUser(deleter.client, callerId);
-      const deletion = deleter.client.query(
-        "select * from private.delete_account()",
+      deletion = hold(
+        deleter.client.query("select * from private.delete_account()"),
       );
       await waitUntilWaiting(observer.client, deleter);
 
@@ -499,6 +611,9 @@ describe("account deletion ticket lock order", () => {
       );
       expect(profile.rows[0].is_deleted).toBe(true);
     } finally {
+      await updater.client.query("rollback").catch(() => undefined);
+      await settle(deletion);
+      await deleter.client.query("rollback").catch(() => undefined);
       await Promise.all([
         deleter.client.end(),
         updater.client.end(),
