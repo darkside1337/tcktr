@@ -41,7 +41,7 @@ test.describe("P-01 sign in", () => {
       page.getByText("You will return here if you cancel at Google."),
     ).toBeVisible();
 
-    expect(authorizeUrl).toContain("/auth/v1/authorize");
+    await expect.poll(() => authorizeUrl).toContain("/auth/v1/authorize");
     expect(new URL(authorizeUrl).searchParams.get("provider")).toBe("google");
   });
 

@@ -132,8 +132,11 @@ test.describe("P-09 customer landing and customer shell", () => {
     });
 
     await run.signIn(request, page.context(), customer);
+    // The banner, not `header`: request pages nest a page-level <header> in
+    // main with its own "My requests" back link, so a bare header locator is
+    // ambiguous once the row navigates to the request.
     const myRequests = page
-      .locator("header")
+      .getByRole("banner")
       .getByRole("link", { name: "My requests", exact: true });
 
     await page.goto(`/o/${orgSlug}/tickets`);
