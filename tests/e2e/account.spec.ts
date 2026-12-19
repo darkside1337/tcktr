@@ -171,6 +171,40 @@ test.describe("S-11 P-19/P-20/P-21 account", () => {
     ).toBe(390);
   });
 
+  test("P-19 and P-20 provision a missing profile instead of returning 404", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), loner);
+    await run.pg.query("delete from public.profiles where id = $1", [loner.id]);
+
+    await page.goto("/account");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Profile and account" }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Display name")).toHaveValue("Account Loner");
+
+    const provisioned = await run.pg.query<{
+      display_name: string;
+      is_deleted: boolean;
+    }>("select display_name, is_deleted from public.profiles where id = $1", [
+      loner.id,
+    ]);
+    expect(provisioned.rows[0]).toEqual({
+      display_name: "Account Loner",
+      is_deleted: false,
+    });
+
+    await run.pg.query("delete from public.profiles where id = $1", [loner.id]);
+    await page.goto("/account/delete");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Delete account" }),
+    ).toBeVisible();
+    await expect(
+      page.getByLabel(`Type ${loner.email} to confirm`),
+    ).toBeVisible();
+  });
+
   test("P-19 renders the no-memberships state and its P-07 link", async ({
     page,
     request,
@@ -500,6 +534,18 @@ test.describe("S-11 P-19/P-20/P-21 account", () => {
         "Your sign-in still exists, so this account is not fully deleted yet.",
       ),
     ).toBeVisible();
+
+    // Visiting the recovery route must not revive the deleted profile.
+    const recovered = await run.pg.query<{
+      display_name: string;
+      is_deleted: boolean;
+    }>("select display_name, is_deleted from public.profiles where id = $1", [
+      loner.id,
+    ]);
+    expect(recovered.rows[0]).toEqual({
+      display_name: "Deleted User",
+      is_deleted: true,
+    });
 
     const input = page.getByLabel(`Type ${loner.email} to confirm`);
     await input.fill(loner.email);

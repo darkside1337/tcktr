@@ -1,0 +1,202 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ProfileDeletedError } from "../../lib/observability/errors";
+
+const mocks = vi.hoisted(() => ({
+  redirect: vi.fn(),
+  notFound: vi.fn(),
+  getVerifiedClaims: vi.fn(),
+  getVerifiedUser: vi.fn(),
+  ensureProfile: vi.fn(),
+  getAccountOverviewForClaims: vi.fn(),
+  AccountView: vi.fn(() => null),
+  AppearanceSectionView: vi.fn(() => null),
+  AccountSectionView: vi.fn(() => null),
+  MembershipsSection: vi.fn(() => null),
+  ProfileSectionLive: vi.fn(() => null),
+  SignOutButton: vi.fn(() => null),
+  ThemeToggle: vi.fn(() => null),
+  DeleteAccountForm: vi.fn(() => null),
+}));
+
+vi.mock("next/navigation", () => ({
+  redirect: mocks.redirect,
+  notFound: mocks.notFound,
+}));
+
+vi.mock("../../lib/auth/server", () => ({
+  getVerifiedClaims: mocks.getVerifiedClaims,
+  getVerifiedUser: mocks.getVerifiedUser,
+}));
+
+vi.mock("../../lib/auth/ensure-profile", () => ({
+  ensureProfile: mocks.ensureProfile,
+}));
+
+vi.mock("../../features/account/queries", () => ({
+  getAccountOverviewForClaims: mocks.getAccountOverviewForClaims,
+}));
+
+vi.mock("../../features/account/components/account-view", () => ({
+  AccountView: mocks.AccountView,
+}));
+vi.mock("../../features/account/components/appearance-section", () => ({
+  AppearanceSectionView: mocks.AppearanceSectionView,
+}));
+vi.mock("../../features/account/components/account-section", () => ({
+  AccountSectionView: mocks.AccountSectionView,
+}));
+vi.mock("../../features/account/components/memberships-section", () => ({
+  MembershipsSection: mocks.MembershipsSection,
+}));
+vi.mock("../../features/account/components/profile-section-live", () => ({
+  ProfileSectionLive: mocks.ProfileSectionLive,
+}));
+vi.mock("../../features/account/components/sign-out-button", () => ({
+  SignOutButton: mocks.SignOutButton,
+}));
+vi.mock("../../features/account/components/theme-toggle-live", () => ({
+  ThemeToggle: mocks.ThemeToggle,
+}));
+vi.mock("../../features/account/components/delete-account-form", () => ({
+  DeleteAccountForm: mocks.DeleteAccountForm,
+}));
+
+import AccountPage from "../../app/account/page";
+import DeleteAccountPage from "../../app/account/delete/page";
+
+const USER = {
+  id: "98000000-0000-4000-8000-000000000001",
+  email: "tom.okafor@northwind.co",
+};
+
+const OVERVIEW = {
+  profileId: USER.id,
+  displayName: "Tom Okafor",
+  avatarPath: null,
+  avatarUrl: null,
+  isDeleted: false,
+  memberships: [],
+  activeOwnedOrganizationNames: [],
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.redirect.mockImplementation((url: string) => {
+    throw new Error(`redirect:${url}`);
+  });
+  mocks.notFound.mockImplementation(() => {
+    throw new Error("notFound");
+  });
+  mocks.getVerifiedClaims.mockResolvedValue({ sub: USER.id });
+  mocks.getVerifiedUser.mockResolvedValue(USER);
+  mocks.ensureProfile.mockResolvedValue(undefined);
+  mocks.getAccountOverviewForClaims.mockResolvedValue(OVERVIEW);
+});
+
+describe("/account page profile provisioning", () => {
+  it("provisions a missing profile before reading the overview", async () => {
+    await AccountPage();
+
+    expect(mocks.ensureProfile).toHaveBeenCalledWith(USER);
+    expect(mocks.getAccountOverviewForClaims).toHaveBeenCalledTimes(1);
+    expect(mocks.ensureProfile.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.getAccountOverviewForClaims.mock.invocationCallOrder[0] as number,
+    );
+    expect(mocks.notFound).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("sends a deleted profile to deletion recovery without reading the overview", async () => {
+    mocks.ensureProfile.mockRejectedValue(new ProfileDeletedError());
+
+    await expect(AccountPage()).rejects.toThrow("redirect:/account/delete");
+
+    expect(mocks.redirect).toHaveBeenCalledWith("/account/delete");
+    expect(mocks.getAccountOverviewForClaims).not.toHaveBeenCalled();
+  });
+
+  it("keeps redirecting when the overview reports a deleted profile", async () => {
+    mocks.getAccountOverviewForClaims.mockResolvedValue({
+      ...OVERVIEW,
+      isDeleted: true,
+      displayName: "Deleted User",
+    });
+
+    await expect(AccountPage()).rejects.toThrow("redirect:/account/delete");
+  });
+
+  it("keeps the safe not-found when the Auth user has no email", async () => {
+    mocks.getVerifiedUser.mockResolvedValue({ ...USER, email: undefined });
+
+    await expect(AccountPage()).rejects.toThrow("notFound");
+
+    expect(mocks.ensureProfile).not.toHaveBeenCalled();
+  });
+
+  it("propagates provisioning failures other than a deleted profile", async () => {
+    mocks.ensureProfile.mockRejectedValue(new Error("database unavailable"));
+
+    await expect(AccountPage()).rejects.toThrow("database unavailable");
+
+    expect(mocks.getAccountOverviewForClaims).not.toHaveBeenCalled();
+  });
+
+  it("keeps the login redirect before any provisioning", async () => {
+    mocks.getVerifiedClaims.mockResolvedValue(null);
+
+    await expect(AccountPage()).rejects.toThrow(
+      "redirect:/login?next=%2Faccount",
+    );
+
+    expect(mocks.ensureProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe("/account/delete page profile provisioning", () => {
+  it("provisions a missing profile and renders the normal delete form", async () => {
+    const view = await DeleteAccountPage();
+
+    expect(mocks.ensureProfile).toHaveBeenCalledWith(USER);
+    expect(view).toMatchObject({
+      type: mocks.DeleteAccountForm,
+      props: expect.objectContaining({ email: USER.email, isDeleted: false }),
+    });
+    expect(mocks.notFound).not.toHaveBeenCalled();
+  });
+
+  it("keeps the recovery form for a deleted profile and never un-deletes it", async () => {
+    mocks.ensureProfile.mockRejectedValue(new ProfileDeletedError());
+    mocks.getAccountOverviewForClaims.mockResolvedValue({
+      ...OVERVIEW,
+      isDeleted: true,
+      displayName: "Deleted User",
+      avatarPath: null,
+      avatarUrl: null,
+    });
+
+    const view = await DeleteAccountPage();
+
+    expect(view).toMatchObject({
+      type: mocks.DeleteAccountForm,
+      props: expect.objectContaining({ email: USER.email, isDeleted: true }),
+    });
+    expect(mocks.notFound).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("propagates provisioning failures other than a deleted profile", async () => {
+    mocks.ensureProfile.mockRejectedValue(new Error("database unavailable"));
+
+    await expect(DeleteAccountPage()).rejects.toThrow("database unavailable");
+
+    expect(mocks.getAccountOverviewForClaims).not.toHaveBeenCalled();
+  });
+
+  it("keeps the safe not-found when the Auth user has no email", async () => {
+    mocks.getVerifiedUser.mockResolvedValue({ ...USER, email: undefined });
+
+    await expect(DeleteAccountPage()).rejects.toThrow("notFound");
+
+    expect(mocks.ensureProfile).not.toHaveBeenCalled();
+  });
+});

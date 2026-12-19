@@ -7,7 +7,9 @@ import { ProfileSectionLive } from "../../features/account/components/profile-se
 import { SignOutButton } from "../../features/account/components/sign-out-button";
 import { ThemeToggle } from "../../features/account/components/theme-toggle-live";
 import { getAccountOverviewForClaims } from "../../features/account/queries";
+import { ensureProfile } from "../../lib/auth/ensure-profile";
 import { getVerifiedClaims, getVerifiedUser } from "../../lib/auth/server";
+import { ProfileDeletedError } from "../../lib/observability/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -17,11 +19,22 @@ export default async function AccountPage() {
     redirect(`/login?next=${encodeURIComponent("/account")}`);
   }
 
-  const [overview, user] = await Promise.all([
-    getAccountOverviewForClaims(claims),
-    getVerifiedUser(),
-  ]);
-  if (!overview || !user?.email) {
+  const user = await getVerifiedUser();
+  if (!user?.email) {
+    notFound();
+  }
+
+  try {
+    await ensureProfile(user);
+  } catch (error) {
+    if (error instanceof ProfileDeletedError) {
+      redirect("/account/delete");
+    }
+    throw error;
+  }
+
+  const overview = await getAccountOverviewForClaims(claims);
+  if (!overview) {
     notFound();
   }
   if (overview.isDeleted) {
