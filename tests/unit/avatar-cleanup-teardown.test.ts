@@ -31,8 +31,13 @@ vi.mock("node:fs", async () => {
   const actual = await vi.importActual<typeof import("node:fs")>("node:fs");
   return {
     ...actual,
-    existsSync: (path: string) =>
-      fsState.files.size > 0 || actual.existsSync(path),
+    existsSync: (path: string) => {
+      const value = String(path);
+      if (value === ".env.test") return false;
+      if (value === "/tmp/run") return fsState.files.size > 0;
+      if (value.startsWith("/tmp/run/")) return fsState.files.has(value);
+      return actual.existsSync(path);
+    },
     readdirSync: (path: string) => {
       if (String(path) === "/tmp/run")
         return [...fsState.files].map((f) => f.split("/").pop()!);
