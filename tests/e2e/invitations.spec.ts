@@ -223,6 +223,73 @@ test.describe("P-14 invitations", () => {
     await expectNoBlockingAxe(page);
   });
 
+  test("the issued link stays 16px and its copied status never outlives its link", async ({
+    page,
+    request,
+  }) => {
+    const email = "copy.state@northwind.co";
+    await run.seedInvitation({
+      organizationId,
+      email,
+      role: "customer",
+      invitedBy: owner.id,
+    });
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    await run.signIn(request, page.context(), owner);
+    await open(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const confirmation = page.getByRole("alertdialog", {
+      name: "Resend invitation?",
+    });
+    async function resend() {
+      await openRowMenu(page, email);
+      await page
+        .getByRole("dialog", { name: `Actions for ${email}` })
+        .getByRole("button", { name: "Resend invitation" })
+        .click();
+      await confirmation
+        .getByRole("button", { name: "Resend invitation" })
+        .click();
+    }
+
+    await resend();
+    const linkInput = page.getByLabel("Invitation link");
+    await expect(linkInput).toBeVisible();
+    const firstLink = await linkInput.inputValue();
+    expect(firstLink).toMatch(/\/invite\/[A-Za-z0-9_-]{43}$/);
+
+    // iOS zooms the page when a focused input computes below 16px.
+    const fontSize = await linkInput.evaluate((element) =>
+      Number.parseFloat(getComputedStyle(element).fontSize),
+    );
+    expect(fontSize).toBeGreaterThanOrEqual(16);
+
+    const copied = page.getByText("Link copied.");
+    const copyButton = page.getByRole("button", { name: "Copy link" });
+    await copyButton.click();
+    await expect(copied).toBeVisible();
+
+    // Resending updates the same mounted card: the old confirmation must not
+    // describe the new link.
+    await resend();
+    await expect(linkInput).not.toHaveValue(firstLink);
+    await expect(copied).toHaveCount(0);
+    const secondLink = await linkInput.inputValue();
+    expect(secondLink).toMatch(/\/invite\/[A-Za-z0-9_-]{43}$/);
+
+    await copyButton.click();
+    await expect(copied).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      secondLink,
+    );
+
+    // The confirmation is transient and clears itself; no sleep needed.
+    await expect(copied).toHaveCount(0, { timeout: 5000 });
+  });
+
   test("an agent gets P-23 in the staff shell with no form or live rail link", async ({
     page,
     request,
