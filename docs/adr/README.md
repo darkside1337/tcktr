@@ -33,3 +33,6 @@ Number records sequentially in the order listed in SPEC §19. Keep an existing n
 | ADR-0023 | Account lifecycle, unassignment and account deletion ordering      | [Account lifecycle, unassignment and account deletion ordering](0023-account-lifecycle-and-unassignment.md)     |
 | ADR-0024 | Private avatars bucket and server-mediated avatar download         | [Private avatars bucket and server-mediated avatar download](0024-private-avatars-and-avatar-downloads.md)      |
 | ADR-0025 | Internationalisation and Arabic (RTL) support with next-intl       | [Internationalisation and Arabic (RTL) support with next-intl](0025-internationalisation-and-arabic-support.md) |
+| ADR-0026 | Notification read transport and refresh coalescing                 | [Notification read transport and refresh coalescing](0026-notification-read-transport.md)                       |
+| ADR-0027 | E2E runs against a production build                                | [E2E runs against a production build](0027-production-build-e2e.md)                                             |
+| ADR-0028 | Login role bootstrap and attribute ownership                       | [Login role bootstrap precedes migrations; db:env owns its attributes](0028-login-role-bootstrap.md)            |

@@ -558,6 +558,7 @@ Every state-changing operation follows the `actions.ts` → `mutations.ts` → `
 - **Private-channel authorization (S-09):** joining a private channel requires a `realtime.messages` `SELECT` policy (Spike C), so the S-09 migration creates exactly one: `realtime_messages_select_authenticated` `FOR SELECT TO authenticated` `USING (extension = 'broadcast' AND starts_with(topic, 'notifications-' || (select auth.uid())::text || '-'))`. There is no `INSERT` policy (authenticated cannot publish) and no presence policy (the app uses none); broadcast read is confined to the caller's own topic family. Postgres Changes delivery is still authorized per event by the `notifications` `SELECT` policy.
 - **Revocation caveat (`D6`):** Realtime computes channel permissions at connect/join and caches them for the connection, so a removed member may keep receiving events until their JWT expires. Database reads, Server Actions, Route Handlers and Storage authorization revoke immediately; only notification delivery lags. This is bounded by identifier-only content (the row carries ids, `type`, the `{ticketId, eventId}` payload and timestamps, never message text) plus a client re-query under RLS, and by a short JWT lifetime (~15 min). The SPEC must not claim per-event immediacy — Spike C verifies actual behaviour.
 - The UI client component (`features/notifications/components/`) treats Realtime events as refresh signals and reconciles cleanly on reconnect: the observed Postgres Changes event carries the notification row (ids, `type`, the `{ticketId, eventId}` payload and timestamps, never a message body or internal-note text), and the client never renders it; it re-queries under RLS on every event, on reconnect and after channel-auth refresh.
+- **Read transport (`ADR-0026`):** the bell's unread count is seeded by the server-rendered layout/page, while the panel list and the count re-queries read through the no-store `GET /api/notifications` Route Handler (`resource=list|counts`) instead of Server Actions, which Next serializes per client. Authorization is unchanged: the request-cookied Supabase SSR session, then active membership + ticket visibility through P-8/P-20 in `withUserTransaction` (never a bare recipient check), and authenticated responses carry `no-store` headers. Mount, first join/reconnect, channel-auth refresh and Realtime events share one trailing coalescer, so duplicate triggers merge into one re-query. Mark-read and mark-all stay Server Actions and do not call `revalidatePath` on the layout: the bell reconciles from its own RLS re-query.
 
 ### Notification event matrix — **[BASELINE — OD-09]**
 
@@ -583,6 +584,7 @@ As implemented (S-09): the fan-out writer is P-4, called inside the triggering m
 
 - **[DOCUMENTED]** Authenticated routes carry session-refresh cookies and must never be statically cached or CDN-cached. `@supabase/ssr`'s `setAll` callback supplies `cache-control`, `expires` and `pragma` headers; these must be copied onto any replacement response (notably in `proxy.ts`), or a CDN can cache a response containing `Set-Cookie`.
 - Organization-scoped routes (`/o/[orgSlug]/...`) rely on dynamic server rendering and explicit `revalidatePath` calls inside `features/*/actions.ts` after mutations.
+- Notification read marks are the documented exception: the bell reconciles them from its own RLS re-query (§13, ADR-0026), so mark-read/mark-all do not purge the layout through `revalidatePath`.
 - Test organization switching (`/o/org-a/...` → `/o/org-b/...`) to confirm zero cross-tenant cache bleed.
 
 ## 15. Testing strategy
@@ -614,6 +616,8 @@ As implemented (S-09): the fan-out writer is P-4, called inside the triggering m
 
 Playwright tests covering multi-org switching, invite-only customer onboarding (`OD-01`), ticket creation with `#number` (`OD-13`), public vs. internal conversations, attachment upload/download permissions, live notification delivery (`OD-11`), member management (role changes, suspend, remove, reactivate, owner safeguards, deleted-member rows), invitation revocation, profile/avatar/theme and account deletion (`OD-10`), and the deleted-user no-access journey. S-10 audit views and S-12 dashboard/accessibility gates are not claimed by S-11.
 
+- The browser suite runs in CI against a production build (`next build && next start`, `NEXT_DIST_DIR=.next-prod`, port 3100) with one worker, `retries: 0` and a 20-minute Playwright global timeout inside a 45-minute job. `/api/test/session` is test-only: it is enabled only when `E2E_TEST_AUTH=1` and the Supabase URL is loopback, never by `NODE_ENV`, and a hosted Supabase URL is refused. The manual public smoke narrows the same build and server to `tests/e2e/smoke`.
+
 ## 16. Observability and error handling
 
 - Structured logs (`lib/observability`) with request correlation IDs.
@@ -644,6 +648,7 @@ Separate local, preview/test, and production environments:
   3. **Normalized snapshot** — sorted, formatting-stripped hash of role attributes and memberships, tables, public and private policies (normalized predicates plus policy-body hashes), `pg_proc`, triggers, table/column/routine grants and schema privileges, index definition hashes, all constraint definitions, reachability inventories, protected relation RLS posture, the exact `storage.buckets` rows and the `storage.objects` and `realtime.messages` policy inventories, as a low-noise alarm for what neither assertion thought of. Never a raw catalog diff: planner-formatted `qual`/`with_check` text makes that flaky.
 - Index **existence** belongs in the gate (milliseconds, no data). Row-volume `EXPLAIN (ANALYZE, BUFFERS)` runs (10k–50k rows) are a separate one-off benchmark, never a routine CI step.
 - Never manage Supabase-owned schemas (`auth`, `storage`, `realtime`) via Drizzle schema generation.
+- Roles are cluster-wide, not database schema. `pnpm db:reset` creates a `tcktr_login` placeholder (`NOLOGIN NOINHERIT`) before Drizzle migrations run when the role is absent, so a reviewed migration may reference it on a fresh cluster; it never alters an existing role. `pnpm db:env` owns the role's password, `LOGIN`, and non-inherited `SET ROLE tcktr_app` membership ([ADR-0028](adr/0028-login-role-bootstrap.md)).
 
 ## 19. Architecture decision records required
 
