@@ -9,6 +9,7 @@ import {
 
 const ROOT = process.cwd();
 const TEST_ROOTS = ["app", "features", "lib"] as const;
+const WALK_ROOTS = [...TEST_ROOTS, "tests/unit"] as const;
 const TEST_FILE = /\.test\.tsx?$/;
 
 // The patterns only use `**`, `*` and literal text; a small matcher keeps the
@@ -69,7 +70,7 @@ function walk(directory: string, files: string[] = []): string[] {
   return files;
 }
 
-const testFiles = TEST_ROOTS.flatMap((root) => walk(join(ROOT, root)));
+const testFiles = WALK_ROOTS.flatMap((root) => walk(join(ROOT, root)));
 
 function projectCount(file: string): number {
   return [
@@ -86,7 +87,7 @@ describe("Vitest project patterns", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("matches every app/, features/ and lib/ test file in exactly one project", () => {
+  it("matches every app/, features/, lib/ and tests/unit/ test file in exactly one project", () => {
     const unmatched = testFiles.filter((file) => projectCount(file) !== 1);
     expect(unmatched).toEqual([]);
   });
@@ -99,6 +100,12 @@ describe("Vitest project patterns", () => {
     ),
   )("routes %s to integration only", (file) => {
     expect(inProject(file, INTEGRATION_TEST_INCLUDE)).toBe(true);
+    expect(inProject(file, UNIT_TEST_INCLUDE, UNIT_TEST_EXCLUDE)).toBe(false);
+  });
+
+  it("routes a hypothetical tests/unit integration test to zero projects", () => {
+    const file = "tests/unit/foo.integration.test.ts";
+    expect(inProject(file, INTEGRATION_TEST_INCLUDE)).toBe(false);
     expect(inProject(file, UNIT_TEST_INCLUDE, UNIT_TEST_EXCLUDE)).toBe(false);
   });
 

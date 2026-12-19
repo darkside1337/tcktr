@@ -39,7 +39,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "html", "lcov"],
-      include: ["features/**", "lib/**", "app/**"],
+      include: ["features/**", "lib/**", "app/**", "proxy.ts", "components/**"],
       exclude: [
         "**/*.test.ts",
         "**/*.test.tsx",
