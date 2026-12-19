@@ -2,10 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getVerifiedClaims: vi.fn(),
+  withUserTransaction: vi.fn(),
 }));
 
 vi.mock("../../../lib/auth/server", () => ({
   getVerifiedClaims: mocks.getVerifiedClaims,
+}));
+
+vi.mock("../../../lib/db/with-user-transaction", () => ({
+  withUserTransaction: mocks.withUserTransaction,
 }));
 
 import { listOrganizationsForUser } from "../queries";
@@ -15,5 +20,6 @@ describe("listOrganizationsForUser", () => {
     mocks.getVerifiedClaims.mockResolvedValue(null);
 
     await expect(listOrganizationsForUser()).resolves.toEqual([]);
+    expect(mocks.withUserTransaction).not.toHaveBeenCalled();
   });
 });
