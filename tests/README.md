@@ -20,6 +20,8 @@ Naming selects the project: a file ending in `.integration.test.ts(x)` runs only
 
 Put a test at the lowest seam that can catch its bug. A rule or schema goes next to its module; anything that needs real roles, transactions or SQL belongs in the integration project; a whole user story goes in `tests/e2e/`. Do not put database tests in `tests/unit/`, and do not make an integration test prove presentation.
 
+E2E ownership (MI1): `tests/e2e/queue.spec.ts`, `inbox.spec.ts` and `customer.spec.ts` keep their journey assertions because each owns browser routing, filter/history wiring, geometry, role composition, or an accessibility state not covered lower. The only exact duplicate removed was `inbox.spec.ts`'s populated/filtered staff queue axe scans, already owned by `accessibility.spec.ts` at 1440 and 390; no lower-altitude tests needed to be added first. Remove another E2E assertion only with an ownership matrix proving the same state is asserted lower.
+
 ## The run fixture
 
 `tests/support/run.ts` exports `test` and `expect`. Importing Playwright's `test` directly skips the fixture, so e2e specs use this module instead.
