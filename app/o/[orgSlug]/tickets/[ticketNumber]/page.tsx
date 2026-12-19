@@ -8,6 +8,7 @@ import { StaffTicketFailure } from "../../../../../features/conversations/compon
 import { StatusActionLive } from "../../../../../features/conversations/components/status-action-live";
 import { StaffChangeStatusTrigger } from "../../../../../features/conversations/components/staff-change-status-trigger";
 import { StaffTicketHead } from "../../../../../features/conversations/components/staff-ticket-head";
+import { ClearTicketDrafts } from "../../../../../lib/drafts/clear-ticket-drafts";
 import {
   TicketDetailsAction,
   TicketRail,
@@ -114,6 +115,11 @@ function CustomerTicketDetail({
       <div className="shrink-0 bg-background pt-3">
         {detail.status === "closed" ? (
           <div className="px-4 pb-4 md:px-0 md:pb-0">
+            <ClearTicketDrafts
+              viewerId={viewerId}
+              orgSlug={organizationSlug}
+              ticketId={detail.id}
+            />
             <RequestClosedNotice
               organizationName={organizationName}
               newRequestHref={`/o/${organizationSlug}/tickets/new`}
@@ -236,6 +242,7 @@ function StaffTicketDetailView({
               closed={detail.status === "closed"}
               orgSlug={organizationSlug}
               ticketId={detail.id}
+              viewerId={viewerId}
               version={detail.version}
               reviewHref={reviewHref}
             >
