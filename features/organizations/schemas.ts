@@ -74,14 +74,6 @@ export type UpdateOrganizationInput = z.infer<
   typeof updateOrganizationInputSchema
 >;
 
-export const updateOrganizationTargetSchema = z.object({
-  organizationId: organizationIdSchema,
-});
-
-export type UpdateOrganizationTarget = z.infer<
-  typeof updateOrganizationTargetSchema
->;
-
 export type OrganizationFieldErrors = { name?: string; slug?: string };
 
 // First validation message per known field wins; other paths are ignored.

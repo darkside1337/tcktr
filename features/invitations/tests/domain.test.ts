@@ -120,34 +120,22 @@ describe("decideMembershipTransition", () => {
     ).toBe("same-role");
   });
 
-  it("rejects an active membership with a different role, even with assigned tickets", () => {
+  it("rejects an active membership with a different role", () => {
     expect(
       decideMembershipTransition({
         invitedRole: "agent",
         membership: membership("customer", "active"),
-        hasAssignedTickets: true,
       }),
     ).toBe("role-conflict");
   });
 
-  it("reactivates a removed membership without live assignments and updates the role", () => {
+  it("reactivates a removed membership and updates the role", () => {
     expect(
       decideMembershipTransition({
         invitedRole: "admin",
         membership: membership("agent", "removed"),
-        hasAssignedTickets: false,
       }),
     ).toBe("reactivate");
-  });
-
-  it("blocks a removed membership that still has assigned tickets", () => {
-    expect(
-      decideMembershipTransition({
-        invitedRole: "admin",
-        membership: membership("agent", "removed"),
-        hasAssignedTickets: true,
-      }),
-    ).toBe("assigned-tickets");
   });
 
   it("rejects suspended and deleted_user memberships regardless of role", () => {

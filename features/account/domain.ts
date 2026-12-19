@@ -14,22 +14,6 @@ export class AccountDeletionIncompleteError extends Error {
   }
 }
 
-export type AccountDeletionBlock =
-  { blocked: false } | { blocked: true; organizationNames: string[] };
-
-// Sorted input order is preserved; true only when at least one active-owned org name is supplied.
-export function accountDeletionBlock(
-  activeOwnedOrganizationNames: readonly string[],
-): AccountDeletionBlock {
-  if (activeOwnedOrganizationNames.length === 0) {
-    return { blocked: false };
-  }
-  return {
-    blocked: true,
-    organizationNames: [...activeOwnedOrganizationNames],
-  };
-}
-
 export function matchesDeletionConfirmation(
   typed: string,
   email: string,

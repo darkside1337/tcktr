@@ -8,7 +8,6 @@ import {
   RESERVED_SLUGS,
   SLUG_MAX_LENGTH,
   updateOrganizationInputSchema,
-  updateOrganizationTargetSchema,
 } from "../schemas";
 
 describe("deriveSlug", () => {
@@ -189,13 +188,12 @@ describe("updateOrganizationInputSchema", () => {
   });
 });
 
-describe("updateOrganizationTargetSchema", () => {
+describe("organizationIdSchema", () => {
   it("accepts a UUID organisation id", () => {
-    const parsed = updateOrganizationTargetSchema.safeParse({
-      organizationId: "9a100000-0000-4000-8000-000000000002",
-    });
-
-    expect(parsed.success).toBe(true);
+    expect(
+      organizationIdSchema.safeParse("9a100000-0000-4000-8000-000000000002")
+        .success,
+    ).toBe(true);
   });
 
   it("rejects a non-UUID organisation id", () => {
@@ -203,9 +201,6 @@ describe("updateOrganizationTargetSchema", () => {
       expect(organizationIdSchema.safeParse(organizationId).success).toBe(
         false,
       );
-      expect(
-        updateOrganizationTargetSchema.safeParse({ organizationId }).success,
-      ).toBe(false);
     }
   });
 });

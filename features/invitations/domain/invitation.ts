@@ -118,16 +118,14 @@ export type MembershipTransition =
   | "same-role"
   | "role-conflict"
   | "reactivate"
-  | "assigned-tickets"
   | "suspended"
   | "deleted-user";
 
 export function decideMembershipTransition(input: {
   invitedRole: InvitationRole;
   membership: ViewerMembership | null;
-  hasAssignedTickets?: boolean;
 }): MembershipTransition {
-  const { invitedRole, membership, hasAssignedTickets = false } = input;
+  const { invitedRole, membership } = input;
 
   if (membership === null) {
     return "create";
@@ -137,7 +135,7 @@ export function decideMembershipTransition(input: {
     case "active":
       return membership.role === invitedRole ? "same-role" : "role-conflict";
     case "removed":
-      return hasAssignedTickets ? "assigned-tickets" : "reactivate";
+      return "reactivate";
     case "suspended":
       return "suspended";
     case "deleted_user":

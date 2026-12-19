@@ -16,3 +16,5 @@
 - **Stale draft attachment quota (accepted as-is):** Dropped stale draft attachment rows keep their reserved quota until the reaper runs.
 - **Unbounded invitations history (not fixed):** The invitations list still returns every invitation for the organisation; paginate it later.
 - **Manual checks (not automatable here):** Screen reader announcements of repeated notification titles and the stale-counts notice on VoiceOver and NVDA; iOS Safari behaviour of the invitation copy field and dialogs with the on-screen keyboard open.
+- **Redundant indexes retained:** `messages (organization_id, ticket_id, created_at)` and `memberships (organization_id, id)` were not dropped. Confirming they are unused needs production `pg_stat_user_indexes` data; local statistics do not prove it. Revisit with production usage data.
+- **Audit insert policy trust accepted (not changed):** The audit insert policy still trusts `tcktr_app` to write standalone, well-formed ticket/membership/invitation events with arbitrary payloads. This is a defense-in-depth decision: do not tighten it in this audit.
