@@ -70,10 +70,11 @@ export default defineConfig({
       testMatch: /auth\.setup\.ts/,
     },
     {
-      // Only auth.spec.ts consumes the saved session (test-results/auth.json)
-      // and the setup user, so it is the only project that waits for setup.
+      // Only the session-dependent auth spec consumes the saved session
+      // (test-results/auth.json) and the setup user, so only it waits for setup.
+      // The session-independent auth.spec.ts stays in chromium (no storageState).
       name: "auth",
-      testMatch: /e2e\/auth\.spec\.ts/,
+      testMatch: /e2e\/auth-session\.spec\.ts/,
       dependencies: ["setup"],
       use: { ...devices["Desktop Chrome"] },
     },
@@ -81,12 +82,12 @@ export default defineConfig({
       name: "chromium",
       testMatch: /e2e\/.*\.spec\.ts/,
       // Mobile has its own device project; the production smoke has its own
-      // config and must never run against the dev server; auth is its own
-      // project so the rest of the suite does not queue behind setup.
+      // config and must never run against the dev server; the session-dependent
+      // auth spec runs in the auth project so setup does not gate the whole suite.
       testIgnore: [
         /e2e\/mobile-.*\.spec\.ts/,
         /e2e\/smoke\//,
-        /e2e\/auth\.spec\.ts/,
+        /e2e\/auth-session\.spec\.ts/,
       ],
       use: { ...devices["Desktop Chrome"] },
     },
