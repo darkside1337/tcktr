@@ -52,6 +52,10 @@ const storageMocks = vi.hoisted(() => ({
   mintDownloadUrl: vi.fn(),
 }));
 
+function resetAttachmentStorageMocks() {
+  storageMocks.mintDownloadUrl.mockReset();
+}
+
 vi.mock("../../../lib/storage", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../lib/storage")>();
   return {
@@ -333,6 +337,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   vi.clearAllMocks();
+  resetAttachmentStorageMocks();
 });
 
 afterAll(async () => {
@@ -1725,6 +1730,41 @@ describe("getAttachmentDownload", () => {
     expect(
       await getAttachmentDownload(claimsFor(ws.customerAId), publicId),
     ).toBeNull();
+  });
+
+  it("sees clean mintDownloadUrl mock state after a configured implementation is reset", async () => {
+    storageMocks.mintDownloadUrl.mockImplementation(
+      async (path: string, filename: string) =>
+        `https://leaked.test/${path}?download=${filename}`,
+    );
+    resetAttachmentStorageMocks();
+
+    const ws = await seedWorkspace();
+    const attachmentId = await seedAvailable(
+      ws,
+      ws.customerAId,
+      ws.publicMessageId,
+      {
+        filename: "clean.txt",
+        sizeBytes: 7,
+      },
+    );
+
+    const download = await getAttachmentDownload(
+      claimsFor(ws.customerAId),
+      attachmentId,
+    );
+
+    expect(storageMocks.mintDownloadUrl).toHaveBeenCalledTimes(1);
+    expect(storageMocks.mintDownloadUrl).toHaveBeenCalledWith(
+      attachmentId,
+      "clean.txt",
+    );
+    expect(download).toEqual({
+      signedUrl: undefined,
+      filename: "clean.txt",
+      contentType: "text/plain",
+    });
   });
 });
 
