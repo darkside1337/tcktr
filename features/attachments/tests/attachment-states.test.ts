@@ -27,6 +27,7 @@ import {
   ATTACHMENT_UPLOAD_FAILED_COPY,
   attachmentDownloadHref,
   attachmentDownloadLabel,
+  attachmentDroppedNotice,
   attachmentRejectionLine,
   attachmentRejectionNotice,
   attachmentRejectionTag,
@@ -44,6 +45,7 @@ import { AttachmentRow } from "../components/attachment-row";
 import {
   attachmentDraftSummary,
   hiddenAttachmentIds,
+  pruneDroppedAttachmentRows,
   rejectedRow,
   removeFailedRow,
   removeFailedUploadingRow,
@@ -158,6 +160,15 @@ describe("attachment copy contract", () => {
       'href="/login?reason=session-expired&amp;next=%2Fo%2Facme%2Ftickets%2F1"',
     );
     expect(html).toContain(">Sign in</a>");
+  });
+
+  it("builds the dropped-attachment notice in singular and plural", () => {
+    expect(attachmentDroppedNotice(1)).toBe(
+      "1 attachment expired and was removed, please re-add it.",
+    );
+    expect(attachmentDroppedNotice(2)).toBe(
+      "2 attachments expired and were removed, please re-add them.",
+    );
   });
 
   it("maps every rejection and failure reason to the exact Copy string", () => {
@@ -556,6 +567,60 @@ describe("AttachmentField", () => {
       "11111111-1111-4111-8111-111111111111",
     ]);
     expect(attachmentDraftSummary([rejected, uploaded]).uploading).toBe(false);
+  });
+});
+
+describe("pruneDroppedAttachmentRows", () => {
+  const droppedA = "11111111-1111-4111-8111-111111111111";
+  const droppedB = "22222222-2222-4222-8222-222222222222";
+  const freshId = "33333333-3333-4333-8333-333333333333";
+
+  it("removes stale rows by id and keeps fresh and new rows", () => {
+    const staleUploaded = uploadedRow(
+      baseRow({ key: "a", name: "dropped-a.txt" }),
+      uploadedSummary({ id: droppedA, originalFilename: "dropped-a.txt" }),
+    );
+    const staleFailed = transientFailureRow(
+      baseRow({ key: "b", name: "dropped-b.txt" }),
+      droppedB,
+    );
+    const fresh = uploadedRow(
+      baseRow({ key: "fresh", name: "fresh.txt" }),
+      uploadedSummary({ id: freshId, originalFilename: "fresh.txt" }),
+    );
+    const current = baseRow({ key: "current", name: "new.txt" });
+
+    const result = pruneDroppedAttachmentRows(
+      [staleUploaded, staleFailed, fresh, current],
+      [droppedA, droppedB],
+    );
+
+    expect(result.rows.map((row) => row.key)).toEqual(["fresh", "current"]);
+    expect(result.removedKeys).toEqual(["a", "b"]);
+    // The hidden ids the next send submits never carry the dropped rows.
+    expect(hiddenAttachmentIds(result.rows)).toEqual([freshId]);
+    expect(serverAttachmentIds(result.rows)).toEqual([freshId]);
+  });
+
+  it("returns a copy unchanged when nothing was dropped", () => {
+    const rows = [baseRow({ key: "a" })];
+    const result = pruneDroppedAttachmentRows(rows, []);
+    expect(result.rows).toEqual(rows);
+    expect(result.rows).not.toBe(rows);
+    expect(result.removedKeys).toEqual([]);
+  });
+
+  it("renders a draft-level dropped notice as a visible polite status", () => {
+    const notice = attachmentDroppedNotice(2);
+    const html = renderToStaticMarkup(field({ draftNotice: notice }));
+
+    expect(html).toContain(notice);
+    expect(html).toContain("data-attachment-draft-notice");
+    expect(html).toContain('role="status"');
+    expect(html).toContain("text-error");
+    expect(renderToStaticMarkup(field())).not.toContain(
+      "data-attachment-draft-notice",
+    );
   });
 });
 

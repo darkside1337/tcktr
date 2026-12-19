@@ -149,6 +149,33 @@ export function serverAttachmentIds(
   );
 }
 
+export type AttachmentPruneResult<T extends AttachmentFileState> = {
+  rows: T[];
+  removedKeys: string[];
+};
+
+// The server drops draft ids it can no longer accept. Prune every row that
+// still points at one (uploading, uploaded or failed) so hidden ids and size
+// counts stop carrying it; the caller aborts their in-flight work.
+export function pruneDroppedAttachmentRows<T extends AttachmentFileState>(
+  rows: readonly T[],
+  droppedIds: readonly string[],
+): AttachmentPruneResult<T> {
+  if (droppedIds.length === 0) {
+    return { rows: [...rows], removedKeys: [] };
+  }
+  const dropped = new Set(droppedIds);
+  const removedKeys: string[] = [];
+  const kept = rows.filter((row) => {
+    if (!row.attachmentId || !dropped.has(row.attachmentId)) {
+      return true;
+    }
+    removedKeys.push(row.key);
+    return false;
+  });
+  return { rows: kept, removedKeys };
+}
+
 export function attachmentDraftSummary(rows: readonly AttachmentFileState[]): {
   uploading: boolean;
   uploadingCount: number;

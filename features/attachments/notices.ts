@@ -22,6 +22,12 @@ export const ATTACHMENT_REMOVE_FAILED_COPY =
 export const ATTACHMENT_REMOVE_CONFLICT_COPY =
   "This file was already sent and can no longer be removed.";
 
+export function attachmentDroppedNotice(count: number): string {
+  return count === 1
+    ? "1 attachment expired and was removed, please re-add it."
+    : `${count} attachments expired and were removed, please re-add them.`;
+}
+
 export function attachmentRejectionNotice(
   reason: AttachmentFailureReason,
 ): string {

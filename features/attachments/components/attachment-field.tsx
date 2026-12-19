@@ -33,6 +33,9 @@ export type AttachmentFieldProps = {
   showLimits?: boolean;
   showTypes?: boolean;
   files?: readonly AttachmentFileState[];
+  // Draft-level notice (e.g. server-dropped expired ids). Rendered visibly in
+  // the field and announced politely by its own live region.
+  draftNotice?: string | null;
   disabled?: boolean;
   onAddFiles?: (files: File[]) => void;
   onRemove?: (key: string) => void | Promise<void>;
@@ -415,6 +418,21 @@ function renderUploadingProgress(
   );
 }
 
+function renderDraftNotice(notice: string | null | undefined): ReactNode {
+  if (!notice) {
+    return null;
+  }
+  return (
+    <p
+      data-attachment-draft-notice
+      role="status"
+      className="text-[13px] leading-5 text-error"
+    >
+      {notice}
+    </p>
+  );
+}
+
 function renderInlineNotice(file: AttachmentFileState): ReactNode {
   if (!file.notice) {
     return null;
@@ -510,6 +528,7 @@ export function AttachmentField({
   showLimits = false,
   showTypes,
   files = [],
+  draftNotice,
   disabled = false,
   onAddFiles,
   onRemove,
@@ -576,6 +595,7 @@ export function AttachmentField({
         : null}
 
       {renderUploadingSummary(uploadingCount)}
+      {renderDraftNotice(draftNotice)}
       {renderRejectionRows(rejectionRows)}
       {renderAttachmentList({ files, disabled, onRemove, onRetry })}
     </div>

@@ -330,6 +330,7 @@ export function RequestComposerLive({
             heldByUploads={uploads.uploading}
             bodyError={bodyErrorFor(state)}
             attachmentFiles={uploads.files}
+            attachmentNotice={uploads.draftNotice}
             attachmentsDisabled={pending || conflict}
             onAddFiles={uploads.addFiles}
             onRemoveAttachment={(key) => uploads.remove(key)}

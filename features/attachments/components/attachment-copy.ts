@@ -20,6 +20,7 @@ export {
   ATTACHMENT_TOTAL_SIZE_COPY,
   ATTACHMENT_TYPE_COPY,
   ATTACHMENT_UPLOAD_FAILED_COPY,
+  attachmentDroppedNotice,
   attachmentRejectionNotice,
 } from "../notices";
 export type { AttachmentFailureReason };

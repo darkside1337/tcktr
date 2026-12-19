@@ -91,6 +91,7 @@ beforeEach(() => {
   mocks.createAttachmentUpload.mockResolvedValue({
     attachmentId: ATTACHMENT_ID,
     upload,
+    droppedAttachmentIds: [],
   });
   mocks.verifyAttachmentUpload.mockResolvedValue(summary);
   mocks.removeAttachmentUpload.mockResolvedValue(undefined);
@@ -108,6 +109,7 @@ describe("requestAttachmentUploadAction", () => {
       status: "upload",
       attachmentId: ATTACHMENT_ID,
       upload,
+      droppedAttachmentIds: [],
     });
     expect(mocks.requireUser).toHaveBeenCalledTimes(1);
     expect(mocks.resolveOrganizationForClaims).toHaveBeenCalledWith(
@@ -124,6 +126,26 @@ describe("requestAttachmentUploadAction", () => {
       contentType: "text/plain",
       sizeBytes: 12,
       existingAttachmentIds: [EXISTING_ID],
+    });
+  });
+
+  it("passes server-dropped stale attachment ids through the upload result", async () => {
+    mocks.createAttachmentUpload.mockResolvedValue({
+      attachmentId: ATTACHMENT_ID,
+      upload,
+      droppedAttachmentIds: [EXISTING_ID],
+    });
+
+    const state = await requestAttachmentUploadAction({
+      orgSlug: "northwind",
+      file: validFile(),
+    });
+
+    expect(state).toEqual({
+      status: "upload",
+      attachmentId: ATTACHMENT_ID,
+      upload,
+      droppedAttachmentIds: [EXISTING_ID],
     });
   });
 

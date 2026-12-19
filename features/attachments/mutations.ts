@@ -240,7 +240,11 @@ export async function createAttachmentUpload(
   organizationId: string,
   input: AttachmentUploadIntentInput,
   deps?: AttachmentStorageDeps,
-): Promise<{ attachmentId: string; upload: AttachmentUploadTarget }> {
+): Promise<{
+  attachmentId: string;
+  upload: AttachmentUploadTarget;
+  droppedAttachmentIds: string[];
+}> {
   const claims = requireClaims(verifiedClaims);
   const orgId = parseOrganizationId(organizationId);
 
@@ -262,6 +266,7 @@ export async function createAttachmentUpload(
   const existingIds = Array.from(new Set(parsed.existingAttachmentIds));
   const attachmentId = randomUUID();
   let userId = "";
+  let droppedAttachmentIds: string[] = [];
 
   try {
     await withUserTransaction(claims, async (tx) => {
@@ -275,20 +280,22 @@ export async function createAttachmentUpload(
           status: string;
           uploaded_by: string;
           organization_id: string;
+          created_at: Date | string;
         }>(
-          sql`select id, size_bytes, status, uploaded_by, organization_id
+          sql`select id, size_bytes, status, uploaded_by, organization_id,
+                     created_at
                 from public.message_attachments
                where id in (${uuidList(existingIds)})`,
           "objects",
         );
-        if (rows.length !== existingIds.length) {
-          throw new ValidationError(
-            "Attachment is not available for this draft",
-          );
-        }
-        for (const row of rows) {
+        const rowsById = new Map(rows.map((row) => [row.id, row]));
+        const dropped: string[] = [];
+        for (const id of existingIds) {
+          const row = rowsById.get(id);
+          // Missing and foreign rows stay fatal: a stale id is only safe to
+          // drop when it is still this caller's row in this organisation.
           if (
-            row.status !== "pending" ||
+            !row ||
             row.uploaded_by !== userId ||
             row.organization_id !== orgId
           ) {
@@ -296,8 +303,25 @@ export async function createAttachmentUpload(
               "Attachment is not available for this draft",
             );
           }
+          if (row.status === "pending") {
+            // A pending row past its TTL is stale even when the bounded reaper
+            // has not touched it yet; it can never bind, so drop it too.
+            if (isStale(row.created_at)) {
+              dropped.push(id);
+            } else {
+              existingRows.push(row);
+            }
+            continue;
+          }
+          if (row.status === "expired" || row.status === "reclaimed") {
+            dropped.push(id);
+            continue;
+          }
+          throw new ValidationError(
+            "Attachment is not available for this draft",
+          );
         }
-        existingRows = rows;
+        droppedAttachmentIds = dropped;
       }
 
       const batchRejection = validateAttachmentBatch(
@@ -345,6 +369,7 @@ export async function createAttachmentUpload(
       bucket: ATTACHMENTS_BUCKET,
       path: attachmentId,
     },
+    droppedAttachmentIds,
   };
 }
 

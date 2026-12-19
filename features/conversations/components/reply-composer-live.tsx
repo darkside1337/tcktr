@@ -382,6 +382,10 @@ export function ReplyComposerLive({
               public: publicUploads.files,
               internal: internalUploads.files,
             }}
+            attachmentNotices={{
+              public: publicUploads.draftNotice,
+              internal: internalUploads.draftNotice,
+            }}
             attachmentsDisabled={pending || conflict}
             onAddFiles={(visibility, files) => {
               uploadsByVisibility[visibility].addFiles(files);

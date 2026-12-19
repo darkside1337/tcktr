@@ -21,6 +21,7 @@ export type ReplyComposerProps = {
   bodyError?: string;
   notice?: ReactNode;
   attachmentFiles?: Partial<Record<ReplyVisibility, AttachmentFileState[]>>;
+  attachmentNotices?: Partial<Record<ReplyVisibility, string | null>>;
   attachmentsDisabled?: boolean;
   onAddFiles?: (visibility: ReplyVisibility, files: File[]) => void;
   onRemoveAttachment?: (
@@ -58,6 +59,7 @@ export function ReplyComposer({
   bodyError,
   notice,
   attachmentFiles = {},
+  attachmentNotices = {},
   attachmentsDisabled = false,
   onAddFiles,
   onRemoveAttachment,
@@ -193,6 +195,7 @@ export function ReplyComposer({
                 addLabel={ATTACHMENT_ATTACH_FILE_LABEL}
                 showLimits={false}
                 files={attachmentFiles[tab.value] ?? []}
+                draftNotice={attachmentNotices[tab.value]}
                 disabled={attachmentsDisabled}
                 onAddFiles={(files) => onAddFiles?.(tab.value, files)}
                 onRemove={(key) => onRemoveAttachment?.(tab.value, key)}

@@ -224,6 +224,7 @@ export async function requestAttachmentUploadAction(input: {
       status: "upload",
       attachmentId: created.attachmentId,
       upload: created.upload,
+      droppedAttachmentIds: created.droppedAttachmentIds,
     };
   } catch (error) {
     return mapUploadError(error);

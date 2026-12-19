@@ -470,7 +470,7 @@ describe("createAttachmentUpload", () => {
     expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
 
-  it("rejects invalid, other-user and non-pending existing attachment ids as ValidationError", async () => {
+  it("rejects foreign, missing and non-draft existing attachment ids as ValidationError", async () => {
     const ws = await seedWorkspace();
     const mine = await createIntent(ws, ws.customerAId);
     await expect(
@@ -487,24 +487,98 @@ describe("createAttachmentUpload", () => {
       ),
     ).rejects.toBeInstanceOf(ValidationError);
 
-    const nonPending = await seedVerifiedPending(ws, ws.customerAId);
-    await postgres.query(
-      "update public.message_attachments set status = 'expired' where id = $1",
-      [nonPending],
+    const available = await seedAvailable(
+      ws,
+      ws.customerAId,
+      ws.publicMessageId,
     );
     await expect(
       createAttachmentUpload(
         claimsFor(ws.customerAId),
         ws.orgId,
         {
-          originalFilename: "dup.txt",
+          originalFilename: "bound.txt",
           contentType: "text/plain",
           sizeBytes: 10,
-          existingAttachmentIds: [nonPending],
+          existingAttachmentIds: [available],
         },
         { deleteObject: noopDeleteObject },
       ),
     ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      createAttachmentUpload(
+        claimsFor(ws.customerAId),
+        ws.orgId,
+        {
+          originalFilename: "missing.txt",
+          contentType: "text/plain",
+          sizeBytes: 10,
+          existingAttachmentIds: [run.uuid()],
+        },
+        { deleteObject: noopDeleteObject },
+      ),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("drops stale pending and expired existing ids instead of failing the intent", async () => {
+    const ws = await seedWorkspace();
+    // Both stale rows are 10 MB: if either counted toward the batch, adding
+    // the 20-byte file below would be rejected for total size.
+    const stalePending = await seedStalePending(ws, ws.customerAId, {
+      filename: "stale-pending.txt",
+      sizeBytes: MAX_FILE,
+      ageHours: 30,
+    });
+    const expired = await seedStalePending(ws, ws.customerAId, {
+      filename: "expired.txt",
+      sizeBytes: MAX_FILE,
+      ageHours: 25,
+    });
+    await postgres.query(
+      "update public.message_attachments set status = 'expired' where id = $1",
+      [expired],
+    );
+    const fresh = await seedVerifiedPending(ws, ws.customerAId, {
+      filename: "fresh.txt",
+      sizeBytes: 10,
+    });
+
+    const created = await createIntent(ws, ws.customerAId, {
+      sizeBytes: 20,
+      // Duplicate stale id is deduped; order stays the request order.
+      existingAttachmentIds: [stalePending, expired, stalePending, fresh],
+    });
+
+    expect(created.droppedAttachmentIds).toEqual([stalePending, expired]);
+    expect((await attachmentRow(created.attachmentId))?.status).toBe("pending");
+    expect((await attachmentRow(fresh))?.status).toBe("pending");
+  });
+
+  it("drops a stale pending id the bounded reaper has not reached yet", async () => {
+    const ws = await seedWorkspace();
+    // The inline reaper claims at most five rows, oldest first; the newest
+    // stale row is left pending and must still be dropped by the stale check.
+    for (const ageHours of [30, 29, 28, 27, 26]) {
+      await seedStalePending(ws, ws.customerAId, {
+        filename: `older-${ageHours}.txt`,
+        sizeBytes: 10,
+        ageHours,
+      });
+    }
+    const newestStale = await seedStalePending(ws, ws.customerAId, {
+      filename: "newest-stale.txt",
+      sizeBytes: 10,
+      ageHours: 25,
+    });
+
+    const created = await createIntent(ws, ws.customerAId, {
+      existingAttachmentIds: [newestStale],
+    });
+
+    expect(created.droppedAttachmentIds).toEqual([newestStale]);
+    // Proof it was dropped for staleness, not because the reaper expired it.
+    expect((await attachmentRow(newestStale))?.status).toBe("pending");
   });
 
   it("maps quota exhaustion to QuotaExceededError without reserving", async () => {
@@ -1678,6 +1752,101 @@ describe("message binding and attachment reads", () => {
     expect((await attachmentRow(unverifiedId))?.status).toBe("pending");
     expect((await attachmentRow(unverifiedId))?.message_id).toBeNull();
     expect(await quotaOf(postgres, ws.orgId)).toBe(10);
+  });
+
+  it("rejects a request carrying a stale attachment id, commits nothing, then succeeds after rebinding a fresh one", async () => {
+    const ws = await seedWorkspace();
+    const stale = await seedStalePending(ws, ws.customerAId, {
+      filename: "stale-request.txt",
+      sizeBytes: 10,
+      verified: true,
+    });
+    const idempotencyKey = run.uuid();
+    const countRows = () =>
+      postgres.query<{ tickets: string; messages: string }>(
+        `select
+           (select count(*)::text from public.tickets where organization_id = $1) as tickets,
+           (select count(*)::text from public.messages where organization_id = $1) as messages`,
+        [ws.orgId],
+      );
+    const before = await countRows();
+
+    await expect(
+      createTicket(claimsFor(ws.customerAId), ws.orgId, {
+        subject: "Stale attachment",
+        description: "Body",
+        idempotencyKey,
+        attachmentIds: [stale],
+      }),
+    ).rejects.toBeInstanceOf(AttachmentRejectedError);
+
+    expect((await countRows()).rows[0]).toEqual(before.rows[0]);
+    expect((await attachmentRow(stale))?.status).toBe("pending");
+    expect((await attachmentRow(stale))?.message_id).toBeNull();
+
+    const fresh = await seedVerifiedPending(ws, ws.customerAId, {
+      filename: "fresh-request.txt",
+      sizeBytes: 10,
+    });
+    const created = await createTicket(claimsFor(ws.customerAId), ws.orgId, {
+      subject: "Stale attachment",
+      description: "Body",
+      idempotencyKey,
+      attachmentIds: [fresh],
+    });
+    run.track("tickets", created.id);
+    expect(created.attachments.map((a) => a.id)).toEqual([fresh]);
+  });
+
+  it("rejects a reply carrying a stale attachment id, commits no message, then succeeds after rebinding a fresh one", async () => {
+    const ws = await seedWorkspace();
+    const stale = await seedStalePending(ws, ws.customerAId, {
+      filename: "stale-reply.txt",
+      sizeBytes: 10,
+      verified: true,
+    });
+    const idempotencyKey = run.uuid();
+    const countRows = () =>
+      postgres.query<{ messages: string; audits: string }>(
+        `select
+           (select count(*)::text from public.messages where organization_id = $1) as messages,
+           (select count(*)::text from public.audit_events where organization_id = $1) as audits`,
+        [ws.orgId],
+      );
+    const before = await countRows();
+
+    await expect(
+      createReply(claimsFor(ws.customerAId), ws.orgId, ws.ticketId, {
+        body: "Stale reply",
+        visibility: "public",
+        idempotencyKey,
+        version: 1,
+        attachmentIds: [stale],
+      }),
+    ).rejects.toBeInstanceOf(AttachmentRejectedError);
+
+    expect((await countRows()).rows[0]).toEqual(before.rows[0]);
+    expect((await attachmentRow(stale))?.status).toBe("pending");
+    expect((await attachmentRow(stale))?.message_id).toBeNull();
+
+    const fresh = await seedVerifiedPending(ws, ws.customerAId, {
+      filename: "fresh-reply.txt",
+      sizeBytes: 10,
+    });
+    const posted = await createReply(
+      claimsFor(ws.customerAId),
+      ws.orgId,
+      ws.ticketId,
+      {
+        body: "Stale reply",
+        visibility: "public",
+        idempotencyKey,
+        version: 1,
+        attachmentIds: [fresh],
+      },
+    );
+    run.track("messages", posted.message.id);
+    expect(posted.message.attachments.map((a) => a.id)).toEqual([fresh]);
   });
 
   it("createReply binds attachments, rolls back on rejection and replays original attachments", async () => {

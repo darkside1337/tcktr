@@ -26,6 +26,7 @@ import {
 import {
   ATTACHMENT_REMOVE_FAILED_COPY,
   ATTACHMENT_UPLOAD_FAILED_COPY,
+  attachmentDroppedNotice,
   attachmentRejectionNotice,
   attachmentUploadedAnnouncement,
   clampProgress,
@@ -33,6 +34,7 @@ import {
 } from "./attachment-copy";
 import {
   attachmentDraftSummary,
+  pruneDroppedAttachmentRows,
   rejectedRow,
   rejectedRowWithNotice,
   removeFailedRow,
@@ -96,6 +98,7 @@ export function useAttachmentUploads({
 }: UseAttachmentUploadsOptions) {
   const [files, setFiles] = useState<AttachmentDraftRow[]>([]);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const filesRef = useRef<AttachmentDraftRow[]>([]);
   const clientRef = useRef<SupabaseClient | null>(null);
   const xhrRef = useRef(new Map<string, XMLHttpRequest>());
@@ -146,6 +149,29 @@ export function useAttachmentUploads({
     updateFiles((current) =>
       current.map((row) => (row.key === key ? { ...row, ...patch } : row)),
     );
+  }
+
+  function updateDraftNotice(notice: string | null) {
+    if (mountedRef.current) {
+      setDraftNotice(notice);
+    }
+  }
+
+  function pruneDropped(droppedIds: readonly string[]) {
+    if (droppedIds.length === 0) {
+      return;
+    }
+    const { rows, removedKeys } = pruneDroppedAttachmentRows(
+      filesRef.current,
+      droppedIds,
+    );
+    for (const key of removedKeys) {
+      abortRow(key);
+      busyOpsRef.current.delete(key);
+    }
+    if (removedKeys.length > 0) {
+      commit(rows);
+    }
   }
 
   function abortXhr(xhr: XMLHttpRequest) {
@@ -378,6 +404,16 @@ export function useAttachmentUploads({
       return;
     }
 
+    // The server dropped ids it can no longer accept (expired drafts). Prune
+    // their rows before patching this one so hidden ids never carry them into
+    // the next send, and tell the user what disappeared.
+    pruneDropped(intent.droppedAttachmentIds);
+    if (intent.droppedAttachmentIds.length > 0) {
+      updateDraftNotice(
+        attachmentDroppedNotice(intent.droppedAttachmentIds.length),
+      );
+    }
+
     patchRow(key, { attachmentId: intent.attachmentId });
     try {
       await uploadBytes(
@@ -432,6 +468,8 @@ export function useAttachmentUploads({
 
   function addFiles(selected: File[]) {
     if (selected.length === 0) return;
+    // Re-adding is the response the drop notice asks for.
+    updateDraftNotice(null);
     const working = [...filesRef.current];
     const existingSizes = working
       .filter((row) => row.status !== "rejected")
@@ -586,6 +624,7 @@ export function useAttachmentUploads({
   function clearLocal() {
     abortAll();
     busyOpsRef.current.clear();
+    updateDraftNotice(null);
     commit([]);
   }
 
@@ -615,6 +654,7 @@ export function useAttachmentUploads({
     uploadingCount: summary.uploadingCount,
     hiddenIds: summary.hiddenIds,
     sessionExpired,
+    draftNotice,
     addFiles,
     remove,
     retry,

@@ -339,6 +339,7 @@ export function CreateTicketForm({
         variant="dropzone"
         showLimits
         files={uploads.files}
+        draftNotice={uploads.draftNotice}
         disabled={pending}
         onAddFiles={uploads.addFiles}
         onRemove={(keyToRemove) => uploads.remove(keyToRemove)}

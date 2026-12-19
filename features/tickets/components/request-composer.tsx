@@ -18,6 +18,7 @@ export type RequestComposerProps = {
   bodyError?: string;
   notice?: ReactNode;
   attachmentFiles?: readonly AttachmentFileState[];
+  attachmentNotice?: string | null;
   attachmentsDisabled?: boolean;
   onAddFiles?: (files: File[]) => void;
   onRemoveAttachment?: (key: string) => void | Promise<void>;
@@ -43,6 +44,7 @@ export function RequestComposer({
   bodyError,
   notice,
   attachmentFiles = [],
+  attachmentNotice,
   attachmentsDisabled = false,
   onAddFiles,
   onRemoveAttachment,
@@ -96,6 +98,7 @@ export function RequestComposer({
             addLabel={ATTACHMENT_ADD_ATTACHMENT_LABEL}
             showLimits
             files={attachmentFiles}
+            draftNotice={attachmentNotice}
             disabled={attachmentsDisabled}
             onAddFiles={onAddFiles}
             onRemove={onRemoveAttachment}

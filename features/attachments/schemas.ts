@@ -95,6 +95,9 @@ export type AttachmentUploadActionResult =
       status: "upload";
       attachmentId: string;
       upload: AttachmentUploadTarget;
+      // Stale draft ids the server dropped from this intent; the client prunes
+      // them so the next send never reuses them.
+      droppedAttachmentIds: string[];
     }
   | {
       status: "error";
