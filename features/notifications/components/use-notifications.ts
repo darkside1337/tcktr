@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createBrowserSupabaseClient } from "../../../lib/auth/browser";
 import {
@@ -82,9 +83,14 @@ export function useNotifications({
   const [status, setStatus] = useState<NotificationsStatus>("loading");
   const [announcement, setAnnouncement] = useState("");
   // Clears the live region before every write so an identical repeat still
-  // reaches assistive technology as a change.
+  // reaches assistive technology as a change. Each write commits synchronously:
+  // React can otherwise coalesce the clear and rewrite into one render that
+  // leaves the DOM text unchanged and the region silent.
   const announcements = useMemo(
-    () => createAnnouncementScheduler(setAnnouncement),
+    () =>
+      createAnnouncementScheduler((text) => {
+        flushSync(() => setAnnouncement(text));
+      }),
     [],
   );
   const [markingAll, setMarkingAll] = useState(false);
