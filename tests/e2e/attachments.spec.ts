@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import pg from "pg";
 import {
   attachmentRow,
   downloadLink,
@@ -470,16 +471,27 @@ test.describe("S-08 attachment journeys", () => {
 
     // Age the uploaded row past the 24h draft TTL behind the open draft. The
     // lifecycle trigger makes created_at immutable, so this fixture update
-    // disables triggers for its own statement only.
-    await run.pg.query("set session_replication_role = replica");
+    // disables triggers for its own transaction only on a dedicated connection.
+    const db = new pg.Client({
+      connectionString: process.env.DIRECT_DATABASE_URL,
+    });
+    await db.connect();
+    let committed = false;
     try {
-      const aged = await run.pg.query(
+      await db.query("begin");
+      await db.query("set local session_replication_role = replica");
+      const aged = await db.query(
         "update public.message_attachments set created_at = now() - interval '25 hours' where id = $1",
         [staleId],
       );
       expect(aged.rowCount).toBe(1);
+      await db.query("commit");
+      committed = true;
     } finally {
-      await run.pg.query("set session_replication_role = default");
+      if (!committed) {
+        await db.query("rollback").catch(() => undefined);
+      }
+      await db.end().catch(() => undefined);
     }
 
     await selectFiles(fileInput, [
