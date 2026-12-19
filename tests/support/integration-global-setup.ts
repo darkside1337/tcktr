@@ -20,6 +20,12 @@ import {
   type IntegrationRunDelta,
   type IntegrationRunMarker,
 } from "./integration-run";
+import {
+  ensureIntegrationRunDir,
+  findStaleIntegrationRunDirs,
+  findStaleIntegrationStagingDirs,
+  integrationRunDir,
+} from "./integration-run-dir";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -171,19 +177,16 @@ function readJournal(path: string): IntegrationRunDelta[] {
 }
 
 /**
- * Sweeps crash-recovery markers in `.test-runs/integration/` left by crashed
- * or failed integration runs. A run is the union of its marker snapshot and
- * its append-only journal (either file can survive alone). Each run's
- * attachment objects, owned rows and auth users are deleted (local stack
- * only); its files are removed only when it cleans up completely. Every run is
- * attempted, failures and unparseable markers are kept and reported together
- * as one thrown error.
+ * Sweeps crash-recovery markers in a single directory. A run is the union of
+ * its marker snapshot and its append-only journal (either file can survive
+ * alone). Each run's attachment objects, owned rows and auth users are deleted
+ * (local stack only); its files are removed only when it cleans up completely.
+ * Every run is attempted, failures and unparseable markers are kept and
+ * reported together as one thrown error.
  *
- * A missing/empty marker directory is a no-op and needs no env or database.
+ * A missing/empty directory is a no-op and needs no env or database.
  */
-export async function sweepIntegrationMarkers(
-  markersDir: string = INTEGRATION_MARKERS_DIR,
-): Promise<void> {
+async function sweepMarkerFilesInDir(markersDir: string): Promise<void> {
   const entries = existsSync(markersDir) ? readdirSync(markersDir) : [];
   const bases = new Set<string>();
   for (const file of entries) {
@@ -323,14 +326,76 @@ export async function sweepIntegrationMarkers(
 }
 
 /**
+ * Sweeps crash-recovery markers in `.test-runs/integration/` left by crashed
+ * or failed integration runs: legacy flat root markers plus stale/dead-run
+ * directories (owner PID not alive). Live-owner directories are skipped so
+ * concurrent invocations are not disturbed. Each swept run's files are removed
+ * only when it cleans up completely.
+ *
+ * A missing/empty marker directory is a no-op and needs no env or database.
+ */
+export async function sweepIntegrationMarkers(
+  markersDir: string = INTEGRATION_MARKERS_DIR,
+): Promise<void> {
+  const failures: string[] = [];
+
+  try {
+    await sweepMarkerFilesInDir(markersDir);
+  } catch (error) {
+    failures.push(errorMessage(error));
+  }
+
+  for (const dir of findStaleIntegrationRunDirs(markersDir)) {
+    try {
+      await sweepMarkerFilesInDir(dir);
+      // Whole-dir removal is safe after a successful sweep of an exclusively-
+      // owned stale run dir and also clears leftover torn marker dotfiles.
+      rmSync(dir, { recursive: true, force: true });
+    } catch (error) {
+      failures.push(errorMessage(error));
+    }
+  }
+
+  for (const dir of findStaleIntegrationStagingDirs(markersDir)) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch (error) {
+      failures.push(
+        `Could not remove stale integration staging dir ${dir}: ${errorMessage(error)}`,
+      );
+    }
+  }
+
+  if (failures.length > 0) {
+    throw new Error(
+      `Integration global teardown failed:\n${failures.join("\n")}`,
+    );
+  }
+}
+
+/**
+ * Sweeps only this invocation's marker directory and removes it when empty.
+ * Used by global teardown so one invocation never touches another's markers.
+ */
+export async function sweepIntegrationInvocationDir(
+  dir: string = integrationRunDir(),
+): Promise<void> {
+  await sweepMarkerFilesInDir(dir);
+  // Whole-dir removal is safe after a successful sweep of an exclusively-owned
+  // invocation dir and also clears leftover torn marker dotfiles.
+  rmSync(dir, { recursive: true, force: true });
+}
+
+/**
  * Vitest `globalSetup` entry (named `setup`/`teardown` exports): sweeps
- * markers left by a previously crashed process before tests run, and sweeps
- * again at teardown for runs whose own cleanup failed.
+ * stale/crashed markers left by dead processes before tests run, and sweeps
+ * only this invocation's directory at teardown.
  */
 export async function setup(): Promise<void> {
+  ensureIntegrationRunDir();
   await sweepIntegrationMarkers();
 }
 
 export async function teardown(): Promise<void> {
-  await sweepIntegrationMarkers();
+  await sweepIntegrationInvocationDir();
 }

@@ -1,10 +1,13 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { integrationRunDir } from "./tests/support/integration-run-dir.ts";
 import {
   INTEGRATION_TEST_INCLUDE,
   UNIT_TEST_EXCLUDE,
   UNIT_TEST_INCLUDE,
 } from "./vitest.projects.mts";
+
+integrationRunDir();
 
 // Two altitudes, one command: `test` runs both projects; `--project integration`
 // narrows to the RLS/database seam.
@@ -60,8 +63,9 @@ export default defineConfig({
         test: {
           name: "integration",
           allowOnly: false,
-          // Named setup/teardown exports sweep crashed runs' markers
-          // (`.test-runs/integration/`) before and after the project runs.
+          // Named setup/teardown exports sweep stale crashed-run markers
+          // under `.test-runs/integration/` before the run and clean only
+          // this invocation's directory at teardown.
           globalSetup: ["tests/support/integration-global-setup.ts"],
           setupFiles: integrationSetupFiles,
           include: INTEGRATION_TEST_INCLUDE,

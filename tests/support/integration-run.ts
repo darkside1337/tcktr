@@ -7,6 +7,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import {
+  ensureIntegrationRunDir,
+  integrationRunDir,
+} from "./integration-run-dir";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import pg from "pg";
 import { assertLocalValue } from "../../lib/db/local-url";
@@ -32,7 +36,7 @@ import { requiredEnv } from "./env";
 
 export type { AuthenticatedTestUser, TestAuthUser };
 
-/** Directory holding crash-recovery markers for integration runs. Gitignored. */
+/** Root directory holding per-invocation integration marker directories. Gitignored. */
 export const INTEGRATION_MARKERS_DIR = ".test-runs/integration";
 
 /** JSON shape written to `.test-runs/integration/<runId>.json`. */
@@ -155,8 +159,9 @@ export class IntegrationRun {
     const cleanPrefix = prefix ? sanitizeSlugPart(prefix) : "";
     this.prefix = cleanPrefix || undefined;
     this.emailPrefix = `e2e+${this.id}`;
-    this.markerPath = join(INTEGRATION_MARKERS_DIR, `${this.id}.json`);
-    this.journalPath = join(INTEGRATION_MARKERS_DIR, `${this.id}.journal`);
+    const dir = integrationRunDir();
+    this.markerPath = join(dir, `${this.id}.json`);
+    this.journalPath = join(dir, `${this.id}.journal`);
     this.persistMarker();
   }
 
@@ -433,17 +438,17 @@ export class IntegrationRun {
   // call returns (same crash guarantee as rewriting the marker) but the write
   // stays O(1) instead of re-serializing everything tracked so far.
   private appendDelta(delta: IntegrationRunDelta): void {
-    mkdirSync(INTEGRATION_MARKERS_DIR, { recursive: true });
+    ensureIntegrationRunDir();
     appendFileSync(this.journalPath, `${JSON.stringify(delta)}\n`);
   }
 
   // Synchronous temp-file + rename so a crash mid-write never leaves a torn
   // marker, and the global sweep only ever sees complete JSON.
   private persistMarker(): void {
-    mkdirSync(INTEGRATION_MARKERS_DIR, { recursive: true });
+    const dir = ensureIntegrationRunDir();
     this.markerWriteCount += 1;
     const tempPath = join(
-      INTEGRATION_MARKERS_DIR,
+      dir,
       `.${this.id}.${process.pid}.${this.markerWriteCount}.tmp`,
     );
     writeFileSync(tempPath, `${JSON.stringify(this.marker(), null, 2)}\n`);

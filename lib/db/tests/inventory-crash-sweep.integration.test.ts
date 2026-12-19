@@ -1,6 +1,7 @@
 import {
   copyFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -20,6 +21,7 @@ import {
   createIntegrationAdminClient,
   createIntegrationRun,
 } from "../../../tests/support/integration-run";
+import { INTEGRATION_OWNER_FILE } from "../../../tests/support/integration-run-dir";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -248,6 +250,68 @@ describe("integration marker crash sweep", () => {
         [user.id],
       ),
     ).toBe(0);
+  });
+
+  it("sweeps a dead-run directory and leaves a live-owner directory untouched", async () => {
+    const deadRun = createIntegrationRun("dead-run-sweep");
+    const deadUser = await deadRun.createConfirmedUser("dead-run-sweep");
+    await postgres.query(
+      "insert into public.profiles (id, display_name) values ($1, $2)",
+      [deadUser.id, "Dead Run Owner"],
+    );
+    deadRun.trackProfile(deadUser.id);
+
+    const deadDir = join(markersDir, "dead-invocation");
+    mkdirSync(deadDir, { recursive: true });
+    copyFileSync(deadRun.markerPath, join(deadDir, `${deadRun.id}.json`));
+    copyFileSync(deadRun.journalPath, join(deadDir, `${deadRun.id}.journal`));
+    writeFileSync(join(deadDir, INTEGRATION_OWNER_FILE), "999999999\n");
+    rmSync(deadRun.markerPath, { force: true });
+    rmSync(deadRun.journalPath, { force: true });
+
+    const liveRun = createIntegrationRun("live-run-sweep");
+    const liveUser = await liveRun.createConfirmedUser("live-run-sweep");
+    await postgres.query(
+      "insert into public.profiles (id, display_name) values ($1, $2)",
+      [liveUser.id, "Live Run Owner"],
+    );
+    liveRun.trackProfile(liveUser.id);
+
+    const liveDir = join(markersDir, "live-invocation");
+    mkdirSync(liveDir, { recursive: true });
+    copyFileSync(liveRun.markerPath, join(liveDir, `${liveRun.id}.json`));
+    copyFileSync(liveRun.journalPath, join(liveDir, `${liveRun.id}.journal`));
+    writeFileSync(join(liveDir, INTEGRATION_OWNER_FILE), `${process.pid}\n`);
+    rmSync(liveRun.markerPath, { force: true });
+    rmSync(liveRun.journalPath, { force: true });
+
+    try {
+      await sweepIntegrationMarkers(markersDir);
+
+      expect(existsSync(join(deadDir, `${deadRun.id}.json`))).toBe(false);
+      expect(existsSync(join(deadDir, `${deadRun.id}.journal`))).toBe(false);
+      expect(
+        await count(
+          "select count(*)::int as count from public.profiles where id = $1",
+          [deadUser.id],
+        ),
+      ).toBe(0);
+
+      expect(existsSync(join(liveDir, `${liveRun.id}.json`))).toBe(true);
+      expect(existsSync(join(liveDir, `${liveRun.id}.journal`))).toBe(true);
+      expect(
+        await count(
+          "select count(*)::int as count from public.profiles where id = $1",
+          [liveUser.id],
+        ),
+      ).toBe(1);
+    } finally {
+      // The live-owned marker must remain untouched by the sweep; clean it up
+      // explicitly so this test does not leak rows/markers.
+      await liveRun.cleanup({ db: postgres });
+      rmSync(liveDir, { recursive: true, force: true });
+      rmSync(deadDir, { recursive: true, force: true });
+    }
   });
 
   it("rejects on an unparseable marker and leaves the file in place", async () => {
