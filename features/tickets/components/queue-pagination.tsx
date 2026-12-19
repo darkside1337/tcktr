@@ -116,7 +116,7 @@ export function QueuePagination({
           label="Previous page"
           disabled={current <= 1}
         >
-          <ChevronLeft aria-hidden="true" className="size-3" />
+          <ChevronLeft aria-hidden="true" className="size-3 rtl:rotate-180" />
         </PagerItem>
         {compact ? null : (
           <span className="flex items-center gap-1 max-md:hidden">
@@ -146,7 +146,7 @@ export function QueuePagination({
           label="Next page"
           disabled={current >= pageCount}
         >
-          <ChevronRight aria-hidden="true" className="size-3" />
+          <ChevronRight aria-hidden="true" className="size-3 rtl:rotate-180" />
         </PagerItem>
       </nav>
     </div>

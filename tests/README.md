@@ -4,17 +4,17 @@ The [seam definitions](../docs/SEAMS.md) say what each altitude proves. This fil
 
 ## Layout
 
-| Path                                             | Holds                                                                                        | Runner      |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------- | ----------- |
-| `features/<feature>/tests/*.test.ts`             | Unit tests for that feature: schemas, domain rules, action and query wiring.                 | Vitest unit |
-| `features/<feature>/tests/*.integration.test.ts` | Feature operations against the local Postgres stack under real roles.                        | Integration |
-| `lib/<module>/tests/*.test.ts`                   | Unit tests for shared infrastructure and pure helpers.                                       | Vitest unit |
-| `lib/<module>/tests/*.integration.test.ts`       | Database, session, transaction and policy infrastructure.                                    | Integration |
-| `tests/unit/*.test.ts(x)`                        | Unit tests for app-level surfaces that have no feature home, such as the root boundary.      | Vitest unit |
-| `tests/e2e/*.spec.ts`                            | Playwright browser journeys, including accessibility and geometry checks.                    | Playwright  |
-| `tests/support/`                                 | Fixtures and helpers shared by one or both runners.                                          | —           |
-| `tests/auth.setup.ts`                            | Playwright setup project: one signed-in storage state for the run.                           | Playwright  |
-| `tests/global-teardown.ts`                       | Sweeps e2e users and rows left by interrupted runs in its own invocation's marker directory. | Playwright  |
+| Path                                             | Holds                                                                                                                                                                              | Runner      |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `features/<feature>/tests/*.test.ts`             | Unit tests for that feature: schemas, domain rules, action and query wiring.                                                                                                       | Vitest unit |
+| `features/<feature>/tests/*.integration.test.ts` | Feature operations against the local Postgres stack under real roles.                                                                                                              | Integration |
+| `lib/<module>/tests/*.test.ts`                   | Unit tests for shared infrastructure and pure helpers.                                                                                                                             | Vitest unit |
+| `lib/<module>/tests/*.integration.test.ts`       | Database, session, transaction and policy infrastructure.                                                                                                                          | Integration |
+| `tests/unit/*.test.ts(x)`                        | Unit tests for app-level surfaces that have no feature home, such as the root boundary.                                                                                            | Vitest unit |
+| `tests/e2e/*.spec.ts`                            | Playwright browser journeys, including accessibility, geometry and forced-RTL checks (`i18n-rtl.spec.ts`, `mobile-i18n-rtl.spec.ts`).                                              | Playwright  |
+| `tests/support/`                                 | Fixtures and helpers shared by one or both runners, including `rtl.ts` and the physical-utility scan in `physical-utilities.ts` (ratcheted by `tests/unit/rtl-utilities.test.ts`). | —           |
+| `tests/auth.setup.ts`                            | Playwright setup project: one signed-in storage state for the run.                                                                                                                 | Playwright  |
+| `tests/global-teardown.ts`                       | Sweeps e2e users and rows left by interrupted runs in its own invocation's marker directory.                                                                                       | Playwright  |
 
 Naming selects the project: a file ending in `.integration.test.ts(x)` runs only in the integration project; every other `*.test.ts(x)` under `app/`, `features/`, `lib/` or `tests/unit/` runs in the unit project. `tests/e2e/*.spec.ts` is Playwright only.
 

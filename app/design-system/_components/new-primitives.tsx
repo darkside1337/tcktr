@@ -148,7 +148,7 @@ function TicketTable() {
               (head, index) => (
                 <TableHead
                   key={head}
-                  className={index === 4 ? "text-right" : undefined}
+                  className={index === 4 ? "text-end" : undefined}
                 >
                   {head}
                 </TableHead>
@@ -169,7 +169,7 @@ function TicketTable() {
               <TableCell>
                 <PriorityIndicator priority={ticket.priority} />
               </TableCell>
-              <TableCell className="text-right">
+              <TableCell className="text-end">
                 <time dateTime={ticket.updatedAtIso} className={CAP}>
                   {ticket.updatedAt}
                 </time>

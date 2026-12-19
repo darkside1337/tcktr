@@ -31,7 +31,7 @@ export function QueueRow({ ticket, href, className }: QueueRowProps) {
         </span>
         <time
           dateTime={ticket.updatedAt}
-          className="tabular-nums whitespace-nowrap lg:col-start-6 lg:row-start-1 lg:text-right"
+          className="tabular-nums whitespace-nowrap lg:col-start-6 lg:row-start-1 lg:text-end"
         >
           {formatRelativeTime(ticket.updatedAt)}
         </time>

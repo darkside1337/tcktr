@@ -1,15 +1,15 @@
 # Tcktr i18n (next-intl, English + Arabic) — implementation plan v2.2
 
-**Status:** APPROVED by the owner on 2026-12-19 (all recommendations D0–D16). Phase A and Phase 0 are complete and merged to `main`; **Phase 1 is next (not started)**.
+**Status:** APPROVED by the owner on 2026-12-19 (all recommendations D0–D16). Phase A and Phase 0 are complete and merged to `main`; **Phase 1 is complete on `feat/i18n-phase-1` and M1 is met** (merge pending). Phase 2 is next.
 **Supersedes:** the phased plan, decision list and risk list of the first plan.
 **Evidence:** the first plan is kept as `docs/plans/i18n-next-intl-findings.md` (inventories, file references, library facts). This document refers to it as "Findings §N" and does not repeat it.
 
-**Progress (2026-12-19, `main` at `55b6021`):**
+**Progress (2026-12-19; Phase A/0 on `main` at `55b6021`, Phase 1 on `feat/i18n-phase-1`):**
 
 - **Phase A — complete and merged** (`e722503`): ADR-0025, the findings split, and ROADMAP §7 / SPEC §3 / ARCHITECTURE / DESIGN / FOLLOW-UPS updates.
 - **Phase 0 — complete and merged** (`52fe046`, fixes `62a015b`, `2a90557`, `bec34d7`, `058e24a`): `next-intl@4.17.4` pinned and `createNextIntlPlugin` wired in `next.config.ts`; `i18n/*` config/request/server-config/formats/fonts/global types; `I18N_ARABIC_ENABLED` in `.env.example` (`0`) and generated `.env.test` (`1`); `messages/en.json` skeleton; `lib/i18n/*` helpers, action-translator seam with Vitest alias, formatting layer with English-parity tests and `tests/support/i18n.ts`; root layout `lang`/`dir` + `NextIntlClientProvider` with no visible change; Node ICU spike and Chromium locale/Intl smoke green; parity scaffold (`Common` exempt until slice 1); both next-config tests updated. i18n unit tests: 6 files / 41 tests green. **M0 (Foundations) is met.**
-- **Phase 1 — next, not started.** No `pseudo-rtl` expansion catalog, `DirectionProvider`, Arabic font loader, physical→logical conversion, forced-RTL specs, or Phase 1 branch yet.
-- **Known at Phase 0 close:** `messages/ar.json` does not exist yet (`i18n/request.ts` uses an explicit English fallback for `ar`/`pseudo-rtl` outside production); the parity test is scaffold-only; `pnpm run i18n:release-check` is not yet a script (Phase 4 release gate); the owner's glossary review (§7) is still required before slice 1; Vercel preview/production flag values are deployment configuration not asserted by repo evidence.
+- **Phase 1 — complete on `feat/i18n-phase-1` (merge pending), M1 met.** Delivered the `pseudo-rtl` locale and test-only pseudo-expansion catalog, Base UI `DirectionProvider` plus `dir` on `<html>`, physical→logical utility conversion with a scan/ratchet test (`tests/support/physical-utilities.ts`, `tests/unit/rtl-utilities.test.ts`) and the documented centering-pair exception, logical sheet sides and close button, icon mirroring, direction-aware composer tab arrows, the `/design-system` English/LTR island with an Arabic typography specimen, the Arabic font loader and `:lang(ar)` typography tokens, and the two rewritten physical-class assertions. Forced-RTL Playwright specs (`tests/e2e/i18n-rtl.spec.ts`, `tests/e2e/mobile-i18n-rtl.spec.ts`) are green; shared helpers live in `tests/support/rtl.ts`.
+- **Known at Phase 0 close (historical; still true unless a slice changes it):** `messages/ar.json` does not exist yet (`i18n/request.ts` uses an explicit English fallback for `ar`/`pseudo-rtl` outside production); the parity test is scaffold-only; `pnpm run i18n:release-check` is not yet a script (Phase 4 release gate); the owner's glossary review (§7) is still required before slice 1; Vercel preview/production flag values are deployment configuration not asserted by repo evidence.
 
 ## 0. At a glance
 

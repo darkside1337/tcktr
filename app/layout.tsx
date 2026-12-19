@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
+import { DirectionProvider } from "@base-ui/react/direction-provider";
 import "./globals.css";
 
 import { BootScript } from "@/components/shared/boot-script";
 import { ThemeProvider } from "@/components/shared/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { sen } from "@/i18n/fonts";
+import { arabic, sen } from "@/i18n/fonts";
 import { directionForLocale, htmlLangForLocale } from "@/i18n/config";
 import { getResolvedAppLocale } from "@/lib/i18n/request-locale";
 
@@ -26,15 +27,17 @@ export default async function RootLayout({
       lang={lang}
       dir={direction}
       suppressHydrationWarning
-      className={sen.variable}
+      className={`${sen.variable} ${arabic.variable}`}
     >
       <body className="bg-background font-sans text-foreground antialiased">
         <BootScript />
-        <ThemeProvider>
-          <NextIntlClientProvider messages={null}>
-            <TooltipProvider>{children}</TooltipProvider>
-          </NextIntlClientProvider>
-        </ThemeProvider>
+        <DirectionProvider direction={direction}>
+          <ThemeProvider>
+            <NextIntlClientProvider messages={null}>
+              <TooltipProvider>{children}</TooltipProvider>
+            </NextIntlClientProvider>
+          </ThemeProvider>
+        </DirectionProvider>
       </body>
     </html>
   );

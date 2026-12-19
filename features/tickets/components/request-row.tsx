@@ -35,14 +35,14 @@ export function RequestRow({ ticket, href, className }: RequestRowProps) {
         />
         <time
           dateTime={ticket.updatedAt}
-          className="col-start-3 row-start-2 justify-self-end tabular-nums whitespace-nowrap md:col-start-4 md:row-start-1 md:justify-self-auto md:text-right"
+          className="col-start-3 row-start-2 justify-self-end tabular-nums whitespace-nowrap md:col-start-4 md:row-start-1 md:justify-self-auto md:text-end"
         >
           {formatRelativeTime(ticket.updatedAt)}
         </time>
         {/* Decoration: the whole row is already one link. */}
         <ChevronRight
           aria-hidden="true"
-          className="hidden size-4 text-muted-foreground md:col-start-5 md:row-start-1 md:block"
+          className="hidden size-4 text-muted-foreground rtl:rotate-180 md:col-start-5 md:row-start-1 md:block"
         />
       </Link>
     </li>

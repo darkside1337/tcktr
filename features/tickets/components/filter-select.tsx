@@ -96,7 +96,7 @@ export function FilterSelect({
         aria-label={label}
         defaultValue={defaultValue}
         onChange={(event) => event.currentTarget.form?.requestSubmit()}
-        className="h-9 w-full min-w-0 appearance-none rounded-full border border-control bg-card py-1 pr-8 pl-4 text-[13px] leading-5 font-medium whitespace-nowrap text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
+        className="h-9 w-full min-w-0 appearance-none rounded-full border border-control bg-card py-1 pe-8 ps-4 text-[13px] leading-5 font-medium whitespace-nowrap text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -106,7 +106,7 @@ export function FilterSelect({
       </select>
       <ChevronDown
         aria-hidden="true"
-        className="pointer-events-none absolute right-3 size-3 text-muted-foreground"
+        className="pointer-events-none absolute end-3 size-3 text-muted-foreground"
       />
     </div>
   );
@@ -133,7 +133,7 @@ export function FilterOption({
       prefetch={false}
       aria-current={active ? "true" : undefined}
       className={cn(
-        "flex h-11 min-w-0 items-center gap-2 rounded-md border border-control px-2 text-left text-[13px] leading-5 font-medium whitespace-nowrap text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        "flex h-11 min-w-0 items-center gap-2 rounded-md border border-control px-2 text-start text-[13px] leading-5 font-medium whitespace-nowrap text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         active && "border-foreground bg-secondary text-foreground",
         className,
       )}

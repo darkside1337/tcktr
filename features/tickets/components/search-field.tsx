@@ -22,7 +22,7 @@ export function SearchField({
     <div className={cn("relative flex min-w-0 flex-1 items-center", className)}>
       <Search
         aria-hidden="true"
-        className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
+        className="pointer-events-none absolute start-3 size-4 text-muted-foreground"
       />
       <input
         id={id}
@@ -31,7 +31,7 @@ export function SearchField({
         aria-label={label}
         placeholder="Search by number or subject"
         defaultValue={defaultValue}
-        className="h-9 w-full min-w-0 rounded-md border border-input bg-card py-1 pr-3 pl-9 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
+        className="h-9 w-full min-w-0 rounded-md border border-input bg-card py-1 pe-3 ps-9 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
       />
     </div>
   );

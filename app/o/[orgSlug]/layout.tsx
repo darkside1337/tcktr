@@ -75,7 +75,7 @@ export default async function OrganizationLayout({
       <div className="flex min-h-svh flex-col bg-background">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:start-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
         >
           Skip to requests
         </a>
@@ -104,7 +104,7 @@ export default async function OrganizationLayout({
     <div className="flex min-h-svh flex-col bg-background">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:start-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
       >
         Skip to main content
       </a>
@@ -131,7 +131,7 @@ export default async function OrganizationLayout({
         }
       />
       <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-[200px] shrink-0 border-r border-border bg-card md:block">
+        <aside className="hidden w-[200px] shrink-0 border-e border-border bg-card md:block">
           <SidebarNav
             organizationSlug={organizationSlug}
             idPrefix="rail"

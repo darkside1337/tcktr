@@ -1,4 +1,5 @@
 import type { KeyboardEvent, ReactNode, Ref } from "react";
+import { useDirection } from "@base-ui/react/direction-provider";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -40,6 +41,27 @@ const TABS: { value: ReplyVisibility; label: string }[] = [
   { value: "internal", label: "Internal note" },
 ];
 
+// Arrow keys follow the reading direction: in RTL the tab row runs right to
+// left, so ArrowLeft is "next" and ArrowRight is "previous".
+export function nextReplyTab(
+  key: string,
+  current: ReplyVisibility,
+  direction: "ltr" | "rtl",
+): ReplyVisibility | null {
+  const index = TABS.findIndex((tab) => tab.value === current);
+  if (index < 0) return null;
+
+  const forward = direction === "rtl" ? "ArrowLeft" : "ArrowRight";
+  const backward = direction === "rtl" ? "ArrowRight" : "ArrowLeft";
+
+  if (key === forward) return TABS[(index + 1) % TABS.length].value;
+  if (key === backward)
+    return TABS[(index - 1 + TABS.length) % TABS.length].value;
+  if (key === "Home") return TABS[0].value;
+  if (key === "End") return TABS[TABS.length - 1].value;
+  return null;
+}
+
 // P-10's composer. One labelled tablist, one controlled textarea per panel and
 // one draft (and attachment list) per visibility, so an internal draft can
 // never become a public reply. It is the thread's footer, not a card: a top
@@ -69,30 +91,18 @@ export function ReplyComposer({
   onKeyDown,
   textareaRefs,
 }: ReplyComposerProps) {
+  const direction = useDirection();
+
   function moveTab(
     event: KeyboardEvent<HTMLButtonElement>,
     current: ReplyVisibility,
   ) {
-    if (
-      event.key !== "ArrowRight" &&
-      event.key !== "ArrowLeft" &&
-      event.key !== "Home" &&
-      event.key !== "End"
-    ) {
-      return;
-    }
+    const next = nextReplyTab(event.key, current, direction);
+    if (!next) return;
 
     event.preventDefault();
-    const index = TABS.findIndex((tab) => tab.value === current);
-    let next = index;
-    if (event.key === "ArrowRight") next = (index + 1) % TABS.length;
-    if (event.key === "ArrowLeft")
-      next = (index - 1 + TABS.length) % TABS.length;
-    if (event.key === "Home") next = 0;
-    if (event.key === "End") next = TABS.length - 1;
-
-    onActiveChange?.(TABS[next].value);
-    document.getElementById(`reply-tab-${TABS[next].value}`)?.focus();
+    onActiveChange?.(next);
+    document.getElementById(`reply-tab-${next}`)?.focus();
   }
 
   return (

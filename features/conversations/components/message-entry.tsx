@@ -87,7 +87,7 @@ export function MessageEntry({ message }: MessageEntryProps) {
             ) : null}
             <time
               dateTime={message.createdAt}
-              className="ml-auto text-[13px] leading-5 tabular-nums text-muted-foreground"
+              className="ms-auto text-[13px] leading-5 tabular-nums text-muted-foreground"
             >
               {formatRelativeTime(message.createdAt)}
             </time>

@@ -109,7 +109,7 @@ function DisabledAction({
         id={id}
         className={
           isEnd
-            ? "text-center text-[13px] leading-5 text-muted-foreground md:text-right"
+            ? "text-center text-[13px] leading-5 text-muted-foreground md:text-end"
             : "text-center text-[13px] leading-5 text-muted-foreground"
         }
       >

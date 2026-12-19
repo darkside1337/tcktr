@@ -68,14 +68,15 @@ export function AppHeader({
             <Menu aria-hidden="true" className="size-5" />
           </SheetTrigger>
           <SheetContent
-            side="left"
-            className="w-[300px] gap-0 rounded-none border-y-0 border-r border-l-0 border-border p-0 data-[side=left]:w-[300px]"
+            side="inline-start"
+            className="w-[300px] gap-0 rounded-none border-y-0 border-s border-e-0 border-border p-0 data-[side=inline-start]:w-[300px]"
           >
             <SheetHeader className="gap-6 border-b border-border px-4 pt-6 pb-6">
               <SheetTitle className="sr-only">Navigation</SheetTitle>
               <Link
                 href="/"
                 aria-label="Tcktr home"
+                dir="ltr"
                 className="inline-flex w-max items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 <HeaderLockup />
@@ -93,6 +94,7 @@ export function AppHeader({
         <Link
           href="/"
           aria-label="Tcktr home"
+          dir="ltr"
           className="hidden shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:inline-flex"
         >
           <HeaderLockup />

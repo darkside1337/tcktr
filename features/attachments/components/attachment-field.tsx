@@ -411,7 +411,7 @@ function renderUploadingProgress(
       >
         {progress}%
       </progress>
-      <p className="text-right text-[13px] leading-5 tabular-nums text-muted-foreground">
+      <p className="text-end text-[13px] leading-5 tabular-nums text-muted-foreground">
         {formatUploadProgress(loadedBytes, file.sizeBytes)}
       </p>
     </>

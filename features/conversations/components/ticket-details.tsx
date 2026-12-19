@@ -367,7 +367,7 @@ export function TicketDetailsAction({
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/60 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
-        <Dialog.Popup className="fixed inset-x-0 top-14 bottom-0 z-50 flex flex-col overflow-hidden rounded-t-xl border-t border-border bg-card text-card-foreground outline-none transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 md:inset-x-auto md:right-0 md:w-[480px] md:rounded-none md:border-t-0 md:border-l">
+        <Dialog.Popup className="fixed inset-x-0 top-14 bottom-0 z-50 flex flex-col overflow-hidden rounded-t-xl border-t border-border bg-card text-card-foreground outline-none transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 md:inset-x-auto md:end-0 md:w-[480px] md:rounded-none md:border-t-0 md:border-s">
           <div className="flex h-3.5 shrink-0 items-center justify-center md:hidden">
             <span className="h-1 w-9 rounded-full bg-border" />
           </div>

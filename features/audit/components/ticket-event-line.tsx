@@ -34,7 +34,7 @@ export function TicketEventLine({
         <span>{describeTicketEvent(event, viewer)}</span>
         <time
           dateTime={event.createdAt}
-          className="ml-auto tabular-nums text-muted-foreground"
+          className="ms-auto tabular-nums text-muted-foreground"
         >
           {formatRelativeTime(event.createdAt)}
         </time>

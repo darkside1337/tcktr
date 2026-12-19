@@ -26,7 +26,7 @@ export function AuditLogTable({
       <thead role="rowgroup">
         <tr
           role="row"
-          className="border-b border-border bg-surface-container text-left font-semibold text-muted-foreground"
+          className="border-b border-border bg-surface-container text-start font-semibold text-muted-foreground"
         >
           {COLUMNS.map((column) => (
             <th

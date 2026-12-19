@@ -86,7 +86,7 @@ export function NotificationBell({
       {unreadCount > 0 ? (
         <span
           aria-hidden="true"
-          className="absolute -top-0.5 -right-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-focus px-1 text-[11px] leading-4 font-semibold text-background"
+          className="absolute -top-0.5 -end-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-focus px-1 text-[11px] leading-4 font-semibold text-background"
         >
           {unreadCount}
         </span>
@@ -136,11 +136,11 @@ export function NotificationBell({
         <Sheet open={open} onOpenChange={changeOpen}>
           <SheetTrigger render={trigger} />
           <SheetContent
-            side="right"
+            side="inline-end"
             showCloseButton={false}
             initialFocus={panelRef}
             onKeyDown={trapTabKey}
-            className="gap-0 rounded-none border-y-0 border-r-0 p-4 data-[side=right]:w-full data-[side=right]:sm:max-w-none"
+            className="gap-0 rounded-none border-y-0 border-e-0 p-4 data-[side=inline-end]:w-full data-[side=inline-end]:sm:max-w-none"
           >
             {panel(
               <SheetTitle className="text-base leading-6 font-semibold">

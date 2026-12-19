@@ -173,7 +173,7 @@ export function QueueToolbar({
         />
       </div>
 
-      <p className="ml-auto hidden text-[13px] leading-5 whitespace-nowrap text-muted-foreground md:block">
+      <p className="ms-auto hidden text-[13px] leading-5 whitespace-nowrap text-muted-foreground md:block">
         Sorted by last activity
       </p>
 

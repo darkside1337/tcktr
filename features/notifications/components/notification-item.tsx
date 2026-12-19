@@ -66,7 +66,7 @@ export function NotificationItem({
               <span
                 data-unread-dot
                 aria-hidden="true"
-                className="ml-auto size-2 shrink-0 rounded-full bg-focus"
+                className="ms-auto size-2 shrink-0 rounded-full bg-focus"
               />
             ) : null}
           </span>

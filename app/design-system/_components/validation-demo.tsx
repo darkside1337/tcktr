@@ -120,7 +120,7 @@ export function ValidationDemo() {
               ? "1 field needs attention"
               : `${invalidFields.length} fields need attention`}
           </p>
-          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[13px] leading-5">
+          <ul className="mt-1 list-disc space-y-0.5 ps-5 text-[13px] leading-5">
             {invalidFields.map((field) => (
               <li key={field}>
                 <a
