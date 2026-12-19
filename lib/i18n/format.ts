@@ -1,4 +1,4 @@
-import { APP_TO_INTL_LOCALE, type AppLocale } from "@/i18n/config";
+import { APP_TO_INTL_LOCALE } from "@/i18n/config";
 
 type IntlLocaleTag =
   (typeof APP_TO_INTL_LOCALE)[keyof typeof APP_TO_INTL_LOCALE];

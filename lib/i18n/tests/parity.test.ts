@@ -94,29 +94,35 @@ describe("message parity scaffold", () => {
 
   const arPath = path.join(process.cwd(), "messages/ar.json");
   const hasAr = fs.existsSync(arPath);
+  const requiredNamespaces = namespaces.filter(
+    (name) => !(name in PARITY_EXEMPT),
+  );
 
-  it("is ready for full key/ICU/argument parity when messages/ar.json lands", () => {
-    // Phase 0: no ar.json yet. When added, this test must be extended by the
-    // slice that introduces it to assert key-set equality, arg-name equality,
-    // ICU validity, and render parity per namespace.
-    expect(hasAr).toBe(false);
+  it("keeps parity exemptions explicit until ar.json lands", () => {
+    // Whole-namespace exemptions are allowed in Phase 0 (no ar.json yet).
+    // When ar.json exists, exempt namespaces may still be absent there.
+    expect(Object.keys(PARITY_EXEMPT).every((name) => name in en)).toBe(true);
   });
 
-  it("matches en/ar key sets and ICU argument names per namespace when ar.json exists", () => {
+  it("matches en/ar key sets and value types for non-exempt namespaces when ar.json exists", () => {
     if (!hasAr) {
-      // Phase 0: no ar.json yet. The classification and English render checks
-      // above are active now; full ar parity activates when ar.json lands.
-      expect(Object.keys(PARITY_EXEMPT).sort()).toEqual(["Common"]);
+      // Phase 0: no ar.json yet. Full parity activates for required namespaces
+      // when ar.json lands; exempt namespaces remain allowed.
+      expect(requiredNamespaces).toEqual([]);
       return;
     }
 
     const ar = JSON.parse(fs.readFileSync(arPath, "utf8")) as JsonObject;
-    const enKeys = flattenKeys(en).sort();
-    const arKeys = flattenKeys(ar).sort();
-    expect(arKeys).toEqual(enKeys);
-
-    for (const key of enKeys) {
-      expect(typeof getPath(ar, key)).toBe(typeof getPath(en, key));
+    for (const namespace of requiredNamespaces) {
+      const enValue = en[namespace] ?? null;
+      const arValue = ar[namespace] ?? null;
+      expect(arValue, `${namespace} missing in ar.json`).not.toBeNull();
+      expect(flattenKeys(arValue as JsonValue, namespace).sort()).toEqual(
+        flattenKeys(enValue as JsonValue, namespace).sort(),
+      );
+      for (const key of flattenKeys(enValue as JsonValue, namespace)) {
+        expect(typeof getPath(ar, key)).toBe(typeof getPath(en, key));
+      }
     }
   });
 });

@@ -7,7 +7,6 @@ import {
   LOCALE_COOKIE_NAME,
   directionForLocale,
   htmlLangForLocale,
-  intlLocaleForAppLocale,
   parseAcceptLanguage,
   resolveAppLocale,
 } from "@/i18n/config";
