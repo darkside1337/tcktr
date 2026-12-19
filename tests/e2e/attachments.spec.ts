@@ -451,6 +451,71 @@ test.describe("S-08 attachment journeys", () => {
     ).toHaveCount(0);
   });
 
+  test("a draft attachment older than 24 hours is pruned with a notice before the next upload", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await page.goto(`/o/${orgSlug}/tickets/new`);
+
+    const fileInput = page.getByLabel("Choose files");
+    const hiddenIds = page.locator('input[name="attachmentIds"]');
+
+    await selectFiles(fileInput, [
+      textPayload("stale.txt", "Expired draft file.\n"),
+    ]);
+    await expect(attachmentRow(page, "stale.txt")).toContainText("Uploaded");
+    await expect(hiddenIds).toHaveCount(1);
+    const staleId = await hiddenIds.first().inputValue();
+
+    // Age the uploaded row past the 24h draft TTL behind the open draft. The
+    // lifecycle trigger makes created_at immutable, so this fixture update
+    // disables triggers for its own statement only.
+    await run.pg.query("set session_replication_role = replica");
+    try {
+      const aged = await run.pg.query(
+        "update public.message_attachments set created_at = now() - interval '25 hours' where id = $1",
+        [staleId],
+      );
+      expect(aged.rowCount).toBe(1);
+    } finally {
+      await run.pg.query("set session_replication_role = default");
+    }
+
+    await selectFiles(fileInput, [
+      textPayload("fresh.txt", "Fresh draft file.\n"),
+    ]);
+
+    // The next intent drops the stale id, prunes its chip and says so.
+    await expect(attachmentRow(page, "stale.txt")).toHaveCount(0);
+    await expect(page.locator("[data-attachment-draft-notice]")).toHaveText(
+      "1 attachment expired and was removed, please re-add it.",
+    );
+    await expect(attachmentRow(page, "fresh.txt")).toContainText("Uploaded");
+    await expect(hiddenIds).toHaveCount(1);
+    const freshId = await hiddenIds.first().inputValue();
+    expect(freshId).not.toBe(staleId);
+    const freshRow = await run.pg.query<{ original_filename: string }>(
+      "select original_filename from public.message_attachments where id = $1",
+      [freshId],
+    );
+    expect(freshRow.rows[0]?.original_filename).toBe("fresh.txt");
+
+    await page.getByLabel("Subject (required)").fill("Only the fresh file");
+    await page
+      .getByLabel("Description (required)")
+      .fill("The stale draft attachment was pruned before sending.");
+    await page.getByRole("button", { name: "Submit request" }).click();
+    await page.waitForURL(`**/o/${orgSlug}/tickets/1`);
+
+    const entry = page
+      .locator('[data-message-entry][data-visibility="public"]')
+      .first();
+    await expect(entry.locator("[data-attachment-row]")).toHaveCount(1);
+    await expect(downloadLink(entry, "fresh.txt")).toBeVisible();
+    await expect(entry.getByText("stale.txt")).toHaveCount(0);
+  });
+
   test("P-12, P-11 and P-10 pass axe with uploaded and rejected rows present", async ({
     page,
     request,

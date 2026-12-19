@@ -1264,6 +1264,86 @@ describe("removeAttachmentUpload", () => {
     expect((await attachmentRow(attachmentId))?.status).toBe("reclaimed");
     expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
+
+  it("remove first: a concurrent send is rejected recoverably and commits no message, ticket change or audit row", async () => {
+    const ws = await seedWorkspace();
+    const attachmentId = await seedVerifiedPending(ws, ws.customerAId, {
+      filename: "remove-first-send.txt",
+      sizeBytes: 15,
+    });
+    const idempotencyKey = run.uuid();
+    const ticketVersion = (
+      await postgres.query<{ version: number }>(
+        "select version from public.tickets where id = $1",
+        [ws.ticketId],
+      )
+    ).rows[0].version;
+
+    let releaseDelete!: () => void;
+    const deleteGate = new Promise<void>((resolve) => {
+      releaseDelete = resolve;
+    });
+    let markDeleteStarted!: () => void;
+    const deleteStarted = new Promise<void>((resolve) => {
+      markDeleteStarted = resolve;
+    });
+    const deleteObject = vi.fn(async () => {
+      markDeleteStarted();
+      await deleteGate;
+    });
+
+    const removePromise = removeAttachmentUpload(
+      claimsFor(ws.customerAId),
+      ws.orgId,
+      attachmentId,
+      { deleteObject },
+    );
+    await deleteStarted;
+
+    const countState = () =>
+      postgres.query<{
+        messages: number;
+        audits: number;
+        version: number;
+        updated_at: Date;
+      }>(
+        `select (select count(*)::int from public.messages where ticket_id = $1) as messages,
+                (select count(*)::int from public.audit_events where ticket_id = $1) as audits,
+                (select version from public.tickets where id = $1) as version,
+                (select updated_at from public.tickets where id = $1) as updated_at`,
+        [ws.ticketId],
+      );
+    const before = await countState();
+
+    try {
+      await expect(
+        createReply(claimsFor(ws.customerAId), ws.orgId, ws.ticketId, {
+          body: "Send losing the bind race.",
+          visibility: "public",
+          idempotencyKey,
+          version: ticketVersion,
+          attachmentIds: [attachmentId],
+        }),
+      ).rejects.toBeInstanceOf(AttachmentRejectedError);
+    } finally {
+      releaseDelete();
+      await removePromise;
+    }
+
+    const after = await countState();
+    expect(after.rows[0]).toEqual(before.rows[0]);
+    const replay = await postgres.query(
+      "select 1 from public.messages where idempotency_key = $1",
+      [idempotencyKey],
+    );
+    expect(replay.rowCount).toBe(0);
+
+    const row = await attachmentRow(attachmentId);
+    expect(row?.message_id).toBeNull();
+    expect(row?.status).toBe("reclaimed");
+    expect(deleteObject).toHaveBeenCalledTimes(1);
+    expect(await quotaOf(postgres, ws.orgId)).toBe(0);
+  });
 });
 
 describe("reapAttachments", () => {

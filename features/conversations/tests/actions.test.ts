@@ -263,6 +263,35 @@ describe("replyAction attachmentIds", () => {
       expect(mocks.revalidatePath).not.toHaveBeenCalled();
     },
   );
+
+  it("treats a send losing the bind race to removal as a recoverable validation error", async () => {
+    // bindAttachmentsInTransaction throws this when the row is no longer
+    // pending (a concurrent removal won), so the user must be able to retry.
+    mocks.createReply.mockRejectedValue(
+      new AttachmentRejectedError(
+        "signature",
+        "Attachment is not ready to bind",
+      ),
+    );
+
+    const state = await replyAction(
+      idle,
+      form({ body: "  Keep my raced draft  " }),
+    );
+
+    expect(state).toEqual({
+      status: "error",
+      code: "validation",
+      notice: "Check your reply and try again.",
+      fieldErrors: {},
+      values: {
+        body: "  Keep my raced draft  ",
+        visibility: "public",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      },
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
 });
 
 describe("replyAction closed notices", () => {

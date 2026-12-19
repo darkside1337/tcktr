@@ -192,6 +192,8 @@ export async function updateOwnProfile(
   });
 }
 
+// Storage never runs inside the profile FOR UPDATE transaction: the upload
+// happens before the lock, and old/new object deletion after commit.
 export async function uploadOwnAvatar(
   verifiedClaims: VerifiedClaims | null,
   file: File,
