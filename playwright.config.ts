@@ -32,23 +32,39 @@ const configuredUrl = new URL(
 const port = configuredUrl.port || "3100";
 const baseURL = `${configuredUrl.protocol}//${configuredUrl.hostname}:${port}`;
 
+// The suite runs against a production build: `next dev` compiles on demand,
+// double-invokes effects under StrictMode and bursts Server Actions, which
+// produced load flakes that only existed in dev. `.next-prod` keeps this
+// build out of the default `.next/` a developer's dev server is using.
+const distDir = ".next-prod";
+
 const serverEnv = Object.fromEntries(
   Object.entries(process.env).filter(
     (entry): entry is [string, string] => entry[1] !== undefined,
   ),
 );
+serverEnv.NEXT_DIST_DIR = distDir;
+// Workers read the server-reference manifest from the build output, so they
+// need the same dist directory as the server.
+process.env.NEXT_DIST_DIR = distDir;
 
 export default defineConfig({
   testDir: "./tests",
   outputDir: e2eOutputDir(),
   fullyParallel: false,
+  // One Next server and one Chromium per worker share a single 4-vCPU CI
+  // runner; 2 workers pushed individual tests past their expect budget.
   workers: process.env.PW_WORKERS
     ? Number(process.env.PW_WORKERS)
     : process.env.CI
-      ? 2
+      ? 1
       : 4,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
+  // Below the 45-minute CI job timeout, leaving room for install, Supabase and
+  // artifact upload. It covers the webServer build/start and the suite; a run
+  // that would exceed it is reported instead of being killed silently.
+  globalTimeout: 20 * 60_000,
   reporter: [
     ["list"],
     ["html", { open: "never", outputFolder: e2eHtmlReportDir() }],
@@ -81,9 +97,9 @@ export default defineConfig({
     {
       name: "chromium",
       testMatch: /e2e\/.*\.spec\.ts/,
-      // Mobile has its own device project; the production smoke has its own
-      // config and must never run against the dev server; the session-dependent
-      // auth spec runs in the auth project so setup does not gate the whole suite.
+      // Mobile has its own device project; the manual smoke config narrows
+      // this same server to tests/e2e/smoke; the session-dependent auth spec
+      // runs in the auth project so setup does not gate the whole suite.
       testIgnore: [
         /e2e\/mobile-.*\.spec\.ts/,
         /e2e\/smoke\//,
@@ -101,12 +117,13 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm exec next dev --port ${port}`,
+    command: `pnpm exec next build && pnpm exec next start --port ${port}`,
     url: baseURL,
     // Always start our own server so it inherits .env.test and can never point
     // at a hosted project left running on the port.
     reuseExistingServer: false,
-    timeout: 120_000,
+    // Covers the production build (the bulk of it) plus server startup.
+    timeout: 240_000,
     env: serverEnv,
   },
 });

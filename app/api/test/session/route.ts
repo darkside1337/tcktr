@@ -35,12 +35,13 @@ function isLoopbackSupabaseUrl() {
   }
 }
 
+// The e2e suite runs against a production build (`next build && next start`),
+// so NODE_ENV is "production" there and cannot be the switch. An explicit
+// flag plus a loopback Supabase URL is the test-only condition: a deployment
+// without the flag is 404, and even with it a hosted Supabase URL is refused,
+// so this route can never mint a session against a real project.
 function isTestAuthEnabled() {
-  return (
-    process.env.E2E_TEST_AUTH === "1" &&
-    process.env.NODE_ENV !== "production" &&
-    isLoopbackSupabaseUrl()
-  );
+  return process.env.E2E_TEST_AUTH === "1" && isLoopbackSupabaseUrl();
 }
 
 export async function POST(request: Request) {
