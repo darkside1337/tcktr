@@ -8,7 +8,7 @@ import {
   RESERVED_SLUGS,
   SLUG_MAX_LENGTH,
   updateOrganizationInputSchema,
-} from "../schemas";
+} from "@/features/organizations/schemas";
 
 describe("deriveSlug", () => {
   it("lowercases and hyphenates words", () => {

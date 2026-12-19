@@ -1,5 +1,5 @@
-import { box } from "../support/geometry";
-import { expect, test } from "../support/run";
+import { box } from "@/tests/support/geometry";
+import { expect, test } from "@/tests/support/run";
 
 test.describe("P-01 sign in", () => {
   test("signed out, it has one Google action and no credential fields", async ({

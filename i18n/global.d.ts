@@ -1,4 +1,4 @@
-import type enMessages from "../messages/en.json";
+import type enMessages from "@/messages/en.json";
 import type { formats } from "./formats";
 import type { APP_TO_INTL_LOCALE } from "./config";
 

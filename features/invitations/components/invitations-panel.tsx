@@ -18,17 +18,17 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "../../../components/ui/alert-dialog";
-import { CopyField } from "../../../components/shared/copy-field";
-import { InlineNotice } from "../../../components/shared/inline-notice";
-import { ROLE_LABELS } from "../../../lib/permissions/roles";
+} from "@/components/ui/alert-dialog";
+import { CopyField } from "@/components/shared/copy-field";
+import { InlineNotice } from "@/components/shared/inline-notice";
+import { ROLE_LABELS } from "@/lib/permissions/roles";
 import {
   regenerateInvitationAction,
   revokeInvitationAction,
   type RegenerateInvitationActionState,
   type RevokeInvitationActionState,
-} from "../actions";
-import type { InvitationRole } from "../schemas";
+} from "@/features/invitations/actions";
+import type { InvitationRole } from "@/features/invitations/schemas";
 import { RevokeInvitationDialog } from "./revoke-invitation-dialog";
 
 export type IssuedInvitationLink = {

@@ -1,4 +1,4 @@
-import { Skeleton } from "../../../components/ui/skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 
 // First load: the real PageHeader sits above this boundary, so only the
 // counts and queues region is a skeleton. One polite announcement, and the

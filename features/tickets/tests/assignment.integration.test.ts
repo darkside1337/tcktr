@@ -3,11 +3,11 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { PgDialect } from "drizzle-orm/pg-core";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
+import { getPool } from "@/lib/db/client";
 import {
   withUserTransaction,
   type DbTransaction,
-} from "../../../lib/db/with-user-transaction";
+} from "@/lib/db/with-user-transaction";
 import {
   ConflictError,
   ForbiddenError,
@@ -15,15 +15,18 @@ import {
   NotFoundError,
   UnauthenticatedError,
   ValidationError,
-} from "../../../lib/observability/errors";
+} from "@/lib/observability/errors";
 import {
   isEligibleAssignee,
   type MembershipFacts,
-} from "../../../lib/permissions/matrix";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { assignTicket, assignTicketInTransaction } from "../mutations";
-import { listAssignableStaff } from "../queries";
-import { claimsFor } from "../../../tests/support/attachments";
+} from "@/lib/permissions/matrix";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import {
+  assignTicket,
+  assignTicketInTransaction,
+} from "@/features/tickets/mutations";
+import { listAssignableStaff } from "@/features/tickets/queries";
+import { claimsFor } from "@/tests/support/attachments";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;

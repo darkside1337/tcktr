@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { StateSurface } from "../../../components/shared/state-surface";
-import { buttonVariants } from "../../../components/ui/button";
+import { StateSurface } from "@/components/shared/state-surface";
+import { buttonVariants } from "@/components/ui/button";
 
 type MembersFailureProps = {
   retryHref: string;

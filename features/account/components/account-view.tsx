@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AuthShell } from "../../../components/shared/auth-shell";
+import { AuthShell } from "@/components/shared/auth-shell";
 
 export function AccountView({
   profile,

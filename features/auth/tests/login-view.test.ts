@@ -1,13 +1,13 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { ACCOUNT_DELETED_LOGIN_REASON } from "../../account/domain";
+import { ACCOUNT_DELETED_LOGIN_REASON } from "@/features/account/domain";
 
 vi.mock("@/components/shared/auth-card", async () => ({
-  ...(await import("../../../components/shared/auth-card")),
+  ...(await import("@/components/shared/auth-card")),
 }));
 vi.mock("@/components/shared/auth-shell", async () => ({
-  ...(await import("../../../components/shared/auth-shell")),
+  ...(await import("@/components/shared/auth-shell")),
 }));
 vi.mock("@/components/shared/google-button", async () => {
   const React = await import("react");
@@ -17,10 +17,13 @@ vi.mock("@/components/shared/google-button", async () => {
   };
 });
 vi.mock("@/components/shared/inline-notice", async () => ({
-  ...(await import("../../../components/shared/inline-notice")),
+  ...(await import("@/components/shared/inline-notice")),
 }));
 
-import { LoginView, parseLoginReason } from "../components/login-view";
+import {
+  LoginView,
+  parseLoginReason,
+} from "@/features/auth/components/login-view";
 
 function renderLogin(reason?: Parameters<typeof LoginView>[0]["reason"]) {
   return renderToStaticMarkup(createElement(LoginView, { reason }));

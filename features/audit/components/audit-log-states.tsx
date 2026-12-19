@@ -1,16 +1,16 @@
 import Link from "next/link";
-import { StateSurface } from "../../../components/shared/state-surface";
-import { buttonVariants } from "../../../components/ui/button";
+import { StateSurface } from "@/components/shared/state-surface";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Empty,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
-} from "../../../components/ui/empty";
-import { Skeleton } from "../../../components/ui/skeleton";
-import { describeAuditLogEmptyReason } from "../domain";
-import type { AuditLogFilters } from "../schemas";
+} from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
+import { describeAuditLogEmptyReason } from "@/features/audit/domain";
+import type { AuditLogFilters } from "@/features/audit/schemas";
 
 const SKELETON_ROWS = 8;
 

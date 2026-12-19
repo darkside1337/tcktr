@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { cn } from "cn";
-import { ROLE_LABELS } from "../../../lib/permissions/roles";
-import type { OrganizationListEntry } from "../queries";
+import { ROLE_LABELS } from "@/lib/permissions/roles";
+import type { OrganizationListEntry } from "@/features/organizations/queries";
 
 type OrgPickerRowProps = {
   organization: OrganizationListEntry;

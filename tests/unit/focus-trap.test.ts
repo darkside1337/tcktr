@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { trapTabTarget } from "../../components/ui/focus-trap";
+import { trapTabTarget } from "@/components/ui/focus-trap";
 
 describe("trapTabTarget", () => {
   it("wraps Tab from the last control to the first", () => {

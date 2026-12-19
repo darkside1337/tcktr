@@ -1,12 +1,12 @@
 import type { ChangeEvent, FocusEvent, KeyboardEvent } from "react";
-import { InlineNotice } from "../../../components/shared/inline-notice";
-import { canChangeAssignee } from "../../../lib/permissions/matrix";
-import type { StaffRole } from "../../../lib/permissions/roles";
+import { InlineNotice } from "@/components/shared/inline-notice";
+import { canChangeAssignee } from "@/lib/permissions/matrix";
+import type { StaffRole } from "@/lib/permissions/roles";
 import {
   ASSIGNEE_UNASSIGNED,
   type AssigneeOption,
   type AssignmentNotice,
-} from "../../tickets/schemas";
+} from "@/features/tickets/schemas";
 import { DetailChoice, DetailChoiceGroup } from "./detail-choice";
 
 // P-10's assignee radiogroup. It is the pure half: tiles, the agent hold, the

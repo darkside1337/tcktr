@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { supabaseCodeVerifierCookieName } from "../support/supabase-cookie";
+import { supabaseCodeVerifierCookieName } from "@/tests/support/supabase-cookie";
 
 // Source: supabase-js@2.120.0 defaultStorageKey = `sb-${hostname.split(".")[0]}-auth-token`
 // and auth-js/ssr fixed PKCE key = `${storageKey}-code-verifier`.

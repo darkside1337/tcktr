@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildDatabaseConnectionConfig,
   DatabaseConfigError,
-} from "../connection-config";
+} from "@/lib/db/connection-config";
 
 const VALID_PEM = rootCertificates[0];
 const VALID_CA = Buffer.from(VALID_PEM, "utf8").toString("base64");

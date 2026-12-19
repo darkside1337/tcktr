@@ -5,7 +5,7 @@ import {
   InlineNotice,
   type InlineNoticeTone,
 } from "@/components/shared/inline-notice";
-import { ACCOUNT_DELETED_LOGIN_REASON } from "../../account/domain";
+import { ACCOUNT_DELETED_LOGIN_REASON } from "@/features/account/domain";
 
 const LOGIN_REASONS = [
   "provider-error",

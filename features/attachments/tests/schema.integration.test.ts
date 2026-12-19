@@ -20,17 +20,17 @@ import {
   setClaims,
   sqlState,
   waitForApplicationLock,
-} from "../../../tests/support/attachments";
-import { requiredEnv } from "../../../tests/support/env";
+} from "@/tests/support/attachments";
+import { requiredEnv } from "@/tests/support/env";
 import {
   createIntegrationRun,
   type IntegrationRun,
-} from "../../../tests/support/integration-run";
+} from "@/tests/support/integration-run";
 import {
   reapAttachments,
   removeAttachmentUpload,
   verifyAttachmentUpload,
-} from "../mutations";
+} from "@/features/attachments/mutations";
 
 const databaseUrl = requiredEnv("DATABASE_URL");
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");

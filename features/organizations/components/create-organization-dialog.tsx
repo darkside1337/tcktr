@@ -2,8 +2,8 @@
 
 import { useActionState, useRef, useState } from "react";
 import Link from "next/link";
-import { InlineNotice } from "../../../components/shared/inline-notice";
-import { Button } from "../../../components/ui/button";
+import { InlineNotice } from "@/components/shared/inline-notice";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
@@ -13,14 +13,14 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from "../../../components/ui/dialog";
-import { Input } from "../../../components/ui/input";
-import { Label } from "../../../components/ui/label";
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   createOrganizationAction,
   type CreateOrganizationActionState,
-} from "../actions";
-import { deriveSlug } from "../schemas";
+} from "@/features/organizations/actions";
+import { deriveSlug } from "@/features/organizations/schemas";
 
 const INITIAL_STATE: CreateOrganizationActionState = { status: "idle" };
 

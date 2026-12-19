@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 
-import { assertLocalValue } from "../../lib/db/local-url";
+import { assertLocalValue } from "@/lib/db/local-url";
 
 // Shared test environment bootstrap. `.env.test` is authoritative but is
 // loaded without overriding, so a deliberate shell export still wins; the

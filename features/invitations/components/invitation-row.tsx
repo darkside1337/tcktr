@@ -1,10 +1,10 @@
-import { RowMenu } from "../../../components/shared/row-menu";
-import { ROLE_LABELS } from "../../../lib/permissions/roles";
+import { RowMenu } from "@/components/shared/row-menu";
+import { ROLE_LABELS } from "@/lib/permissions/roles";
 import {
   deriveInvitationStatus,
   type InvitationStatus,
-} from "../domain/invitation";
-import type { InvitationListEntry } from "../queries";
+} from "@/features/invitations/domain/invitation";
+import type { InvitationListEntry } from "@/features/invitations/queries";
 import { ResendInvitationButton } from "./resend-invitation-button";
 import { RevokeInvitationButton } from "./revoke-invitation-button";
 

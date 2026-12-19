@@ -1,12 +1,15 @@
 import "server-only";
 import { cache } from "react";
 import { sql } from "drizzle-orm";
-import { getVerifiedClaims } from "../auth/server";
+import { getVerifiedClaims } from "@/lib/auth/server";
 import {
   withUserTransaction,
   type VerifiedClaims,
-} from "../db/with-user-transaction";
-import type { MembershipStatus, OrganizationRole } from "../permissions/roles";
+} from "@/lib/db/with-user-transaction";
+import type {
+  MembershipStatus,
+  OrganizationRole,
+} from "@/lib/permissions/roles";
 
 export type ResolvedOrganization = {
   organization: {

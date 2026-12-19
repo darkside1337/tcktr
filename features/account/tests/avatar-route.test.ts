@@ -6,17 +6,17 @@ const mocks = vi.hoisted(() => ({
   createAvatarSignedUrl: vi.fn(),
 }));
 
-vi.mock("../../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   getVerifiedClaims: mocks.getVerifiedClaims,
 }));
-vi.mock("../queries", () => ({
+vi.mock("@/features/account/queries", () => ({
   getVisibleAvatarPathForClaims: mocks.getVisibleAvatarPathForClaims,
 }));
-vi.mock("../../../lib/storage", () => ({
+vi.mock("@/lib/storage", () => ({
   createAvatarSignedUrl: mocks.createAvatarSignedUrl,
 }));
 
-import { GET, dynamic } from "../../../app/api/avatars/[userId]/route";
+import { GET, dynamic } from "@/app/api/avatars/[userId]/route";
 
 const USER_ID = "98000000-0000-4000-8000-000000000001";
 const claims = { sub: "u1", claims: { sub: "u1", role: "authenticated" } };

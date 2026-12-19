@@ -9,7 +9,7 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: mocks.createClient,
 }));
 
-import { deleteAuthUser } from "../admin";
+import { deleteAuthUser } from "@/lib/auth/admin";
 
 const SECRET = "sb_secret_local_test_value";
 const URL = "http://127.0.0.1:54321";

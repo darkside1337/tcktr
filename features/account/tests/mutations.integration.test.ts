@@ -8,33 +8,33 @@ import {
   it,
   vi,
 } from "vitest";
-import { getPool } from "../../../lib/db/client";
-import { withUserTransaction } from "../../../lib/db/with-user-transaction";
+import { getPool } from "@/lib/db/client";
+import { withUserTransaction } from "@/lib/db/with-user-transaction";
 import {
   ForbiddenError,
   NotFoundError,
   UnauthenticatedError,
   ValidationError,
-} from "../../../lib/observability/errors";
+} from "@/lib/observability/errors";
 import {
   createIntegrationAdminClient,
   createIntegrationRun,
-} from "../../../tests/support/integration-run";
-import { sqlState } from "../../../tests/support/attachments";
-import { requiredEnv } from "../../../tests/support/env";
-import { AccountDeletionIncompleteError } from "../domain";
+} from "@/tests/support/integration-run";
+import { sqlState } from "@/tests/support/attachments";
+import { requiredEnv } from "@/tests/support/env";
+import { AccountDeletionIncompleteError } from "@/features/account/domain";
 import {
   deleteOwnAccount,
   removeOwnAvatar,
   updateOwnProfile,
   uploadOwnAvatar,
-} from "../mutations";
+} from "@/features/account/mutations";
 import {
   getAccountOverviewForClaims,
   getVisibleAvatarPathForClaims,
-} from "../queries";
-import type { DeleteAccountInput } from "../schemas";
-import { claimsFor } from "../../../tests/support/attachments";
+} from "@/features/account/queries";
+import type { DeleteAccountInput } from "@/features/account/schemas";
+import { claimsFor } from "@/tests/support/attachments";
 
 const adminMocks = vi.hoisted(() => ({
   deleteAuthUser: vi.fn(),
@@ -44,17 +44,16 @@ const storageMocks = vi.hoisted(() => ({
   removeAvatarObject: vi.fn(),
 }));
 
-vi.mock("../../../lib/auth/admin", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../../lib/auth/admin")>();
+vi.mock("@/lib/auth/admin", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/admin")>();
   adminMocks.deleteAuthUser.mockImplementation((userId: string) =>
     actual.deleteAuthUser(userId),
   );
   return { ...actual, deleteAuthUser: adminMocks.deleteAuthUser };
 });
 
-vi.mock("../../../lib/storage", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../../lib/storage")>();
+vi.mock("@/lib/storage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/storage")>();
   storageMocks.uploadAvatarObject.mockImplementation(
     (input: Parameters<typeof actual.uploadAvatarObject>[0]) =>
       actual.uploadAvatarObject(input),

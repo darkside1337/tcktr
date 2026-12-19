@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { Check, X } from "lucide-react";
 
-import { CAP, PANEL } from "../vocabulary";
+import { CAP, PANEL } from "@/app/design-system/_components/vocabulary";
 import { Section } from "./shared";
 
 const DOS = [

@@ -36,12 +36,12 @@ import {
   formatAttachmentSize,
   formatUploadProgress,
   formatUploadingSummary,
-} from "../components/attachment-copy";
+} from "@/features/attachments/components/attachment-copy";
 import {
   AttachmentField,
   type AttachmentFieldProps,
-} from "../components/attachment-field";
-import { AttachmentRow } from "../components/attachment-row";
+} from "@/features/attachments/components/attachment-field";
+import { AttachmentRow } from "@/features/attachments/components/attachment-row";
 import {
   attachmentDraftSummary,
   hiddenAttachmentIds,
@@ -53,12 +53,12 @@ import {
   transientFailureRow,
   uploadedRow,
   type AttachmentFileState,
-} from "../components/attachment-state";
-import type { AttachmentSummary } from "../schemas";
-import { ReplyComposer } from "../../conversations/components/reply-composer";
-import { AttachmentSessionNotice } from "../components/attachment-session-notice";
-import { MessageEntry } from "../../conversations/components/message-entry";
-import { RequestComposer } from "../../tickets/components/request-composer";
+} from "@/features/attachments/components/attachment-state";
+import type { AttachmentSummary } from "@/features/attachments/schemas";
+import { ReplyComposer } from "@/features/conversations/components/reply-composer";
+import { AttachmentSessionNotice } from "@/features/attachments/components/attachment-session-notice";
+import { MessageEntry } from "@/features/conversations/components/message-entry";
+import { RequestComposer } from "@/features/tickets/components/request-composer";
 
 const FILE: File = new File(["hello"], "report.pdf", {
   type: "application/pdf",

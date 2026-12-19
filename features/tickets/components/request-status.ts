@@ -1,4 +1,4 @@
-import type { TicketStatus } from "../schemas";
+import type { TicketStatus } from "@/features/tickets/schemas";
 
 // Customer vocabulary: waiting_for_customer reads "Waiting for you" because the
 // customer owes the reply (FLOWS §2.6).

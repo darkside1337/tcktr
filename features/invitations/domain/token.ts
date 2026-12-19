@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { invitationTokenSchema } from "../schemas";
+import { invitationTokenSchema } from "@/features/invitations/schemas";
 
 // Token generation and hashing live on the server. This module deliberately
 // has no `server-only` marker because the Playwright seed fixture imports the

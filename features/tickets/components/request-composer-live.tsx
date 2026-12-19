@@ -7,8 +7,8 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { InlineNotice } from "../../../components/shared/inline-notice";
-import { buttonVariants } from "../../../components/ui/button";
+import { InlineNotice } from "@/components/shared/inline-notice";
+import { buttonVariants } from "@/components/ui/button";
 import {
   clearDraft,
   clearPendingSend,
@@ -17,17 +17,17 @@ import {
   readPendingSend,
   writeDraft,
   writePendingSend,
-} from "../../../lib/drafts/session-drafts";
-import { AttachmentHiddenInputs } from "../../attachments/components/attachment-hidden-inputs";
-import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
-import { useAttachmentUploads } from "../../attachments/components/use-attachment-uploads";
+} from "@/lib/drafts/session-drafts";
+import { AttachmentHiddenInputs } from "@/features/attachments/components/attachment-hidden-inputs";
+import { AttachmentSessionNotice } from "@/features/attachments/components/attachment-session-notice";
+import { useAttachmentUploads } from "@/features/attachments/components/use-attachment-uploads";
 import {
   replyAction,
   type ReplyActionState,
-} from "../../conversations/actions";
-import { submitsOnEnter } from "../../conversations/components/enter-to-send";
-import { ReplyComposerExpired } from "../../conversations/components/reply-composer-saved";
-import { REPLY_BODY_MAX } from "../../conversations/schemas";
+} from "@/features/conversations/actions";
+import { submitsOnEnter } from "@/features/conversations/components/enter-to-send";
+import { ReplyComposerExpired } from "@/features/conversations/components/reply-composer-saved";
+import { REPLY_BODY_MAX } from "@/features/conversations/schemas";
 import { RequestComposer } from "./request-composer";
 
 const INITIAL_STATE: ReplyActionState = { status: "idle" };

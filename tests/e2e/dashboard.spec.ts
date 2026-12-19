@@ -1,6 +1,6 @@
-import { expectNoBlockingAxe } from "../support/axe";
-import { box } from "../support/geometry";
-import { expect, test, type E2eUser, type Run } from "../support/run";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { box } from "@/tests/support/geometry";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 const UPDATED_BASE = Date.UTC(2026, 11, 10, 9, 0, 0);
 

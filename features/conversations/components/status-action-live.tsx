@@ -1,6 +1,6 @@
 "use client";
 
-import type { TicketStatus } from "../../tickets/schemas";
+import type { TicketStatus } from "@/features/tickets/schemas";
 import { MutationNotice } from "./ticket-mutation-notice";
 import { useTicketStatusAction } from "./use-ticket-status-action";
 

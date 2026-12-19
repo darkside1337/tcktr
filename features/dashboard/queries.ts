@@ -4,9 +4,9 @@ import {
   withUserTransaction,
   type DbTransaction,
   type VerifiedClaims,
-} from "../../lib/db/with-user-transaction";
-import type { QueueTicket } from "../tickets/queries";
-import type { TicketPriority, TicketStatus } from "../tickets/schemas";
+} from "@/lib/db/with-user-transaction";
+import type { QueueTicket } from "@/features/tickets/queries";
+import type { TicketPriority, TicketStatus } from "@/features/tickets/schemas";
 import {
   DASHBOARD_PREVIEW_LIMIT,
   dashboardRevision,

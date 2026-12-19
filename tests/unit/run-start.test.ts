@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Run } from "../support/run";
+import { Run } from "@/tests/support/run";
 
 const ENV_KEYS = [
   "NEXT_PUBLIC_SUPABASE_URL",

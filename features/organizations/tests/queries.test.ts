@@ -5,15 +5,15 @@ const mocks = vi.hoisted(() => ({
   withUserTransaction: vi.fn(),
 }));
 
-vi.mock("../../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   getVerifiedClaims: mocks.getVerifiedClaims,
 }));
 
-vi.mock("../../../lib/db/with-user-transaction", () => ({
+vi.mock("@/lib/db/with-user-transaction", () => ({
   withUserTransaction: mocks.withUserTransaction,
 }));
 
-import { listOrganizationsForUser } from "../queries";
+import { listOrganizationsForUser } from "@/features/organizations/queries";
 
 describe("listOrganizationsForUser", () => {
   it("returns nothing and reads no tenant data without a session", async () => {

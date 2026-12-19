@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   NOTIFICATIONS_REALTIME_CHANNEL,
   notificationsRealtimeTopic,
-} from "../realtime";
+} from "@/features/notifications/realtime";
 
 // The realtime.messages policy scopes broadcast reads to
 // `notifications-<auth.uid()>-<suffix>`; this builder is the client half of

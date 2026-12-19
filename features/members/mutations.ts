@@ -5,20 +5,20 @@ import {
   withUserTransaction,
   type DbTransaction,
   type VerifiedClaims,
-} from "../../lib/db/with-user-transaction";
-import { DELETED_DISPLAY_NAME } from "../account/domain";
+} from "@/lib/db/with-user-transaction";
+import { DELETED_DISPLAY_NAME } from "@/features/account/domain";
 import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
   UnauthenticatedError,
   ValidationError,
-} from "../../lib/observability/errors";
-import type { MembershipFacts } from "../../lib/permissions/matrix";
+} from "@/lib/observability/errors";
+import type { MembershipFacts } from "@/lib/permissions/matrix";
 import type {
   MembershipStatus,
   OrganizationRole,
-} from "../../lib/permissions/roles";
+} from "@/lib/permissions/roles";
 import {
   canChangeMemberRole,
   canChangeMemberStatus,

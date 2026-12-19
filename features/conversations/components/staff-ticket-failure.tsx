@@ -1,4 +1,4 @@
-import { StateSurface } from "../../../components/shared/state-surface";
+import { StateSurface } from "@/components/shared/state-surface";
 
 // The P-10 failure state. A plain anchor re-issues the request, so retry is a
 // real reload rather than a client cache refetch.

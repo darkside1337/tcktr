@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import { people } from "../_data/content";
+import { people } from "@/app/design-system/_data/content";
 import { CAP, FOCUS_RING, PANEL } from "./vocabulary";
 
 type FieldName = "email" | "subject" | "assignee";

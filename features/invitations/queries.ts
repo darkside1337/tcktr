@@ -4,11 +4,11 @@ import {
   withUserTransaction,
   type DbTransaction,
   type VerifiedClaims,
-} from "../../lib/db/with-user-transaction";
+} from "@/lib/db/with-user-transaction";
 import type {
   MembershipStatus,
   OrganizationRole,
-} from "../../lib/permissions/roles";
+} from "@/lib/permissions/roles";
 import type { InvitationRole, ViewerMembership } from "./domain/invitation";
 import { hashInvitationToken } from "./domain/token";
 

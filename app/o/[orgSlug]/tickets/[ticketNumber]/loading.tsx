@@ -1,4 +1,4 @@
-import { RequestDetailLoading } from "../../../../../features/tickets/components/request-detail-loading";
+import { RequestDetailLoading } from "@/features/tickets/components/request-detail-loading";
 
 export default function Loading() {
   return (

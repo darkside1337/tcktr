@@ -8,9 +8,9 @@ import {
   selectFiles,
   textPayload,
   type UploadPayload,
-} from "../support/attachment-ui";
-import { expectNoBlockingAxe } from "../support/axe";
-import { expect, test, type E2eUser, type Run } from "../support/run";
+} from "@/tests/support/attachment-ui";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",

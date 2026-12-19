@@ -26,13 +26,13 @@ vi.mock("@supabase/ssr", () => ({
   }),
 }));
 
-import { UnauthenticatedError } from "../../observability/errors";
+import { UnauthenticatedError } from "@/lib/observability/errors";
 import {
   getVerifiedClaims,
   getVerifiedUser,
   requireUser,
   signOutCurrentSession,
-} from "../server";
+} from "@/lib/auth/server";
 
 const env = {
   url: process.env.NEXT_PUBLIC_SUPABASE_URL,

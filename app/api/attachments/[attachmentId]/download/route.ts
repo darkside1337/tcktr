@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getVerifiedClaims } from "../../../../../lib/auth/server";
-import { getAttachmentDownload } from "../../../../../features/attachments/queries";
+import { getVerifiedClaims } from "@/lib/auth/server";
+import { getAttachmentDownload } from "@/features/attachments/queries";
 
 export const dynamic = "force-dynamic";
 

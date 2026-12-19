@@ -1,10 +1,10 @@
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { getPool } from "../client";
-import { withUserTransaction } from "../with-user-transaction";
-import { claimsFor } from "../../../tests/support/attachments";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import { getPool } from "@/lib/db/client";
+import { withUserTransaction } from "@/lib/db/with-user-transaction";
+import { claimsFor } from "@/tests/support/attachments";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;

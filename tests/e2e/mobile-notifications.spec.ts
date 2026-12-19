@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
-import { expectNoBlockingAxe } from "../support/axe";
-import { waitForPageHydration } from "../support/hydration";
-import { expect, test, type E2eUser, type Run } from "../support/run";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { waitForPageHydration } from "@/tests/support/hydration";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 function bell(page: Page): Locator {
   // The accessible name carries the count: "Notifications, 3 unread".

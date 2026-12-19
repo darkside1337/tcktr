@@ -1,9 +1,9 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { InvitationListEntry } from "../queries";
+import type { InvitationListEntry } from "@/features/invitations/queries";
 
-vi.mock("../../../components/shared/row-menu", async () => {
+vi.mock("@/components/shared/row-menu", async () => {
   const { createElement: element } = await import("react");
   return {
     RowMenu: ({ label, children }: { label: string; children?: ReactNode }) =>
@@ -16,7 +16,7 @@ vi.mock("../../../components/shared/row-menu", async () => {
   };
 });
 
-vi.mock("../../../components/ui/alert-dialog", async () => {
+vi.mock("@/components/ui/alert-dialog", async () => {
   const { createElement: element } = await import("react");
   const tag =
     (name: string) =>
@@ -80,12 +80,12 @@ vi.mock("../../../components/ui/alert-dialog", async () => {
   };
 });
 
-vi.mock("../actions", () => ({
+vi.mock("@/features/invitations/actions", () => ({
   regenerateInvitationAction: vi.fn(),
   revokeInvitationAction: vi.fn(),
 }));
 
-vi.mock("../../../components/shared/copy-field", () => ({
+vi.mock("@/components/shared/copy-field", () => ({
   CopyField: () => null,
 }));
 
@@ -93,14 +93,14 @@ import {
   RevokeInvitationDialog,
   invitationRecipientName,
   revokeInvitationPrompt,
-} from "../components/revoke-invitation-dialog";
-import { InvitationRevokedNotice } from "../components/revoke-invitation-notice";
-import { InvitationRow } from "../components/invitation-row";
+} from "@/features/invitations/components/revoke-invitation-dialog";
+import { InvitationRevokedNotice } from "@/features/invitations/components/revoke-invitation-notice";
+import { InvitationRow } from "@/features/invitations/components/invitation-row";
 import {
   InvitationLinkCard,
   InvitationsPanel,
-} from "../components/invitations-panel";
-import { InvitationResultColumn } from "../components/invitation-create-region";
+} from "@/features/invitations/components/invitations-panel";
+import { InvitationResultColumn } from "@/features/invitations/components/invitation-create-region";
 
 function invitation(
   overrides: Partial<InvitationListEntry> = {},

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { expectNoBlockingAxe } from "../support/axe";
-import { expect, test } from "../support/run";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { expect, test } from "@/tests/support/run";
 
 const P21_HEADING = "This page does not exist";
 

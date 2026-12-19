@@ -17,7 +17,7 @@ import {
   findStaleIntegrationRunDirs,
   integrationRunDir,
   isIntegrationRunDirLive,
-} from "../support/integration-run-dir";
+} from "@/tests/support/integration-run-dir";
 
 let saved: string | undefined;
 const roots: string[] = [];

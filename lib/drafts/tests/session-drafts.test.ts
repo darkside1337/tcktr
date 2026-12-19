@@ -9,7 +9,7 @@ import {
   writeDraft,
   writePendingSend,
   type DraftScope,
-} from "../session-drafts";
+} from "@/lib/drafts/session-drafts";
 
 class MemoryStorage implements Storage {
   private items = new Map<string, string>();

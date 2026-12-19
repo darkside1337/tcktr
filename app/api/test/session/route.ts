@@ -1,8 +1,8 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createServerSupabaseClient } from "../../../../lib/auth/server";
-import { assertLocalValue } from "../../../../lib/db/local-url";
+import { createServerSupabaseClient } from "@/lib/auth/server";
+import { assertLocalValue } from "@/lib/db/local-url";
 
 export const dynamic = "force-dynamic";
 

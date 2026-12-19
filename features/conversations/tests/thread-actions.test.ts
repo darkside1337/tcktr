@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { UnauthenticatedError } from "../../../lib/observability/errors";
+import { UnauthenticatedError } from "@/lib/observability/errors";
 
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
@@ -10,19 +10,19 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-vi.mock("../../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   requireUser: mocks.requireUser,
 }));
-vi.mock("../../../lib/tenant/resolve-organization", () => ({
+vi.mock("@/lib/tenant/resolve-organization", () => ({
   resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
 }));
-vi.mock("../queries", () => ({
+vi.mock("@/features/conversations/queries", () => ({
   listPublicMessages: mocks.listPublicMessages,
   listThreadMessages: mocks.listThreadMessages,
 }));
 
-import { encodeMessageCursor } from "../cursor";
-import { loadEarlierRepliesAction } from "../thread-actions";
+import { encodeMessageCursor } from "@/features/conversations/cursor";
+import { loadEarlierRepliesAction } from "@/features/conversations/thread-actions";
 
 const user = {
   id: "a1000000-0000-4000-8000-000000000001",

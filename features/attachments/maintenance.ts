@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import { withUserTransaction } from "../../lib/db/with-user-transaction";
-import { createStorageAdmin, type StoredObjectPage } from "../../lib/storage";
+import { withUserTransaction } from "@/lib/db/with-user-transaction";
+import { createStorageAdmin, type StoredObjectPage } from "@/lib/storage";
 import {
   ATTACHMENT_CRON_REAP_LIMIT,
   ATTACHMENT_CRON_REAP_MAX_BATCHES,

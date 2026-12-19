@@ -1,6 +1,6 @@
 import { cn } from "cn";
-import { badgeVariants } from "../../../components/ui/badge";
-import type { TicketStatus } from "../schemas";
+import { badgeVariants } from "@/components/ui/badge";
+import type { TicketStatus } from "@/features/tickets/schemas";
 import {
   REQUEST_STATUS_CLASSES,
   REQUEST_STATUS_LABELS,

@@ -1,9 +1,9 @@
 import { notFound, redirect } from "next/navigation";
-import { DeleteAccountForm } from "../../../features/account/components/delete-account-form";
-import { getAccountOverviewForClaims } from "../../../features/account/queries";
-import { ensureProfile } from "../../../lib/auth/ensure-profile";
-import { getVerifiedClaims, getVerifiedUser } from "../../../lib/auth/server";
-import { ProfileDeletedError } from "../../../lib/observability/errors";
+import { DeleteAccountForm } from "@/features/account/components/delete-account-form";
+import { getAccountOverviewForClaims } from "@/features/account/queries";
+import { ensureProfile } from "@/lib/auth/ensure-profile";
+import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
+import { ProfileDeletedError } from "@/lib/observability/errors";
 
 export const dynamic = "force-dynamic";
 

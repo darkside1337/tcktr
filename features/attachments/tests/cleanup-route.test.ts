@@ -4,15 +4,11 @@ const mocks = vi.hoisted(() => ({
   runAttachmentCleanup: vi.fn(),
 }));
 
-vi.mock("../maintenance", () => ({
+vi.mock("@/features/attachments/maintenance", () => ({
   runAttachmentCleanup: mocks.runAttachmentCleanup,
 }));
 
-import {
-  GET,
-  dynamic,
-  maxDuration,
-} from "../../../app/api/cron/attachments/route";
+import { GET, dynamic, maxDuration } from "@/app/api/cron/attachments/route";
 
 const summary = {
   reaped: { attempted: 1, reclaimed: 1, failed: 0 },

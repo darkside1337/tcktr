@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { InlineNotice } from "../../../components/shared/inline-notice";
+import { InlineNotice } from "@/components/shared/inline-notice";
 import { useThreadPagination } from "./use-thread-pagination";
-import type { ThreadMessage } from "../queries";
-import type { TicketHistoryEvent } from "../../audit/domain";
-import { TicketEventLine } from "../../audit/components/ticket-event-line";
+import type { ThreadMessage } from "@/features/conversations/queries";
+import type { TicketHistoryEvent } from "@/features/audit/domain";
+import { TicketEventLine } from "@/features/audit/components/ticket-event-line";
 import {
   THREAD_ENTRY_FOCUS_SELECTOR,
   visibleThreadEntries,
-} from "../../audit/components/thread-timeline";
+} from "@/features/audit/components/thread-timeline";
 import { MessageEntry } from "./message-entry";
 
 // Staff thread stream: newest page server-rendered, older pages fetched with

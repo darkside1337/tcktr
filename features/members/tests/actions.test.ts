@@ -5,7 +5,7 @@ import {
   NotFoundError,
   UnauthenticatedError,
   ValidationError,
-} from "../../../lib/observability/errors";
+} from "@/lib/observability/errors";
 
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
@@ -15,15 +15,18 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-vi.mock("../../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   requireUser: mocks.requireUser,
 }));
-vi.mock("../mutations", () => ({
+vi.mock("@/features/members/mutations", () => ({
   updateMemberRole: mocks.updateMemberRole,
   updateMemberStatus: mocks.updateMemberStatus,
 }));
 
-import { changeMemberRoleAction, changeMemberStatusAction } from "../actions";
+import {
+  changeMemberRoleAction,
+  changeMemberStatusAction,
+} from "@/features/members/actions";
 
 const user = {
   id: "98000000-0000-4000-8000-000000000001",

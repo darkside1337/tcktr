@@ -2,10 +2,10 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { InlineNotice } from "../../../components/shared/inline-notice";
-import { FormErrorSummary } from "../../../components/shared/form-error-summary";
-import { SettingsSection } from "../../../components/shared/settings-section";
-import { Button, buttonVariants } from "../../../components/ui/button";
+import { InlineNotice } from "@/components/shared/inline-notice";
+import { FormErrorSummary } from "@/components/shared/form-error-summary";
+import { SettingsSection } from "@/components/shared/settings-section";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,18 +15,18 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "../../../components/ui/alert-dialog";
-import { Input } from "../../../components/ui/input";
-import { Label } from "../../../components/ui/label";
+} from "@/components/ui/alert-dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   updateOrganizationAction,
   type UpdateOrganizationActionState,
-} from "../actions";
+} from "@/features/organizations/actions";
 import {
   fieldErrorsFromIssues,
   updateOrganizationInputSchema,
   type OrganizationFieldErrors,
-} from "../schemas";
+} from "@/features/organizations/schemas";
 
 const INITIAL_STATE: UpdateOrganizationActionState = { status: "idle" };
 

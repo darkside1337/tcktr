@@ -2,9 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ensureProfile } from "../../lib/auth/ensure-profile";
-import { requireUser } from "../../lib/auth/server";
-import type { VerifiedClaims } from "../../lib/db/with-user-transaction";
+import { ensureProfile } from "@/lib/auth/ensure-profile";
+import { requireUser } from "@/lib/auth/server";
+import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import {
   ConflictError,
   ForbiddenError,
@@ -13,7 +13,7 @@ import {
   ProfileDeletedError,
   UnauthenticatedError,
   ValidationError,
-} from "../../lib/observability/errors";
+} from "@/lib/observability/errors";
 import {
   createOrganization,
   updateOrganization,

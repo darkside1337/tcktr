@@ -23,13 +23,8 @@ vi.mock("@base-ui/react/toggle-group", () => ({
   ),
 }));
 
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "../../components/ui/tabs";
-import { ToggleGroup } from "../../components/ui/toggle-group";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 
 describe("orientation forwarding", () => {
   it("gives Tabs.Root its orientation so the tablist announces vertical", () => {

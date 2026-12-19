@@ -1,12 +1,12 @@
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
-import { withUserTransaction } from "../../../lib/db/with-user-transaction";
-import { requiredEnv } from "../../../tests/support/env";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { CUSTOMER_VISIBLE_TICKET_EVENTS } from "../domain";
-import { claimsFor } from "../../../tests/support/attachments";
+import { getPool } from "@/lib/db/client";
+import { withUserTransaction } from "@/lib/db/with-user-transaction";
+import { requiredEnv } from "@/tests/support/env";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import { CUSTOMER_VISIBLE_TICKET_EVENTS } from "@/features/audit/domain";
+import { claimsFor } from "@/tests/support/attachments";
 
 // S-10 adds no policy: this file is an honest coverage guard over the existing
 // audit_events_select, messages_select and profiles_select policies, plus the

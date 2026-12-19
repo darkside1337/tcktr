@@ -1,11 +1,11 @@
 import {
   CAPABILITY_MATRIX,
   type MembershipFacts,
-} from "../../lib/permissions/matrix";
+} from "@/lib/permissions/matrix";
 import type {
   MembershipStatus,
   OrganizationRole,
-} from "../../lib/permissions/roles";
+} from "@/lib/permissions/roles";
 
 export const MEMBER_STATUS_LABELS: Record<MembershipStatus, string> = {
   active: "Active",

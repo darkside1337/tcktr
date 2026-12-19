@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { OrganizationRole } from "../../../lib/permissions/roles";
+import type { OrganizationRole } from "@/lib/permissions/roles";
 
 const mocks = vi.hoisted(() => ({
   getVerifiedClaims: vi.fn(),
@@ -7,17 +7,17 @@ const mocks = vi.hoisted(() => ({
   getTicketCountsRevisionForClaims: vi.fn(),
 }));
 
-vi.mock("../../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   getVerifiedClaims: mocks.getVerifiedClaims,
 }));
-vi.mock("../../../lib/tenant/resolve-organization", () => ({
+vi.mock("@/lib/tenant/resolve-organization", () => ({
   resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
 }));
-vi.mock("../queries", () => ({
+vi.mock("@/features/dashboard/queries", () => ({
   getTicketCountsRevisionForClaims: mocks.getTicketCountsRevisionForClaims,
 }));
 
-import { checkTicketCountsRevisionAction } from "../actions";
+import { checkTicketCountsRevisionAction } from "@/features/dashboard/actions";
 
 const SLUG = "northwind";
 const ORGANIZATION_ID = "d1000000-0000-4000-8000-000000000001";

@@ -1,15 +1,15 @@
-import { ROLE_LABELS, isOrganizationRole } from "../../lib/permissions/roles";
+import { ROLE_LABELS, isOrganizationRole } from "@/lib/permissions/roles";
 import {
   QUEUE_PRIORITY,
   QUEUE_STATUS,
-} from "../tickets/components/queue-labels";
-import { REQUEST_STATUS_LABELS } from "../tickets/components/request-status";
+} from "@/features/tickets/components/queue-labels";
+import { REQUEST_STATUS_LABELS } from "@/features/tickets/components/request-status";
 import {
   TICKET_PRIORITIES,
   TICKET_STATUSES,
   type TicketPriority,
   type TicketStatus,
-} from "../tickets/schemas";
+} from "@/features/tickets/schemas";
 import type { AuditLogFilters } from "./schemas";
 
 export const CUSTOMER_VISIBLE_TICKET_EVENTS = [

@@ -4,13 +4,13 @@ import {
   withUserTransaction,
   type DbTransaction,
   type VerifiedClaims,
-} from "../../lib/db/with-user-transaction";
+} from "@/lib/db/with-user-transaction";
 import type {
   MembershipStatus,
   OrganizationRole,
-} from "../../lib/permissions/roles";
-import { organizationIdSchema } from "../organizations/schemas";
-import { DELETED_DISPLAY_NAME } from "../account/domain";
+} from "@/lib/permissions/roles";
+import { organizationIdSchema } from "@/features/organizations/schemas";
+import { DELETED_DISPLAY_NAME } from "@/features/account/domain";
 import { MEMBER_PAGE_SIZE, type MemberListFilters } from "./schemas";
 
 export type MemberListEntry = {

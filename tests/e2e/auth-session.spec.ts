@@ -1,5 +1,5 @@
-import { expect, test } from "../support/run";
-import { e2eAuthStatePath } from "../support/run-dir";
+import { expect, test } from "@/tests/support/run";
+import { e2eAuthStatePath } from "@/tests/support/run-dir";
 
 test.describe("with a session", () => {
   test.use({ storageState: e2eAuthStatePath() });

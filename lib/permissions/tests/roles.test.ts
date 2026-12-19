@@ -7,7 +7,7 @@ import {
   isOrganizationRole,
   isOwnerRole,
   isStaffRole,
-} from "../roles";
+} from "@/lib/permissions/roles";
 
 describe("organization role vocabulary", () => {
   it("lists the four roles once", () => {

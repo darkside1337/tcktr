@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
-import { expectNoBlockingAxe } from "../support/axe";
-import { waitForPageHydration } from "../support/hydration";
-import { expect, test, type E2eUser, type Run } from "../support/run";
-import { resolveServerActionIds } from "../support/server-actions";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { waitForPageHydration } from "@/tests/support/hydration";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
+import { resolveServerActionIds } from "@/tests/support/server-actions";
 
 // P-18 journey: the bell on every authenticated screen, the panel states, the
 // live arrival, mark-one/mark-all and the removed member's empty re-query.

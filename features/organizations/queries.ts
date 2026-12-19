@@ -1,11 +1,11 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import { getVerifiedClaims } from "../../lib/auth/server";
+import { getVerifiedClaims } from "@/lib/auth/server";
 import {
   withUserTransaction,
   type VerifiedClaims,
-} from "../../lib/db/with-user-transaction";
-import type { OrganizationRole } from "../../lib/permissions/roles";
+} from "@/lib/db/with-user-transaction";
+import type { OrganizationRole } from "@/lib/permissions/roles";
 
 export type OrganizationListEntry = {
   id: string;

@@ -1,15 +1,15 @@
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
-import { withUserTransaction } from "../../../lib/db/with-user-transaction";
-import { RateLimitError } from "../../../lib/observability/errors";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
+import { getPool } from "@/lib/db/client";
+import { withUserTransaction } from "@/lib/db/with-user-transaction";
+import { RateLimitError } from "@/lib/observability/errors";
+import { createIntegrationRun } from "@/tests/support/integration-run";
 import {
   consumeRateLimit,
   formatRetryAfterMinutes,
   type RateLimitPolicy,
-} from "../index";
-import { claimsFor } from "../../../tests/support/attachments";
+} from "@/lib/rate-limit/index";
+import { claimsFor } from "@/tests/support/attachments";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;

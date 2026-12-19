@@ -1,7 +1,7 @@
 import type {
   MembershipStatus,
   OrganizationRole,
-} from "../../../lib/permissions/roles";
+} from "@/lib/permissions/roles";
 
 // Pure invitation vocabulary and decisions. This module is safe to import from
 // a Client Component: it has no database, Node or server-only dependency. The

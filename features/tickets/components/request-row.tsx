@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { cn } from "cn";
-import { formatRelativeTime } from "../../../lib/time/relative-time";
-import type { QueueTicket } from "../queries";
+import { formatRelativeTime } from "@/lib/time/relative-time";
+import type { QueueTicket } from "@/features/tickets/queries";
 import { RequestStatusBadge } from "./request-status-badge";
 
 type RequestRowProps = {

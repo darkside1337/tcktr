@@ -1,5 +1,5 @@
 import { type Page, type Response } from "@playwright/test";
-import { expect, test, type E2eUser, type Run } from "../support/run";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 const CACHE_CONTROL = "private, no-cache, no-store, must-revalidate, max-age=0";
 

@@ -6,7 +6,7 @@ import {
   NotFoundError,
   UnauthenticatedError,
   ValidationError,
-} from "../../../lib/observability/errors";
+} from "@/lib/observability/errors";
 
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
@@ -18,19 +18,19 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-vi.mock("../../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   requireUser: mocks.requireUser,
 }));
-vi.mock("../../../lib/tenant/resolve-organization", () => ({
+vi.mock("@/lib/tenant/resolve-organization", () => ({
   resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
 }));
-vi.mock("../mutations", () => ({
+vi.mock("@/features/tickets/mutations", () => ({
   createTicket: mocks.createTicket,
   assignTicket: mocks.assignTicket,
   updateTicket: mocks.updateTicket,
 }));
 
-import { assignTicketAction } from "../actions";
+import { assignTicketAction } from "@/features/tickets/actions";
 
 const user = {
   id: "c1000000-0000-4000-8000-000000000001",

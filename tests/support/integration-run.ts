@@ -13,7 +13,7 @@ import {
 } from "./integration-run-dir";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import pg from "pg";
-import { assertLocalValue } from "../../lib/db/local-url";
+import { assertLocalValue } from "@/lib/db/local-url";
 import {
   createAuthenticatedAuthUser,
   createConfirmedAuthUser,

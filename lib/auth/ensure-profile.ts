@@ -2,8 +2,8 @@ import "server-only";
 import { cache } from "react";
 import { sql } from "drizzle-orm";
 import type { User } from "@supabase/supabase-js";
-import { withUserTransaction } from "../db/with-user-transaction";
-import { ProfileDeletedError } from "../observability/errors";
+import { withUserTransaction } from "@/lib/db/with-user-transaction";
+import { ProfileDeletedError } from "@/lib/observability/errors";
 
 // Only the fields profile provisioning needs. A Supabase User satisfies it.
 export type ProfileUser = Pick<User, "id" | "email" | "user_metadata">;

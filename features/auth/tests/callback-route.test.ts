@@ -21,12 +21,12 @@ vi.mock("@/components/shared/inline-notice", () => ({
 }));
 vi.mock("next/headers", () => ({ cookies: mocks.cookies }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
-vi.mock("../../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   createServerSupabaseClient: mocks.createServerSupabaseClient,
 }));
 
-import { GET } from "../../../app/auth/callback/route";
-import { INVITE_RETURN_COOKIE } from "../../../proxy";
+import { GET } from "@/app/auth/callback/route";
+import { INVITE_RETURN_COOKIE } from "@/proxy";
 
 const cookieStore = {
   get: vi.fn((): { name: string; value: string } | undefined => undefined),

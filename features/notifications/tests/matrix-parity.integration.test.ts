@@ -1,15 +1,15 @@
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
-import { withUserTransaction } from "../../../lib/db/with-user-transaction";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
+import { getPool } from "@/lib/db/client";
+import { withUserTransaction } from "@/lib/db/with-user-transaction";
+import { createIntegrationRun } from "@/tests/support/integration-run";
 import {
   resolveRecipients,
   type NotificationAudience,
   type NotificationKind,
-} from "../domain";
-import { claimsFor } from "../../../tests/support/attachments";
+} from "@/features/notifications/domain";
+import { claimsFor } from "@/tests/support/attachments";
 
 // SPEC §13 has two owners: MATRIX in the TS domain and the case list inside
 // P-4. This asserts every row of the TS matrix against the rows P-4 actually

@@ -1,12 +1,12 @@
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
-import { withUserTransaction } from "../../../lib/db/with-user-transaction";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { requiredEnv } from "../../../tests/support/env";
-import { sqlState } from "../../../tests/support/attachments";
-import { claimsFor } from "../../../tests/support/attachments";
+import { getPool } from "@/lib/db/client";
+import { withUserTransaction } from "@/lib/db/with-user-transaction";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import { requiredEnv } from "@/tests/support/env";
+import { sqlState } from "@/tests/support/attachments";
+import { claimsFor } from "@/tests/support/attachments";
 
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 const run = createIntegrationRun("member-rls");

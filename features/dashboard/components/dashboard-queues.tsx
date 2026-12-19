@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { QueueRow } from "../../tickets/components/queue-row";
-import type { QueueTicket } from "../../tickets/queries";
-import { buildQueueHref } from "../../tickets/schemas";
-import { DASHBOARD_PREVIEW_LIMIT } from "../domain";
+import { QueueRow } from "@/features/tickets/components/queue-row";
+import type { QueueTicket } from "@/features/tickets/queries";
+import { buildQueueHref } from "@/features/tickets/schemas";
+import { DASHBOARD_PREVIEW_LIMIT } from "@/features/dashboard/domain";
 
 type DashboardQueuesProps = {
   organizationSlug: string;

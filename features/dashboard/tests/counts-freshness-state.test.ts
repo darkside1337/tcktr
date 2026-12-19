@@ -3,7 +3,7 @@ import {
   canProbeCounts,
   isCountsNoticeStale,
   isCurrentCountsProbe,
-} from "../components/counts-freshness-state";
+} from "@/features/dashboard/components/counts-freshness-state";
 
 const CHECKED = { revision: "rev-2", updatedAt: "2026-12-18T09:41:00.000Z" };
 

@@ -6,7 +6,7 @@ import {
   parseMemberListSearchParams,
   updateMemberRoleInputSchema,
   updateMemberStatusInputSchema,
-} from "../schemas";
+} from "@/features/members/schemas";
 
 const ORGANIZATION_ID = "9a400000-0000-4000-8000-000000000001";
 const MEMBERSHIP_ID = "9a500000-0000-4000-8000-000000000001";

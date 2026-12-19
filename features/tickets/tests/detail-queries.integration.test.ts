@@ -1,10 +1,13 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { listPublicMessages } from "../../conversations/queries";
-import { getStaffTicketDetail, getTicketDetail } from "../queries";
-import { claimsFor } from "../../../tests/support/attachments";
+import { getPool } from "@/lib/db/client";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import { listPublicMessages } from "@/features/conversations/queries";
+import {
+  getStaffTicketDetail,
+  getTicketDetail,
+} from "@/features/tickets/queries";
+import { claimsFor } from "@/tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 

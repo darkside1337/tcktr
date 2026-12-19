@@ -1,7 +1,7 @@
 "use client";
 
-import { StateSurface } from "../components/shared/state-surface";
-import { Button } from "../components/ui/button";
+import { StateSurface } from "@/components/shared/state-surface";
+import { Button } from "@/components/ui/button";
 
 export type AppErrorProps = {
   error: unknown;

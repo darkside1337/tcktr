@@ -1,16 +1,16 @@
 import Link from "next/link";
-import { InlineNotice } from "../../../../components/shared/inline-notice";
-import { PageHeader } from "../../../../components/shared/page-header";
-import { RoleDenied } from "../../../../components/shared/role-denied";
-import { SettingsSection } from "../../../../components/shared/settings-section";
-import { buttonVariants } from "../../../../components/ui/button";
-import { OrganizationSettingsForm } from "../../../../features/organizations/components/organization-settings-form";
+import { InlineNotice } from "@/components/shared/inline-notice";
+import { PageHeader } from "@/components/shared/page-header";
+import { RoleDenied } from "@/components/shared/role-denied";
+import { SettingsSection } from "@/components/shared/settings-section";
+import { buttonVariants } from "@/components/ui/button";
+import { OrganizationSettingsForm } from "@/features/organizations/components/organization-settings-form";
 import {
   isAdministratorRole,
   ROLE_LABELS,
   type OrganizationRole,
-} from "../../../../lib/permissions/roles";
-import { requireOrganizationPage } from "../require-organization-page";
+} from "@/lib/permissions/roles";
+import { requireOrganizationPage } from "@/app/o/[orgSlug]/require-organization-page";
 
 export const dynamic = "force-dynamic";
 

@@ -12,16 +12,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  DELETE_SPEC_TABLES,
-  TRACKED_TABLES,
-} from "../../../tests/support/cleanup";
-import { sweepIntegrationMarkers } from "../../../tests/support/integration-global-setup";
+import { DELETE_SPEC_TABLES, TRACKED_TABLES } from "@/tests/support/cleanup";
+import { sweepIntegrationMarkers } from "@/tests/support/integration-global-setup";
 import {
   createIntegrationAdminClient,
   createIntegrationRun,
-} from "../../../tests/support/integration-run";
-import { INTEGRATION_OWNER_FILE } from "../../../tests/support/integration-run-dir";
+} from "@/tests/support/integration-run";
+import { INTEGRATION_OWNER_FILE } from "@/tests/support/integration-run-dir";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 

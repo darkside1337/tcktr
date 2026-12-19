@@ -5,11 +5,11 @@ import {
   insertPendingAttachment,
   PNG_BYTES,
   quotaOf,
-} from "../../../tests/support/attachments";
-import { requiredEnv } from "../../../tests/support/env";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { runAttachmentCleanup } from "../maintenance";
-import { reapAttachments } from "../mutations";
+} from "@/tests/support/attachments";
+import { requiredEnv } from "@/tests/support/env";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import { runAttachmentCleanup } from "@/features/attachments/maintenance";
+import { reapAttachments } from "@/features/attachments/mutations";
 
 const supabaseUrl = requiredEnv("NEXT_PUBLIC_SUPABASE_URL").replace(/\/+$/, "");
 const secretKey = requiredEnv("SUPABASE_SECRET_KEY");

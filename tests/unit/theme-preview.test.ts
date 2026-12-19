@@ -5,7 +5,7 @@ import {
   captureRoot,
   readRootMode,
   restoreRoot,
-} from "../../app/design-system/_components/theme-preview";
+} from "@/app/design-system/_components/theme-preview";
 
 function fakeRoot({
   light = false,

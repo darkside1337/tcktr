@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { AuthShell } from "../../../components/shared/auth-shell";
-import { InlineNotice } from "../../../components/shared/inline-notice";
-import { Button, buttonVariants } from "../../../components/ui/button";
-import { Input } from "../../../components/ui/input";
-import { Label } from "../../../components/ui/label";
-import type { DeleteAccountActionState } from "../actions";
-import { matchesDeletionConfirmation } from "../domain";
+import { AuthShell } from "@/components/shared/auth-shell";
+import { InlineNotice } from "@/components/shared/inline-notice";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import type { DeleteAccountActionState } from "@/features/account/actions";
+import { matchesDeletionConfirmation } from "@/features/account/domain";
 import { AccountDeletionOwnerBlock } from "./owner-block";
 
 const CONFIRMATION_ID = "delete-account-confirmation";

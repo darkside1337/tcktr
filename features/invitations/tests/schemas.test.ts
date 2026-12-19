@@ -10,7 +10,7 @@ import {
   organizationIdSchema,
   regenerateInvitationInputSchema,
   revokeInvitationInputSchema,
-} from "../schemas";
+} from "@/features/invitations/schemas";
 
 const ORGANIZATION_ID = "9a400000-0000-4000-8000-000000000001";
 const INVITATION_ID = "9a500000-0000-4000-8000-000000000001";

@@ -1,7 +1,7 @@
 import { isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { StaleCountsNotice } from "../components/stale-counts-notice";
+import { StaleCountsNotice } from "@/features/dashboard/components/stale-counts-notice";
 
 const UPDATED_AT = "2026-12-18T09:41:00.000Z";
 const WARNING =

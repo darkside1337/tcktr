@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getVerifiedClaims } from "../../../../lib/auth/server";
-import { getVisibleAvatarPathForClaims } from "../../../../features/account/queries";
-import { createAvatarSignedUrl } from "../../../../lib/storage";
+import { getVerifiedClaims } from "@/lib/auth/server";
+import { getVisibleAvatarPathForClaims } from "@/features/account/queries";
+import { createAvatarSignedUrl } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 

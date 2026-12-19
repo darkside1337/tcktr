@@ -1,25 +1,28 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
+import { getPool } from "@/lib/db/client";
 import {
   withUserTransaction,
   type VerifiedClaims,
-} from "../../../lib/db/with-user-transaction";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
+} from "@/lib/db/with-user-transaction";
+import { createIntegrationRun } from "@/tests/support/integration-run";
 import {
   ATTACHMENT_MESSAGE_ID_CHUNK_SIZE,
   getMessageAttachmentSummaries,
-} from "../../attachments/queries";
-import { decodeMessageCursor, encodeMessageCursor } from "../cursor";
-import type { MessageCursor } from "../schemas";
+} from "@/features/attachments/queries";
+import {
+  decodeMessageCursor,
+  encodeMessageCursor,
+} from "@/features/conversations/cursor";
+import type { MessageCursor } from "@/features/conversations/schemas";
 import {
   listPublicMessages,
   listThreadMessages,
   THREAD_PAGE_SIZE,
   type ThreadPage,
   type ThreadPageOptions,
-} from "../queries";
-import { claimsFor } from "../../../tests/support/attachments";
+} from "@/features/conversations/queries";
+import { claimsFor } from "@/tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 

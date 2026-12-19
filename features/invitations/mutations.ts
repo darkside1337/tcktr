@@ -5,7 +5,7 @@ import {
   withUserTransaction,
   type DbTransaction,
   type VerifiedClaims,
-} from "../../lib/db/with-user-transaction";
+} from "@/lib/db/with-user-transaction";
 import {
   ConflictError,
   ForbiddenError,
@@ -13,11 +13,11 @@ import {
   ProfileDeletedError,
   UnauthenticatedError,
   ValidationError,
-} from "../../lib/observability/errors";
+} from "@/lib/observability/errors";
 import {
   consumeRateLimit,
   INVITATION_CREATE_RATE_LIMIT,
-} from "../../lib/rate-limit";
+} from "@/lib/rate-limit";
 import { ACCEPTANCE_OUTCOMES } from "./domain/invitation";
 import { generateInvitationToken, hashInvitationToken } from "./domain/token";
 import { isActiveAdministrator } from "./queries";

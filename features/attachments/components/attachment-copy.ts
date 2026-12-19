@@ -2,12 +2,12 @@ import {
   ATTACHMENT_CONTENT_TYPES,
   ATTACHMENT_DOWNLOAD_HREF_PREFIX,
   ATTACHMENT_EXTENSION_CONTENT_TYPES,
-} from "../schemas";
+} from "@/features/attachments/schemas";
 
 import {
   attachmentRejectionNotice as rejectionNoticeFor,
   type AttachmentFailureReason,
-} from "../notices";
+} from "@/features/attachments/notices";
 
 export {
   ATTACHMENT_QUOTA_COPY,
@@ -22,7 +22,7 @@ export {
   ATTACHMENT_UPLOAD_FAILED_COPY,
   attachmentDroppedNotice,
   attachmentRejectionNotice,
-} from "../notices";
+} from "@/features/attachments/notices";
 export type { AttachmentFailureReason };
 
 export const ATTACHMENT_LIMITS_COPY =

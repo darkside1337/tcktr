@@ -1,15 +1,15 @@
 import { createHash, randomBytes } from "node:crypto";
-import { expectNoBlockingAxe } from "../support/axe";
-import { box } from "../support/geometry";
-import { waitForPageHydration } from "../support/hydration";
-import { supabaseCodeVerifierCookieName } from "../support/supabase-cookie";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { box } from "@/tests/support/geometry";
+import { waitForPageHydration } from "@/tests/support/hydration";
+import { supabaseCodeVerifierCookieName } from "@/tests/support/supabase-cookie";
 import {
   expect,
   test,
   type E2eUser,
   type InvitationSeed,
   type Run,
-} from "../support/run";
+} from "@/tests/support/run";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

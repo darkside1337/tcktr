@@ -1,6 +1,6 @@
 import { cn } from "cn";
-import type { InvitationRole } from "../../features/invitations/domain/invitation";
-import { ROLE_LABELS } from "../../lib/permissions/roles";
+import type { InvitationRole } from "@/features/invitations/domain/invitation";
+import { ROLE_LABELS } from "@/lib/permissions/roles";
 
 type InviteDetailsProps = {
   organizationName: string;

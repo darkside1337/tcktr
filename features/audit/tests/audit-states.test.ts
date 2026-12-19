@@ -4,14 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   OrganizationAuditLogActor,
   OrganizationAuditLogEntry,
-} from "../domain";
-import type { AuditLogFilters } from "../schemas";
+} from "@/features/audit/domain";
+import type { AuditLogFilters } from "@/features/audit/schemas";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {} }),
 }));
 
-vi.mock("../../../components/ui/sheet", async () => {
+vi.mock("@/components/ui/sheet", async () => {
   const { createElement: element } = await import("react");
   const passthrough =
     (tag: string) =>
@@ -27,22 +27,22 @@ vi.mock("../../../components/ui/sheet", async () => {
   };
 });
 
-import { AuditLogAccessDenied } from "../components/audit-log-access-denied";
+import { AuditLogAccessDenied } from "@/features/audit/components/audit-log-access-denied";
 import {
   AuditLogRecord,
   type AuditLogRecordPage,
-} from "../components/audit-log-record";
-import { AuditLogTable } from "../components/audit-log-table";
+} from "@/features/audit/components/audit-log-record";
+import { AuditLogTable } from "@/features/audit/components/audit-log-table";
 import {
   AuditLogToolbar,
   readAuditLogFilterForm,
-} from "../components/audit-log-toolbar";
+} from "@/features/audit/components/audit-log-toolbar";
 import {
   AuditLogEmpty,
   AuditLogFailure,
   AuditLogFilteredEmpty,
   AuditLogLoading,
-} from "../components/audit-log-states";
+} from "@/features/audit/components/audit-log-states";
 
 function entry(
   overrides: Partial<OrganizationAuditLogEntry> = {},

@@ -6,7 +6,7 @@ import {
   isCurrentNotificationRequest,
   unreadCountsFromPage,
   type NotificationRefreshState,
-} from "../components/notification-refresh-state";
+} from "@/features/notifications/components/notification-refresh-state";
 
 const row = (
   id: string,

@@ -1,7 +1,7 @@
-import { requireCustomerPage } from "../require-customer";
-import { BackToRequests } from "../../../../../features/tickets/components/back-to-requests";
-import { CreateTicketForm } from "../../../../../features/tickets/components/create-ticket-form";
-import { RequestHead } from "../../../../../features/tickets/components/request-head";
+import { requireCustomerPage } from "@/app/o/[orgSlug]/tickets/require-customer";
+import { BackToRequests } from "@/features/tickets/components/back-to-requests";
+import { CreateTicketForm } from "@/features/tickets/components/create-ticket-form";
+import { RequestHead } from "@/features/tickets/components/request-head";
 
 export const dynamic = "force-dynamic";
 

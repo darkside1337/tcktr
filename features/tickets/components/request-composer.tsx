@@ -1,12 +1,12 @@
 import type { KeyboardEvent, ReactNode, Ref } from "react";
-import { Button } from "../../../components/ui/button";
-import { Textarea } from "../../../components/ui/textarea";
-import { ATTACHMENT_ADD_ATTACHMENT_LABEL } from "../../attachments/components/attachment-copy";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { ATTACHMENT_ADD_ATTACHMENT_LABEL } from "@/features/attachments/components/attachment-copy";
 import {
   AttachmentField,
   HeldHelper,
-} from "../../attachments/components/attachment-field";
-import type { AttachmentFileState } from "../../attachments/components/attachment-state";
+} from "@/features/attachments/components/attachment-field";
+import type { AttachmentFileState } from "@/features/attachments/components/attachment-state";
 
 const HELD_HELPER_ID = "request-held-helper";
 

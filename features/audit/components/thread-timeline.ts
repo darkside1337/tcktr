@@ -2,7 +2,7 @@ import {
   mergeThreadTimeline,
   type ThreadTimelineEntry,
   type TicketHistoryEvent,
-} from "../domain";
+} from "@/features/audit/domain";
 
 // The oldest merged entry the load-earlier control focuses when it unmounts.
 export const THREAD_ENTRY_FOCUS_SELECTOR =

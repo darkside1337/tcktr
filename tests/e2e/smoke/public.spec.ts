@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoBlockingAxe } from "../../support/axe";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
 
 // Public surfaces only: the production build has no test session route, so
 // nothing here signs in.

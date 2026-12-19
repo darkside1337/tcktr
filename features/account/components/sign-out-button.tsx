@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "../../../components/ui/button";
-import { useSignOut } from "../../../lib/auth/use-sign-out";
+import { Button } from "@/components/ui/button";
+import { useSignOut } from "@/lib/auth/use-sign-out";
 
 export function SignOutButton() {
   const { pending, signOut } = useSignOut();

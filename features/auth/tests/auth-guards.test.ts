@@ -12,8 +12,11 @@ vi.mock("@/components/shared/inline-notice", () => ({
   InlineNotice: () => null,
 }));
 
-import { parseLoginReason, resolveNextPath } from "../components/login-view";
-import { inviteReturnPath } from "../../../proxy";
+import {
+  parseLoginReason,
+  resolveNextPath,
+} from "@/features/auth/components/login-view";
+import { inviteReturnPath } from "@/proxy";
 
 type NextInput = string | string[] | null | undefined;
 

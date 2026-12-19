@@ -5,7 +5,7 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
-} from "../../../components/ui/empty";
+} from "@/components/ui/empty";
 
 type MembersEmptyProps = {
   clearFiltersHref?: string;

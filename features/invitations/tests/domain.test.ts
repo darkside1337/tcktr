@@ -4,7 +4,7 @@ import {
   deriveInvitationStatus,
   normalizeEmail,
   type ViewerMembership,
-} from "../domain/invitation";
+} from "@/features/invitations/domain/invitation";
 
 describe("deriveInvitationStatus", () => {
   it("treats an expiry equal to now as expired and one millisecond later as pending", () => {

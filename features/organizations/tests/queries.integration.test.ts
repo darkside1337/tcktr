@@ -1,9 +1,9 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { listOrganizationsForClaims } from "../queries";
-import { claimsFor } from "../../../tests/support/attachments";
+import { getPool } from "@/lib/db/client";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import { listOrganizationsForClaims } from "@/features/organizations/queries";
+import { claimsFor } from "@/tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 

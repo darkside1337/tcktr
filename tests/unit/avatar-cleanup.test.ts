@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { Run } from "../support/run";
-import { findRunAvatarPaths } from "../support/cleanup";
+import { Run } from "@/tests/support/run";
+import { findRunAvatarPaths } from "@/tests/support/cleanup";
 
 describe("findRunAvatarPaths", () => {
   it("reads avatar_path for the run user ids", async () => {

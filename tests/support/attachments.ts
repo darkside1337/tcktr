@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
-import type { VerifiedClaims } from "../../lib/db/with-user-transaction";
+import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 
 // Shared S-08 attachment integration harness. Fixture defaults stay at call
 // sites: insertPendingAttachment requires every field explicitly, and omits

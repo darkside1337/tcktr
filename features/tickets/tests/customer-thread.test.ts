@@ -1,10 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { PublicMessage } from "../../conversations/queries";
-import type { TicketHistoryEvent } from "../../audit/domain";
-import { THREAD_ENTRY_FOCUS_SELECTOR } from "../../audit/components/thread-timeline";
-import { CustomerThread } from "../components/customer-thread";
+import type { PublicMessage } from "@/features/conversations/queries";
+import type { TicketHistoryEvent } from "@/features/audit/domain";
+import { THREAD_ENTRY_FOCUS_SELECTOR } from "@/features/audit/components/thread-timeline";
+import { CustomerThread } from "@/features/tickets/components/customer-thread";
 
 const BASE_PROPS = {
   orgSlug: "northwind",

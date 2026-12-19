@@ -6,7 +6,7 @@ import {
   withUserTransaction,
   type DbTransaction,
   type VerifiedClaims,
-} from "../../lib/db/with-user-transaction";
+} from "@/lib/db/with-user-transaction";
 import {
   AttachmentRejectedError,
   ConflictError,
@@ -16,14 +16,14 @@ import {
   UnauthenticatedError,
   ValidationError,
   type AttachmentRejectionReason,
-} from "../../lib/observability/errors";
+} from "@/lib/observability/errors";
 import {
   ATTACHMENTS_BUCKET,
   deleteStoredObject,
   inspectStoredObject,
   type StoredObjectInspection,
-} from "../../lib/storage";
-import { organizationIdSchema } from "../organizations/schemas";
+} from "@/lib/storage";
+import { organizationIdSchema } from "@/features/organizations/schemas";
 import {
   parseAttachmentIntent,
   validateAttachmentBatch,

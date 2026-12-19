@@ -1,8 +1,8 @@
 import type { Locator } from "@playwright/test";
-import { expectNoBlockingAxe } from "../support/axe";
-import { box } from "../support/geometry";
-import { waitForHydration } from "../support/hydration";
-import { expect, test, type E2eUser, type Run } from "../support/run";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { box } from "@/tests/support/geometry";
+import { waitForHydration } from "@/tests/support/hydration";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 async function expectTouchTarget(locator: Locator) {
   const measured = await box(locator);

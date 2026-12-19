@@ -12,11 +12,11 @@ import {
   configureTestPool,
   getPool,
   resetTestPoolConfig,
-} from "../../../lib/db/client";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { requiredEnv } from "../../../tests/support/env";
-import { removeOwnAvatar, uploadOwnAvatar } from "../mutations";
-import { claimsFor } from "../../../tests/support/attachments";
+} from "@/lib/db/client";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import { requiredEnv } from "@/tests/support/env";
+import { removeOwnAvatar, uploadOwnAvatar } from "@/features/account/mutations";
+import { claimsFor } from "@/tests/support/attachments";
 
 const storage = vi.hoisted(() => ({
   objects: new Set<string>(),
@@ -24,7 +24,7 @@ const storage = vi.hoisted(() => ({
   removeAvatarObject: vi.fn(),
 }));
 
-vi.mock("../../../lib/storage", () => ({
+vi.mock("@/lib/storage", () => ({
   uploadAvatarObject: storage.uploadAvatarObject,
   removeAvatarObject: storage.removeAvatarObject,
 }));

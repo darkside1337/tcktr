@@ -5,7 +5,7 @@ import {
   DISPLAY_NAME_MAX_LENGTH,
   deleteAccountInputSchema,
   updateProfileInputSchema,
-} from "../schemas";
+} from "@/features/account/schemas";
 
 describe("account schema constants", () => {
   it("pins the display-name, avatar size and MIME limits", () => {

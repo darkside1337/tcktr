@@ -1,5 +1,5 @@
-import { expect, test, type E2eUser, type Run } from "../support/run";
-import { box } from "../support/geometry";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
+import { box } from "@/tests/support/geometry";
 
 const PNG_BYTES = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,

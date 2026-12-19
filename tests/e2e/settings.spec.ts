@@ -1,8 +1,8 @@
 import { type APIRequestContext, type Page } from "@playwright/test";
-import { expectNoBlockingAxe } from "../support/axe";
-import { box } from "../support/geometry";
-import { waitForPageHydration } from "../support/hydration";
-import { expect, test, type E2eUser, type Run } from "../support/run";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { box } from "@/tests/support/geometry";
+import { waitForPageHydration } from "@/tests/support/hydration";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 test.describe("P-15 organisation settings", () => {
   let run: Run;

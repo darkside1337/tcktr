@@ -1,5 +1,5 @@
 import { createTranslator } from "use-intl";
-import enMessages from "../../messages/en.json";
+import enMessages from "@/messages/en.json";
 
 type TestLocale = "en-GB" | "ar-u-ca-gregory-nu-latn";
 

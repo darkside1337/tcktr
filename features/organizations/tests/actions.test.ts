@@ -7,7 +7,7 @@ import {
   ProfileDeletedError,
   UnauthenticatedError,
   ValidationError,
-} from "../../../lib/observability/errors";
+} from "@/lib/observability/errors";
 
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
@@ -20,18 +20,21 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
-vi.mock("../../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   requireUser: mocks.requireUser,
 }));
-vi.mock("../../../lib/auth/ensure-profile", () => ({
+vi.mock("@/lib/auth/ensure-profile", () => ({
   ensureProfile: mocks.ensureProfile,
 }));
-vi.mock("../mutations", () => ({
+vi.mock("@/features/organizations/mutations", () => ({
   createOrganization: mocks.createOrganization,
   updateOrganization: mocks.updateOrganization,
 }));
 
-import { createOrganizationAction, updateOrganizationAction } from "../actions";
+import {
+  createOrganizationAction,
+  updateOrganizationAction,
+} from "@/features/organizations/actions";
 
 const user = {
   id: "91000000-0000-4000-8000-000000000001",

@@ -10,8 +10,11 @@ vi.mock("@supabase/ssr", () => ({
   createServerClient: mocks.createServerClient,
 }));
 
-import { createBrowserSupabaseClient } from "../browser";
-import { createServerSupabaseClient, type ServerCookieStore } from "../server";
+import { createBrowserSupabaseClient } from "@/lib/auth/browser";
+import {
+  createServerSupabaseClient,
+  type ServerCookieStore,
+} from "@/lib/auth/server";
 
 const fakeClient = {
   auth: { getClaims: vi.fn(), getUser: vi.fn() },

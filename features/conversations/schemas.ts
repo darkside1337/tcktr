@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ATTACHMENT_MAX_FILES_PER_MESSAGE } from "../attachments/schemas";
+import { ATTACHMENT_MAX_FILES_PER_MESSAGE } from "@/features/attachments/schemas";
 
 export type ReplyVisibility = "public" | "internal";
 

@@ -1,4 +1,4 @@
-import type { TicketStatus } from "../schemas";
+import type { TicketStatus } from "@/features/tickets/schemas";
 
 export type TransitionActor = "staff" | "customer-reply";
 

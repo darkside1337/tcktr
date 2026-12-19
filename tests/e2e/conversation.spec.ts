@@ -2,11 +2,11 @@ import type { Locator, Page, Route } from "@playwright/test";
 import {
   DRAFT_STORAGE_PREFIX,
   PENDING_STORAGE_PREFIX,
-} from "../../lib/drafts/session-drafts";
-import { expectNoBlockingAxe } from "../support/axe";
-import { box } from "../support/geometry";
-import { waitForPageHydration } from "../support/hydration";
-import { expect, test, type E2eUser, type Run } from "../support/run";
+} from "@/lib/drafts/session-drafts";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { box } from "@/tests/support/geometry";
+import { waitForPageHydration } from "@/tests/support/hydration";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 const OPEN_SUBJECT = "Cannot export my report";
 const RESOLVED_SUBJECT = "Invoice copy";

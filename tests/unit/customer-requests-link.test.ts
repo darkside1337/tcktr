@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRequestsCurrent } from "../../components/shared/customer-requests-link";
+import { isRequestsCurrent } from "@/components/shared/customer-requests-link";
 
 describe("isRequestsCurrent", () => {
   const slug = "acme";

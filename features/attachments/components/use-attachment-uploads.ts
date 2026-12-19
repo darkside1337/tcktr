@@ -2,27 +2,24 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createBrowserSupabaseClient } from "../../../lib/auth/browser";
-import {
-  getSupabasePublishableKey,
-  getSupabaseUrl,
-} from "../../../lib/auth/env";
+import { createBrowserSupabaseClient } from "@/lib/auth/browser";
+import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/auth/env";
 import {
   removeAttachmentUploadAction,
   requestAttachmentUploadAction,
   verifyAttachmentUploadAction,
-} from "../actions";
+} from "@/features/attachments/actions";
 import {
   validateAttachmentBatch,
   validateAttachmentFile,
-} from "../domain/validation";
+} from "@/features/attachments/domain/validation";
 import {
   ATTACHMENT_EXTENSION_CONTENT_TYPES,
   type AttachmentRemoveActionResult,
   type AttachmentUploadActionResult,
   type AttachmentUploadTarget,
   type AttachmentVerifyActionResult,
-} from "../schemas";
+} from "@/features/attachments/schemas";
 import {
   ATTACHMENT_REMOVE_FAILED_COPY,
   ATTACHMENT_UPLOAD_FAILED_COPY,

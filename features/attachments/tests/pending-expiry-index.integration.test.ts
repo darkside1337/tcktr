@@ -1,7 +1,7 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { requiredEnv } from "../../../tests/support/env";
+import { requiredEnv } from "@/tests/support/env";
 
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 

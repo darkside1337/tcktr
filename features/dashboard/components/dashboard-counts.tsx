@@ -1,6 +1,6 @@
 import { Inbox } from "lucide-react";
 import Link from "next/link";
-import { buttonVariants } from "../../../components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Empty,
   EmptyContent,
@@ -8,17 +8,17 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "../../../components/ui/empty";
+} from "@/components/ui/empty";
 import {
   QUEUE_PRIORITY,
   QUEUE_STATUS,
-} from "../../tickets/components/queue-labels";
+} from "@/features/tickets/components/queue-labels";
 import {
   buildQueueHref,
   TICKET_STATUSES,
   type TicketPriority,
-} from "../../tickets/schemas";
-import type { DashboardCounts as DashboardCountsData } from "../domain";
+} from "@/features/tickets/schemas";
+import type { DashboardCounts as DashboardCountsData } from "@/features/dashboard/domain";
 import { StatCard } from "./stat-card";
 
 // The frame's explicit order. QUEUE_PRIORITY is a keyed record and must never

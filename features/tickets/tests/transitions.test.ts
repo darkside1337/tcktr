@@ -5,8 +5,8 @@ import {
   nextStatusesForStaff,
   TICKET_TRANSITIONS,
   type TransitionActor,
-} from "../domain/transitions";
-import { TICKET_STATUSES, type TicketStatus } from "../schemas";
+} from "@/features/tickets/domain/transitions";
+import { TICKET_STATUSES, type TicketStatus } from "@/features/tickets/schemas";
 
 const APPROVED_PAIRS: readonly [TicketStatus, TicketStatus][] = [
   ["open", "in_progress"],

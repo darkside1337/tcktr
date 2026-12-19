@@ -11,8 +11,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   sweepIntegrationInvocationDir,
   sweepIntegrationMarkers,
-} from "../support/integration-global-setup";
-import { INTEGRATION_OWNER_FILE } from "../support/integration-run-dir";
+} from "@/tests/support/integration-global-setup";
+import { INTEGRATION_OWNER_FILE } from "@/tests/support/integration-run-dir";
 
 const roots: string[] = [];
 

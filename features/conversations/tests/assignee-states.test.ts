@@ -4,21 +4,21 @@ import { describe, expect, it } from "vitest";
 import {
   QUEUE_PRIORITY,
   QUEUE_STATUS,
-} from "../../tickets/components/queue-labels";
-import { nextStatusesForStaff } from "../../tickets/domain/transitions";
-import type { StaffTicketDetail } from "../../tickets/queries";
+} from "@/features/tickets/components/queue-labels";
+import { nextStatusesForStaff } from "@/features/tickets/domain/transitions";
+import type { StaffTicketDetail } from "@/features/tickets/queries";
 import {
   ASSIGNEE_UNASSIGNED,
   TICKET_PRIORITIES,
   TICKET_STATUSES,
-} from "../../tickets/schemas";
+} from "@/features/tickets/schemas";
 import {
   AssigneeControl,
   type AssigneeControlProps,
-} from "../components/assignee-control";
-import { PriorityControl } from "../components/priority-control";
-import { StatusControl } from "../components/status-control";
-import { TicketDetailsBody } from "../components/ticket-details-body";
+} from "@/features/conversations/components/assignee-control";
+import { PriorityControl } from "@/features/conversations/components/priority-control";
+import { StatusControl } from "@/features/conversations/components/status-control";
+import { TicketDetailsBody } from "@/features/conversations/components/ticket-details-body";
 
 // P-10's context rail and Ticket details sheet mount the same control twice, so
 // every ARIA id assertion runs for both prefixes.

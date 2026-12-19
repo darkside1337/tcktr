@@ -5,10 +5,10 @@ import {
   expectDownload,
   selectFiles,
   textPayload,
-} from "../support/attachment-ui";
-import { expectNoBlockingAxe } from "../support/axe";
-import { box } from "../support/geometry";
-import { expect, test, type E2eUser, type Run } from "../support/run";
+} from "@/tests/support/attachment-ui";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { box } from "@/tests/support/geometry";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 async function expectTouchTarget(locator: Locator) {
   const measured = await box(locator);

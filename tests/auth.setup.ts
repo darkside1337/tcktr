@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test as setup } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { assertLocalValue } from "../lib/db/local-url";
+import { assertLocalValue } from "@/lib/db/local-url";
 import { e2eAuthStatePath, e2eRunDir } from "./support/run-dir";
 
 if (existsSync(".env.test")) {

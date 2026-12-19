@@ -21,7 +21,7 @@ function sqlText(query: unknown): string {
     .join("");
 }
 
-vi.mock("../../../lib/db/with-user-transaction", () => ({
+vi.mock("@/lib/db/with-user-transaction", () => ({
   withUserTransaction: async (
     _claims: unknown,
     fn: (tx: unknown) => Promise<unknown>,
@@ -65,7 +65,7 @@ vi.mock("../../../lib/db/with-user-transaction", () => ({
 import {
   getDashboardSnapshotForClaims,
   getTicketCountsRevisionForClaims,
-} from "../queries";
+} from "@/features/dashboard/queries";
 
 const claims = { sub: "11111111-1111-1111-1111-111111111111", claims: {} };
 const organizationId = "22222222-2222-2222-2222-222222222222";

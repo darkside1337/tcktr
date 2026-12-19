@@ -1,10 +1,7 @@
 import type { Page } from "@playwright/test";
-import { box } from "../support/geometry";
-import { expect, test, type E2eUser, type Run } from "../support/run";
-import type {
-  TicketPriority,
-  TicketStatus,
-} from "../../features/tickets/schemas";
+import { box } from "@/tests/support/geometry";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
+import type { TicketPriority, TicketStatus } from "@/features/tickets/schemas";
 
 // The HTTP-surface exit test: every row over several pages exactly once in a
 // stable order, and the filters and search applied through the URL.

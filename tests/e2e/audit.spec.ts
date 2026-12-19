@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { expectNoBlockingAxe } from "../support/axe";
-import { waitForPageHydration } from "../support/hydration";
-import { expect, test, type E2eUser, type Run } from "../support/run";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { waitForPageHydration } from "@/tests/support/hydration";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

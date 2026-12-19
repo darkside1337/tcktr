@@ -4,7 +4,7 @@ import {
   withUserTransaction,
   type DbTransaction,
   type VerifiedClaims,
-} from "../../lib/db/with-user-transaction";
+} from "@/lib/db/with-user-transaction";
 import {
   AttachmentRejectedError,
   ConflictError,
@@ -13,22 +13,19 @@ import {
   UnauthenticatedError,
   ValidationError,
   VersionConflictError,
-} from "../../lib/observability/errors";
-import {
-  consumeRateLimit,
-  MESSAGE_CREATE_RATE_LIMIT,
-} from "../../lib/rate-limit";
-import { nextCustomerReplyStatus } from "../tickets/domain/transitions";
-import type { TicketStatus } from "../tickets/schemas";
+} from "@/lib/observability/errors";
+import { consumeRateLimit, MESSAGE_CREATE_RATE_LIMIT } from "@/lib/rate-limit";
+import { nextCustomerReplyStatus } from "@/features/tickets/domain/transitions";
+import type { TicketStatus } from "@/features/tickets/schemas";
 import type { ThreadMessage } from "./queries";
 import { replyInputSchema, type ReplyInput } from "./schemas";
 import {
   attachmentRejectionFromFailure,
   bindAttachmentsInTransaction,
-} from "../attachments/mutations";
-import { getMessageAttachmentSummaries } from "../attachments/queries";
-import type { AttachmentSummary } from "../attachments/schemas";
-import { fanOutTicketNotifications } from "../notifications/mutations";
+} from "@/features/attachments/mutations";
+import { getMessageAttachmentSummaries } from "@/features/attachments/queries";
+import type { AttachmentSummary } from "@/features/attachments/schemas";
+import { fanOutTicketNotifications } from "@/features/notifications/mutations";
 
 export type PostedReply = { message: ThreadMessage; reopened: boolean };
 

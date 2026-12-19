@@ -1,19 +1,22 @@
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
+import { getPool } from "@/lib/db/client";
 import {
   ConflictError,
   ForbiddenError,
   OrganizationChangedError,
   UnauthenticatedError,
   ValidationError,
-} from "../../../lib/observability/errors";
-import { resolveOrganizationForClaims } from "../../../lib/tenant/resolve-organization";
-import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { listOrganizationsForClaims } from "../queries";
-import { createOrganization, updateOrganization } from "../mutations";
-import { claimsFor } from "../../../tests/support/attachments";
+} from "@/lib/observability/errors";
+import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
+import { deleteRunOwnedRows } from "@/tests/support/cleanup";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import { listOrganizationsForClaims } from "@/features/organizations/queries";
+import {
+  createOrganization,
+  updateOrganization,
+} from "@/features/organizations/mutations";
+import { claimsFor } from "@/tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 

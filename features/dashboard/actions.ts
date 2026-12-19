@@ -1,9 +1,9 @@
 "use server";
 
-import { getVerifiedClaims } from "../../lib/auth/server";
-import { isStaffRole } from "../../lib/permissions/roles";
-import { resolveOrganizationForClaims } from "../../lib/tenant/resolve-organization";
-import { organizationSlugSchema } from "../organizations/schemas";
+import { getVerifiedClaims } from "@/lib/auth/server";
+import { isStaffRole } from "@/lib/permissions/roles";
+import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
+import { organizationSlugSchema } from "@/features/organizations/schemas";
 import { getTicketCountsRevisionForClaims } from "./queries";
 
 export type CountsRevisionActionResult = { revision: string } | null;

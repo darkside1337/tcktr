@@ -9,7 +9,7 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: mocks.createClient,
 }));
 
-import { inspectStoredObject } from "../index";
+import { inspectStoredObject } from "@/lib/storage/index";
 
 const signedUrl =
   "http://127.0.0.1:54321/storage/v1/object/sign/attachments/probe?token=t";

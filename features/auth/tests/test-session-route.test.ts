@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { POST } from "../../../app/api/test/session/route";
+import { POST } from "@/app/api/test/session/route";
 
 const originalE2E = process.env.E2E_TEST_AUTH;
 const originalSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;

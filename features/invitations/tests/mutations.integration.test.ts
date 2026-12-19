@@ -5,11 +5,11 @@ import {
   configureTestPool,
   getPool,
   resetTestPoolConfig,
-} from "../../../lib/db/client";
+} from "@/lib/db/client";
 import {
   createIntegrationRun,
   type TestAuthUser,
-} from "../../../tests/support/integration-run";
+} from "@/tests/support/integration-run";
 import {
   ConflictError,
   ForbiddenError,
@@ -18,23 +18,23 @@ import {
   RateLimitError,
   UnauthenticatedError,
   ValidationError,
-} from "../../../lib/observability/errors";
-import { generateInvitationToken, hashInvitationToken } from "../domain/token";
+} from "@/lib/observability/errors";
+import {
+  generateInvitationToken,
+  hashInvitationToken,
+} from "@/features/invitations/domain/token";
 import {
   acceptInvitation,
   createInvitation,
   regenerateInvitation,
   revokeInvitation,
-} from "../mutations";
+} from "@/features/invitations/mutations";
 import {
   fixtureProfileIds,
   seedInvitationWorkspace,
   type InvitationWorkspaceIds,
 } from "./support/workspace";
-import {
-  claimsFor,
-  waitForApplicationLock,
-} from "../../../tests/support/attachments";
+import { claimsFor, waitForApplicationLock } from "@/tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 

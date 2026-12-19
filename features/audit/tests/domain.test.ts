@@ -10,8 +10,8 @@ import {
   mergeThreadTimeline,
   ticketEventActorLabel,
   type TicketHistoryEvent,
-} from "../domain";
-import type { AuditLogFilters } from "../schemas";
+} from "@/features/audit/domain";
+import type { AuditLogFilters } from "@/features/audit/schemas";
 
 function event(
   overrides: Partial<TicketHistoryEvent> = {},

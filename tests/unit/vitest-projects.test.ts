@@ -5,7 +5,7 @@ import {
   INTEGRATION_TEST_INCLUDE,
   UNIT_TEST_EXCLUDE,
   UNIT_TEST_INCLUDE,
-} from "../../vitest.projects.mts";
+} from "@/vitest.projects.mts";
 
 const ROOT = process.cwd();
 const TEST_ROOTS = ["app", "features", "lib"] as const;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createRefreshScheduler } from "../components/refresh-scheduler";
+import { createRefreshScheduler } from "@/features/notifications/components/refresh-scheduler";
 
 // A burst of Realtime events (mark-all emits one UPDATE per row) must not
 // become two server actions per row. The scheduler is the pure decision part

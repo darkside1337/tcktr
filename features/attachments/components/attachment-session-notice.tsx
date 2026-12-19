@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { InlineNotice } from "../../../components/shared/inline-notice";
+import { InlineNotice } from "@/components/shared/inline-notice";
 import { ATTACHMENT_SESSION_EXPIRED_COPY } from "./attachment-copy";
 
 const NOTICE_LINK =

@@ -1,7 +1,7 @@
 "use client";
 
-import { QuietAction } from "../../../components/shared/quiet-action";
-import { useSignOut } from "../../../lib/auth/use-sign-out";
+import { QuietAction } from "@/components/shared/quiet-action";
+import { useSignOut } from "@/lib/auth/use-sign-out";
 
 type SwitchAccountActionProps = {
   label?: string;

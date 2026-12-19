@@ -5,13 +5,13 @@ import {
   isEligibleAssignee,
   type CapabilityCell,
   type CapabilityId,
-} from "../matrix";
+} from "@/lib/permissions/matrix";
 import {
   MEMBERSHIP_STATUSES,
   ORGANIZATION_ROLES,
   type MembershipStatus,
   type OrganizationRole,
-} from "../roles";
+} from "@/lib/permissions/roles";
 
 // SPEC §7.2.1 transcribed as data. The matrix under test must match every cell;
 // a new capability or role cannot be added on one side alone.

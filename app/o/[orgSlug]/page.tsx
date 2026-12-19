@@ -1,23 +1,20 @@
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { PageHeader } from "../../../components/shared/page-header";
-import {
-  isAdministratorRole,
-  isStaffRole,
-} from "../../../lib/permissions/roles";
-import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
-import { CountsFreshness } from "../../../features/dashboard/components/counts-freshness";
+import { PageHeader } from "@/components/shared/page-header";
+import { isAdministratorRole, isStaffRole } from "@/lib/permissions/roles";
+import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
+import { CountsFreshness } from "@/features/dashboard/components/counts-freshness";
 import {
   DashboardCounts,
   DashboardZeroTickets,
-} from "../../../features/dashboard/components/dashboard-counts";
-import { DashboardFailure } from "../../../features/dashboard/components/dashboard-failure";
-import { DashboardLoading } from "../../../features/dashboard/components/dashboard-loading";
-import { DashboardQueues } from "../../../features/dashboard/components/dashboard-queues";
+} from "@/features/dashboard/components/dashboard-counts";
+import { DashboardFailure } from "@/features/dashboard/components/dashboard-failure";
+import { DashboardLoading } from "@/features/dashboard/components/dashboard-loading";
+import { DashboardQueues } from "@/features/dashboard/components/dashboard-queues";
 import {
   getDashboardSnapshotForClaims,
   type DashboardSnapshot,
-} from "../../../features/dashboard/queries";
+} from "@/features/dashboard/queries";
 import { requireOrganizationPage } from "./require-organization-page";
 
 export const dynamic = "force-dynamic";

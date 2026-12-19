@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { badgeVariants } from "../../components/ui/badge";
-import { buttonVariants } from "../../components/ui/button";
+import { badgeVariants } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 
 const CSS = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
 

@@ -5,8 +5,8 @@ import {
   withUserTransaction,
   type DbTransaction,
   type VerifiedClaims,
-} from "../../lib/db/with-user-transaction";
-import { mintDownloadUrl } from "../../lib/storage";
+} from "@/lib/db/with-user-transaction";
+import { mintDownloadUrl } from "@/lib/storage";
 import { toAttachmentSummary, type AttachmentSummary } from "./schemas";
 
 export type AttachmentDownload = {

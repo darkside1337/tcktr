@@ -14,11 +14,11 @@ import {
   configureTestPool,
   getPool,
   resetTestPoolConfig,
-} from "../../../lib/db/client";
+} from "@/lib/db/client";
 import {
   withUserTransaction,
   type DbTransaction,
-} from "../../../lib/db/with-user-transaction";
+} from "@/lib/db/with-user-transaction";
 import {
   ConflictError,
   ForbiddenError,
@@ -27,15 +27,12 @@ import {
   UnauthenticatedError,
   ValidationError,
   VersionConflictError,
-} from "../../../lib/observability/errors";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { listThreadMessages } from "../queries";
-import { createReply, insertReply } from "../mutations";
-import type { ReplyInput } from "../schemas";
-import {
-  claimsFor,
-  waitForApplicationLock,
-} from "../../../tests/support/attachments";
+} from "@/lib/observability/errors";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import { listThreadMessages } from "@/features/conversations/queries";
+import { createReply, insertReply } from "@/features/conversations/mutations";
+import type { ReplyInput } from "@/features/conversations/schemas";
+import { claimsFor, waitForApplicationLock } from "@/tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 

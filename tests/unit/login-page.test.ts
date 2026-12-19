@@ -9,12 +9,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 
-vi.mock("../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   getVerifiedClaims: mocks.getVerifiedClaims,
   getVerifiedUser: mocks.getVerifiedUser,
 }));
 
-vi.mock("../../features/auth/components/login-view", () => ({
+vi.mock("@/features/auth/components/login-view", () => ({
   LoginView: mocks.loginView,
   parseLoginReason: (value: string | string[] | undefined) =>
     (Array.isArray(value) ? value[0] : value) === "account-deleted"
@@ -23,7 +23,7 @@ vi.mock("../../features/auth/components/login-view", () => ({
   resolveNextPath: () => undefined,
 }));
 
-import LoginPage from "../../app/(auth)/login/page";
+import LoginPage from "@/app/(auth)/login/page";
 
 function props(searchParams: Record<string, string> = {}) {
   return { searchParams: Promise.resolve(searchParams) };

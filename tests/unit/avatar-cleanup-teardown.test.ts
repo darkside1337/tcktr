@@ -77,17 +77,17 @@ vi.mock("@supabase/supabase-js", () => ({
   }),
 }));
 
-vi.mock("../../lib/db/local-url.ts", () => ({
+vi.mock("@/lib/db/local-url.ts", () => ({
   assertLocalValue: vi.fn(),
 }));
 
-vi.mock("../support/run-dir.ts", () => ({
+vi.mock("@/tests/support/run-dir.ts", () => ({
   e2eRunDir: () => "/tmp/run",
 }));
 
-vi.mock("../support/cleanup.ts", () => cleanupMocks);
+vi.mock("@/tests/support/cleanup.ts", () => cleanupMocks);
 
-import { teardownRunIds } from "../global-teardown";
+import { teardownRunIds } from "@/tests/global-teardown";
 
 describe("teardownRunIds avatar cleanup", () => {
   beforeEach(() => {

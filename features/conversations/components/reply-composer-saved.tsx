@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { AlertGlyph } from "../../../components/shared/inline-notice";
-import { StateSurface } from "../../../components/shared/state-surface";
-import { buttonVariants } from "../../../components/ui/button";
+import { AlertGlyph } from "@/components/shared/inline-notice";
+import { StateSurface } from "@/components/shared/state-surface";
+import { buttonVariants } from "@/components/ui/button";
 
 type ReplyComposerExpiredProps = {
   draft: string;

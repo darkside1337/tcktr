@@ -1,7 +1,7 @@
 import type {
   MembershipStatus,
   OrganizationRole,
-} from "../../../lib/permissions/roles";
+} from "@/lib/permissions/roles";
 
 export type MemberActionTarget = {
   membershipId: string;

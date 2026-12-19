@@ -3,7 +3,7 @@ import {
   readQueueFilterForm,
   readRequestFilterForm,
   submitFilters,
-} from "../components/filter-select";
+} from "@/features/tickets/components/filter-select";
 
 const ASSIGNEE = "11111111-1111-4111-8111-111111111111";
 

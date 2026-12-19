@@ -1,6 +1,6 @@
 import { getRequestConfig } from "next-intl/server";
 import { cookies, headers } from "next/headers";
-import enMessages from "../messages/en.json";
+import enMessages from "@/messages/en.json";
 import {
   DEFAULT_APP_LOCALE,
   LOCALE_COOKIE_NAME,

@@ -6,7 +6,7 @@ import {
   NotFoundError,
   QuotaExceededError,
   UnauthenticatedError,
-} from "../../../lib/observability/errors";
+} from "@/lib/observability/errors";
 
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
@@ -18,13 +18,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-vi.mock("../../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   requireUser: mocks.requireUser,
 }));
-vi.mock("../../../lib/tenant/resolve-organization", () => ({
+vi.mock("@/lib/tenant/resolve-organization", () => ({
   resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
 }));
-vi.mock("../mutations", () => ({
+vi.mock("@/features/attachments/mutations", () => ({
   createAttachmentUpload: mocks.createAttachmentUpload,
   verifyAttachmentUpload: mocks.verifyAttachmentUpload,
   removeAttachmentUpload: mocks.removeAttachmentUpload,
@@ -34,7 +34,7 @@ import {
   removeAttachmentUploadAction,
   requestAttachmentUploadAction,
   verifyAttachmentUploadAction,
-} from "../actions";
+} from "@/features/attachments/actions";
 
 const user = { id: "a9000000-0000-4000-8000-000000000001" };
 const ORGANIZATION_ID = "a9100000-0000-4000-8000-000000000001";

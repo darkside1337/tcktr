@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   waitForApplicationLock,
   type QueryExecutor,
-} from "../support/attachments";
+} from "@/tests/support/attachments";
 
 function stubExecutor(waitingSequence: boolean[]): QueryExecutor & {
   calls: number;

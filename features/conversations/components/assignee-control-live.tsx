@@ -10,14 +10,14 @@ import {
   type ChangeEvent,
   type KeyboardEvent,
 } from "react";
-import type { StaffRole } from "../../../lib/permissions/roles";
-import { assignTicketAction } from "../../tickets/actions";
+import type { StaffRole } from "@/lib/permissions/roles";
+import { assignTicketAction } from "@/features/tickets/actions";
 import {
   ASSIGNEE_UNASSIGNED,
   type AssigneeOption,
   type AssignTicketActionState,
   type AssignmentNotice,
-} from "../../tickets/schemas";
+} from "@/features/tickets/schemas";
 import { AssigneeControl } from "./assignee-control";
 
 const INITIAL_STATE: AssignTicketActionState = { status: "idle" };

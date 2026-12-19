@@ -1,9 +1,9 @@
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { NotificationItem } from "../components/notification-item";
-import { NotificationPanel } from "../components/notification-panel";
-import type { NotificationDto } from "../queries";
+import { NotificationItem } from "@/features/notifications/components/notification-item";
+import { NotificationPanel } from "@/features/notifications/components/notification-panel";
+import type { NotificationDto } from "@/features/notifications/queries";
 
 // P-18 is an overlay, not a route: these are the pure states the panel renders
 // inside either shell (popover at desktop, sheet at 390). Interactive states

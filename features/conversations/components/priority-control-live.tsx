@@ -1,7 +1,7 @@
 "use client";
 
-import { QUEUE_PRIORITY } from "../../tickets/components/queue-labels";
-import type { TicketPriority, TicketStatus } from "../../tickets/schemas";
+import { QUEUE_PRIORITY } from "@/features/tickets/components/queue-labels";
+import type { TicketPriority, TicketStatus } from "@/features/tickets/schemas";
 import { PriorityControl, type PriorityOption } from "./priority-control";
 import {
   useTicketSelectLive,

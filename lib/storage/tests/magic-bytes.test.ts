@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchesMagicBytes } from "../magic-bytes";
+import { matchesMagicBytes } from "@/lib/storage/magic-bytes";
 
 function bytes(...values: number[]): Uint8Array {
   return new Uint8Array(values);

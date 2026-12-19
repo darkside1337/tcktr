@@ -20,7 +20,7 @@ import {
   STATUS_LABELS,
   type Priority,
   type TicketStatus,
-} from "../_data/content";
+} from "@/app/design-system/_data/content";
 
 export const CAP = "text-[13px] leading-5 text-muted-foreground";
 export const BODY = "text-base leading-[1.65] text-foreground";

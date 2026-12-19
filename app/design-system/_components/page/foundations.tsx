@@ -1,6 +1,10 @@
 import { cn } from "cn";
 
-import { CAP, FOCUS_RING, Subhead } from "../vocabulary";
+import {
+  CAP,
+  FOCUS_RING,
+  Subhead,
+} from "@/app/design-system/_components/vocabulary";
 import { Section } from "./shared";
 
 const SPACING_SCALE = [

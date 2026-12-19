@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import "./globals.css";
 
-import { BootScript } from "../components/shared/boot-script";
-import { ThemeProvider } from "../components/shared/theme-provider";
-import { TooltipProvider } from "../components/ui/tooltip";
-import { sen } from "../i18n/fonts";
-import { directionForLocale, htmlLangForLocale } from "../i18n/config";
-import { getResolvedAppLocale } from "../lib/i18n/request-locale";
+import { BootScript } from "@/components/shared/boot-script";
+import { ThemeProvider } from "@/components/shared/theme-provider";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { sen } from "@/i18n/fonts";
+import { directionForLocale, htmlLangForLocale } from "@/i18n/config";
+import { getResolvedAppLocale } from "@/lib/i18n/request-locale";
 
 export const metadata: Metadata = {
   title: "Tcktr",

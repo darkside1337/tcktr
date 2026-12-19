@@ -1,6 +1,6 @@
-import { expectNoBlockingAxe } from "../support/axe";
-import { box, settle } from "../support/geometry";
-import { expect, test } from "../support/run";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { box, settle } from "@/tests/support/geometry";
+import { expect, test } from "@/tests/support/run";
 
 test.describe("mobile smoke", () => {
   test("signed out /login is touch-sized and axe clean", async ({ page }) => {

@@ -1,11 +1,11 @@
-import { formatRelativeTime } from "../../../lib/time/relative-time";
+import { formatRelativeTime } from "@/lib/time/relative-time";
 import {
   describeTicketEvent,
   isCustomerVisibleTicketEvent,
   ticketEventActorLabel,
   type TicketEventViewer,
   type TicketHistoryEvent,
-} from "../domain";
+} from "@/features/audit/domain";
 
 // One ticket-history event in the thread: a direct list child with no avatar
 // lane, never a bubble or card. For a customer the line refuses anything

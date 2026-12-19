@@ -10,19 +10,19 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createBrowserSupabaseClient } from "../../../lib/auth/browser";
+import { createBrowserSupabaseClient } from "@/lib/auth/browser";
 import {
   getUnreadCountsAction,
   listNotificationsAction,
   markAllNotificationsReadAction,
   markNotificationReadAction,
-} from "../actions";
-import type { NotificationDto } from "../queries";
+} from "@/features/notifications/actions";
+import type { NotificationDto } from "@/features/notifications/queries";
 import {
   NOTIFICATIONS_REALTIME_TABLE,
   notificationsRealtimeFilter,
   notificationsRealtimeTopic,
-} from "../realtime";
+} from "@/features/notifications/realtime";
 import { createAnnouncementScheduler } from "./announcement-scheduler";
 import { unreadCountsFromPage } from "./notification-refresh-state";
 import {

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { TicketDetail } from "../queries";
+import type { TicketDetail } from "@/features/tickets/queries";
 import { RequestStatusBadge } from "./request-status-badge";
 
 const ticketDateFormatter = new Intl.DateTimeFormat("en-GB", {

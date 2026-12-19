@@ -4,7 +4,7 @@ import {
   withUserTransaction,
   type DbTransaction,
   type VerifiedClaims,
-} from "../../lib/db/with-user-transaction";
+} from "@/lib/db/with-user-transaction";
 import {
   parseTicketNumberSearch,
   QUEUE_PAGE_SIZE,

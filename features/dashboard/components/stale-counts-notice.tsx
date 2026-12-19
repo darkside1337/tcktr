@@ -1,5 +1,5 @@
-import { AlertGlyph } from "../../../components/shared/inline-notice";
-import { formatCountsUpdatedAt } from "../domain";
+import { AlertGlyph } from "@/components/shared/inline-notice";
+import { formatCountsUpdatedAt } from "@/features/dashboard/domain";
 
 type StaleCountsNoticeProps = {
   updatedAt: string;

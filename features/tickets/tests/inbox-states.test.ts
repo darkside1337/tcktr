@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({
 
 // The sheet is the design system's dialog; this test is about the toolbar's
 // form and controls, so it renders a plain passthrough instead.
-vi.mock("../../../components/ui/sheet", async () => {
+vi.mock("@/components/ui/sheet", async () => {
   const { createElement: element } = await import("react");
   const passthrough =
     (tag: string) =>
@@ -26,10 +26,10 @@ vi.mock("../../../components/ui/sheet", async () => {
   };
 });
 
-import { QueuePagination } from "../components/queue-pagination";
-import { QueueToolbar } from "../components/queue-toolbar";
-import { RequestToolbar } from "../components/request-toolbar";
-import type { QueueFilters, RequestFilters } from "../schemas";
+import { QueuePagination } from "@/features/tickets/components/queue-pagination";
+import { QueueToolbar } from "@/features/tickets/components/queue-toolbar";
+import { RequestToolbar } from "@/features/tickets/components/request-toolbar";
+import type { QueueFilters, RequestFilters } from "@/features/tickets/schemas";
 
 const ADA = "11111111-1111-4111-8111-111111111111";
 const OMAR = "22222222-2222-4222-8222-222222222222";

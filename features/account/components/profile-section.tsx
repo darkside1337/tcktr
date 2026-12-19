@@ -1,11 +1,14 @@
 import type { Ref } from "react";
-import { InlineNotice } from "../../../components/shared/inline-notice";
-import { FormErrorSummary } from "../../../components/shared/form-error-summary";
-import { SettingsSection } from "../../../components/shared/settings-section";
-import { Button } from "../../../components/ui/button";
-import { Input } from "../../../components/ui/input";
-import { Label } from "../../../components/ui/label";
-import type { AvatarActionState, UpdateProfileActionState } from "../actions";
+import { InlineNotice } from "@/components/shared/inline-notice";
+import { FormErrorSummary } from "@/components/shared/form-error-summary";
+import { SettingsSection } from "@/components/shared/settings-section";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import type {
+  AvatarActionState,
+  UpdateProfileActionState,
+} from "@/features/account/actions";
 import { AvatarField } from "./avatar-field";
 
 const FORM_ID = "account-profile-form";

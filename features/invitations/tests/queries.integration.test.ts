@@ -1,20 +1,20 @@
 import { createHash } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
+import { getPool } from "@/lib/db/client";
+import { createIntegrationRun } from "@/tests/support/integration-run";
 import {
   countInvitationsForClaims,
   getInvitationPreview,
   getViewerMembershipForClaims,
   listInvitationsForClaims,
-} from "../queries";
+} from "@/features/invitations/queries";
 import {
   fixtureProfileIds,
   seedInvitationWorkspace,
   type InvitationWorkspaceIds,
 } from "./support/workspace";
-import { claimsFor } from "../../../tests/support/attachments";
+import { claimsFor } from "@/tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 

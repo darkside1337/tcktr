@@ -11,8 +11,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { getPool } from "../../../lib/db/client";
-import { withUserTransaction } from "../../../lib/db/with-user-transaction";
+import { getPool } from "@/lib/db/client";
+import { withUserTransaction } from "@/lib/db/with-user-transaction";
 import {
   AttachmentRejectedError,
   ConflictError,
@@ -21,7 +21,7 @@ import {
   QuotaExceededError,
   UnauthenticatedError,
   ValidationError,
-} from "../../../lib/observability/errors";
+} from "@/lib/observability/errors";
 import {
   claimsFor,
   failureOf,
@@ -29,9 +29,9 @@ import {
   quotaOf,
   runConcurrentQuotaRace,
   sqlState,
-} from "../../../tests/support/attachments";
-import { requiredEnv } from "../../../tests/support/env";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
+} from "@/tests/support/attachments";
+import { requiredEnv } from "@/tests/support/env";
+import { createIntegrationRun } from "@/tests/support/integration-run";
 import {
   bindAttachmentsInTransaction,
   createAttachmentUpload,
@@ -39,14 +39,14 @@ import {
   removeAttachmentUpload,
   verifyAttachmentUpload,
   type AttachmentStorageDeps,
-} from "../mutations";
-import { getAttachmentDownload } from "../queries";
-import { createTicket } from "../../tickets/mutations";
-import { createReply } from "../../conversations/mutations";
+} from "@/features/attachments/mutations";
+import { getAttachmentDownload } from "@/features/attachments/queries";
+import { createTicket } from "@/features/tickets/mutations";
+import { createReply } from "@/features/conversations/mutations";
 import {
   listPublicMessages,
   listThreadMessages,
-} from "../../conversations/queries";
+} from "@/features/conversations/queries";
 
 const storageMocks = vi.hoisted(() => ({
   mintDownloadUrl: vi.fn(),
@@ -56,8 +56,8 @@ function resetAttachmentStorageMocks() {
   storageMocks.mintDownloadUrl.mockReset();
 }
 
-vi.mock("../../../lib/storage", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../../lib/storage")>();
+vi.mock("@/lib/storage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/storage")>();
   return {
     ...actual,
     mintDownloadUrl: storageMocks.mintDownloadUrl,

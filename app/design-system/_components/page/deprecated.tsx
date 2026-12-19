@@ -10,7 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-import { CAP } from "../vocabulary";
+import { CAP } from "@/app/design-system/_components/vocabulary";
 import { Code, Section } from "./shared";
 
 const RETIRED = [

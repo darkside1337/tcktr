@@ -1,5 +1,5 @@
-import { InlineNotice } from "../../../components/shared/inline-notice";
-import type { TicketMutationNotice } from "../../tickets/schemas";
+import { InlineNotice } from "@/components/shared/inline-notice";
+import type { TicketMutationNotice } from "@/features/tickets/schemas";
 
 const NOTICE_LINK =
   "font-medium text-foreground underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";

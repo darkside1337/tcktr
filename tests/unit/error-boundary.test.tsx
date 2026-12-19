@@ -1,7 +1,7 @@
 import { isValidElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import AppError from "../../app/error";
+import AppError from "@/app/error";
 
 describe("AppError", () => {
   it("the root crash boundary retries and never wears P-22 copy", () => {

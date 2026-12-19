@@ -1,16 +1,16 @@
-import { RowMenu } from "../../../components/shared/row-menu";
-import { DELETED_DISPLAY_NAME } from "../../account/domain";
+import { RowMenu } from "@/components/shared/row-menu";
+import { DELETED_DISPLAY_NAME } from "@/features/account/domain";
 import {
   MEMBER_STATUS_LABELS,
   canChangeMemberRole,
   canChangeMemberStatus,
-} from "../domain";
-import type { MemberListEntry } from "../queries";
+} from "@/features/members/domain";
+import type { MemberListEntry } from "@/features/members/queries";
 import type {
   MembershipStatus,
   OrganizationRole,
-} from "../../../lib/permissions/roles";
-import { ROLE_LABELS } from "../../../lib/permissions/roles";
+} from "@/lib/permissions/roles";
+import { ROLE_LABELS } from "@/lib/permissions/roles";
 import {
   OWNER_PROTECTION_COPY,
   REMOVED_RESTORE_COPY,

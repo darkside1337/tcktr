@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "../../../components/ui/button";
-import type { InvitationRole } from "../schemas";
+import { Button } from "@/components/ui/button";
+import type { InvitationRole } from "@/features/invitations/schemas";
 import { useInvitationsPanel } from "./invitations-panel";
 
 type ResendInvitationButtonProps = {

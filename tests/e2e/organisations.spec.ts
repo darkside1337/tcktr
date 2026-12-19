@@ -1,6 +1,6 @@
-import { expectNoBlockingAxe } from "../support/axe";
-import { box } from "../support/geometry";
-import { expect, test, type E2eUser, type Run } from "../support/run";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { box } from "@/tests/support/geometry";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 test.describe("P-07 organisation selection and creation", () => {
   let run: Run;

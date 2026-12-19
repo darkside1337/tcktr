@@ -1,16 +1,16 @@
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
-import { withUserTransaction } from "../../../lib/db/with-user-transaction";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import type { TicketPriority, TicketStatus } from "../../tickets/schemas";
-import type { DashboardCounts } from "../domain";
+import { getPool } from "@/lib/db/client";
+import { withUserTransaction } from "@/lib/db/with-user-transaction";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import type { TicketPriority, TicketStatus } from "@/features/tickets/schemas";
+import type { DashboardCounts } from "@/features/dashboard/domain";
 import {
   getDashboardSnapshotForClaims,
   getTicketCountsRevisionForClaims,
-} from "../queries";
-import { claimsFor } from "../../../tests/support/attachments";
+} from "@/features/dashboard/queries";
+import { claimsFor } from "@/tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { RoleDenied } from "../../../components/shared/role-denied";
-import { buttonVariants } from "../../../components/ui/button";
+import { RoleDenied } from "@/components/shared/role-denied";
+import { buttonVariants } from "@/components/ui/button";
 
 // P-23 in the shell: an agent reads the audit-log boundary, a customer keeps
 // the existing staff-route copy. The layout is never the boundary.

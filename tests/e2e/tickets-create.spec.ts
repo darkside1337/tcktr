@@ -1,6 +1,6 @@
-import { expectNoBlockingAxe } from "../support/axe";
-import { expect, test, type E2eUser, type Run } from "../support/run";
-import { ATTACHMENT_LIMITS_WITH_TYPES_COPY } from "../../features/attachments/components/attachment-copy";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
+import { ATTACHMENT_LIMITS_WITH_TYPES_COPY } from "@/features/attachments/components/attachment-copy";
 
 const P21_HEADING = "This page does not exist";
 

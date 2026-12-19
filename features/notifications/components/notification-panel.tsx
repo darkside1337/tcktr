@@ -1,9 +1,9 @@
 import { Bell } from "lucide-react";
 import { cn } from "cn";
-import { InlineNotice } from "../../../components/shared/inline-notice";
-import { QuietAction } from "../../../components/shared/quiet-action";
-import { Button } from "../../../components/ui/button";
-import type { NotificationDto } from "../queries";
+import { InlineNotice } from "@/components/shared/inline-notice";
+import { QuietAction } from "@/components/shared/quiet-action";
+import { Button } from "@/components/ui/button";
+import type { NotificationDto } from "@/features/notifications/queries";
 import { NotificationItem } from "./notification-item";
 
 export type NotificationPanelStatus = "loading" | "ready" | "error";

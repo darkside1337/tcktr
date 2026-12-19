@@ -13,25 +13,25 @@ import {
   createIntegrationRun,
   type AuthenticatedTestUser,
   type TestAuthUser,
-} from "../../../tests/support/integration-run";
-import { setClaims } from "../../../tests/support/attachments";
-import { getPool } from "../client";
-import { withUserTransaction } from "../with-user-transaction";
+} from "@/tests/support/integration-run";
+import { setClaims } from "@/tests/support/attachments";
+import { getPool } from "@/lib/db/client";
+import { withUserTransaction } from "@/lib/db/with-user-transaction";
 
 const mocks = vi.hoisted(() => ({ getVerifiedClaims: vi.fn() }));
-vi.mock("../../auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   getVerifiedClaims: mocks.getVerifiedClaims,
 }));
 
 import {
   getUnreadCount,
   listNotifications,
-} from "../../../features/notifications/queries";
+} from "@/features/notifications/queries";
 import {
   markAllNotificationsRead,
   markNotificationRead,
-} from "../../../features/notifications/mutations";
-import { claimsFor } from "../../../tests/support/attachments";
+} from "@/features/notifications/mutations";
+import { claimsFor } from "@/tests/support/attachments";
 
 // S-09 RLS policy seam: the authenticated read path (P-20 + the SELECT policy)
 // against a raw JWT, and P-20's verdicts against the tcktr_app policy on the

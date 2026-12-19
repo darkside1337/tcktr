@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { checkSnapshotChain } from "../../scripts/db/snapshot-chain.mts";
+import { checkSnapshotChain } from "@/scripts/db/snapshot-chain.mts";
 
 const migrationsDir = fileURLToPath(
   new URL("../../drizzle/migrations", import.meta.url),

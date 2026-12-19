@@ -1,7 +1,7 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { AcceptInvitationActionState } from "../actions";
+import type { AcceptInvitationActionState } from "@/features/invitations/actions";
 
 // The component reads its state from useActionState; the render test pins the
 // returned state so the failure branch can be inspected without a browser.
@@ -29,11 +29,11 @@ vi.mock("next/link", () => ({
   }) => createElement("a", { href, ...props }, children),
 }));
 
-vi.mock("../actions", () => ({
+vi.mock("@/features/invitations/actions", () => ({
   acceptInvitationAction: vi.fn(),
 }));
 
-import { AcceptInvitation } from "../components/accept-invitation";
+import { AcceptInvitation } from "@/features/invitations/components/accept-invitation";
 
 function renderWithState(state: AcceptInvitationActionState): string {
   actionState.current = state as { status: string };

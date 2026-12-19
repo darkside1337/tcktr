@@ -1,8 +1,12 @@
 import { cn } from "cn";
 
-import { TOKEN_BLOCKS, type TokenKey } from "../../_data/tokens";
-import { CopyButton } from "../copy-button";
-import { CAP, PANEL, Subhead } from "../vocabulary";
+import { TOKEN_BLOCKS, type TokenKey } from "@/app/design-system/_data/tokens";
+import { CopyButton } from "@/app/design-system/_components/copy-button";
+import {
+  CAP,
+  PANEL,
+  Subhead,
+} from "@/app/design-system/_components/vocabulary";
 import { Code, Section } from "./shared";
 
 const COLOUR_ROLES: Array<{

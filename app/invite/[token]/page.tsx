@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AccountLine } from "../../../components/shared/account-line";
-import { AuthCard } from "../../../components/shared/auth-card";
-import { AuthShell } from "../../../components/shared/auth-shell";
-import { InviteDetails } from "../../../components/shared/invite-details";
-import { SwitchAccountAction } from "../../../features/auth/components/switch-account-action";
-import { AcceptInvitation } from "../../../features/invitations/components/accept-invitation";
-import { NotificationBell } from "../../../features/notifications/components/notification-bell";
-import { getUnreadCount } from "../../../features/notifications/queries";
+import { AccountLine } from "@/components/shared/account-line";
+import { AuthCard } from "@/components/shared/auth-card";
+import { AuthShell } from "@/components/shared/auth-shell";
+import { InviteDetails } from "@/components/shared/invite-details";
+import { SwitchAccountAction } from "@/features/auth/components/switch-account-action";
+import { AcceptInvitation } from "@/features/invitations/components/accept-invitation";
+import { NotificationBell } from "@/features/notifications/components/notification-bell";
+import { getUnreadCount } from "@/features/notifications/queries";
 import {
   ACCEPTANCE_OUTCOMES,
   acceptanceTitle,
@@ -15,13 +15,13 @@ import {
   deriveInvitationStatus,
   normalizeEmail,
   type InvitationRole,
-} from "../../../features/invitations/domain/invitation";
+} from "@/features/invitations/domain/invitation";
 import {
   getInvitationPreview,
   getViewerMembershipForClaims,
-} from "../../../features/invitations/queries";
-import { invitationTokenSchema } from "../../../features/invitations/schemas";
-import { getVerifiedClaims, getVerifiedUser } from "../../../lib/auth/server";
+} from "@/features/invitations/queries";
+import { invitationTokenSchema } from "@/features/invitations/schemas";
+import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
 
 export const dynamic = "force-dynamic";
 

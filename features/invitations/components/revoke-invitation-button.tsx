@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "../../../components/ui/button";
+import { Button } from "@/components/ui/button";
 import { useInvitationsPanel } from "./invitations-panel";
 
 type RevokeInvitationButtonProps = {

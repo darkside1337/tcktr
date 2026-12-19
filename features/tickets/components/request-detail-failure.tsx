@@ -1,4 +1,4 @@
-import { StateSurface } from "../../../components/shared/state-surface";
+import { StateSurface } from "@/components/shared/state-surface";
 
 type RequestDetailFailureProps = {
   retryHref: string;

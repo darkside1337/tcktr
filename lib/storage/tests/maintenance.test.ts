@@ -8,7 +8,7 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: mocks.createClient,
 }));
 
-import { createStorageAdmin } from "../index";
+import { createStorageAdmin } from "@/lib/storage/index";
 
 type ListResult = {
   data: Array<{ id: string | null; name: string }>;

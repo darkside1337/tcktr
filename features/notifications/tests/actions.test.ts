@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { UnauthenticatedError } from "../../../lib/observability/errors";
+import { UnauthenticatedError } from "@/lib/observability/errors";
 
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
@@ -11,14 +11,14 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-vi.mock("../../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   requireUser: mocks.requireUser,
 }));
-vi.mock("../queries", () => ({
+vi.mock("@/features/notifications/queries", () => ({
   listNotifications: mocks.listNotifications,
   getUnreadCounts: mocks.getUnreadCounts,
 }));
-vi.mock("../mutations", () => ({
+vi.mock("@/features/notifications/mutations", () => ({
   markNotificationRead: mocks.markNotificationRead,
   markAllNotificationsRead: mocks.markAllNotificationsRead,
 }));
@@ -28,7 +28,7 @@ import {
   listNotificationsAction,
   markAllNotificationsReadAction,
   markNotificationReadAction,
-} from "../actions";
+} from "@/features/notifications/actions";
 
 const user = {
   id: "b1000000-0000-4000-8000-000000000001",

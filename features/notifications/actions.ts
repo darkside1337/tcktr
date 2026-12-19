@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireUser } from "../../lib/auth/server";
-import { UnauthenticatedError } from "../../lib/observability/errors";
-import { organizationIdSchema } from "../organizations/schemas";
+import { requireUser } from "@/lib/auth/server";
+import { UnauthenticatedError } from "@/lib/observability/errors";
+import { organizationIdSchema } from "@/features/organizations/schemas";
 import { markAllNotificationsRead, markNotificationRead } from "./mutations";
 import {
   getUnreadCounts,

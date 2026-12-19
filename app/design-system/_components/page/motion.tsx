@@ -10,8 +10,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-import { MotionDemo } from "../motion-demo";
-import { CAP, Subhead } from "../vocabulary";
+import { MotionDemo } from "@/app/design-system/_components/motion-demo";
+import { CAP, Subhead } from "@/app/design-system/_components/vocabulary";
 import { Code, Section } from "./shared";
 
 const MOTION_TOKENS = [

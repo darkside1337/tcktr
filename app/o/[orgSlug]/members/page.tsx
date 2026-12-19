@@ -1,34 +1,34 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { PageHeader } from "../../../../components/shared/page-header";
-import { RoleDenied } from "../../../../components/shared/role-denied";
-import { buttonVariants } from "../../../../components/ui/button";
-import { MemberRow } from "../../../../features/members/components/member-row";
-import { MemberToolbar } from "../../../../features/members/components/member-toolbar";
-import { MemberNotices } from "../../../../features/members/components/members-panel";
-import { MembersEmpty } from "../../../../features/members/components/members-empty";
-import { MembersFailure } from "../../../../features/members/components/members-failure";
-import { MembersOutOfRange } from "../../../../features/members/components/members-out-of-range";
-import { MembersLoading } from "../../../../features/members/components/members-loading";
-import { MembersPanel } from "../../../../features/members/components/members-panel";
+import { PageHeader } from "@/components/shared/page-header";
+import { RoleDenied } from "@/components/shared/role-denied";
+import { buttonVariants } from "@/components/ui/button";
+import { MemberRow } from "@/features/members/components/member-row";
+import { MemberToolbar } from "@/features/members/components/member-toolbar";
+import { MemberNotices } from "@/features/members/components/members-panel";
+import { MembersEmpty } from "@/features/members/components/members-empty";
+import { MembersFailure } from "@/features/members/components/members-failure";
+import { MembersOutOfRange } from "@/features/members/components/members-out-of-range";
+import { MembersLoading } from "@/features/members/components/members-loading";
+import { MembersPanel } from "@/features/members/components/members-panel";
 import {
   listMembersForClaims,
   type MemberListPage,
-} from "../../../../features/members/queries";
+} from "@/features/members/queries";
 import {
   MEMBER_PAGE_SIZE,
   buildMemberListHref,
   hasMemberListFilters,
   parseMemberListSearchParams,
   type MemberListFilters,
-} from "../../../../features/members/schemas";
+} from "@/features/members/schemas";
 import {
   isAdministratorRole,
   isStaffRole,
   type OrganizationRole,
-} from "../../../../lib/permissions/roles";
-import { QueuePagination } from "../../../../features/tickets/components/queue-pagination";
-import { requireOrganizationPage } from "../require-organization-page";
+} from "@/lib/permissions/roles";
+import { QueuePagination } from "@/features/tickets/components/queue-pagination";
+import { requireOrganizationPage } from "@/app/o/[orgSlug]/require-organization-page";
 
 export const dynamic = "force-dynamic";
 

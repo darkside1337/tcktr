@@ -1,17 +1,17 @@
 import { notFound, redirect } from "next/navigation";
-import { AppHeader } from "../../../components/shared/app-header";
-import { CustomerHeader } from "../../../components/shared/customer-header";
-import { HeaderActions } from "../../../components/shared/header-actions";
-import { SidebarNav } from "../../../components/shared/sidebar-nav";
-import { NotificationBell } from "../../../features/notifications/components/notification-bell";
-import { getUnreadCount } from "../../../features/notifications/queries";
-import { getVerifiedClaims, getVerifiedUser } from "../../../lib/auth/server";
+import { AppHeader } from "@/components/shared/app-header";
+import { CustomerHeader } from "@/components/shared/customer-header";
+import { HeaderActions } from "@/components/shared/header-actions";
+import { SidebarNav } from "@/components/shared/sidebar-nav";
+import { NotificationBell } from "@/features/notifications/components/notification-bell";
+import { getUnreadCount } from "@/features/notifications/queries";
+import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
 import {
   isAdministratorRole,
   isStaffRole,
   ROLE_LABELS,
-} from "../../../lib/permissions/roles";
-import { resolveOrganization } from "../../../lib/tenant/resolve-organization";
+} from "@/lib/permissions/roles";
+import { resolveOrganization } from "@/lib/tenant/resolve-organization";
 
 // Presentation only (ADR-0015): resolves the organisation and the viewer's
 // active membership, chooses the shell, and passes nothing that authorizes.

@@ -1,4 +1,4 @@
-import { InlineNotice } from "../../../components/shared/inline-notice";
+import { InlineNotice } from "@/components/shared/inline-notice";
 
 export function InvitationRevokedNotice({ email }: { email: string }) {
   return (

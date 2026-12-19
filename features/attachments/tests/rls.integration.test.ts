@@ -1,15 +1,15 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
-import { withUserTransaction } from "../../../lib/db/with-user-transaction";
+import { getPool } from "@/lib/db/client";
+import { withUserTransaction } from "@/lib/db/with-user-transaction";
 import {
   claimsFor,
   insertPendingAttachment,
   PNG_BYTES,
-} from "../../../tests/support/attachments";
-import { requiredEnv } from "../../../tests/support/env";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
+} from "@/tests/support/attachments";
+import { requiredEnv } from "@/tests/support/env";
+import { createIntegrationRun } from "@/tests/support/integration-run";
 
 requiredEnv("DATABASE_URL");
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");

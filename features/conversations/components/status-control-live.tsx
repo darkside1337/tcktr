@@ -1,8 +1,8 @@
 "use client";
 
-import { QUEUE_STATUS } from "../../tickets/components/queue-labels";
-import { nextStatusesForStaff } from "../../tickets/domain/transitions";
-import { TICKET_STATUSES, type TicketStatus } from "../../tickets/schemas";
+import { QUEUE_STATUS } from "@/features/tickets/components/queue-labels";
+import { nextStatusesForStaff } from "@/features/tickets/domain/transitions";
+import { TICKET_STATUSES, type TicketStatus } from "@/features/tickets/schemas";
 import { StatusControl, type StatusOption } from "./status-control";
 import {
   useTicketSelectLive,

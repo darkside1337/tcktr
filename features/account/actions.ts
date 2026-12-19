@@ -2,14 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireUser, signOutCurrentSession } from "../../lib/auth/server";
-import type { VerifiedClaims } from "../../lib/db/with-user-transaction";
+import { requireUser, signOutCurrentSession } from "@/lib/auth/server";
+import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import {
   ForbiddenError,
   NotFoundError,
   UnauthenticatedError,
   ValidationError,
-} from "../../lib/observability/errors";
+} from "@/lib/observability/errors";
 import {
   ACCOUNT_DELETED_LOGIN_REASON,
   AccountDeletionIncompleteError,

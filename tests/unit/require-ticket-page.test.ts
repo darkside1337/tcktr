@@ -12,16 +12,16 @@ vi.mock("next/navigation", () => ({
   notFound: mocks.notFound,
 }));
 
-vi.mock("../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   getVerifiedClaims: mocks.getVerifiedClaims,
 }));
 
-vi.mock("../../lib/tenant/resolve-organization", () => ({
+vi.mock("@/lib/tenant/resolve-organization", () => ({
   resolveOrganization: mocks.resolveOrganization,
 }));
 
-import { requireCustomerPage } from "../../app/o/[orgSlug]/tickets/require-customer";
-import { requireTicketPage } from "../../app/o/[orgSlug]/tickets/require-ticket-page";
+import { requireCustomerPage } from "@/app/o/[orgSlug]/tickets/require-customer";
+import { requireTicketPage } from "@/app/o/[orgSlug]/tickets/require-ticket-page";
 
 const canonicalOrganization = {
   organization: { id: "org-1", name: "Canonical", slug: "canonical" },

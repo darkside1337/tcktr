@@ -5,7 +5,7 @@ import {
   attachmentDownloadLabel,
   formatAttachmentSize,
 } from "./attachment-copy";
-import type { AttachmentSummary } from "../schemas";
+import type { AttachmentSummary } from "@/features/attachments/schemas";
 
 export function AttachmentRow({
   attachment,

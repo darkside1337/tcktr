@@ -9,8 +9,8 @@ import {
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-} from "../../../components/ui/sheet";
-import type { OrganizationAuditLogActor } from "../domain";
+} from "@/components/ui/sheet";
+import type { OrganizationAuditLogActor } from "@/features/audit/domain";
 import {
   AUDIT_DATE_RANGES,
   AUDIT_DATE_RANGE_LABELS,
@@ -22,12 +22,12 @@ import {
   type AuditDateRange,
   type AuditLogEventType,
   type AuditLogFilters,
-} from "../schemas";
+} from "@/features/audit/schemas";
 import {
   ClearFiltersLink,
   FilterOption,
   FilterSelect,
-} from "../../tickets/components/filter-select";
+} from "@/features/tickets/components/filter-select";
 
 const TYPE_CHOICES: { value: AuditLogEventType | ""; label: string }[] = [
   { value: "", label: "All event types" },

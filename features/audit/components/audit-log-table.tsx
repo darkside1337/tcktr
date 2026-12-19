@@ -1,4 +1,4 @@
-import type { OrganizationAuditLogEntry } from "../domain";
+import type { OrganizationAuditLogEntry } from "@/features/audit/domain";
 import { AuditRow } from "./audit-row";
 
 const COLUMNS = ["Actor", "Action", "Target", "Time"] as const;

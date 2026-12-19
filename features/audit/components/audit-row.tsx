@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { formatRelativeTime } from "../../../lib/time/relative-time";
+import { formatRelativeTime } from "@/lib/time/relative-time";
 import {
   describeAuditLogAction,
   type OrganizationAuditLogEntry,
-} from "../domain";
+} from "@/features/audit/domain";
 
 const CELL =
   "block min-w-0 max-md:py-0.5 md:table-cell md:px-4 md:align-middle";

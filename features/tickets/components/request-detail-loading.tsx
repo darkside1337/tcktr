@@ -1,4 +1,4 @@
-import { Skeleton } from "../../../components/ui/skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 
 // The shared P-10/P-11 first-load state: placeholder bands at the head and
 // message rhythm, one polite announcement, no spinner.

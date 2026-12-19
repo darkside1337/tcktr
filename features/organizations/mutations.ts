@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   withUserTransaction,
   type VerifiedClaims,
-} from "../../lib/db/with-user-transaction";
+} from "@/lib/db/with-user-transaction";
 import {
   ConflictError,
   ForbiddenError,
@@ -12,7 +12,7 @@ import {
   ProfileDeletedError,
   UnauthenticatedError,
   ValidationError,
-} from "../../lib/observability/errors";
+} from "@/lib/observability/errors";
 import {
   createOrganizationInputSchema,
   organizationIdSchema,

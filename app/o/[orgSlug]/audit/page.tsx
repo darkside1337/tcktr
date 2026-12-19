@@ -1,32 +1,29 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { PageHeader } from "../../../../components/shared/page-header";
-import { AuditLogAccessDenied } from "../../../../features/audit/components/audit-log-access-denied";
-import { AuditLogRecord } from "../../../../features/audit/components/audit-log-record";
+import { PageHeader } from "@/components/shared/page-header";
+import { AuditLogAccessDenied } from "@/features/audit/components/audit-log-access-denied";
+import { AuditLogRecord } from "@/features/audit/components/audit-log-record";
 import {
   AuditLogFailure,
   AuditLogLoading,
-} from "../../../../features/audit/components/audit-log-states";
-import { AuditLogToolbar } from "../../../../features/audit/components/audit-log-toolbar";
+} from "@/features/audit/components/audit-log-states";
+import { AuditLogToolbar } from "@/features/audit/components/audit-log-toolbar";
 import {
   listOrganizationAuditLog,
   listOrganizationAuditLogActors,
   resolveOrganizationAuditLogAsOf,
   type OrganizationAuditLogActor,
   type OrganizationAuditLogPage,
-} from "../../../../features/audit/queries";
+} from "@/features/audit/queries";
 import {
   buildAuditLogHref,
   parseAuditLogAsOf,
   parseAuditLogSearchParams,
   type AuditLogFilters,
-} from "../../../../features/audit/schemas";
-import {
-  isAdministratorRole,
-  isStaffRole,
-} from "../../../../lib/permissions/roles";
-import type { VerifiedClaims } from "../../../../lib/db/with-user-transaction";
-import { requireOrganizationPage } from "../require-organization-page";
+} from "@/features/audit/schemas";
+import { isAdministratorRole, isStaffRole } from "@/lib/permissions/roles";
+import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
+import { requireOrganizationPage } from "@/app/o/[orgSlug]/require-organization-page";
 
 export const dynamic = "force-dynamic";
 

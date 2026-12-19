@@ -1,14 +1,14 @@
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { cn } from "cn";
-import { Button } from "../../../components/ui/button";
-import { Textarea } from "../../../components/ui/textarea";
-import { ATTACHMENT_ATTACH_FILE_LABEL } from "../../attachments/components/attachment-copy";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { ATTACHMENT_ATTACH_FILE_LABEL } from "@/features/attachments/components/attachment-copy";
 import {
   AttachmentField,
   HeldHelper,
-} from "../../attachments/components/attachment-field";
-import type { AttachmentFileState } from "../../attachments/components/attachment-state";
-import type { ReplyVisibility } from "../schemas";
+} from "@/features/attachments/components/attachment-field";
+import type { AttachmentFileState } from "@/features/attachments/components/attachment-state";
+import type { ReplyVisibility } from "@/features/conversations/schemas";
 
 const HELD_HELPER_ID = "reply-held-helper";
 

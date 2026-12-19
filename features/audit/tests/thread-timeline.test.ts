@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { mergeThreadTimeline, type TicketHistoryEvent } from "../domain";
+import {
+  mergeThreadTimeline,
+  type TicketHistoryEvent,
+} from "@/features/audit/domain";
 import {
   THREAD_ENTRY_FOCUS_SELECTOR,
   visibleThreadEntries,
-} from "../components/thread-timeline";
+} from "@/features/audit/components/thread-timeline";
 
 function event(
   overrides: Partial<TicketHistoryEvent> = {},

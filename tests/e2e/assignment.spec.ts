@@ -1,8 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
-import { expectNoBlockingAxe } from "../support/axe";
-import { waitForHydration, waitForPageHydration } from "../support/hydration";
-import { expect, test, type E2eUser, type Run } from "../support/run";
-import { trackTicketWrites } from "../support/server-actions";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import {
+  waitForHydration,
+  waitForPageHydration,
+} from "@/tests/support/hydration";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
+import { trackTicketWrites } from "@/tests/support/server-actions";
 
 const UNASSIGNED_SUBJECT = "Printer is offline";
 const TEAMMATE_SUBJECT = "Renewal receipt";

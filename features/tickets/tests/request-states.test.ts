@@ -1,23 +1,23 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import Loading from "../../../app/o/[orgSlug]/tickets/[ticketNumber]/loading";
-import { Badge } from "../../../components/ui/badge";
-import { formatRelativeTime } from "../../../lib/time/relative-time";
-import { MessageEntry } from "../../conversations/components/message-entry";
-import { BackToRequests } from "../components/back-to-requests";
-import { QueueRow } from "../components/queue-row";
-import { RequestClosedNotice } from "../components/request-closed-notice";
-import { RequestComposer } from "../components/request-composer";
-import { RequestDetailLoading } from "../components/request-detail-loading";
-import { RequestEmpty } from "../components/request-empty";
-import { RequestFailure } from "../components/request-failure";
-import { RequestHead } from "../components/request-head";
-import { RequestLoading } from "../components/request-loading";
-import { RequestRow } from "../components/request-row";
-import { RequestStatusBadge } from "../components/request-status-badge";
-import { ResolvedWarning } from "../components/resolved-warning";
-import { TicketHead } from "../components/ticket-head";
+import Loading from "@/app/o/[orgSlug]/tickets/[ticketNumber]/loading";
+import { Badge } from "@/components/ui/badge";
+import { formatRelativeTime } from "@/lib/time/relative-time";
+import { MessageEntry } from "@/features/conversations/components/message-entry";
+import { BackToRequests } from "@/features/tickets/components/back-to-requests";
+import { QueueRow } from "@/features/tickets/components/queue-row";
+import { RequestClosedNotice } from "@/features/tickets/components/request-closed-notice";
+import { RequestComposer } from "@/features/tickets/components/request-composer";
+import { RequestDetailLoading } from "@/features/tickets/components/request-detail-loading";
+import { RequestEmpty } from "@/features/tickets/components/request-empty";
+import { RequestFailure } from "@/features/tickets/components/request-failure";
+import { RequestHead } from "@/features/tickets/components/request-head";
+import { RequestLoading } from "@/features/tickets/components/request-loading";
+import { RequestRow } from "@/features/tickets/components/request-row";
+import { RequestStatusBadge } from "@/features/tickets/components/request-status-badge";
+import { ResolvedWarning } from "@/features/tickets/components/resolved-warning";
+import { TicketHead } from "@/features/tickets/components/ticket-head";
 
 describe("P-09 request states", () => {
   it("announces one polite first load and marks the region busy", () => {

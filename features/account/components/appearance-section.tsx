@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { SettingsSection } from "../../../components/shared/settings-section";
+import { SettingsSection } from "@/components/shared/settings-section";
 
 export function AppearanceSectionView({ toggle }: { toggle: ReactNode }) {
   return (

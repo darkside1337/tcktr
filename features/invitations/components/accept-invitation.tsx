@@ -2,20 +2,20 @@
 
 import { useActionState } from "react";
 import Link from "next/link";
-import { Button } from "../../../components/ui/button";
-import { Spinner } from "../../../components/ui/spinner";
-import { InlineNotice } from "../../../components/shared/inline-notice";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { InlineNotice } from "@/components/shared/inline-notice";
 import {
   ACCEPTANCE_OUTCOMES,
   acceptanceTitle,
   type AcceptanceOutcome,
   type AcceptanceOutcomeCode,
-} from "../domain/invitation";
+} from "@/features/invitations/domain/invitation";
 import {
   acceptInvitationAction,
   type AcceptInvitationActionErrorCode,
   type AcceptInvitationActionState,
-} from "../actions";
+} from "@/features/invitations/actions";
 
 const INITIAL_STATE: AcceptInvitationActionState = { status: "idle" };
 

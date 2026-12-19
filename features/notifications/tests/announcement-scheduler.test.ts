@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAnnouncementScheduler } from "../components/announcement-scheduler";
+import { createAnnouncementScheduler } from "@/features/notifications/components/announcement-scheduler";
 
 // A live region re-announces only when its text changes. The scheduler is the
 // pure decision part of the bell, so it is tested away from React and

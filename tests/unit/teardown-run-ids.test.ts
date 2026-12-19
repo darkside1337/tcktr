@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readRunIds } from "../global-teardown";
+import { readRunIds } from "@/tests/global-teardown";
 
 const dirs: string[] = [];
 

@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
-import { selectFiles } from "../support/attachment-ui";
-import { expectNoBlockingAxe } from "../support/axe";
-import { settle } from "../support/geometry";
-import { expect, test, type E2eUser, type Run } from "../support/run";
+import { selectFiles } from "@/tests/support/attachment-ui";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { settle } from "@/tests/support/geometry";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 // The automated half of PRD §11 / WCAG 2.2 AA: the five core flows, each state
 // scanned at 1440 and 390 through the one severity gate in support/axe.ts.

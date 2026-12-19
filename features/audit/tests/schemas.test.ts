@@ -11,7 +11,7 @@ import {
   parseAuditLogAsOf,
   parseAuditLogSearchParams,
   type AuditLogFilters,
-} from "../schemas";
+} from "@/features/audit/schemas";
 
 const DEFAULTS: AuditLogFilters = {
   type: undefined,

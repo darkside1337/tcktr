@@ -11,21 +11,21 @@ import {
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-} from "../../../components/ui/sheet";
+} from "@/components/ui/sheet";
 import {
   MEMBERSHIP_STATUSES,
   ORGANIZATION_ROLES,
   ROLE_LABELS,
   type MembershipStatus,
   type OrganizationRole,
-} from "../../../lib/permissions/roles";
-import { MEMBER_STATUS_LABELS } from "../domain";
+} from "@/lib/permissions/roles";
+import { MEMBER_STATUS_LABELS } from "@/features/members/domain";
 import {
   buildMemberListHref,
   hasMemberListFilters,
   parseMemberListSearchParams,
   type MemberListFilters,
-} from "../schemas";
+} from "@/features/members/schemas";
 
 type FilterChoice = { value: string; label: string };
 

@@ -2,7 +2,10 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { generateInvitationToken, hashInvitationToken } from "../domain/token";
+import {
+  generateInvitationToken,
+  hashInvitationToken,
+} from "@/features/invitations/domain/token";
 
 describe("invitation tokens", () => {
   it("generates a 43-character base64url token and a stable sha256 hex hash", () => {

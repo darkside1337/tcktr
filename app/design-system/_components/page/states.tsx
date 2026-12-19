@@ -11,8 +11,8 @@ import {
   conversationTicketKey,
   tickets,
   type Ticket,
-} from "../../_data/content";
-import { CAP, Subhead } from "../vocabulary";
+} from "@/app/design-system/_data/content";
+import { CAP, Subhead } from "@/app/design-system/_components/vocabulary";
 import { Section } from "./shared";
 
 type StateId =

@@ -2,25 +2,28 @@
 
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
-import { InlineNotice } from "../../../components/shared/inline-notice";
-import { FormErrorSummary } from "../../../components/shared/form-error-summary";
-import { Button, buttonVariants } from "../../../components/ui/button";
-import { Input } from "../../../components/ui/input";
-import { Label } from "../../../components/ui/label";
-import { Textarea } from "../../../components/ui/textarea";
+import { InlineNotice } from "@/components/shared/inline-notice";
+import { FormErrorSummary } from "@/components/shared/form-error-summary";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   AttachmentField,
   HeldHelper,
-} from "../../attachments/components/attachment-field";
-import { AttachmentHiddenInputs } from "../../attachments/components/attachment-hidden-inputs";
-import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
-import { useAttachmentUploads } from "../../attachments/components/use-attachment-uploads";
-import { createTicketAction, type CreateTicketActionState } from "../actions";
+} from "@/features/attachments/components/attachment-field";
+import { AttachmentHiddenInputs } from "@/features/attachments/components/attachment-hidden-inputs";
+import { AttachmentSessionNotice } from "@/features/attachments/components/attachment-session-notice";
+import { useAttachmentUploads } from "@/features/attachments/components/use-attachment-uploads";
+import {
+  createTicketAction,
+  type CreateTicketActionState,
+} from "@/features/tickets/actions";
 import {
   TICKET_DESCRIPTION_MAX,
   TICKET_SUBJECT_MAX,
   type TicketFieldErrors,
-} from "../schemas";
+} from "@/features/tickets/schemas";
 
 const INITIAL_STATE: CreateTicketActionState = { status: "idle" };
 

@@ -1,27 +1,27 @@
 import pg from "pg";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
-import { withUserTransaction } from "../../../lib/db/with-user-transaction";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { createReply } from "../../conversations/mutations";
+import { getPool } from "@/lib/db/client";
+import { withUserTransaction } from "@/lib/db/with-user-transaction";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import { createReply } from "@/features/conversations/mutations";
 import {
   assignTicket,
   createTicket,
   updateTicket,
-} from "../../tickets/mutations";
+} from "@/features/tickets/mutations";
 import {
   TICKET_PRIORITIES,
   TICKET_STATUSES,
   type TicketPriority,
   type TicketStatus,
-} from "../../tickets/schemas";
-import type { DashboardCounts } from "../domain";
+} from "@/features/tickets/schemas";
+import type { DashboardCounts } from "@/features/dashboard/domain";
 import {
   getDashboardSnapshotForClaims,
   getTicketCountsRevisionForClaims,
-} from "../queries";
-import { claimsFor } from "../../../tests/support/attachments";
+} from "@/features/dashboard/queries";
+import { claimsFor } from "@/tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 

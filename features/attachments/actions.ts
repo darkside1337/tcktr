@@ -1,8 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import { requireUser } from "../../lib/auth/server";
-import type { VerifiedClaims } from "../../lib/db/with-user-transaction";
+import { requireUser } from "@/lib/auth/server";
+import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import {
   AttachmentRejectedError,
   ConflictError,
@@ -10,12 +10,12 @@ import {
   NotFoundError,
   QuotaExceededError,
   UnauthenticatedError,
-} from "../../lib/observability/errors";
-import { organizationSlugSchema } from "../organizations/schemas";
+} from "@/lib/observability/errors";
+import { organizationSlugSchema } from "@/features/organizations/schemas";
 import {
   resolveOrganizationForClaims,
   type ResolvedOrganization,
-} from "../../lib/tenant/resolve-organization";
+} from "@/lib/tenant/resolve-organization";
 import { parseAttachmentIntent } from "./domain/validation";
 import {
   createAttachmentUpload,

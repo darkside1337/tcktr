@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { teardownRunIds } from "../../../tests/global-teardown";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
+import { teardownRunIds } from "@/tests/global-teardown";
+import { createIntegrationRun } from "@/tests/support/integration-run";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const secretKey = process.env.SUPABASE_SECRET_KEY;

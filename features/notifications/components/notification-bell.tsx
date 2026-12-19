@@ -3,22 +3,22 @@
 import { useCallback, useRef, useState } from "react";
 import { Bell, X } from "lucide-react";
 import { cn } from "cn";
-import { Button } from "../../../components/ui/button";
-import { trapTabKey } from "../../../components/ui/focus-trap";
+import { Button } from "@/components/ui/button";
+import { trapTabKey } from "@/components/ui/focus-trap";
 import {
   Popover,
   PopoverContent,
   PopoverTitle,
   PopoverTrigger,
-} from "../../../components/ui/popover";
+} from "@/components/ui/popover";
 import {
   Sheet,
   SheetClose,
   SheetContent,
   SheetTitle,
   SheetTrigger,
-} from "../../../components/ui/sheet";
-import { useCompactViewport } from "../../../components/shared/use-compact-viewport";
+} from "@/components/ui/sheet";
+import { useCompactViewport } from "@/components/shared/use-compact-viewport";
 import { NotificationPanel } from "./notification-panel";
 import { useNotifications } from "./use-notifications";
 

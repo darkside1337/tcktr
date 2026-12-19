@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ProfileDeletedError } from "../../lib/observability/errors";
+import { ProfileDeletedError } from "@/lib/observability/errors";
 
 const mocks = vi.hoisted(() => ({
   redirect: vi.fn(),
@@ -23,46 +23,46 @@ vi.mock("next/navigation", () => ({
   notFound: mocks.notFound,
 }));
 
-vi.mock("../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   getVerifiedClaims: mocks.getVerifiedClaims,
   getVerifiedUser: mocks.getVerifiedUser,
 }));
 
-vi.mock("../../lib/auth/ensure-profile", () => ({
+vi.mock("@/lib/auth/ensure-profile", () => ({
   ensureProfile: mocks.ensureProfile,
 }));
 
-vi.mock("../../features/account/queries", () => ({
+vi.mock("@/features/account/queries", () => ({
   getAccountOverviewForClaims: mocks.getAccountOverviewForClaims,
 }));
 
-vi.mock("../../features/account/components/account-view", () => ({
+vi.mock("@/features/account/components/account-view", () => ({
   AccountView: mocks.AccountView,
 }));
-vi.mock("../../features/account/components/appearance-section", () => ({
+vi.mock("@/features/account/components/appearance-section", () => ({
   AppearanceSectionView: mocks.AppearanceSectionView,
 }));
-vi.mock("../../features/account/components/account-section", () => ({
+vi.mock("@/features/account/components/account-section", () => ({
   AccountSectionView: mocks.AccountSectionView,
 }));
-vi.mock("../../features/account/components/memberships-section", () => ({
+vi.mock("@/features/account/components/memberships-section", () => ({
   MembershipsSection: mocks.MembershipsSection,
 }));
-vi.mock("../../features/account/components/profile-section-live", () => ({
+vi.mock("@/features/account/components/profile-section-live", () => ({
   ProfileSectionLive: mocks.ProfileSectionLive,
 }));
-vi.mock("../../features/account/components/sign-out-button", () => ({
+vi.mock("@/features/account/components/sign-out-button", () => ({
   SignOutButton: mocks.SignOutButton,
 }));
-vi.mock("../../features/account/components/theme-toggle-live", () => ({
+vi.mock("@/features/account/components/theme-toggle-live", () => ({
   ThemeToggle: mocks.ThemeToggle,
 }));
-vi.mock("../../features/account/components/delete-account-form", () => ({
+vi.mock("@/features/account/components/delete-account-form", () => ({
   DeleteAccountForm: mocks.DeleteAccountForm,
 }));
 
-import AccountPage from "../../app/account/page";
-import DeleteAccountPage from "../../app/account/delete/page";
+import AccountPage from "@/app/account/page";
+import DeleteAccountPage from "@/app/account/delete/page";
 
 const USER = {
   id: "98000000-0000-4000-8000-000000000001",

@@ -1,9 +1,9 @@
 import type { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { resolveNextPath } from "../../../features/auth/components/login-view";
-import { createServerSupabaseClient } from "../../../lib/auth/server";
-import { INVITE_RETURN_COOKIE, inviteReturnPath } from "../../../proxy";
+import { resolveNextPath } from "@/features/auth/components/login-view";
+import { createServerSupabaseClient } from "@/lib/auth/server";
+import { INVITE_RETURN_COOKIE, inviteReturnPath } from "@/proxy";
 
 export const dynamic = "force-dynamic";
 

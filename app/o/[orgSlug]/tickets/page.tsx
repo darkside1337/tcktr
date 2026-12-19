@@ -1,39 +1,36 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { PageHeader } from "../../../../components/shared/page-header";
-import { StateSurface } from "../../../../components/shared/state-surface";
-import { buttonVariants } from "../../../../components/ui/button";
-import { getVerifiedClaims } from "../../../../lib/auth/server";
-import type { VerifiedClaims } from "../../../../lib/db/with-user-transaction";
-import {
-  isAdministratorRole,
-  isStaffRole,
-} from "../../../../lib/permissions/roles";
+import { PageHeader } from "@/components/shared/page-header";
+import { StateSurface } from "@/components/shared/state-surface";
+import { buttonVariants } from "@/components/ui/button";
+import { getVerifiedClaims } from "@/lib/auth/server";
+import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
+import { isAdministratorRole, isStaffRole } from "@/lib/permissions/roles";
 import {
   resolveOrganization,
   type ResolvedOrganization,
-} from "../../../../lib/tenant/resolve-organization";
-import { CountsFreshness } from "../../../../features/dashboard/components/counts-freshness";
-import { getTicketCountsRevisionForClaims } from "../../../../features/dashboard/queries";
-import { JoinedNotice } from "../../../../features/tickets/components/joined-notice";
-import { QueueEmpty } from "../../../../features/tickets/components/queue-empty";
-import { QueueLoading } from "../../../../features/tickets/components/queue-loading";
-import { QueuePagination } from "../../../../features/tickets/components/queue-pagination";
-import { QueueRow } from "../../../../features/tickets/components/queue-row";
-import { QueueToolbar } from "../../../../features/tickets/components/queue-toolbar";
-import { RequestEmpty } from "../../../../features/tickets/components/request-empty";
-import { RequestFailure } from "../../../../features/tickets/components/request-failure";
-import { RequestLoading } from "../../../../features/tickets/components/request-loading";
-import { RequestRow } from "../../../../features/tickets/components/request-row";
-import { RequestToolbar } from "../../../../features/tickets/components/request-toolbar";
+} from "@/lib/tenant/resolve-organization";
+import { CountsFreshness } from "@/features/dashboard/components/counts-freshness";
+import { getTicketCountsRevisionForClaims } from "@/features/dashboard/queries";
+import { JoinedNotice } from "@/features/tickets/components/joined-notice";
+import { QueueEmpty } from "@/features/tickets/components/queue-empty";
+import { QueueLoading } from "@/features/tickets/components/queue-loading";
+import { QueuePagination } from "@/features/tickets/components/queue-pagination";
+import { QueueRow } from "@/features/tickets/components/queue-row";
+import { QueueToolbar } from "@/features/tickets/components/queue-toolbar";
+import { RequestEmpty } from "@/features/tickets/components/request-empty";
+import { RequestFailure } from "@/features/tickets/components/request-failure";
+import { RequestLoading } from "@/features/tickets/components/request-loading";
+import { RequestRow } from "@/features/tickets/components/request-row";
+import { RequestToolbar } from "@/features/tickets/components/request-toolbar";
 import {
   countTickets,
   listAssignableStaff,
   listTickets,
   type AssigneeOption,
   type TicketSummary,
-} from "../../../../features/tickets/queries";
+} from "@/features/tickets/queries";
 import {
   buildQueueHref,
   hasActiveFilters,
@@ -42,7 +39,7 @@ import {
   QUEUE_PAGE_SIZE,
   type QueueFilters,
   type RequestFilters,
-} from "../../../../features/tickets/schemas";
+} from "@/features/tickets/schemas";
 
 export const dynamic = "force-dynamic";
 

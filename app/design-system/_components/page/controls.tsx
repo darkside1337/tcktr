@@ -18,9 +18,14 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 
-import { STATUSES, STATUS_LABELS } from "../../_data/content";
-import { ValidationDemo } from "../validation-demo";
-import { CAP, FOCUS_RING, PANEL, Subhead } from "../vocabulary";
+import { STATUSES, STATUS_LABELS } from "@/app/design-system/_data/content";
+import { ValidationDemo } from "@/app/design-system/_components/validation-demo";
+import {
+  CAP,
+  FOCUS_RING,
+  PANEL,
+  Subhead,
+} from "@/app/design-system/_components/vocabulary";
 import {
   Checkbox,
   Field,

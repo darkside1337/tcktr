@@ -8,11 +8,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createIntegrationRun,
   type AuthenticatedTestUser,
-} from "../../../tests/support/integration-run";
+} from "@/tests/support/integration-run";
 import {
   notificationsRealtimeFilter,
   notificationsRealtimeTopic,
-} from "../realtime";
+} from "@/features/notifications/realtime";
 
 // Spike C (Realtime half) for S-09. Local-only evidence for the
 // supabase_realtime publication, two-user delivery through the browser-shaped

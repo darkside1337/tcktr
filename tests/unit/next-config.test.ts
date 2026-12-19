@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { nextConfig } from "../../next.config";
+import { nextConfig } from "@/next.config";
 
 describe("next.config headers", () => {
   it("allows the 3 MB avatar server-action body limit", () => {

@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 import { createElement, type ComponentType, type SVGProps } from "react";
-import type { TicketPriority, TicketStatus } from "../schemas";
+import type { TicketPriority, TicketStatus } from "@/features/tickets/schemas";
 
 // The staff queue's one vocabulary for status and priority: the row renders
 // it and both toolbars build their filter options from it. The customer's

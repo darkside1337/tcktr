@@ -4,15 +4,15 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
-import { canChangeAssignee } from "../../../lib/permissions/matrix";
-import type { StaffRole } from "../../../lib/permissions/roles";
+import { canChangeAssignee } from "@/lib/permissions/matrix";
+import type { StaffRole } from "@/lib/permissions/roles";
 import {
   QUEUE_PRIORITY,
   QUEUE_STATUS,
-} from "../../tickets/components/queue-labels";
-import type { AssigneeOption } from "../../tickets/schemas";
-import type { StaffTicketDetail } from "../../tickets/queries";
-import type { AttachmentSummary } from "../../attachments/schemas";
+} from "@/features/tickets/components/queue-labels";
+import type { AssigneeOption } from "@/features/tickets/schemas";
+import type { StaffTicketDetail } from "@/features/tickets/queries";
+import type { AttachmentSummary } from "@/features/attachments/schemas";
 import { AssigneeControlLive } from "./assignee-control-live";
 import { PriorityControlLive } from "./priority-control-live";
 import { RailCloseTicketAction } from "./status-action-live";

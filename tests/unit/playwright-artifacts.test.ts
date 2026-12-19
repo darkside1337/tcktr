@@ -6,7 +6,7 @@ import {
   e2eInvocationId,
   e2eOutputDir,
   e2eProdOutputDir,
-} from "../support/run-dir";
+} from "@/tests/support/run-dir";
 
 const originalRunDir = process.env[E2E_RUN_DIR_ENV];
 

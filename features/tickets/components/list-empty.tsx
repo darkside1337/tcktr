@@ -5,7 +5,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "../../../components/ui/empty";
+} from "@/components/ui/empty";
 
 type ListEmptyProps = {
   icon: React.ReactNode;

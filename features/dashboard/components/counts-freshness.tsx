@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { checkTicketCountsRevisionAction } from "../actions";
-import { isCountsRevisionStale } from "../domain";
+import { checkTicketCountsRevisionAction } from "@/features/dashboard/actions";
+import { isCountsRevisionStale } from "@/features/dashboard/domain";
 import {
   canProbeCounts,
   isCountsNoticeStale,

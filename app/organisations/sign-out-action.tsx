@@ -1,8 +1,8 @@
 "use client";
 
-import { Button } from "../../components/ui/button";
-import { QuietAction } from "../../components/shared/quiet-action";
-import { useSignOut } from "../../lib/auth/use-sign-out";
+import { Button } from "@/components/ui/button";
+import { QuietAction } from "@/components/shared/quiet-action";
+import { useSignOut } from "@/lib/auth/use-sign-out";
 
 type SignOutActionProps = {
   label?: string;

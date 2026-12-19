@@ -3,7 +3,7 @@ import {
   ACCOUNT_DELETED_LOGIN_REASON,
   DELETED_DISPLAY_NAME,
   matchesDeletionConfirmation,
-} from "../domain";
+} from "@/features/account/domain";
 
 describe("account constants", () => {
   it("owns the anonymised display name and login reason", () => {

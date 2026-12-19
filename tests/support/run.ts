@@ -9,15 +9,12 @@ import {
 } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import pg from "pg";
-import { assertLocalValue } from "../../lib/db/local-url";
-import type {
-  TicketPriority,
-  TicketStatus,
-} from "../../features/tickets/schemas";
+import { assertLocalValue } from "@/lib/db/local-url";
+import type { TicketPriority, TicketStatus } from "@/features/tickets/schemas";
 import {
   generateInvitationToken,
   hashInvitationToken,
-} from "../../features/invitations/domain/token";
+} from "@/features/invitations/domain/token";
 import {
   deleteRunAttachmentObjects,
   deleteRunAvatarObjects,

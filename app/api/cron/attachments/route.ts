@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { runAttachmentCleanup } from "../../../../features/attachments/maintenance";
+import { runAttachmentCleanup } from "@/features/attachments/maintenance";
 
 export const dynamic = "force-dynamic";
 // The cleanup job enforces its own 50 s budget; leave headroom for the response.

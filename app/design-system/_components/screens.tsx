@@ -45,7 +45,7 @@ import {
   type Message as MessageData,
   type Person,
   type Ticket,
-} from "../_data/content";
+} from "@/app/design-system/_data/content";
 import {
   BODY,
   CAP,

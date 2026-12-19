@@ -4,7 +4,7 @@ import {
   NotFoundError,
   UnauthenticatedError,
   ValidationError,
-} from "../../../lib/observability/errors";
+} from "@/lib/observability/errors";
 
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
@@ -19,11 +19,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
-vi.mock("../../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   requireUser: mocks.requireUser,
   signOutCurrentSession: mocks.signOutCurrentSession,
 }));
-vi.mock("../mutations", () => ({
+vi.mock("@/features/account/mutations", () => ({
   updateOwnProfile: mocks.updateOwnProfile,
   uploadOwnAvatar: mocks.uploadOwnAvatar,
   removeOwnAvatar: mocks.removeOwnAvatar,
@@ -35,8 +35,8 @@ import {
   removeAvatarAction,
   updateProfileAction,
   uploadAvatarAction,
-} from "../actions";
-import { AccountDeletionIncompleteError } from "../domain";
+} from "@/features/account/actions";
+import { AccountDeletionIncompleteError } from "@/features/account/domain";
 const user = {
   id: "98000000-0000-4000-8000-000000000001",
   email: "tom.okafor@northwind.co",

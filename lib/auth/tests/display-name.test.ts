@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { displayNameForUser, type ProfileUser } from "../ensure-profile";
+import {
+  displayNameForUser,
+  type ProfileUser,
+} from "@/lib/auth/ensure-profile";
 
 function user(overrides: Partial<ProfileUser>): ProfileUser {
   return {

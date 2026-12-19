@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { buttonVariants } from "../../../components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 
 // A closed request keeps its conversation readable and replaces the composer
 // with this pinned full-width panel. Reopening is staff-only on P-10; the

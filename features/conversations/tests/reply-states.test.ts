@@ -1,44 +1,44 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { InlineNotice } from "../../../components/shared/inline-notice";
-import { Button, buttonVariants } from "../../../components/ui/button";
-import { formatRelativeTime } from "../../../lib/time/relative-time";
-import type { ThreadMessage } from "../queries";
-import { AttachmentHiddenInputs } from "../../attachments/components/attachment-hidden-inputs";
-import type { AttachmentFileState } from "../../attachments/components/attachment-state";
-import type { AttachmentSummary } from "../../attachments/schemas";
+import { InlineNotice } from "@/components/shared/inline-notice";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { formatRelativeTime } from "@/lib/time/relative-time";
+import type { ThreadMessage } from "@/features/conversations/queries";
+import { AttachmentHiddenInputs } from "@/features/attachments/components/attachment-hidden-inputs";
+import type { AttachmentFileState } from "@/features/attachments/components/attachment-state";
+import type { AttachmentSummary } from "@/features/attachments/schemas";
 import {
   QUEUE_PRIORITY,
   QUEUE_STATUS,
-} from "../../tickets/components/queue-labels";
-import { nextStatusesForStaff } from "../../tickets/domain/transitions";
-import type { StaffTicketDetail } from "../../tickets/queries";
+} from "@/features/tickets/components/queue-labels";
+import { nextStatusesForStaff } from "@/features/tickets/domain/transitions";
+import type { StaffTicketDetail } from "@/features/tickets/queries";
 import {
   ASSIGNEE_UNASSIGNED,
   TICKET_PRIORITIES,
   TICKET_STATUSES,
   type TicketStatus,
-} from "../../tickets/schemas";
-import { BackToRequests } from "../../tickets/components/back-to-requests";
-import { RequestClosedNotice } from "../../tickets/components/request-closed-notice";
-import { RequestStatusBadge } from "../../tickets/components/request-status-badge";
-import { ResolvedWarning } from "../../tickets/components/resolved-warning";
-import { TicketHead } from "../../tickets/components/ticket-head";
-import { AssigneeControl } from "../components/assignee-control";
-import { BackToQueue } from "../components/back-to-queue";
-import { MessageEntry } from "../components/message-entry";
-import { PriorityControl } from "../components/priority-control";
-import { ReplyComposer } from "../components/reply-composer";
-import { ReplyComposerExpired } from "../components/reply-composer-saved";
-import { StaffClosedNotice } from "../components/staff-closed-notice";
-import { StaffTicketFailure } from "../components/staff-ticket-failure";
-import { StaffTicketHead } from "../components/staff-ticket-head";
-import { StatusControl } from "../components/status-control";
+} from "@/features/tickets/schemas";
+import { BackToRequests } from "@/features/tickets/components/back-to-requests";
+import { RequestClosedNotice } from "@/features/tickets/components/request-closed-notice";
+import { RequestStatusBadge } from "@/features/tickets/components/request-status-badge";
+import { ResolvedWarning } from "@/features/tickets/components/resolved-warning";
+import { TicketHead } from "@/features/tickets/components/ticket-head";
+import { AssigneeControl } from "@/features/conversations/components/assignee-control";
+import { BackToQueue } from "@/features/conversations/components/back-to-queue";
+import { MessageEntry } from "@/features/conversations/components/message-entry";
+import { PriorityControl } from "@/features/conversations/components/priority-control";
+import { ReplyComposer } from "@/features/conversations/components/reply-composer";
+import { ReplyComposerExpired } from "@/features/conversations/components/reply-composer-saved";
+import { StaffClosedNotice } from "@/features/conversations/components/staff-closed-notice";
+import { StaffTicketFailure } from "@/features/conversations/components/staff-ticket-failure";
+import { StaffTicketHead } from "@/features/conversations/components/staff-ticket-head";
+import { StatusControl } from "@/features/conversations/components/status-control";
 import {
   TicketDetailsBody,
   TicketSummary,
-} from "../components/ticket-details-body";
+} from "@/features/conversations/components/ticket-details-body";
 
 const ADMIN_ID = "44444444-4444-4444-8444-444444444444";
 

@@ -14,9 +14,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import { SECTION_META, type SectionId } from "../../_data/sections";
-import { CopyButton } from "../copy-button";
-import { BODY, CAP, FOCUS_RING, H, PANEL } from "../vocabulary";
+import {
+  SECTION_META,
+  type SectionId,
+} from "@/app/design-system/_data/sections";
+import { CopyButton } from "@/app/design-system/_components/copy-button";
+import {
+  BODY,
+  CAP,
+  FOCUS_RING,
+  H,
+  PANEL,
+} from "@/app/design-system/_components/vocabulary";
 
 export function Code({ children }: { children: ReactNode }) {
   return (

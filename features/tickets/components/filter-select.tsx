@@ -10,7 +10,7 @@ import {
   type RequestFilters,
   type TicketPriority,
   type TicketStatus,
-} from "../schemas";
+} from "@/features/tickets/schemas";
 
 export type FilterChoice = { value: string; label: string };
 

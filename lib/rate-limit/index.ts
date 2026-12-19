@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import type { DbTransaction } from "../db/with-user-transaction";
-import { RateLimitError } from "../observability/errors";
+import type { DbTransaction } from "@/lib/db/with-user-transaction";
+import { RateLimitError } from "@/lib/observability/errors";
 
 // Persistent per-user limiter. The caller is resolved inside the SQL definer,
 // so there is no user-id argument and no caller can name another user's bucket.

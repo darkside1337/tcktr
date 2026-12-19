@@ -7,7 +7,7 @@ import {
   RateLimitError,
   UnauthenticatedError,
   ValidationError,
-} from "../../../lib/observability/errors";
+} from "@/lib/observability/errors";
 
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
@@ -22,13 +22,13 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
-vi.mock("../../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   requireUser: mocks.requireUser,
 }));
-vi.mock("../../../lib/auth/ensure-profile", () => ({
+vi.mock("@/lib/auth/ensure-profile", () => ({
   ensureProfile: mocks.ensureProfile,
 }));
-vi.mock("../mutations", () => ({
+vi.mock("@/features/invitations/mutations", () => ({
   createInvitation: mocks.createInvitation,
   regenerateInvitation: mocks.regenerateInvitation,
   acceptInvitation: mocks.acceptInvitation,
@@ -40,7 +40,7 @@ import {
   createInvitationAction,
   regenerateInvitationAction,
   revokeInvitationAction,
-} from "../actions";
+} from "@/features/invitations/actions";
 
 const user = {
   id: "98000000-0000-4000-8000-000000000001",

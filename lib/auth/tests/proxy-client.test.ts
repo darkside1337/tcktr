@@ -9,7 +9,7 @@ vi.mock("@supabase/ssr", () => ({
   createServerClient: mocks.createServerClient,
 }));
 
-import { proxy } from "../../../proxy";
+import { proxy } from "@/proxy";
 
 const env = {
   url: process.env.NEXT_PUBLIC_SUPABASE_URL,

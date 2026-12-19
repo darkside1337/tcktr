@@ -5,12 +5,12 @@ import {
   hasAuditLogFilters,
   parseAuditLogSearchParams,
   type AuditLogFilters,
-} from "../schemas";
+} from "@/features/audit/schemas";
 import type {
   OrganizationAuditLogActor,
   OrganizationAuditLogEntry,
-} from "../domain";
-import { QueuePagination } from "../../tickets/components/queue-pagination";
+} from "@/features/audit/domain";
+import { QueuePagination } from "@/features/tickets/components/queue-pagination";
 import { AuditLogTable } from "./audit-log-table";
 import { AuditLogEmpty, AuditLogFilteredEmpty } from "./audit-log-states";
 

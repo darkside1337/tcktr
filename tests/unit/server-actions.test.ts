@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   readServerActionManifest,
   resolveServerActionIds,
-} from "../support/server-actions";
+} from "@/tests/support/server-actions";
 
 function tempManifestDir() {
   return mkdtempSync(join(tmpdir(), "server-actions-"));

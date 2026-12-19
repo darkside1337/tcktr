@@ -1,8 +1,8 @@
 import "server-only";
 
 import { sql } from "drizzle-orm";
-import { getVerifiedClaims } from "../../lib/auth/server";
-import { withUserTransaction } from "../../lib/db/with-user-transaction";
+import { getVerifiedClaims } from "@/lib/auth/server";
+import { withUserTransaction } from "@/lib/db/with-user-transaction";
 import { notificationHref, notificationTitle } from "./domain";
 import type { ListNotificationsInput } from "./schemas";
 

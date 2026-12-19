@@ -6,12 +6,12 @@ import {
   canManageMembers,
   isMemberStatusTransitionAllowed,
   type MemberStatusAction,
-} from "../domain";
-import type { MembershipFacts } from "../../../lib/permissions/matrix";
+} from "@/features/members/domain";
+import type { MembershipFacts } from "@/lib/permissions/matrix";
 import type {
   MembershipStatus,
   OrganizationRole,
-} from "../../../lib/permissions/roles";
+} from "@/lib/permissions/roles";
 
 const ACTIVE_OWNER: MembershipFacts = { role: "owner", status: "active" };
 const ACTIVE_ADMIN: MembershipFacts = { role: "admin", status: "active" };

@@ -1,4 +1,4 @@
-import { StateSurface } from "../../../components/shared/state-surface";
+import { StateSurface } from "@/components/shared/state-surface";
 
 // A failed snapshot names the failure and promises the data is intact. The
 // retry is a plain anchor so it can never depend on the failed client tree.

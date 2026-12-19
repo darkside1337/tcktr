@@ -2,7 +2,7 @@ import { z } from "zod";
 import { INVITATION_ROLES } from "./domain/invitation";
 
 export type { InvitationRole } from "./domain/invitation";
-import { organizationIdSchema } from "../organizations/schemas";
+import { organizationIdSchema } from "@/features/organizations/schemas";
 
 // Browser-safe: no server-only, database or Node imports. The P-14 form, the
 // P-06 acceptance action and the Server Actions share these schemas. The

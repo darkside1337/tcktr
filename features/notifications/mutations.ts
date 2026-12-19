@@ -1,11 +1,11 @@
 import "server-only";
 
 import { sql } from "drizzle-orm";
-import { getVerifiedClaims } from "../../lib/auth/server";
+import { getVerifiedClaims } from "@/lib/auth/server";
 import {
   withUserTransaction,
   type DbTransaction,
-} from "../../lib/db/with-user-transaction";
+} from "@/lib/db/with-user-transaction";
 import type { NotificationKind } from "./domain";
 
 export type FanOutTicketNotificationsInput = {

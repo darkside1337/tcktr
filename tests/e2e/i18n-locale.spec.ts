@@ -1,4 +1,4 @@
-import { expect, test } from "../support/run";
+import { expect, test } from "@/tests/support/run";
 
 test.describe("Phase 0 i18n locale resolution", () => {
   test("default login page keeps English locale attributes", async ({

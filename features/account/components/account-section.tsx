@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { SettingsSection } from "../../../components/shared/settings-section";
+import { SettingsSection } from "@/components/shared/settings-section";
 import { AccountDeletionOwnerBlock } from "./owner-block";
 
 export function AccountSectionView({

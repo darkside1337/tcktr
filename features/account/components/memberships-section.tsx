@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { SettingsSection } from "../../../components/shared/settings-section";
-import { buttonVariants } from "../../../components/ui/button";
-import { ROLE_LABELS } from "../../../lib/permissions/roles";
-import type { AccountMembership } from "../queries";
+import { SettingsSection } from "@/components/shared/settings-section";
+import { buttonVariants } from "@/components/ui/button";
+import { ROLE_LABELS } from "@/lib/permissions/roles";
+import type { AccountMembership } from "@/features/account/queries";
 
 export function MembershipRow({
   membership,

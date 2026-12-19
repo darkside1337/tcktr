@@ -5,7 +5,7 @@ import {
   formatCountsUpdatedAt,
   isCountsRevisionStale,
   type DashboardRevisionInput,
-} from "../domain";
+} from "@/features/dashboard/domain";
 
 function revisionInput(
   overrides: Partial<DashboardRevisionInput> = {},

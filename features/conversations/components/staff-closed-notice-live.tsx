@@ -1,8 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Button } from "../../../components/ui/button";
-import { ClearTicketDrafts } from "../../../lib/drafts/clear-ticket-drafts";
+import { Button } from "@/components/ui/button";
+import { ClearTicketDrafts } from "@/lib/drafts/clear-ticket-drafts";
 import { StaffClosedNotice } from "./staff-closed-notice";
 import { MutationNotice } from "./ticket-mutation-notice";
 import { useTicketStatusAction } from "./use-ticket-status-action";

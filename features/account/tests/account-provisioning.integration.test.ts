@@ -1,15 +1,12 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
-import {
-  ensureProfile,
-  type ProfileUser,
-} from "../../../lib/auth/ensure-profile";
-import { ProfileDeletedError } from "../../../lib/observability/errors";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { requiredEnv } from "../../../tests/support/env";
-import { getAccountOverviewForClaims } from "../queries";
-import { claimsFor } from "../../../tests/support/attachments";
+import { getPool } from "@/lib/db/client";
+import { ensureProfile, type ProfileUser } from "@/lib/auth/ensure-profile";
+import { ProfileDeletedError } from "@/lib/observability/errors";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import { requiredEnv } from "@/tests/support/env";
+import { getAccountOverviewForClaims } from "@/features/account/queries";
+import { claimsFor } from "@/tests/support/attachments";
 
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 const run = createIntegrationRun("account-provisioning");

@@ -12,7 +12,7 @@ import {
   cleanStaleRunDirs,
   findStaleRunDirs,
   STALE_RUN_DIR_MS,
-} from "../support/clean-run-dirs";
+} from "@/tests/support/clean-run-dirs";
 
 const NOW = 1_800_000_000_000;
 const roots: string[] = [];

@@ -6,13 +6,13 @@ import {
   deleteStoredObject,
   inspectStoredObject,
   mintDownloadUrl,
-} from "../index";
-import { insertPendingAttachment } from "../../../tests/support/attachments";
+} from "@/lib/storage/index";
+import { insertPendingAttachment } from "@/tests/support/attachments";
 import {
   createIntegrationAdminClient,
   createIntegrationRun,
-} from "../../../tests/support/integration-run";
-import { requiredEnv } from "../../../tests/support/env";
+} from "@/tests/support/integration-run";
+import { requiredEnv } from "@/tests/support/env";
 
 const supabaseUrl = requiredEnv("NEXT_PUBLIC_SUPABASE_URL").replace(/\/+$/, "");
 const publishableKey = requiredEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");

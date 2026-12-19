@@ -9,7 +9,7 @@ import {
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-} from "../../../components/ui/sheet";
+} from "@/components/ui/sheet";
 import {
   buildQueueHref,
   hasActiveFilters,
@@ -18,8 +18,8 @@ import {
   type QueueFilters,
   type TicketPriority,
   type TicketStatus,
-} from "../schemas";
-import type { AssigneeOption } from "../queries";
+} from "@/features/tickets/schemas";
+import type { AssigneeOption } from "@/features/tickets/queries";
 import {
   ClearFiltersLink,
   FilterOption,

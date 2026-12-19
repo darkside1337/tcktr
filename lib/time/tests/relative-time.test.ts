@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatRelativeTime } from "../relative-time";
+import { formatRelativeTime } from "@/lib/time/relative-time";
 
 const NOW = new Date("2026-12-13T12:00:00.000Z");
 

@@ -4,8 +4,8 @@ import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import type { User } from "@supabase/supabase-js";
 import { getSupabasePublishableKey, getSupabaseUrl } from "./env";
-import { UnauthenticatedError } from "../observability/errors";
-import type { VerifiedClaims } from "../db/with-user-transaction";
+import { UnauthenticatedError } from "@/lib/observability/errors";
+import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 
 export type ServerCookieStore = Awaited<ReturnType<typeof cookies>>;
 

@@ -1,5 +1,5 @@
-import { InlineNotice } from "../../../components/shared/inline-notice";
-import { buttonVariants } from "../../../components/ui/button";
+import { InlineNotice } from "@/components/shared/inline-notice";
+import { buttonVariants } from "@/components/ui/button";
 import { MEMBER_CHANGED_CONFLICT } from "./member-action-copy";
 
 export type MemberNotice =

@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { cn } from "cn";
-import { AttachmentRow } from "../../attachments/components/attachment-row";
-import type { AttachmentSummary } from "../../attachments/schemas";
+import { AttachmentRow } from "@/features/attachments/components/attachment-row";
+import type { AttachmentSummary } from "@/features/attachments/schemas";
 import {
   QUEUE_PRIORITY,
   QUEUE_STATUS,
-} from "../../tickets/components/queue-labels";
-import type { StaffTicketDetail } from "../../tickets/queries";
+} from "@/features/tickets/components/queue-labels";
+import type { StaffTicketDetail } from "@/features/tickets/queries";
 
 export const CAPTION =
   "text-[13px] leading-5 font-medium text-muted-foreground";

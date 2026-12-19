@@ -1,10 +1,10 @@
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { getPool } from "../client";
-import { withUserTransaction } from "../with-user-transaction";
-import { claimsFor } from "../../../tests/support/attachments";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import { getPool } from "@/lib/db/client";
+import { withUserTransaction } from "@/lib/db/with-user-transaction";
+import { claimsFor } from "@/tests/support/attachments";
 
 // Ponytail audit finding 1: the active owner row must not be movable, even by
 // an admin whose RLS predicate covers every membership in the organisation.

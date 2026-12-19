@@ -2,10 +2,13 @@ import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { getPool } from "../../../lib/db/client";
-import { withUserTransaction } from "../../../lib/db/with-user-transaction";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { notificationCursorSchema, notificationIdSchema } from "../schemas";
+import { getPool } from "@/lib/db/client";
+import { withUserTransaction } from "@/lib/db/with-user-transaction";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import {
+  notificationCursorSchema,
+  notificationIdSchema,
+} from "@/features/notifications/schemas";
 
 // Ponytail audit finding 3: fan-out mints md5(...)::uuid, but the browser-safe
 // schemas require an RFC 9562 version/variant, so most real rows fail to parse.
@@ -24,13 +27,13 @@ const mocks = vi.hoisted(() => ({
   revalidatePath: vi.fn(),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-vi.mock("../../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   requireUser: mocks.requireUser,
   getVerifiedClaims: mocks.getVerifiedClaims,
 }));
 
-import { markNotificationReadAction } from "../actions";
-import { claimsFor } from "../../../tests/support/attachments";
+import { markNotificationReadAction } from "@/features/notifications/actions";
+import { claimsFor } from "@/tests/support/attachments";
 
 const run = createIntegrationRun("notification-id-format");
 

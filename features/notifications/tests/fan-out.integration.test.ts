@@ -3,20 +3,20 @@ import { SQL, sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
+import { getPool } from "@/lib/db/client";
 import {
   withUserTransaction,
   type DbTransaction,
-} from "../../../lib/db/with-user-transaction";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
+} from "@/lib/db/with-user-transaction";
+import { createIntegrationRun } from "@/tests/support/integration-run";
 import {
   assignTicket,
   assignTicketInTransaction,
   updateTicket,
-} from "../../tickets/mutations";
-import { createReply } from "../../conversations/mutations";
-import type { ReplyInput } from "../../conversations/schemas";
-import { claimsFor } from "../../../tests/support/attachments";
+} from "@/features/tickets/mutations";
+import { createReply } from "@/features/conversations/mutations";
+import type { ReplyInput } from "@/features/conversations/schemas";
+import { claimsFor } from "@/tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 

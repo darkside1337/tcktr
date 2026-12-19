@@ -1,30 +1,27 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { PageHeader } from "../../../../components/shared/page-header";
-import { RoleDenied } from "../../../../components/shared/role-denied";
-import { StateSurface } from "../../../../components/shared/state-surface";
-import { buttonVariants } from "../../../../components/ui/button";
+import { PageHeader } from "@/components/shared/page-header";
+import { RoleDenied } from "@/components/shared/role-denied";
+import { StateSurface } from "@/components/shared/state-surface";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Empty,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
-} from "../../../../components/ui/empty";
-import { InvitationCreateRegion } from "../../../../features/invitations/components/invitation-create-region";
-import { InvitationRow } from "../../../../features/invitations/components/invitation-row";
-import { InvitationsPanel } from "../../../../features/invitations/components/invitations-panel";
-import { InvitationsLoading } from "../../../../features/invitations/components/invitations-loading";
+} from "@/components/ui/empty";
+import { InvitationCreateRegion } from "@/features/invitations/components/invitation-create-region";
+import { InvitationRow } from "@/features/invitations/components/invitation-row";
+import { InvitationsPanel } from "@/features/invitations/components/invitations-panel";
+import { InvitationsLoading } from "@/features/invitations/components/invitations-loading";
 import {
   countInvitationsForClaims,
   listInvitationsForClaims,
-} from "../../../../features/invitations/queries";
-import type { VerifiedClaims } from "../../../../lib/db/with-user-transaction";
-import {
-  isAdministratorRole,
-  isStaffRole,
-} from "../../../../lib/permissions/roles";
-import { requireOrganizationPage } from "../require-organization-page";
+} from "@/features/invitations/queries";
+import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
+import { isAdministratorRole, isStaffRole } from "@/lib/permissions/roles";
+import { requireOrganizationPage } from "@/app/o/[orgSlug]/require-organization-page";
 
 export const dynamic = "force-dynamic";
 

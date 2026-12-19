@@ -14,7 +14,7 @@ import {
   type TokenKey,
   type TokenMap,
   type TokenMode,
-} from "../_data/contrast";
+} from "@/app/design-system/_data/contrast";
 import { CAP, FOCUS_RING, PANEL } from "./vocabulary";
 
 const MODES: { value: TokenMode; label: string }[] = [

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ATTACHMENT_MAX_FILES_PER_MESSAGE } from "../attachments/schemas";
+import { ATTACHMENT_MAX_FILES_PER_MESSAGE } from "@/features/attachments/schemas";
 
 // Browser-safe: no server-only, database or Node imports. The queue page and
 // its tests share these parsers, and the URL is the only place filter state

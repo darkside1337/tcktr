@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireUser } from "../../lib/auth/server";
-import type { VerifiedClaims } from "../../lib/db/with-user-transaction";
+import { requireUser } from "@/lib/auth/server";
+import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import {
   ConflictError,
   ForbiddenError,
@@ -13,12 +13,12 @@ import {
   UnauthenticatedError,
   ValidationError,
   VersionConflictError,
-} from "../../lib/observability/errors";
-import { formatRetryAfterMinutes } from "../../lib/rate-limit";
+} from "@/lib/observability/errors";
+import { formatRetryAfterMinutes } from "@/lib/rate-limit";
 import {
   resolveOrganizationForClaims,
   type ResolvedOrganization,
-} from "../../lib/tenant/resolve-organization";
+} from "@/lib/tenant/resolve-organization";
 import { assignTicket, createTicket, updateTicket } from "./mutations";
 import {
   assignmentInputSchema,

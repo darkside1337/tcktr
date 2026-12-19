@@ -1,4 +1,4 @@
-import type { AttachmentRejectionReason } from "../../../lib/observability/errors";
+import type { AttachmentRejectionReason } from "@/lib/observability/errors";
 import {
   ATTACHMENT_CONTENT_TYPES,
   ATTACHMENT_FILENAME_MAX,
@@ -9,7 +9,7 @@ import {
   isExistingAttachmentIdsTooMany,
   type AttachmentContentType,
   type AttachmentUploadIntentInput,
-} from "../schemas";
+} from "@/features/attachments/schemas";
 
 export function isAttachmentContentType(
   value: string,

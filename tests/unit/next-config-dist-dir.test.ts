@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 async function loadConfig() {
-  const mod = await import("../../next.config");
+  const mod = await import("@/next.config");
   return mod.nextConfig;
 }
 

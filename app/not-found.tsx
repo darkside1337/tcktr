@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import Link from "next/link";
 import { headers } from "next/headers";
-import { AuthShell } from "../components/shared/auth-shell";
-import { StateSurface } from "../components/shared/state-surface";
-import { buttonVariants } from "../components/ui/button";
-import { getVerifiedClaims } from "../lib/auth/server";
-import { resolveOrganizationForClaims } from "../lib/tenant/resolve-organization";
+import { AuthShell } from "@/components/shared/auth-shell";
+import { StateSurface } from "@/components/shared/state-surface";
+import { buttonVariants } from "@/components/ui/button";
+import { getVerifiedClaims } from "@/lib/auth/server";
+import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
 import { SignOutAction } from "./organisations/sign-out-action";
 import { P21Title } from "./p21-title";
 

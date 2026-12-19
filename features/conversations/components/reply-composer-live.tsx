@@ -8,8 +8,8 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { InlineNotice } from "../../../components/shared/inline-notice";
-import { buttonVariants } from "../../../components/ui/button";
+import { InlineNotice } from "@/components/shared/inline-notice";
+import { buttonVariants } from "@/components/ui/button";
 import {
   clearDraft,
   clearPendingSend,
@@ -18,15 +18,21 @@ import {
   readPendingSend,
   writeDraft,
   writePendingSend,
-} from "../../../lib/drafts/session-drafts";
-import { AttachmentHiddenInputs } from "../../attachments/components/attachment-hidden-inputs";
-import { AttachmentSessionNotice } from "../../attachments/components/attachment-session-notice";
+} from "@/lib/drafts/session-drafts";
+import { AttachmentHiddenInputs } from "@/features/attachments/components/attachment-hidden-inputs";
+import { AttachmentSessionNotice } from "@/features/attachments/components/attachment-session-notice";
 import {
   useAttachmentUploads,
   type AttachmentUploads,
-} from "../../attachments/components/use-attachment-uploads";
-import { replyAction, type ReplyActionState } from "../actions";
-import { REPLY_BODY_MAX, type ReplyVisibility } from "../schemas";
+} from "@/features/attachments/components/use-attachment-uploads";
+import {
+  replyAction,
+  type ReplyActionState,
+} from "@/features/conversations/actions";
+import {
+  REPLY_BODY_MAX,
+  type ReplyVisibility,
+} from "@/features/conversations/schemas";
 import { submitsOnEnter } from "./enter-to-send";
 import { ReplyComposer } from "./reply-composer";
 import { ReplyComposerExpired } from "./reply-composer-saved";

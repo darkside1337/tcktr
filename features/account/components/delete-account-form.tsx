@@ -1,7 +1,10 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { deleteAccountAction, type DeleteAccountActionState } from "../actions";
+import {
+  deleteAccountAction,
+  type DeleteAccountActionState,
+} from "@/features/account/actions";
 import { DeleteAccountView } from "./delete-account-view";
 
 const INITIAL_STATE: DeleteAccountActionState = { status: "idle" };

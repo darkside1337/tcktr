@@ -1,4 +1,4 @@
-import { isCountsRevisionStale } from "../domain";
+import { isCountsRevisionStale } from "@/features/dashboard/domain";
 
 export type CountsStaleAt = { revision: string; updatedAt: string };
 

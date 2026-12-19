@@ -3,11 +3,11 @@ import { sql } from "drizzle-orm";
 import {
   withUserTransaction,
   type VerifiedClaims,
-} from "../../lib/db/with-user-transaction";
+} from "@/lib/db/with-user-transaction";
 import type {
   MembershipStatus,
   OrganizationRole,
-} from "../../lib/permissions/roles";
+} from "@/lib/permissions/roles";
 
 export type AccountMembership = {
   organizationId: string;

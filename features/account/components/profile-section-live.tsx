@@ -9,7 +9,7 @@ import {
   uploadAvatarAction,
   type AvatarActionState,
   type UpdateProfileActionState,
-} from "../actions";
+} from "@/features/account/actions";
 import { ProfileSectionView } from "./profile-section";
 
 const INITIAL_PROFILE_STATE: UpdateProfileActionState = { status: "idle" };

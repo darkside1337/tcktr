@@ -49,7 +49,7 @@ import {
   type EmptyStateId,
   type Message,
   type Ticket,
-} from "../../_data/content";
+} from "@/app/design-system/_data/content";
 import {
   BODY,
   CAP,
@@ -59,7 +59,7 @@ import {
   PriorityIndicator,
   StatusBadge,
   Subhead,
-} from "../vocabulary";
+} from "@/app/design-system/_components/vocabulary";
 import { Initials, Section } from "./shared";
 
 const STAFF = people.filter((person) => person.role !== "customer");

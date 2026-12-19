@@ -4,7 +4,7 @@ import {
   copyCacheHeaders,
   PRIVATE_NO_STORE_HEADERS,
   shouldRefreshSession,
-} from "../proxy-helpers";
+} from "@/lib/auth/proxy-helpers";
 
 describe("proxy cache headers", () => {
   it("emits the documented private/no-store headers", () => {

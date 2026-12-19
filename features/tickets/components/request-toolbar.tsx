@@ -7,7 +7,7 @@ import {
   TICKET_STATUSES,
   type RequestFilters,
   type TicketStatus,
-} from "../schemas";
+} from "@/features/tickets/schemas";
 import {
   FilterSelect,
   readRequestFilterForm,

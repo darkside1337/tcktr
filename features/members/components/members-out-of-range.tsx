@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { buttonVariants } from "../../../components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Empty,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
-} from "../../../components/ui/empty";
+} from "@/components/ui/empty";
 
 type MembersOutOfRangeProps = {
   lastPage: number;

@@ -3,7 +3,7 @@ import {
   TICKET_STATUSES,
   type TicketPriority,
   type TicketStatus,
-} from "../tickets/schemas";
+} from "@/features/tickets/schemas";
 
 export const DASHBOARD_PREVIEW_LIMIT = 6;
 

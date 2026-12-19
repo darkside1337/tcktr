@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "../../../components/ui/button";
+import { Button } from "@/components/ui/button";
 import type { MemberActionTarget } from "./member-action-copy";
 import { useMembersPanel } from "./members-panel";
 

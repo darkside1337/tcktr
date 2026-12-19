@@ -8,16 +8,16 @@ import {
   PNG_BYTES,
   setClaims,
   sqlState,
-} from "../../../tests/support/attachments";
+} from "@/tests/support/attachments";
 import {
   createIntegrationAdminClient,
   createIntegrationRun,
-} from "../../../tests/support/integration-run";
-import { getPool } from "../client";
+} from "@/tests/support/integration-run";
+import { getPool } from "@/lib/db/client";
 import {
   type DbTransaction,
   withUserTransaction,
-} from "../with-user-transaction";
+} from "@/lib/db/with-user-transaction";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 

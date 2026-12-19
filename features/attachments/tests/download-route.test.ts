@@ -5,17 +5,17 @@ const mocks = vi.hoisted(() => ({
   getAttachmentDownload: vi.fn(),
 }));
 
-vi.mock("../../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   getVerifiedClaims: mocks.getVerifiedClaims,
 }));
-vi.mock("../queries", () => ({
+vi.mock("@/features/attachments/queries", () => ({
   getAttachmentDownload: mocks.getAttachmentDownload,
 }));
 
 import {
   GET,
   dynamic,
-} from "../../../app/api/attachments/[attachmentId]/download/route";
+} from "@/app/api/attachments/[attachmentId]/download/route";
 
 const ATTACHMENT_ID = "d9000000-0000-4000-8000-000000000001";
 const claims = { sub: "u1", claims: { sub: "u1", role: "authenticated" } };

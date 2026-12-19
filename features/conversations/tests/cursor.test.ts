@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { decodeMessageCursor, encodeMessageCursor } from "../cursor";
-import { messageCursorSchema } from "../schemas";
+import {
+  decodeMessageCursor,
+  encodeMessageCursor,
+} from "@/features/conversations/cursor";
+import { messageCursorSchema } from "@/features/conversations/schemas";
 
 const CURSOR = {
   createdAt: "2026-12-17T10:00:00.123456Z",

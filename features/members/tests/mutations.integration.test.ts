@@ -1,19 +1,22 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
+import { getPool } from "@/lib/db/client";
 import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
   UnauthenticatedError,
   ValidationError,
-} from "../../../lib/observability/errors";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { requiredEnv } from "../../../tests/support/env";
-import { listMembersForClaims } from "../queries";
-import { updateMemberRole, updateMemberStatus } from "../mutations";
-import { parseMemberListSearchParams } from "../schemas";
-import { claimsFor } from "../../../tests/support/attachments";
+} from "@/lib/observability/errors";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import { requiredEnv } from "@/tests/support/env";
+import { listMembersForClaims } from "@/features/members/queries";
+import {
+  updateMemberRole,
+  updateMemberStatus,
+} from "@/features/members/mutations";
+import { parseMemberListSearchParams } from "@/features/members/schemas";
+import { claimsFor } from "@/tests/support/attachments";
 
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 const run = createIntegrationRun("member-mutations");

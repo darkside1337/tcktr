@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
-import { isStaffRole } from "../../../../lib/permissions/roles";
+import { isStaffRole } from "@/lib/permissions/roles";
 import {
   canonicalOrganizationHref,
   requireOrganizationPage,
   type OrganizationPageSearchParams,
-} from "../require-organization-page";
+} from "@/app/o/[orgSlug]/require-organization-page";
 
 export function canonicalTicketHref(
   canonicalSlug: string,

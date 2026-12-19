@@ -1,14 +1,14 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { MemberListEntry } from "../queries";
-import type { OrganizationRole } from "../../../lib/permissions/roles";
+import type { MemberListEntry } from "@/features/members/queries";
+import type { OrganizationRole } from "@/lib/permissions/roles";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {} }),
 }));
 
-vi.mock("../../../components/ui/sheet", async () => {
+vi.mock("@/components/ui/sheet", async () => {
   const { createElement: element } = await import("react");
   const passthrough =
     (tag: string) =>
@@ -24,7 +24,7 @@ vi.mock("../../../components/ui/sheet", async () => {
   };
 });
 
-vi.mock("../../../components/shared/row-menu", async () => {
+vi.mock("@/components/shared/row-menu", async () => {
   const { createElement: element } = await import("react");
   return {
     RowMenu: ({ label, children }: { label: string; children?: ReactNode }) =>
@@ -37,7 +37,7 @@ vi.mock("../../../components/shared/row-menu", async () => {
   };
 });
 
-vi.mock("../../../components/ui/alert-dialog", async () => {
+vi.mock("@/components/ui/alert-dialog", async () => {
   const { createElement: element } = await import("react");
   const tag =
     (name: string) =>
@@ -101,7 +101,7 @@ vi.mock("../../../components/ui/alert-dialog", async () => {
   };
 });
 
-vi.mock("../actions", () => ({
+vi.mock("@/features/members/actions", () => ({
   changeMemberRoleAction: vi.fn(),
   changeMemberStatusAction: vi.fn(),
 }));
@@ -112,19 +112,19 @@ import {
   REMOVED_RESTORE_COPY,
   memberActionPrompt,
   memberSuccessNotice,
-} from "../components/member-action-copy";
-import { MemberActionDialog } from "../components/member-action-dialog";
-import { MemberNoticesView } from "../components/member-notices";
-import { MemberRow } from "../components/member-row";
+} from "@/features/members/components/member-action-copy";
+import { MemberActionDialog } from "@/features/members/components/member-action-dialog";
+import { MemberNoticesView } from "@/features/members/components/member-notices";
+import { MemberRow } from "@/features/members/components/member-row";
 import {
   MemberToolbar,
   readMemberToolbarForm,
-} from "../components/member-toolbar";
-import { MembersEmpty } from "../components/members-empty";
-import { MembersFailure } from "../components/members-failure";
-import { MembersLoading } from "../components/members-loading";
-import { MembersPanel } from "../components/members-panel";
-import type { MemberListFilters } from "../schemas";
+} from "@/features/members/components/member-toolbar";
+import { MembersEmpty } from "@/features/members/components/members-empty";
+import { MembersFailure } from "@/features/members/components/members-failure";
+import { MembersLoading } from "@/features/members/components/members-loading";
+import { MembersPanel } from "@/features/members/components/members-panel";
+import type { MemberListFilters } from "@/features/members/schemas";
 
 const MEMBERSHIP_ID = "9a500000-0000-4000-8000-000000000001";
 const USER_ID = "9a600000-0000-4000-8000-000000000001";

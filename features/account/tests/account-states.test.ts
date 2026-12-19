@@ -1,24 +1,27 @@
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { AccountMembership } from "../queries";
-import { AccountSectionView } from "../components/account-section";
-import { AccountView } from "../components/account-view";
-import { AppearanceSectionView } from "../components/appearance-section";
-import { AvatarField, avatarInitials } from "../components/avatar-field";
-import { DeleteAccountView } from "../components/delete-account-view";
-import { MembershipsSection } from "../components/memberships-section";
+import type { AccountMembership } from "@/features/account/queries";
+import { AccountSectionView } from "@/features/account/components/account-section";
+import { AccountView } from "@/features/account/components/account-view";
+import { AppearanceSectionView } from "@/features/account/components/appearance-section";
+import {
+  AvatarField,
+  avatarInitials,
+} from "@/features/account/components/avatar-field";
+import { DeleteAccountView } from "@/features/account/components/delete-account-view";
+import { MembershipsSection } from "@/features/account/components/memberships-section";
 import {
   AccountDeletionOwnerBlock,
   ownerDeletionSentence,
-} from "../components/owner-block";
+} from "@/features/account/components/owner-block";
 import {
   ProfileSectionView,
   type ProfileSectionViewProps,
-} from "../components/profile-section";
-import { ThemeToggleControl } from "../components/theme-toggle";
-import { AuthShell } from "../../../components/shared/auth-shell";
-import { THEME_PROVIDER_OPTIONS } from "../../../components/shared/theme-provider";
+} from "@/features/account/components/profile-section";
+import { ThemeToggleControl } from "@/features/account/components/theme-toggle";
+import { AuthShell } from "@/components/shared/auth-shell";
+import { THEME_PROVIDER_OPTIONS } from "@/components/shared/theme-provider";
 
 const EMAIL = "tom.okafor@northwind.co";
 

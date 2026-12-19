@@ -8,7 +8,7 @@ import {
   UnauthenticatedError,
   ValidationError,
   VersionConflictError,
-} from "../../../lib/observability/errors";
+} from "@/lib/observability/errors";
 
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
@@ -18,15 +18,17 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-vi.mock("../../../lib/auth/server", () => ({
+vi.mock("@/lib/auth/server", () => ({
   requireUser: mocks.requireUser,
 }));
-vi.mock("../../../lib/tenant/resolve-organization", () => ({
+vi.mock("@/lib/tenant/resolve-organization", () => ({
   resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
 }));
-vi.mock("../mutations", () => ({ createReply: mocks.createReply }));
+vi.mock("@/features/conversations/mutations", () => ({
+  createReply: mocks.createReply,
+}));
 
-import { replyAction } from "../actions";
+import { replyAction } from "@/features/conversations/actions";
 
 const user = {
   id: "a1000000-0000-4000-8000-000000000001",

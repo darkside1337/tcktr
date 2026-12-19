@@ -1,6 +1,6 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
+import { createIntegrationRun } from "@/tests/support/integration-run";
 
 // Lock-order coverage for the ticket writes done by P-23 (membership status
 // side effects) and P-7 (account deletion) once the statement-level ticket

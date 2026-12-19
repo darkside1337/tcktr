@@ -9,21 +9,24 @@ import {
   expect,
   it,
 } from "vitest";
-import { getPool } from "../../../lib/db/client";
+import { getPool } from "@/lib/db/client";
 import {
   withUserTransaction,
   type DbTransaction,
-} from "../../../lib/db/with-user-transaction";
+} from "@/lib/db/with-user-transaction";
 import {
   ForbiddenError,
   NotFoundError,
   RateLimitError,
   UnauthenticatedError,
   ValidationError,
-} from "../../../lib/observability/errors";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import { createTicket, insertTicketWithInitialMessage } from "../mutations";
-import { claimsFor } from "../../../tests/support/attachments";
+} from "@/lib/observability/errors";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import {
+  createTicket,
+  insertTicketWithInitialMessage,
+} from "@/features/tickets/mutations";
+import { claimsFor } from "@/tests/support/attachments";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;

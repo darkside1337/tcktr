@@ -9,7 +9,7 @@ import {
   useState,
   useTransition,
 } from "react";
-import { loadEarlierRepliesAction } from "../thread-actions";
+import { loadEarlierRepliesAction } from "@/features/conversations/thread-actions";
 
 export type ThreadMessageLike = { id: string };
 

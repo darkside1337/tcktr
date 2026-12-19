@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireUser } from "../../lib/auth/server";
-import type { VerifiedClaims } from "../../lib/db/with-user-transaction";
+import { requireUser } from "@/lib/auth/server";
+import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import {
   ConflictError,
   ForbiddenError,
@@ -12,9 +12,9 @@ import {
   UnauthenticatedError,
   ValidationError,
   VersionConflictError,
-} from "../../lib/observability/errors";
-import { formatRetryAfterMinutes } from "../../lib/rate-limit";
-import { resolveOrganizationForClaims } from "../../lib/tenant/resolve-organization";
+} from "@/lib/observability/errors";
+import { formatRetryAfterMinutes } from "@/lib/rate-limit";
+import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
 import { createReply } from "./mutations";
 import {
   replyInputSchema,

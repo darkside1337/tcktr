@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
-import { getVerifiedClaims } from "../../../lib/auth/server";
-import { resolveOrganization } from "../../../lib/tenant/resolve-organization";
+import { getVerifiedClaims } from "@/lib/auth/server";
+import { resolveOrganization } from "@/lib/tenant/resolve-organization";
 
 export type OrganizationPageSearchParams = Record<
   string,

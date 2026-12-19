@@ -9,8 +9,14 @@ import {
   useTransition,
   type ReactNode,
 } from "react";
-import { buildMemberListHref, type MemberListFilters } from "../schemas";
-import { changeMemberRoleAction, changeMemberStatusAction } from "../actions";
+import {
+  buildMemberListHref,
+  type MemberListFilters,
+} from "@/features/members/schemas";
+import {
+  changeMemberRoleAction,
+  changeMemberStatusAction,
+} from "@/features/members/actions";
 import { MemberActionDialog } from "./member-action-dialog";
 import {
   memberActionPrompt,

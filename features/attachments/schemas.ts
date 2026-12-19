@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { AttachmentRejectionReason } from "../../lib/observability/errors";
+import type { AttachmentRejectionReason } from "@/lib/observability/errors";
 
 export const ATTACHMENT_CONTENT_TYPES = [
   "image/png",

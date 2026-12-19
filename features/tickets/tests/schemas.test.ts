@@ -9,7 +9,7 @@ import {
   TICKET_DESCRIPTION_MAX,
   TICKET_NUMBER_MAX,
   TICKET_SUBJECT_MAX,
-} from "../schemas";
+} from "@/features/tickets/schemas";
 
 describe("queue search params", () => {
   it("falls back to the defaults when nothing is provided", () => {

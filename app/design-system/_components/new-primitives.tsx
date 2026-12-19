@@ -98,7 +98,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
-import { PRIORITIES, PRIORITY_LABELS, tickets } from "../_data/content";
+import {
+  PRIORITIES,
+  PRIORITY_LABELS,
+  tickets,
+} from "@/app/design-system/_data/content";
 import { CAP, PriorityIndicator, StatusBadge } from "./vocabulary";
 
 const UI = "text-base leading-6";

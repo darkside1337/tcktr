@@ -1,4 +1,4 @@
-import type { AttachmentSummary } from "../schemas";
+import type { AttachmentSummary } from "@/features/attachments/schemas";
 import {
   ATTACHMENT_REMOVE_FAILED_COPY,
   ATTACHMENT_UPLOAD_FAILED_COPY,

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { drainOrphanObjects } from "../maintenance";
-import { reapAttachments } from "../mutations";
+import { drainOrphanObjects } from "@/features/attachments/maintenance";
+import { reapAttachments } from "@/features/attachments/mutations";
 
 describe("drainOrphanObjects", () => {
   it("checks and deletes one page before listing the next", async () => {

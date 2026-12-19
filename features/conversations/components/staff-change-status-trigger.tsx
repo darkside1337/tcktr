@@ -1,6 +1,6 @@
 "use client";
 
-import { buttonVariants } from "../../../components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 
 // The desktop head's secondary "Change status" trigger. It lives in the
 // StaffTicketHead `changeStatusAction` slot (xl only); the page passes it

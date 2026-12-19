@@ -1,11 +1,11 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { SettingsSection } from "../../../components/shared/settings-section";
-import { InlineNotice } from "../../../components/shared/inline-notice";
-import { Button } from "../../../components/ui/button";
-import { Input } from "../../../components/ui/input";
-import { Label } from "../../../components/ui/label";
+import { SettingsSection } from "@/components/shared/settings-section";
+import { InlineNotice } from "@/components/shared/inline-notice";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -13,19 +13,19 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "../../../components/ui/select";
+} from "@/components/ui/select";
 import {
   createInvitationAction,
   type CreateInvitationActionState,
-} from "../actions";
+} from "@/features/invitations/actions";
 import {
   createInvitationInputSchema,
   fieldErrorsFromIssues,
   type InvitationFieldErrors,
   type InvitationRole,
-} from "../schemas";
-import { INVITATION_ROLES } from "../domain/invitation";
-import { ROLE_LABELS } from "../../../lib/permissions/roles";
+} from "@/features/invitations/schemas";
+import { INVITATION_ROLES } from "@/features/invitations/domain/invitation";
+import { ROLE_LABELS } from "@/lib/permissions/roles";
 import { useInvitationsPanel } from "./invitations-panel";
 
 const INITIAL_STATE: CreateInvitationActionState = { status: "idle" };

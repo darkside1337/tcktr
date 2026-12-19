@@ -4,7 +4,7 @@ import {
   ORGANIZATION_ROLES,
   type MembershipStatus,
   type OrganizationRole,
-} from "../../lib/permissions/roles";
+} from "@/lib/permissions/roles";
 
 export const MEMBER_PAGE_SIZE = 8;
 export type MemberListFilters = {

@@ -1,12 +1,15 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../../lib/db/client";
-import { requiredEnv } from "../../../tests/support/env";
-import { createIntegrationRun } from "../../../tests/support/integration-run";
-import type { OrganizationAuditLogActor } from "../domain";
-import { listOrganizationAuditLog, listTicketEvents } from "../queries";
-import type { AuditDateRange, AuditLogFilters } from "../schemas";
-import { claimsFor } from "../../../tests/support/attachments";
+import { getPool } from "@/lib/db/client";
+import { requiredEnv } from "@/tests/support/env";
+import { createIntegrationRun } from "@/tests/support/integration-run";
+import type { OrganizationAuditLogActor } from "@/features/audit/domain";
+import {
+  listOrganizationAuditLog,
+  listTicketEvents,
+} from "@/features/audit/queries";
+import type { AuditDateRange, AuditLogFilters } from "@/features/audit/schemas";
+import { claimsFor } from "@/tests/support/attachments";
 
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 

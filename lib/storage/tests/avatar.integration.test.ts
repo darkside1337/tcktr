@@ -1,16 +1,16 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "../../db/client";
+import { getPool } from "@/lib/db/client";
 import {
   createAvatarSignedUrl,
   removeAvatarObject,
   uploadAvatarObject,
-} from "../index";
+} from "@/lib/storage/index";
 import {
   createIntegrationAdminClient,
   createIntegrationRun,
-} from "../../../tests/support/integration-run";
-import { requiredEnv } from "../../../tests/support/env";
+} from "@/tests/support/integration-run";
+import { requiredEnv } from "@/tests/support/env";
 
 const supabaseUrl = requiredEnv("NEXT_PUBLIC_SUPABASE_URL").replace(/\/+$/, "");
 const publishableKey = requiredEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
-import { assertLocalValue } from "../../lib/db/local-url";
+import { assertLocalValue } from "@/lib/db/local-url";
 import {
   deleteRunAttachmentObjects,
   deleteRunAvatarObjects,

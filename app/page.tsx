@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getVerifiedClaims } from "../lib/auth/server";
+import { getVerifiedClaims } from "@/lib/auth/server";
 
 export const dynamic = "force-dynamic";
 

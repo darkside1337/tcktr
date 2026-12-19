@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { teardownRunIds } from "../../../tests/global-teardown";
+import { teardownRunIds } from "@/tests/global-teardown";
 import {
   createIntegrationRun,
   type IntegrationRun,
-} from "../../../tests/support/integration-run";
+} from "@/tests/support/integration-run";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 

@@ -1,12 +1,12 @@
 "use server";
 
-import { requireUser } from "../../lib/auth/server";
+import { requireUser } from "@/lib/auth/server";
 import {
   UnauthenticatedError,
   ForbiddenError,
-} from "../../lib/observability/errors";
-import { isStaffRole } from "../../lib/permissions/roles";
-import { resolveOrganizationForClaims } from "../../lib/tenant/resolve-organization";
+} from "@/lib/observability/errors";
+import { isStaffRole } from "@/lib/permissions/roles";
+import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
 import { decodeMessageCursor } from "./cursor";
 import {
   listPublicMessages,

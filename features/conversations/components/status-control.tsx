@@ -1,5 +1,8 @@
 import type { ChangeEvent, FocusEvent, KeyboardEvent } from "react";
-import type { TicketMutationNotice, TicketStatus } from "../../tickets/schemas";
+import type {
+  TicketMutationNotice,
+  TicketStatus,
+} from "@/features/tickets/schemas";
 import { DetailChoice, DetailChoiceGroup } from "./detail-choice";
 import { MutationNotice } from "./ticket-mutation-notice";
 

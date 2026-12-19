@@ -3,14 +3,14 @@ import {
   isAttachmentContentType,
   validateAttachmentBatch,
   validateAttachmentFile,
-} from "../domain/validation";
+} from "@/features/attachments/domain/validation";
 import {
   ATTACHMENT_CONTENT_TYPES,
   ATTACHMENT_FILENAME_MAX,
   ATTACHMENT_MAX_FILE_BYTES,
   ATTACHMENT_MAX_FILES_PER_MESSAGE,
   ATTACHMENT_MAX_MESSAGE_BYTES,
-} from "../schemas";
+} from "@/features/attachments/schemas";
 
 const oneMb = 1024 * 1024;
 

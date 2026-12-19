@@ -1,36 +1,36 @@
 import { notFound } from "next/navigation";
-import { requireTicketPage } from "../require-ticket-page";
-import { ReplyComposerLive } from "../../../../../features/conversations/components/reply-composer-live";
-import type { ReplyVisibility } from "../../../../../features/conversations/schemas";
-import { StaffThread } from "../../../../../features/conversations/components/staff-thread";
-import { StaffClosedNoticeLive } from "../../../../../features/conversations/components/staff-closed-notice-live";
-import { StaffTicketFailure } from "../../../../../features/conversations/components/staff-ticket-failure";
-import { StatusActionLive } from "../../../../../features/conversations/components/status-action-live";
-import { StaffChangeStatusTrigger } from "../../../../../features/conversations/components/staff-change-status-trigger";
-import { StaffTicketHead } from "../../../../../features/conversations/components/staff-ticket-head";
-import { ClearTicketDrafts } from "../../../../../lib/drafts/clear-ticket-drafts";
+import { requireTicketPage } from "@/app/o/[orgSlug]/tickets/require-ticket-page";
+import { ReplyComposerLive } from "@/features/conversations/components/reply-composer-live";
+import type { ReplyVisibility } from "@/features/conversations/schemas";
+import { StaffThread } from "@/features/conversations/components/staff-thread";
+import { StaffClosedNoticeLive } from "@/features/conversations/components/staff-closed-notice-live";
+import { StaffTicketFailure } from "@/features/conversations/components/staff-ticket-failure";
+import { StatusActionLive } from "@/features/conversations/components/status-action-live";
+import { StaffChangeStatusTrigger } from "@/features/conversations/components/staff-change-status-trigger";
+import { StaffTicketHead } from "@/features/conversations/components/staff-ticket-head";
+import { ClearTicketDrafts } from "@/lib/drafts/clear-ticket-drafts";
 import {
   TicketDetailsAction,
   TicketRail,
   TicketSummary,
   type AssignmentProps,
-} from "../../../../../features/conversations/components/ticket-details";
+} from "@/features/conversations/components/ticket-details";
 import {
   listPublicMessages,
   listThreadMessages,
   type PublicMessage,
   type ThreadMessage,
   type ThreadPage,
-} from "../../../../../features/conversations/queries";
-import { listTicketEvents } from "../../../../../features/audit/queries";
-import type { TicketHistoryEvent } from "../../../../../features/audit/domain";
-import { BackToRequests } from "../../../../../features/tickets/components/back-to-requests";
-import { CustomerThread } from "../../../../../features/tickets/components/customer-thread";
-import { RequestClosedNotice } from "../../../../../features/tickets/components/request-closed-notice";
-import { RequestComposerLive } from "../../../../../features/tickets/components/request-composer-live";
-import { RequestDetailFailure } from "../../../../../features/tickets/components/request-detail-failure";
-import { ResolvedWarning } from "../../../../../features/tickets/components/resolved-warning";
-import { TicketHead } from "../../../../../features/tickets/components/ticket-head";
+} from "@/features/conversations/queries";
+import { listTicketEvents } from "@/features/audit/queries";
+import type { TicketHistoryEvent } from "@/features/audit/domain";
+import { BackToRequests } from "@/features/tickets/components/back-to-requests";
+import { CustomerThread } from "@/features/tickets/components/customer-thread";
+import { RequestClosedNotice } from "@/features/tickets/components/request-closed-notice";
+import { RequestComposerLive } from "@/features/tickets/components/request-composer-live";
+import { RequestDetailFailure } from "@/features/tickets/components/request-detail-failure";
+import { ResolvedWarning } from "@/features/tickets/components/resolved-warning";
+import { TicketHead } from "@/features/tickets/components/ticket-head";
 import {
   getStaffTicketDetail,
   getTicketDetail,
@@ -38,9 +38,9 @@ import {
   type AssigneeOption,
   type StaffTicketDetail,
   type TicketDetail,
-} from "../../../../../features/tickets/queries";
-import { parseTicketNumberParam } from "../../../../../features/tickets/schemas";
-import { isStaffRole } from "../../../../../lib/permissions/roles";
+} from "@/features/tickets/queries";
+import { parseTicketNumberParam } from "@/features/tickets/schemas";
+import { isStaffRole } from "@/lib/permissions/roles";
 
 export const dynamic = "force-dynamic";
 

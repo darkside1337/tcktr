@@ -1,6 +1,10 @@
 import { sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { E2E_RUN_DIR_ENV, E2E_RUNS_ROOT, e2eRunDir } from "../support/run-dir";
+import {
+  E2E_RUN_DIR_ENV,
+  E2E_RUNS_ROOT,
+  e2eRunDir,
+} from "@/tests/support/run-dir";
 
 let saved: string | undefined;
 

@@ -4,30 +4,30 @@ import { describe, expect, it } from "vitest";
 import {
   QUEUE_PRIORITY,
   QUEUE_STATUS,
-} from "../../tickets/components/queue-labels";
-import { nextStatusesForStaff } from "../../tickets/domain/transitions";
-import type { StaffTicketDetail } from "../../tickets/queries";
+} from "@/features/tickets/components/queue-labels";
+import { nextStatusesForStaff } from "@/features/tickets/domain/transitions";
+import type { StaffTicketDetail } from "@/features/tickets/queries";
 import {
   ASSIGNEE_UNASSIGNED,
   TICKET_PRIORITIES,
   TICKET_STATUSES,
   type TicketPriority,
   type TicketStatus,
-} from "../../tickets/schemas";
-import type { AttachmentSummary } from "../../attachments/schemas";
-import { AssigneeControl } from "../components/assignee-control";
-import { DetailChoice } from "../components/detail-choice";
-import { PriorityControl } from "../components/priority-control";
-import { StaffClosedNotice } from "../components/staff-closed-notice";
+} from "@/features/tickets/schemas";
+import type { AttachmentSummary } from "@/features/attachments/schemas";
+import { AssigneeControl } from "@/features/conversations/components/assignee-control";
+import { DetailChoice } from "@/features/conversations/components/detail-choice";
+import { PriorityControl } from "@/features/conversations/components/priority-control";
+import { StaffClosedNotice } from "@/features/conversations/components/staff-closed-notice";
 import {
   StaffChangeStatusTrigger,
   type StaffChangeStatusTriggerProps,
-} from "../components/staff-change-status-trigger";
-import { StatusControl } from "../components/status-control";
+} from "@/features/conversations/components/staff-change-status-trigger";
+import { StatusControl } from "@/features/conversations/components/status-control";
 import {
   TicketDetailsBody,
   TicketSummary,
-} from "../components/ticket-details-body";
+} from "@/features/conversations/components/ticket-details-body";
 
 const PREFIXES = ["rail", "sheet"] as const;
 

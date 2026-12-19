@@ -1,7 +1,11 @@
 import { cn } from "cn";
 
-import { CopyButton } from "../copy-button";
-import { CAP, PANEL, Subhead } from "../vocabulary";
+import { CopyButton } from "@/app/design-system/_components/copy-button";
+import {
+  CAP,
+  PANEL,
+  Subhead,
+} from "@/app/design-system/_components/vocabulary";
 import { Section } from "./shared";
 
 const TYPE_SCALE = [

@@ -1,6 +1,6 @@
 import type { ChangeEvent, MouseEvent, ReactNode } from "react";
 import { File as FileIcon, Paperclip, Upload } from "lucide-react";
-import { Button, buttonVariants } from "../../../components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
 import {
   ATTACHMENT_ADD_LABEL,

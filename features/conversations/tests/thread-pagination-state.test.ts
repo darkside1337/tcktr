@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../thread-actions", () => ({
+vi.mock("@/features/conversations/thread-actions", () => ({
   loadEarlierRepliesAction: vi.fn(),
 }));
 
@@ -8,7 +8,7 @@ import {
   prependOlderMessages,
   reconcileInitialMessages,
   scrollTopAfterPrepend,
-} from "../components/use-thread-pagination";
+} from "@/features/conversations/components/use-thread-pagination";
 
 type Row = { id: string };
 

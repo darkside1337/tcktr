@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   type LogoArrangement,
   VIEW_BOXES,
-} from "../../components/shared/tcktr-logo";
+} from "@/components/shared/tcktr-logo";
 
 function read(relativePath: string): Buffer {
   return readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)));

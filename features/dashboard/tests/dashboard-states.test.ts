@@ -1,16 +1,16 @@
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { QueueTicket } from "../../tickets/queries";
-import type { DashboardCounts as DashboardCountsData } from "../domain";
+import type { QueueTicket } from "@/features/tickets/queries";
+import type { DashboardCounts as DashboardCountsData } from "@/features/dashboard/domain";
 import {
   DashboardCounts,
   DashboardZeroTickets,
-} from "../components/dashboard-counts";
-import { DashboardFailure } from "../components/dashboard-failure";
-import { DashboardLoading } from "../components/dashboard-loading";
-import { DashboardQueues } from "../components/dashboard-queues";
-import { StaleCountsNotice } from "../components/stale-counts-notice";
+} from "@/features/dashboard/components/dashboard-counts";
+import { DashboardFailure } from "@/features/dashboard/components/dashboard-failure";
+import { DashboardLoading } from "@/features/dashboard/components/dashboard-loading";
+import { DashboardQueues } from "@/features/dashboard/components/dashboard-queues";
+import { StaleCountsNotice } from "@/features/dashboard/components/stale-counts-notice";
 
 const VIEWER_ID = "9c000000-0000-4000-8000-000000000001";
 

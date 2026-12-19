@@ -1,6 +1,6 @@
-import { box } from "../support/geometry";
-import { waitForPageHydration } from "../support/hydration";
-import { expect, test, type E2eUser, type Run } from "../support/run";
+import { box } from "@/tests/support/geometry";
+import { waitForPageHydration } from "@/tests/support/hydration";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 test.describe("P-13 members", () => {
   let run: Run;

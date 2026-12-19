@@ -8,11 +8,11 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { updateTicketAction } from "../../tickets/actions";
+import { updateTicketAction } from "@/features/tickets/actions";
 import type {
   TicketMutationNotice,
   UpdateTicketActionState,
-} from "../../tickets/schemas";
+} from "@/features/tickets/schemas";
 
 const INITIAL_STATE: UpdateTicketActionState = { status: "idle" };
 

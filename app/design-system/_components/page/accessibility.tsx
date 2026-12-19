@@ -17,15 +17,15 @@ import {
   ratioLight,
   TOKEN_BLOCKS,
   type TokenKey,
-} from "../../_data/tokens";
-import { ContrastExplorer } from "../contrast-explorer";
+} from "@/app/design-system/_data/tokens";
+import { ContrastExplorer } from "@/app/design-system/_components/contrast-explorer";
 import {
   CAP,
   PANEL,
   PriorityIndicator,
   StatusBadge,
   Subhead,
-} from "../vocabulary";
+} from "@/app/design-system/_components/vocabulary";
 import { Section } from "./shared";
 
 type ContrastPair = {

@@ -1,11 +1,11 @@
 import { redirect } from "next/navigation";
-import { ACCOUNT_DELETED_LOGIN_REASON } from "../../../features/account/domain";
+import { ACCOUNT_DELETED_LOGIN_REASON } from "@/features/account/domain";
 import {
   LoginView,
   parseLoginReason,
   resolveNextPath,
-} from "../../../features/auth/components/login-view";
-import { getVerifiedClaims, getVerifiedUser } from "../../../lib/auth/server";
+} from "@/features/auth/components/login-view";
+import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
 
 export const dynamic = "force-dynamic";
 

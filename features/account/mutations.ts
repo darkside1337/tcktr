@@ -4,16 +4,16 @@ import {
   withUserTransaction,
   type DbTransaction,
   type VerifiedClaims,
-} from "../../lib/db/with-user-transaction";
-import { deleteAuthUser } from "../../lib/auth/admin";
-import { matchesMagicBytes } from "../../lib/storage/magic-bytes";
-import { removeAvatarObject, uploadAvatarObject } from "../../lib/storage";
+} from "@/lib/db/with-user-transaction";
+import { deleteAuthUser } from "@/lib/auth/admin";
+import { matchesMagicBytes } from "@/lib/storage/magic-bytes";
+import { removeAvatarObject, uploadAvatarObject } from "@/lib/storage";
 import {
   ForbiddenError,
   NotFoundError,
   UnauthenticatedError,
   ValidationError,
-} from "../../lib/observability/errors";
+} from "@/lib/observability/errors";
 import {
   AccountDeletionIncompleteError,
   matchesDeletionConfirmation,

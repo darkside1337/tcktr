@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { clearAllDrafts } from "../drafts/session-drafts";
+import { clearAllDrafts } from "@/lib/drafts/session-drafts";
 import { createBrowserSupabaseClient } from "./browser";
 
 export function useSignOut() {

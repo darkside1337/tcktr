@@ -1,8 +1,11 @@
 import { Lock } from "lucide-react";
 import { cn } from "cn";
-import { formatRelativeTime } from "../../../lib/time/relative-time";
-import { AttachmentRow } from "../../attachments/components/attachment-row";
-import type { PublicMessage, ThreadMessage } from "../queries";
+import { formatRelativeTime } from "@/lib/time/relative-time";
+import { AttachmentRow } from "@/features/attachments/components/attachment-row";
+import type {
+  PublicMessage,
+  ThreadMessage,
+} from "@/features/conversations/queries";
 
 type MessageEntryProps = {
   message: PublicMessage | ThreadMessage;

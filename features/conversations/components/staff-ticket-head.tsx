@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { cn } from "cn";
-import { badgeVariants } from "../../../components/ui/badge";
-import { QUEUE_STATUS } from "../../tickets/components/queue-labels";
-import type { StaffTicketDetail } from "../../tickets/queries";
+import { badgeVariants } from "@/components/ui/badge";
+import { QUEUE_STATUS } from "@/features/tickets/components/queue-labels";
+import type { StaffTicketDetail } from "@/features/tickets/queries";
 import { BackToQueue } from "./back-to-queue";
 
 // P-10's compact staff head: the key line carries the back link, the ticket

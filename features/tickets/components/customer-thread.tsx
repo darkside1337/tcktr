@@ -1,16 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { InlineNotice } from "../../../components/shared/inline-notice";
-import { MessageEntry } from "../../conversations/components/message-entry";
-import { useThreadPagination } from "../../conversations/components/use-thread-pagination";
-import type { PublicMessage } from "../../conversations/queries";
-import type { TicketHistoryEvent } from "../../audit/domain";
-import { TicketEventLine } from "../../audit/components/ticket-event-line";
+import { InlineNotice } from "@/components/shared/inline-notice";
+import { MessageEntry } from "@/features/conversations/components/message-entry";
+import { useThreadPagination } from "@/features/conversations/components/use-thread-pagination";
+import type { PublicMessage } from "@/features/conversations/queries";
+import type { TicketHistoryEvent } from "@/features/audit/domain";
+import { TicketEventLine } from "@/features/audit/components/ticket-event-line";
 import {
   THREAD_ENTRY_FOCUS_SELECTOR,
   visibleThreadEntries,
-} from "../../audit/components/thread-timeline";
+} from "@/features/audit/components/thread-timeline";
 
 // P-11's phone window shows the latest five merged entries (messages and
 // event lines) until the reader reveals them. With more than one page, the

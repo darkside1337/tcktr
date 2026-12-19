@@ -5,7 +5,7 @@ import {
   withUserTransaction,
   type DbTransaction,
   type VerifiedClaims,
-} from "../../lib/db/with-user-transaction";
+} from "@/lib/db/with-user-transaction";
 import {
   AttachmentRejectedError,
   ConflictError,
@@ -16,21 +16,18 @@ import {
   UnauthenticatedError,
   ValidationError,
   VersionConflictError,
-} from "../../lib/observability/errors";
-import {
-  consumeRateLimit,
-  TICKET_CREATE_RATE_LIMIT,
-} from "../../lib/rate-limit";
+} from "@/lib/observability/errors";
+import { consumeRateLimit, TICKET_CREATE_RATE_LIMIT } from "@/lib/rate-limit";
 import {
   canChangeAssignee,
   CAPABILITY_MATRIX,
   isEligibleAssignee,
-} from "../../lib/permissions/matrix";
+} from "@/lib/permissions/matrix";
 import type {
   MembershipStatus,
   OrganizationRole,
-} from "../../lib/permissions/roles";
-import { organizationIdSchema } from "../organizations/schemas";
+} from "@/lib/permissions/roles";
+import { organizationIdSchema } from "@/features/organizations/schemas";
 import {
   ASSIGNEE_UNASSIGNED,
   assignmentInputSchema,
@@ -46,10 +43,10 @@ import { canTransitionStatus } from "./domain/transitions";
 import {
   attachmentRejectionFromFailure,
   bindAttachmentsInTransaction,
-} from "../attachments/mutations";
-import { getMessageAttachmentSummaries } from "../attachments/queries";
-import type { AttachmentSummary } from "../attachments/schemas";
-import { fanOutTicketNotifications } from "../notifications/mutations";
+} from "@/features/attachments/mutations";
+import { getMessageAttachmentSummaries } from "@/features/attachments/queries";
+import type { AttachmentSummary } from "@/features/attachments/schemas";
+import { fanOutTicketNotifications } from "@/features/notifications/mutations";
 
 export type CreatedTicket = {
   id: string;

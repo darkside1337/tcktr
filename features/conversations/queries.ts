@@ -3,9 +3,9 @@ import { sql } from "drizzle-orm";
 import {
   withUserTransaction,
   type VerifiedClaims,
-} from "../../lib/db/with-user-transaction";
-import type { AttachmentSummary } from "../attachments/schemas";
-import { getMessageAttachmentSummaries } from "../attachments/queries";
+} from "@/lib/db/with-user-transaction";
+import type { AttachmentSummary } from "@/features/attachments/schemas";
+import { getMessageAttachmentSummaries } from "@/features/attachments/queries";
 import { encodeMessageCursor } from "./cursor";
 import type { MessageCursor } from "./schemas";
 

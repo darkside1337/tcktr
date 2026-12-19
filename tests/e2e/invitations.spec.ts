@@ -1,6 +1,6 @@
-import { expectNoBlockingAxe } from "../support/axe";
-import { box } from "../support/geometry";
-import { expect, test, type E2eUser, type Run } from "../support/run";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { box } from "@/tests/support/geometry";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

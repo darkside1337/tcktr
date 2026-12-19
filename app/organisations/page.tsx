@@ -1,14 +1,14 @@
 import { redirect } from "next/navigation";
-import { AccountLine } from "../../components/shared/account-line";
-import { AuthCard } from "../../components/shared/auth-card";
-import { AuthShell } from "../../components/shared/auth-shell";
-import { NotificationBell } from "../../features/notifications/components/notification-bell";
-import { getUnreadCount } from "../../features/notifications/queries";
-import { CreateOrganizationDialog } from "../../features/organizations/components/create-organization-dialog";
-import { OrgPickerRow } from "../../features/organizations/components/org-picker-row";
-import { listOrganizationsForUser } from "../../features/organizations/queries";
-import { getVerifiedClaims, getVerifiedUser } from "../../lib/auth/server";
-import { isStaffRole } from "../../lib/permissions/roles";
+import { AccountLine } from "@/components/shared/account-line";
+import { AuthCard } from "@/components/shared/auth-card";
+import { AuthShell } from "@/components/shared/auth-shell";
+import { NotificationBell } from "@/features/notifications/components/notification-bell";
+import { getUnreadCount } from "@/features/notifications/queries";
+import { CreateOrganizationDialog } from "@/features/organizations/components/create-organization-dialog";
+import { OrgPickerRow } from "@/features/organizations/components/org-picker-row";
+import { listOrganizationsForUser } from "@/features/organizations/queries";
+import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
+import { isStaffRole } from "@/lib/permissions/roles";
 import { SignOutAction } from "./sign-out-action";
 
 export const dynamic = "force-dynamic";
