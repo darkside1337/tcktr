@@ -181,6 +181,28 @@ test.describe("P-21 not found and no access", () => {
     await expect(page).toHaveTitle("Ticket not available · Tcktr");
   });
 
+  // A ticket-looking URL alone must not upgrade "No access" to "Ticket not
+  // available": a non-member cannot be told the ticket segment resolved.
+  test("a non-member on a ticket URL keeps the server's no-access title", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), outsider);
+    const response = await page.goto(`/o/${orgSlug}/tickets/1`);
+    await expectP21Surface(page, response?.status() ?? 0);
+    await expect(page).toHaveTitle("No access · Tcktr");
+  });
+
+  test("an unknown organisation on a ticket URL keeps the no-access title", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), outsider);
+    const response = await page.goto(`/o/e2e-unknown-${run.id}/tickets/1`);
+    await expectP21Surface(page, response?.status() ?? 0);
+    await expect(page).toHaveTitle("No access · Tcktr");
+  });
+
   test("a staff member on an unknown ticket exits to the queue", async ({
     page,
     request,

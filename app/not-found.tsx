@@ -82,11 +82,11 @@ export async function generateMetadata(): Promise<Metadata> {
 // generic surface deliberately never confirms that a resource exists. The exit
 // is chosen by context; the copy never names the resource.
 export default async function NotFound() {
-  const { exitHref, exitLabel, authenticated } = await readContext();
+  const { title, exitHref, exitLabel, authenticated } = await readContext();
 
   return (
     <>
-      <P21Title />
+      <P21Title title={title} />
       <AuthShell width="state" skipLabel="Skip to content">
         <div id="auth-card" tabIndex={-1} className="outline-none">
           <StateSurface

@@ -119,6 +119,38 @@ test.describe("P-09 customer landing and customer shell", () => {
     await expectNoBlockingAxe(page);
   });
 
+  test("My requests is current on the list only, never on a request or the create form", async ({
+    page,
+    request,
+  }) => {
+    await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject: "Invoice question",
+    });
+
+    await run.signIn(request, page.context(), customer);
+    const myRequests = page.getByRole("link", {
+      name: "My requests",
+      exact: true,
+    });
+
+    await page.goto(`/o/${orgSlug}/tickets`);
+    await expect(myRequests).toHaveAttribute("aria-current", "page");
+
+    // A client navigation keeps the shared layout mounted, so the marker has
+    // to follow the URL, not a value captured on the first render.
+    await page.locator("[data-request-row] a[href]").click();
+    await page.waitForURL(`**/o/${orgSlug}/tickets/1`);
+    await expect(myRequests).toBeVisible();
+    await expect(myRequests).not.toHaveAttribute("aria-current");
+
+    await page.goto(`/o/${orgSlug}/tickets/new`);
+    await expect(myRequests).toBeVisible();
+    await expect(myRequests).not.toHaveAttribute("aria-current");
+  });
+
   test("the account menu opens with the signed-in identity and sign out", async ({
     page,
     request,

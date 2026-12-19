@@ -1,30 +1,17 @@
 "use client";
 
 import { useEffect } from "react";
-import { usePathname } from "next/navigation";
 
 // Next resolves a nested notFound() inside the page branch, so the root
 // not-found metadata never reaches that document and the root title survives.
-// The boundary still renders with no params, so the one thing left is the URL:
-// set the P-21 title from it once the boundary is on screen.
-function titleFor(pathname: string): string {
-  if (/^\/o\/[^/]+\/tickets\/[^/]+\/?$/.test(pathname)) {
-    return "Ticket not available · Tcktr";
-  }
-  if (pathname.startsWith("/o/")) {
-    return "No access · Tcktr";
-  }
-  return "Page not found · Tcktr";
-}
-
-export function P21Title() {
-  const pathname = usePathname();
-
+// The boundary cannot see params or claims, but the server already resolved the
+// claims/role-aware P-21 title from the pathname header; the client re-applies
+// exactly that value instead of guessing a different one from the URL alone.
+export function P21Title({ title }: { title: string }) {
   useEffect(() => {
-    const wanted = titleFor(pathname);
     const apply = () => {
-      if (document.title !== wanted) {
-        document.title = wanted;
+      if (document.title !== title) {
+        document.title = title;
       }
     };
 
@@ -38,7 +25,7 @@ export function P21Title() {
       characterData: true,
     });
     return () => observer.disconnect();
-  }, [pathname]);
+  }, [title]);
 
   return null;
 }

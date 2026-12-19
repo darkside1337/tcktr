@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CustomerRequestsLink } from "./customer-requests-link";
 import { HeaderActions, OrganisationSwitchLink } from "./header-actions";
 import { TcktrLogo } from "./tcktr-logo";
 
@@ -68,13 +69,7 @@ export function CustomerHeader({
             roleLabel={roleLabel}
             className="flex min-w-0 items-center gap-2 rounded-full px-2 py-1 text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-md:px-1"
           />
-          <Link
-            href={`/o/${organizationSlug}/tickets`}
-            aria-current="page"
-            className="hidden h-full shrink-0 items-center border-b-2 border-foreground px-1 text-[13px] leading-5 font-medium text-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:inline-flex"
-          >
-            My requests
-          </Link>
+          <CustomerRequestsLink organizationSlug={organizationSlug} />
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-1">
