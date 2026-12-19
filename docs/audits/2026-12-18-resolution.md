@@ -1,8 +1,8 @@
 # Tcktr audit resolution — 2026-12-18
 
-Closes out the findings in the 2026-12-18 codebase audit: all 20 numbered findings and the 14 smaller validated items, plus the retained decisions and rollout steps.
+Closes out the findings in [the 2026-12-18 codebase audit](2026-12-18-codebase-audit.md): all 20 numbered findings and the 14 smaller validated items, plus the retained decisions and rollout steps.
 
-Commit hashes through `e310a98` are on `main`. Final-polish commits `5191b92`, `dd66478`, `b27d62a` and this document are on `fix/audit-final-polish` pending review.
+Commit hashes through `e310a98` are on `main`. Final-polish commits and this document are on `fix/audit-final-polish` for fast-forward merge.
 
 ## Numbered findings
 
