@@ -15,3 +15,4 @@
 - **Avatar action rate limit (not built):** Avatar upload/removal has no rate limit; add one when the action is exposed more widely. Not fixed now.
 - **Stale draft attachment quota (accepted as-is):** Dropped stale draft attachment rows keep their reserved quota until the reaper runs.
 - **Unbounded invitations history (not fixed):** The invitations list still returns every invitation for the organisation; paginate it later.
+- **Manual checks (not automatable here):** Screen reader announcements of repeated notification titles and the stale-counts notice on VoiceOver and NVDA; iOS Safari behaviour of the invitation copy field and dialogs with the on-screen keyboard open.

@@ -205,6 +205,33 @@ test.describe("S-11 P-19/P-20/P-21 account", () => {
     ).toBeVisible();
   });
 
+  test("two concurrent first requests for a user without a profile both succeed and provision one row", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), loner);
+    await run.pg.query("delete from public.profiles where id = $1", [loner.id]);
+
+    const [first, second] = await Promise.all([
+      page.request.get("/account"),
+      page.request.get("/account"),
+    ]);
+
+    expect(first.status()).toBe(200);
+    expect(second.status()).toBe(200);
+
+    const provisioned = await run.pg.query<{ display_name: string }>(
+      "select display_name from public.profiles where id = $1",
+      [loner.id],
+    );
+    expect(provisioned.rows).toEqual([{ display_name: "Account Loner" }]);
+
+    await page.goto("/account");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Profile and account" }),
+    ).toBeVisible();
+  });
+
   test("P-19 renders the no-memberships state and its P-07 link", async ({
     page,
     request,

@@ -80,6 +80,20 @@ describe("ensureProfile", () => {
     });
   });
 
+  it("provisions exactly one profile when two calls race for the same new user", async () => {
+    const raceId = run.uuid();
+    run.trackProfile(raceId);
+    const user = profileUser({ id: raceId });
+
+    await Promise.all([ensureProfile(user), ensureProfile(user)]);
+
+    const rows = await postgres.query<{ display_name: string }>(
+      "select display_name from public.profiles where id = $1",
+      [raceId],
+    );
+    expect(rows.rows).toEqual([{ display_name: "User" }]);
+  });
+
   it("rejects a deleted profile with ForbiddenError and leaves it unchanged", async () => {
     const deletedId = run.uuid();
     run.trackProfile(deletedId);
