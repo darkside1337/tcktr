@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createServerSupabaseClient } from "../../../../lib/auth/server";
+import { assertLocalValue } from "../../../../lib/db/local-url";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +22,24 @@ function json(status: number, body: unknown) {
   });
 }
 
+function isLoopbackSupabaseUrl() {
+  const value = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!value) {
+    return false;
+  }
+  try {
+    assertLocalValue("NEXT_PUBLIC_SUPABASE_URL", value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function isTestAuthEnabled() {
   return (
-    process.env.E2E_TEST_AUTH === "1" && process.env.NODE_ENV !== "production"
+    process.env.E2E_TEST_AUTH === "1" &&
+    process.env.NODE_ENV !== "production" &&
+    isLoopbackSupabaseUrl()
   );
 }
 

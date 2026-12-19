@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "../../../app/api/test/session/route";
 
 const originalE2E = process.env.E2E_TEST_AUTH;
+const originalSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
 function post(body: unknown) {
   return POST(
@@ -15,6 +16,7 @@ function post(body: unknown) {
 
 beforeEach(() => {
   process.env.E2E_TEST_AUTH = "1";
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:54321";
 });
 
 afterEach(() => {
@@ -23,6 +25,11 @@ afterEach(() => {
     delete process.env.E2E_TEST_AUTH;
   } else {
     process.env.E2E_TEST_AUTH = originalE2E;
+  }
+  if (originalSupabaseUrl === undefined) {
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  } else {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = originalSupabaseUrl;
   }
 });
 
@@ -47,6 +54,48 @@ describe("POST /api/test/session", () => {
     });
 
     expect(response.status).toBe(404);
+  });
+
+  it.each([
+    "https://project-ref.supabase.co",
+    "http://127.0.0.1.evil.test:54321",
+    "not-a-url",
+    "",
+  ])("is not found when the Supabase URL is not loopback (%j)", async (url) => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", url);
+
+    const response = await post({
+      email: "e2e+run@example.test",
+      password: "correct-horse",
+    });
+
+    expect(response.status).toBe(404);
+  });
+
+  it("is not found when the Supabase URL is missing", async () => {
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+
+    const response = await post({
+      email: "e2e+run@example.test",
+      password: "correct-horse",
+    });
+
+    expect(response.status).toBe(404);
+  });
+
+  it.each([
+    "http://localhost:54321",
+    "http://127.0.0.1:54321",
+    "http://[::1]:54321",
+  ])("accepts loopback Supabase URL %s", async (url) => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", url);
+
+    const response = await post({
+      email: "person@example.test",
+      password: "correct-horse",
+    });
+
+    expect(response.status).toBe(400);
   });
 
   it("rejects an address that is not an e2e address", async () => {
