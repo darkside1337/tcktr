@@ -26,9 +26,10 @@ vi.mock("../../../lib/auth/server", () => ({
 }));
 
 import { GET } from "../../../app/auth/callback/route";
+import { INVITE_RETURN_COOKIE } from "../../../proxy";
 
 const cookieStore = {
-  get: vi.fn(() => undefined),
+  get: vi.fn((): { name: string; value: string } | undefined => undefined),
   set: vi.fn(),
   delete: vi.fn(),
 };
@@ -61,6 +62,7 @@ beforeEach(() => {
     });
   });
   mocks.cookies.mockResolvedValue(cookieStore);
+  cookieStore.get.mockReturnValue(undefined);
   mocks.createServerSupabaseClient.mockReturnValue({
     auth: { exchangeCodeForSession: mocks.exchangeCodeForSession },
   });
@@ -136,5 +138,98 @@ describe("GET /auth/callback", () => {
     expect(mocks.exchangeCodeForSession).toHaveBeenCalledWith("some-code");
     expect(cookieStore.set).not.toHaveBeenCalled();
     expect(cookieStore.delete).not.toHaveBeenCalled();
+  });
+
+  it("redirects to /organisations after a successful exchange with no next", async () => {
+    mocks.exchangeCodeForSession.mockResolvedValue({ error: null });
+
+    await expectRedirectTo("?code=good-code", "/organisations");
+
+    expect(mocks.cookies).toHaveBeenCalledTimes(1);
+    expect(mocks.createServerSupabaseClient).toHaveBeenCalledWith(cookieStore);
+    expect(mocks.exchangeCodeForSession).toHaveBeenCalledWith("good-code");
+    expect(cookieStore.set).not.toHaveBeenCalled();
+    expect(cookieStore.delete).toHaveBeenCalledTimes(1);
+    expect(cookieStore.delete).toHaveBeenCalledWith(INVITE_RETURN_COOKIE);
+  });
+
+  it("honours a safe next path after a successful exchange", async () => {
+    mocks.exchangeCodeForSession.mockResolvedValue({ error: null });
+
+    await expectRedirectTo(
+      "?code=good-code&next=/organisations/acme/tickets",
+      "/organisations/acme/tickets",
+    );
+
+    expect(cookieStore.delete).toHaveBeenCalledWith(INVITE_RETURN_COOKIE);
+  });
+
+  it("falls back to /organisations for an unsafe next after a successful exchange", async () => {
+    mocks.exchangeCodeForSession.mockResolvedValue({ error: null });
+
+    await expectRedirectTo(
+      "?code=good-code&next=https://evil.example/phish",
+      "/organisations",
+    );
+
+    expect(cookieStore.delete).toHaveBeenCalledWith(INVITE_RETURN_COOKIE);
+  });
+
+  it("redirects to the invite path and consumes the invite cookie after a successful exchange", async () => {
+    mocks.exchangeCodeForSession.mockResolvedValue({ error: null });
+    const invitePath = `/invite/${"a".repeat(43)}`;
+    cookieStore.get.mockReturnValue({
+      name: INVITE_RETURN_COOKIE,
+      value: invitePath,
+    });
+
+    await expectRedirectTo("?code=good-code", invitePath);
+
+    expect(cookieStore.get).toHaveBeenCalledWith(INVITE_RETURN_COOKIE);
+    expect(cookieStore.delete).toHaveBeenCalledTimes(1);
+    expect(cookieStore.delete).toHaveBeenCalledWith(INVITE_RETURN_COOKIE);
+  });
+
+  it("prefers the invite path over next and still consumes the invite cookie", async () => {
+    mocks.exchangeCodeForSession.mockResolvedValue({ error: null });
+    const invitePath = `/invite/${"b".repeat(43)}`;
+    cookieStore.get.mockReturnValue({
+      name: INVITE_RETURN_COOKIE,
+      value: invitePath,
+    });
+
+    await expectRedirectTo(
+      "?code=good-code&next=/organisations/acme/tickets",
+      invitePath,
+    );
+
+    expect(cookieStore.delete).toHaveBeenCalledWith(INVITE_RETURN_COOKIE);
+  });
+
+  it("ignores a malformed invite cookie, deletes it, and keeps next", async () => {
+    mocks.exchangeCodeForSession.mockResolvedValue({ error: null });
+    cookieStore.get.mockReturnValue({
+      name: INVITE_RETURN_COOKIE,
+      value: "/invite/short",
+    });
+
+    await expectRedirectTo(
+      "?code=good-code&next=/organisations",
+      "/organisations",
+    );
+
+    expect(cookieStore.delete).toHaveBeenCalledWith(INVITE_RETURN_COOKIE);
+  });
+
+  it("ignores an off-origin invite cookie, deletes it, and falls back to /organisations", async () => {
+    mocks.exchangeCodeForSession.mockResolvedValue({ error: null });
+    cookieStore.get.mockReturnValue({
+      name: INVITE_RETURN_COOKIE,
+      value: `https://evil.example/invite/${"c".repeat(43)}`,
+    });
+
+    await expectRedirectTo("?code=good-code", "/organisations");
+
+    expect(cookieStore.delete).toHaveBeenCalledWith(INVITE_RETURN_COOKIE);
   });
 });
