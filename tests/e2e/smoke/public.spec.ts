@@ -4,6 +4,13 @@ import { expectNoBlockingAxe } from "../../support/axe";
 // Public surfaces only: the production build has no test session route, so
 // nothing here signs in.
 test.describe("public surfaces on a production build", () => {
+  test("the favicon is served as an image", async ({ request }) => {
+    const favicon = await request.get("/favicon.ico");
+    expect(favicon.status()).toBe(200);
+    expect(favicon.headers()["content-type"]).toMatch(/^image\//);
+    expect((await favicon.body()).length).toBeGreaterThan(0);
+  });
+
   test("/login has one Google action, no credential inputs and no blocking axe violations", async ({
     page,
   }) => {

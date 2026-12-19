@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="tcktr-icon-title">
+<title id="tcktr-icon-title">Tcktr</title>
+<rect width="64" height="64" rx="14" fill="#0B1B35"/>
+<g transform="translate(4.727 4.364) scale(0.181818)" fill="#08BFA5">
+  <path d="M44 42h212v48h-79v144h-54V90H44z"/>
+  <path d="M123 234h54l-33 27c-8 6-21 1-21-9z"/>
+</g>
+</svg>

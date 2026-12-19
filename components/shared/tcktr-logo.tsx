@@ -13,7 +13,7 @@ const TREATMENTS: Record<LogoTreatment, { mark: string; wordmark: string }> = {
   white: { mark: "#FFFFFF", wordmark: "#FFFFFF" },
 };
 
-const VIEW_BOXES: Record<LogoArrangement, string> = {
+export const VIEW_BOXES: Record<LogoArrangement, string> = {
   // The frame's lockup art: the same mark and wordmark, cropped to the frame's
   // 458x164 box so 84x30 and 61x22 keep the drawn proportions.
   horizontal: "26 2 458 164",
