@@ -160,8 +160,22 @@ test.describe("S-09 notifications journey", () => {
   let orgName: string;
   let organizationId: string;
   let ticketId: string;
+  let reactConsoleMessages: string[];
 
-  test.beforeEach(async ({ run: fixture }) => {
+  test.beforeEach(async ({ run: fixture, page }) => {
+    reactConsoleMessages = [];
+    page.on("console", (message) => {
+      if (message.type() !== "warning" && message.type() !== "error") {
+        return;
+      }
+      const text = message.text();
+      if (
+        /React|flushSync|Warning:|Hydration failed|did not match/i.test(text)
+      ) {
+        reactConsoleMessages.push(`${message.type()}: ${text}`);
+      }
+    });
+
     run = fixture;
     owner = await run.createUser("notify-owner", "Omar Owner");
     customer = await run.createUser("notify-customer", "Cara Customer");
@@ -189,6 +203,10 @@ test.describe("S-09 notifications journey", () => {
       visibility: "public",
       body: "It will not print anything.",
     });
+  });
+
+  test.afterEach(() => {
+    expect(reactConsoleMessages, "React console warnings").toEqual([]);
   });
 
   test("two users observe an assignment and a reply, and the live arrival never steals focus", async ({
