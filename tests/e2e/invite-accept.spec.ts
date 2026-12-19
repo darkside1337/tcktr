@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
+import { waitForPageHydration } from "../support/hydration";
 import { supabaseCodeVerifierCookieName } from "../support/supabase-cookie";
 import {
   expect,
@@ -311,6 +312,11 @@ test.describe("P-06 invitation acceptance", () => {
     await page.goto(link);
   }
 
+  async function acceptInvitation(page: import("@playwright/test").Page) {
+    await waitForPageHydration(page);
+    await page.getByRole("button", { name: "Accept invitation" }).click();
+  }
+
   test("a customer accepts from a second context and lands on P-09 with its confirmation", async ({
     browser,
     request,
@@ -391,9 +397,7 @@ test.describe("P-06 invitation acceptance", () => {
           await route.continue();
         });
 
-        await inviteePage
-          .getByRole("button", { name: "Accept invitation" })
-          .click();
+        await acceptInvitation(inviteePage);
 
         const accepting = inviteePage.getByRole("button", {
           name: "Accepting invitation",
@@ -474,7 +478,7 @@ test.describe("P-06 invitation acceptance", () => {
     ).toBeVisible();
 
     await recordJoinedConfirmation(page, `You've joined ${orgName}`);
-    await page.getByRole("button", { name: "Accept invitation" }).click();
+    await acceptInvitation(page);
 
     await expect(page).toHaveURL(new RegExp(`/o/${orgSlug}/tickets$`));
     await expect(
@@ -695,7 +699,7 @@ test.describe("P-06 invitation acceptance", () => {
       page.getByRole("button", { name: "Accept invitation" }),
     ).toBeVisible();
 
-    await page.getByRole("button", { name: "Accept invitation" }).click();
+    await acceptInvitation(page);
     await expect(page).toHaveURL(new RegExp(`/o/${orgSlug}/tickets$`));
 
     expect(await membershipFor(invitee.id)).toEqual([
@@ -726,7 +730,7 @@ test.describe("P-06 invitation acceptance", () => {
       ),
     ).toBeVisible();
 
-    await page.getByRole("button", { name: "Accept invitation" }).click();
+    await acceptInvitation(page);
     await expect(page).toHaveURL(new RegExp(`/o/${orgSlug}/tickets$`));
 
     expect(await membershipFor(invitee.id)).toEqual([
@@ -831,7 +835,7 @@ test.describe("P-06 invitation acceptance", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: `Join ${orgName}` }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Accept invitation" }).click();
+    await acceptInvitation(page);
 
     await expect(
       page.getByText("This membership still has assigned tickets"),
@@ -868,7 +872,7 @@ test.describe("P-06 invitation acceptance", () => {
       [invitation.id],
     );
 
-    await page.getByRole("button", { name: "Accept invitation" }).click();
+    await acceptInvitation(page);
     await expect(page.getByText("This invitation was revoked")).toBeVisible();
     await expect(
       page.getByText(

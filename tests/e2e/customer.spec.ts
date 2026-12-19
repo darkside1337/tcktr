@@ -1,5 +1,6 @@
 import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
+import { waitForPageHydration } from "../support/hydration";
 import { expect, test, type E2eUser, type Run } from "../support/run";
 
 const P21_HEADING = "This page does not exist";
@@ -136,6 +137,7 @@ test.describe("P-09 customer landing and customer shell", () => {
       .getByRole("link", { name: "My requests", exact: true });
 
     await page.goto(`/o/${orgSlug}/tickets`);
+    await waitForPageHydration(page);
     await expect(myRequests).toHaveAttribute("aria-current", "page");
 
     // A client navigation keeps the shared layout mounted, so the marker has
@@ -156,6 +158,7 @@ test.describe("P-09 customer landing and customer shell", () => {
   }) => {
     await run.signIn(request, page.context(), customer);
     await page.goto(`/o/${orgSlug}/tickets`);
+    await waitForPageHydration(page);
 
     await page.getByRole("button", { name: /Account menu for/ }).click();
 
@@ -172,6 +175,7 @@ test.describe("P-09 customer landing and customer shell", () => {
     await run.signIn(request, page.context(), customer);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/o/${orgSlug}/tickets`);
+    await waitForPageHydration(page);
 
     expect(Math.round((await box(page.locator("header"))).height)).toBe(56);
     // The phone list is full-bleed: no side inset and no card corners.
@@ -377,6 +381,7 @@ test.describe("P-09 customer landing and customer shell", () => {
 
     await run.signIn(request, page.context(), customer);
     await page.goto(`/o/${orgSlug}/tickets`);
+    await waitForPageHydration(page);
 
     await expect(page.getByText("2 requests", { exact: true })).toBeVisible();
     await expect(page.locator("[data-request-row]")).toHaveCount(2);
@@ -539,6 +544,7 @@ test.describe("P-09 customer landing and customer shell", () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
+    await waitForPageHydration(page);
     await page.getByRole("button", { name: "Open navigation" }).click();
     const sheet = page.getByRole("dialog", { name: "Navigation" });
     const sheetInvitations = sheet.getByRole("link", {
@@ -580,6 +586,7 @@ test.describe("P-09 customer landing and customer shell", () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
+    await waitForPageHydration(page);
     await page.getByRole("button", { name: "Open navigation" }).click();
     const sheet = page.getByRole("dialog", { name: "Navigation" });
     const sheetInvitations = sheet.getByRole("button", {

@@ -260,6 +260,13 @@ test.describe("P-14 invitations", () => {
     await expect(linkInput).toBeVisible();
     const firstLink = await linkInput.inputValue();
     expect(firstLink).toMatch(/\/invite\/[A-Za-z0-9_-]{43}$/);
+    await expect(row(page, email)).toHaveCount(2);
+    await expect(row(page, email).filter({ hasText: "Pending" })).toHaveCount(
+      1,
+    );
+    await expect(row(page, email).filter({ hasText: "Revoked" })).toHaveCount(
+      1,
+    );
 
     // iOS zooms the page when a focused input computes below 16px.
     const fontSize = await linkInput.evaluate((element) =>

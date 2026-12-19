@@ -43,6 +43,7 @@ const dto = {
   id: NOTIFICATION_ID,
   type: "ticket.assigned",
   title: "You were assigned TCK-7",
+  organizationId: "b1100000-0000-4000-8000-000000000001",
   organizationName: "Northwind",
   ticketNumber: 7,
   href: "/o/northwind/tickets/7",

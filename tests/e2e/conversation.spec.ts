@@ -5,6 +5,7 @@ import {
 } from "../../lib/drafts/session-drafts";
 import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
+import { waitForPageHydration } from "../support/hydration";
 import { expect, test, type E2eUser, type Run } from "../support/run";
 
 const OPEN_SUBJECT = "Cannot export my report";
@@ -73,6 +74,16 @@ async function loseReplyResponse(page: Page, ticketPath: string) {
 }
 
 const CONVERSATION = 'section[aria-label="Conversation"]';
+
+async function openHydrated(page: Page, url: string) {
+  await page.goto(url);
+  await waitForPageHydration(page);
+}
+
+async function reloadHydrated(page: Page) {
+  await page.reload();
+  await waitForPageHydration(page);
+}
 
 test.describe("S-05 conversation journey", () => {
   let run: Run;
@@ -145,7 +156,7 @@ test.describe("S-05 conversation journey", () => {
   }) => {
     await run.signIn(request, page.context(), customer);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
 
     const composer = page.getByRole("textbox", { name: "Reply" });
     await expect(composer).toBeEnabled();
@@ -160,7 +171,7 @@ test.describe("S-05 conversation journey", () => {
     ).toHaveCount(1);
 
     // Reloading the detail adds no duplicate: the reply is idempotent.
-    await page.reload();
+    await reloadHydrated(page);
     await expect(
       page.locator("[data-message-entry]", {
         hasText: "Here is a screenshot of the error.",
@@ -183,7 +194,7 @@ test.describe("S-05 conversation journey", () => {
 
     // The agent works the queue row into P-10 and sees the customer reply.
     await run.signIn(request, page.context(), agent);
-    await page.goto(`/o/${orgSlug}/tickets?status=open`);
+    await openHydrated(page, `/o/${orgSlug}/tickets?status=open`);
     const row = page
       .locator(`a[href^="/o/${orgSlug}/tickets/1?"]`)
       .filter({ hasText: OPEN_SUBJECT });
@@ -239,7 +250,7 @@ test.describe("S-05 conversation journey", () => {
 
     // The customer sees the staff public reply and never the internal note.
     await run.signIn(request, page.context(), customer);
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
     await expect(page.getByText("We are looking into it.")).toBeVisible();
     await expect(
       page.getByText("Triage: the export worker is stuck."),
@@ -253,7 +264,7 @@ test.describe("S-05 conversation journey", () => {
   }) => {
     await run.signIn(request, page.context(), agent);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
 
     const composer = page.locator("[data-reply-composer-live]");
     const key = composer.locator('input[name="idempotencyKey"]');
@@ -276,7 +287,7 @@ test.describe("S-05 conversation journey", () => {
   }) => {
     await run.signIn(request, page.context(), agent);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
 
     const composer = page.locator("[data-reply-composer-live]");
     const key = composer.locator('input[name="idempotencyKey"]');
@@ -317,7 +328,7 @@ test.describe("S-05 conversation journey", () => {
   }) => {
     await run.signIn(request, page.context(), agent);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
 
     const composer = page.locator("[data-reply-composer-live]");
     const key = composer.locator('input[name="idempotencyKey"]');
@@ -349,7 +360,7 @@ test.describe("S-05 conversation journey", () => {
     await run.signIn(request, page.context(), agent);
     await page.setViewportSize({ width: 1440, height: 900 });
     const ticketPath = `/o/${orgSlug}/tickets/1`;
-    await page.goto(ticketPath);
+    await openHydrated(page, ticketPath);
 
     const composer = page.locator("[data-reply-composer-live]");
     const key = composer.locator('input[name="idempotencyKey"]');
@@ -367,7 +378,7 @@ test.describe("S-05 conversation journey", () => {
     await lost.stop();
 
     // The server committed even though the client saw a failure.
-    await page.reload();
+    await reloadHydrated(page);
     await expect(entry).toHaveCount(1);
     // The restored draft carries the key it was sent with, not a fresh one.
     await expect(page.locator("#reply-body-public")).toHaveValue(
@@ -396,7 +407,7 @@ test.describe("S-05 conversation journey", () => {
     await run.signIn(request, page.context(), agent);
     await page.setViewportSize({ width: 1440, height: 900 });
     const ticketPath = `/o/${orgSlug}/tickets/1`;
-    await page.goto(ticketPath);
+    await openHydrated(page, ticketPath);
 
     const composer = page.locator("[data-reply-composer-live]");
     const key = composer.locator('input[name="idempotencyKey"]');
@@ -411,7 +422,7 @@ test.describe("S-05 conversation journey", () => {
     await expect(page.getByText("Something went wrong")).toBeVisible();
     await lost.stop();
 
-    await page.reload();
+    await reloadHydrated(page);
     await expect(key).toHaveValue(firstKey);
 
     // A different normalised body can never reuse the old key: the server
@@ -440,7 +451,7 @@ test.describe("S-05 conversation journey", () => {
     await run.signIn(request, page.context(), agent);
     await page.setViewportSize({ width: 1440, height: 900 });
     const ticketPath = `/o/${orgSlug}/tickets/1`;
-    await page.goto(ticketPath);
+    await openHydrated(page, ticketPath);
 
     const composer = page.locator("[data-reply-composer-live]");
     const key = composer.locator('input[name="idempotencyKey"]');
@@ -453,7 +464,7 @@ test.describe("S-05 conversation journey", () => {
     await expect(page.getByText("Something went wrong")).toBeVisible();
     await lost.stop();
 
-    await page.reload();
+    await reloadHydrated(page);
     await expect(key).toHaveValue(firstKey);
     expect(await pendingKeys(page)).toHaveLength(1);
 
@@ -466,7 +477,7 @@ test.describe("S-05 conversation journey", () => {
 
     // Another account on the same browser sees no restored draft or key.
     await run.signIn(request, page.context(), owner);
-    await page.goto(ticketPath);
+    await openHydrated(page, ticketPath);
     await expect(page.locator("#reply-body-public")).toHaveValue("");
     await expect(key).not.toHaveValue(firstKey);
   });
@@ -477,7 +488,7 @@ test.describe("S-05 conversation journey", () => {
   }) => {
     await run.signIn(request, page.context(), customer);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
 
     const draft = "Saved after the session was lost.";
     await page.locator("#reply-body").fill(draft);
@@ -525,7 +536,7 @@ test.describe("S-05 conversation journey", () => {
   }) => {
     await run.signIn(request, page.context(), agent);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
 
     await page.locator("#reply-body-public").fill("Staff draft after expiry.");
     await page.context().clearCookies();
@@ -552,7 +563,7 @@ test.describe("S-05 conversation journey", () => {
   }) => {
     await run.signIn(request, page.context(), customer);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
 
     const draft = "Customer draft kept across sign-in.";
     await page.locator("#reply-body").fill(draft);
@@ -563,7 +574,7 @@ test.describe("S-05 conversation journey", () => {
     ).toBeVisible();
 
     await run.signIn(request, page.context(), customer);
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
     await expect(page.locator("#reply-body")).toHaveValue(draft);
 
     await page.getByRole("button", { name: "Send reply" }).click();
@@ -580,7 +591,7 @@ test.describe("S-05 conversation journey", () => {
   }) => {
     await run.signIn(request, page.context(), agent);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
 
     await page.getByRole("tab", { name: "Internal note" }).click();
     const draft = "Internal draft kept across sign-in.";
@@ -592,7 +603,7 @@ test.describe("S-05 conversation journey", () => {
     ).toBeVisible();
 
     await run.signIn(request, page.context(), agent);
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
     await page.getByRole("tab", { name: "Internal note" }).click();
     await expect(page.locator("#reply-body-internal")).toHaveValue(draft);
 
@@ -614,7 +625,7 @@ test.describe("S-05 conversation journey", () => {
   }) => {
     await run.signIn(request, page.context(), agent);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
 
     const draft = "Agent-only draft.";
     await page.locator("#reply-body-public").fill(draft);
@@ -625,7 +636,7 @@ test.describe("S-05 conversation journey", () => {
     // A different staff user on the same browser and ticket: the key is
     // viewer-scoped, so the composer is empty and the first draft is untouched.
     await run.signIn(request, page.context(), owner);
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
     await expect(page.locator("#reply-body-public")).toHaveValue("");
     expect(await draftKeys(page)).toEqual(agentKeys);
   });
@@ -636,7 +647,7 @@ test.describe("S-05 conversation journey", () => {
   }) => {
     await run.signIn(request, page.context(), agent);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
 
     await page
       .locator("#reply-body-public")
@@ -650,7 +661,7 @@ test.describe("S-05 conversation journey", () => {
     expect(await draftKeys(page)).toEqual([]);
 
     await run.signIn(request, page.context(), owner);
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
     await expect(page.locator("#reply-body-public")).toHaveValue("");
   });
 
@@ -660,7 +671,7 @@ test.describe("S-05 conversation journey", () => {
   }) => {
     await run.signIn(request, page.context(), customer);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/o/${orgSlug}/tickets/2`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/2`);
 
     await expect(
       page.getByText(
@@ -707,7 +718,7 @@ test.describe("S-05 conversation journey", () => {
   }) => {
     await run.signIn(request, page.context(), agent);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/o/${orgSlug}/tickets?status=open`);
+    await openHydrated(page, `/o/${orgSlug}/tickets?status=open`);
 
     const row = page
       .locator(`a[href^="/o/${orgSlug}/tickets/1?"]`)
@@ -733,7 +744,7 @@ test.describe("S-05 conversation journey", () => {
         url.search === "?status=open",
     );
 
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
     await expect(page.locator("[data-ticket-rail]")).toBeVisible();
     await expect(page.locator("[data-ticket-summary]")).toBeHidden();
     const railBox = await box(page.locator("[data-ticket-rail]"));
@@ -794,7 +805,7 @@ test.describe("S-05 conversation journey", () => {
   }) => {
     await run.signIn(request, page.context(), agent);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await openHydrated(page, `/o/${orgSlug}/tickets/1`);
 
     const railScope = page.locator("[data-ticket-rail]");
     // The rail rests read-only behind quiet Change actions, one per fact.

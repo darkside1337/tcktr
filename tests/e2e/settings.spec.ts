@@ -1,6 +1,7 @@
 import { type APIRequestContext, type Page } from "@playwright/test";
 import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
+import { waitForPageHydration } from "../support/hydration";
 import { expect, test, type E2eUser, type Run } from "../support/run";
 
 test.describe("P-15 organisation settings", () => {
@@ -39,8 +40,10 @@ test.describe("P-15 organisation settings", () => {
     await run.signIn(request, page.context(), user);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/o/${orgSlug}/tickets`);
+    await waitForPageHydration(page);
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await page.waitForURL((url) => url.pathname === `/o/${orgSlug}/settings`);
+    await waitForPageHydration(page);
   }
 
   test("an owner renames, changes the address, and old URLs still resolve", async ({
@@ -385,6 +388,7 @@ test.describe("P-15 organisation settings", () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
+    await waitForPageHydration(page);
     await page.getByRole("button", { name: "Open navigation" }).click();
     const sheet = page.getByRole("dialog", { name: "Navigation" });
     const sheetLink = sheet.getByRole("link", {
@@ -429,6 +433,7 @@ test.describe("P-15 organisation settings", () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
+    await waitForPageHydration(page);
 
     expect(Math.round((await box(sections.nth(0))).width)).toBe(358);
     const save = page.getByRole("button", { name: "Save changes" });

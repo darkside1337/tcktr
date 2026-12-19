@@ -4,6 +4,7 @@ import {
   countAfterMarkAll,
   decideNotificationRefresh,
   isCurrentNotificationRequest,
+  unreadCountsFromPage,
   type NotificationRefreshState,
 } from "../components/notification-refresh-state";
 
@@ -192,5 +193,39 @@ describe("isCurrentNotificationRequest", () => {
     expect(isCurrentNotificationRequest(4, 4)).toBe(true);
     expect(isCurrentNotificationRequest(3, 4)).toBe(false);
     expect(isCurrentNotificationRequest(5, 4)).toBe(false);
+  });
+});
+
+describe("unreadCountsFromPage", () => {
+  const page = (organizationId: string, readAt: string | null) => ({
+    organizationId,
+    readAt,
+  });
+
+  it("counts unread rows globally and in the current organisation", () => {
+    expect(
+      unreadCountsFromPage(
+        [
+          page("org-a", null),
+          page("org-b", null),
+          page("org-a", "2026-12-18T09:00:00.000Z"),
+          page("org-a", null),
+        ],
+        "org-a",
+      ),
+    ).toEqual({ total: 3, organization: 2 });
+  });
+
+  it("reports zero organisation unread when no organisation is in scope", () => {
+    expect(
+      unreadCountsFromPage([page("org-a", null), page("org-a", null)]),
+    ).toEqual({ total: 2, organization: 0 });
+  });
+
+  it("returns zeros for an empty page", () => {
+    expect(unreadCountsFromPage([], "org-a")).toEqual({
+      total: 0,
+      organization: 0,
+    });
   });
 });

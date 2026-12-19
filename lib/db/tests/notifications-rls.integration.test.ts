@@ -418,6 +418,7 @@ describe("notification operations under RLS", () => {
       id: ids.notificationNullTicket,
       type: "ticket.status_changed",
       title: "Ticket status changed",
+      organizationId: ids.orgA,
       organizationName: "Rls Org A",
       ticketNumber: null,
       href: `/o/${orgASlug}/tickets`,

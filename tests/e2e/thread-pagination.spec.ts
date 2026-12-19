@@ -171,6 +171,7 @@ test.describe("S-05 thread pagination", () => {
     await run.signIn(request, page.context(), customer);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/o/${orgSlug}/tickets/1`);
+    await waitForPageHydration(page);
 
     await expect(page.getByText("Reply 60.", { exact: true })).toBeVisible();
     await expect(page.getByText("Reply 1.", { exact: true })).toHaveCount(0);
@@ -204,6 +205,7 @@ test.describe("S-05 thread pagination", () => {
     await run.signIn(request, page.context(), customer);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/o/${orgSlug}/tickets/1`);
+    await waitForPageHydration(page);
 
     const loadEarlier = page.getByRole("button", {
       name: "Load earlier replies",
@@ -234,6 +236,7 @@ test.describe("S-05 thread pagination", () => {
     await run.signIn(request, page.context(), staff);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/o/${orgSlug}/tickets/2`);
+    await waitForPageHydration(page);
 
     await expect(page.getByText("Internal note 55.")).toBeVisible();
     await expect(page.getByText("Internal note 3.")).toHaveCount(0);
@@ -260,6 +263,7 @@ test.describe("S-05 thread pagination", () => {
     await run.signIn(request, page.context(), customer);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/o/${orgSlug}/tickets/2`);
+    await waitForPageHydration(page);
 
     await expect(page.locator("[data-message-entry]")).toHaveCount(50);
     await page.getByRole("button", { name: "Load earlier replies" }).click();

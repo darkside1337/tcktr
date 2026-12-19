@@ -1,5 +1,6 @@
 import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
+import { waitForPageHydration } from "../support/hydration";
 import { expect, test, type E2eUser, type Run } from "../support/run";
 import { type Locator } from "@playwright/test";
 
@@ -125,6 +126,7 @@ test.describe("coarse-pointer invitation and customer controls", () => {
   }) => {
     await run.signIn(request, page.context(), owner);
     await page.goto(`/o/${orgSlug}/invitations`);
+    await waitForPageHydration(page);
 
     await expectTouchTarget(page.getByLabel("Email address"));
     await expectTouchTarget(

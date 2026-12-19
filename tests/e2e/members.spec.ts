@@ -1,4 +1,5 @@
 import { box } from "../support/geometry";
+import { waitForPageHydration } from "../support/hydration";
 import { expect, test, type E2eUser, type Run } from "../support/run";
 
 test.describe("P-13 members", () => {
@@ -34,6 +35,7 @@ test.describe("P-13 members", () => {
 
   async function open(page: import("@playwright/test").Page, query = "") {
     await page.goto(`/o/${orgSlug}/members${query}`);
+    await waitForPageHydration(page);
   }
 
   async function seedExtraMembers(count = 6) {

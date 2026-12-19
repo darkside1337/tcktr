@@ -82,3 +82,27 @@ export function isCurrentNotificationRequest(
 ): boolean {
   return request === latestRequest;
 }
+
+export type NotificationCountRow = {
+  organizationId: string;
+  readAt: string | null;
+};
+
+// A short newest page contains every visible row, so its unread counts are
+// exact without a second server action. A full page may omit older rows and
+// must still ask the count query.
+export function unreadCountsFromPage(
+  rows: readonly NotificationCountRow[],
+  organizationId?: string,
+): { total: number; organization: number } {
+  let total = 0;
+  let organization = 0;
+  for (const row of rows) {
+    if (row.readAt !== null) continue;
+    total += 1;
+    if (organizationId !== undefined && row.organizationId === organizationId) {
+      organization += 1;
+    }
+  }
+  return { total, organization };
+}

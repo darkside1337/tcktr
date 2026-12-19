@@ -23,6 +23,7 @@ function notification(
     id: "11111111-1111-4111-8111-111111111111",
     type: "ticket.reply_public_staff",
     title: "New reply on TCK-7",
+    organizationId: "22222222-2222-4222-8222-222222222222",
     organizationName: "Northwind",
     ticketNumber: 7,
     href: "/o/northwind/tickets/7",

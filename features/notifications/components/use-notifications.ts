@@ -24,6 +24,7 @@ import {
   notificationsRealtimeTopic,
 } from "../realtime";
 import { createAnnouncementScheduler } from "./announcement-scheduler";
+import { unreadCountsFromPage } from "./notification-refresh-state";
 import {
   countAfterMarkAll,
   decideNotificationRefresh,
@@ -115,14 +116,15 @@ export function useNotifications({
     async ({ announce = true }: RefreshOptions = {}) => {
       const request = ++latestRequest.current;
       try {
-        // The newest page is capped, so its length can never prove the
-        // user-global unread total. The count comes from its own RLS-scoped
-        // query on every refresh, full page or not; the same query also
-        // returns the current organisation's share for mark-all.
-        const [rows, counts] = await Promise.all([
-          listNotificationsAction({ limit: pageSize }),
-          getUnreadCountsAction(organizationId),
-        ]);
+        // A short page contains every visible row, so its counts are exact.
+        // A full page is capped: the user-global unread total then comes from
+        // its own RLS-scoped query, which also proves the current
+        // organisation's share for mark-all.
+        const rows = await listNotificationsAction({ limit: pageSize });
+        const counts =
+          rows.length < pageSize
+            ? unreadCountsFromPage(rows, organizationId)
+            : await getUnreadCountsAction(organizationId);
         if (!isCurrentNotificationRequest(request, latestRequest.current)) {
           return;
         }
@@ -159,9 +161,17 @@ export function useNotifications({
   // persisted bell and its server count working; only the panel shows the
   // failure state.
   useEffect(() => {
-    void (async () => {
-      await refresh({ announce: false });
-    })();
+    let active = true;
+    // Deferred so React StrictMode's discarded first mount never issues the
+    // initial queries; the surviving mount still establishes the baseline on
+    // the next task.
+    const timer = setTimeout(() => {
+      if (active) void refresh({ announce: false });
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [refresh]);
 
   const markOne = useCallback(
@@ -274,6 +284,8 @@ export function useNotifications({
       });
     })();
 
+    let authPrimed = false;
+    let lastAccessToken: string | null = null;
     const { data } = client.auth.onAuthStateChange((event, session) => {
       // Channel auth expires with the JWT; a refreshed session re-authorizes
       // the socket without dropping the subscription. INITIAL_SESSION covers
@@ -285,10 +297,15 @@ export function useNotifications({
         session
       ) {
         client.realtime.setAuth(session.access_token);
-        // setAuth re-authorizes a joined channel but does not replay the join,
-        // so the subscribe callback will not run again: re-query here to pick
-        // up anything missed while the old token was expiring.
-        if (event !== "INITIAL_SESSION") {
+        const changed = lastAccessToken !== session.access_token;
+        const firstEvent = !authPrimed;
+        lastAccessToken = session.access_token;
+        authPrimed = true;
+        // The first event only primes the token: the mount baseline and the
+        // subscribe re-query already run on load, and the initial SIGNED_IN
+        // repeats the same session. A later token change means a real auth
+        // update, so re-query to pick up anything missed while it expired.
+        if (!firstEvent && changed && event !== "INITIAL_SESSION") {
           void refresh({ announce: false });
         }
       }

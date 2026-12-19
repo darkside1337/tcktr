@@ -12,6 +12,7 @@ export type NotificationDto = {
   id: string;
   type: string;
   title: string;
+  organizationId: string;
   organizationName: string;
   ticketNumber: number | null;
   href: string;
@@ -25,6 +26,7 @@ export type NotificationDto = {
 type NotificationRow = {
   id: string;
   type: string;
+  organization_id: string;
   organization_name: string;
   organization_slug: string;
   ticket_number: number | null;
@@ -48,7 +50,8 @@ export async function listNotifications(
       sql`select n.id, n.type, n.created_at, n.read_at,
                  to_char(n.created_at at time zone 'UTC',
                          'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as created_at_exact,
-                 o.name as organization_name, o.slug as organization_slug,
+                 n.organization_id, o.name as organization_name,
+                 o.slug as organization_slug,
                  t.number as ticket_number
             from public.notifications n
             join public.organizations o on o.id = n.organization_id
@@ -69,6 +72,7 @@ export async function listNotifications(
     id: row.id,
     type: row.type,
     title: notificationTitle(row.type, row.ticket_number),
+    organizationId: row.organization_id,
     organizationName: row.organization_name,
     ticketNumber: row.ticket_number,
     href: notificationHref(row.organization_slug, row.ticket_number),
