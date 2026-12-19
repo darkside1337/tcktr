@@ -2,14 +2,14 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
-import { assertLocalValue } from "../lib/db/local-url";
+import { assertLocalValue } from "../lib/db/local-url.ts";
 import {
   deleteRunAttachmentObjects,
   deleteRunOwnedRows,
   findRunAttachmentPaths,
   findRunOrganizationIds,
-} from "./support/cleanup";
-import { e2eRunDir } from "./support/run-dir";
+} from "./support/cleanup.ts";
+import { e2eRunDir } from "./support/run-dir.ts";
 
 export function readRunIds(runIdsDir: string) {
   const files = existsSync(runIdsDir)

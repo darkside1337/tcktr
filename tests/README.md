@@ -24,7 +24,7 @@ Put a test at the lowest seam that can catch its bug. A rule or schema goes next
 
 `tests/support/run.ts` exports `test` and `expect`. Importing Playwright's `test` directly skips the fixture, so e2e specs use this module instead.
 
-Each test gets a fresh `Run`; the fixture starts it before the test and always calls `cleanup()` afterwards, including on failure or retry. A run writes `.test-runs/e2e/<invocation-dir>/<run.id>.json` so global teardown can find its leftovers; each Playwright invocation gets its own marker directory, so overlapping runs tear down only their own markers. `run.id` is embedded in every email and slug it creates. The fixture checks URLs with the shared `assertLocalValue` guard: localhost, `127.0.0.1` and `[::1]` loopback hosts are allowed, while non-local hosts and `?host`/`?hostaddr` overrides are refused.
+Each test gets a fresh `Run`; the fixture starts it before the test and always calls `cleanup()` afterwards, including on failure or retry. A run writes `.test-runs/e2e/<invocation-dir>/<run.id>.json` so global teardown can find its leftovers; each Playwright invocation gets its own marker directory, so overlapping runs tear down only their own markers. A crashed invocation leaves its directory and fixtures behind, because no later invocation's teardown visits it; `pnpm test:clean` sweeps `.test-runs/e2e/*` directories older than 24 hours through the same teardown, keeping a directory until its run cleans up completely. `run.id` is embedded in every email and slug it creates. The fixture checks URLs with the shared `assertLocalValue` guard: localhost, `127.0.0.1` and `[::1]` loopback hosts are allowed, while non-local hosts and `?host`/`?hostaddr` overrides are refused.
 
 - `createUser(key, displayName)` creates a confirmed auth user through the Admin API, inserts its `profiles` row and returns `{ id, email, password }`. `key` must be unique within the test.
 - `seedOrganization({ name, slug, members })` inserts the organisation, its `organization_slugs` row and one membership per entry (`role`, optional `status`), and returns the organisation id. Name slugs `e2e-${run.id}-...` so cleanup can find anything the helpers did not insert.
@@ -112,6 +112,7 @@ pnpm db:env
 | `pnpm test:e2e:prod`    | Production smoke: `next build && next start` on port 3200.                          |
 | `pnpm test`             | Both Vitest projects.                                                               |
 | `pnpm test:coverage`    | Both Vitest projects with V8 coverage; informational, no thresholds.                |
+| `pnpm test:clean`       | Tears down `.test-runs/e2e/*` directories older than 24 hours and their fixtures.   |
 | `pnpm verify`           | `format:check`, `typecheck`, `lint` and both Vitest projects.                       |
 | `pnpm verify:unit`      | `verify` without the database: `format:check`, `typecheck`, `lint` and `test:unit`. |
 | `pnpm verify:full`      | `verify`, then e2e.                                                                 |
