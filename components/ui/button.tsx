@@ -20,7 +20,10 @@ const buttonVariants = cva(
         // Held (conflict/upload): a muted outline that stays muted even when
         // disabled, instead of the base disabled surface fill.
         held: "border-input bg-transparent text-muted-foreground hover:bg-transparent aria-expanded:bg-transparent aria-expanded:text-muted-foreground disabled:border-input disabled:bg-transparent disabled:text-muted-foreground disabled:hover:bg-transparent",
-        link: "border-transparent text-primary underline-offset-4 hover:underline",
+        // `focus` is the reading-aware cobalt: #8fabff on Slate and #1d3ac4 on
+        // Slate Light, both of which clear 4.5:1 on every surface. `primary` is
+        // a fill token and fails as link text on the dark canvas (2.85:1).
+        link: "border-transparent text-focus underline-offset-4 hover:underline",
       },
       size: {
         default:

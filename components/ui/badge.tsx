@@ -21,7 +21,9 @@ const badgeVariants = cva(
         // status-colour text class and a 6px `bg-current` dot as a child.
         status:
           "gap-1.5 border-transparent bg-transparent text-foreground [a]:hover:bg-transparent",
-        link: "border-transparent bg-transparent text-primary underline-offset-4 hover:underline",
+        // Matches Button's link variant: the reading-aware cobalt, not the
+        // primary fill token, so the text clears 4.5:1 in both readings.
+        link: "border-transparent bg-transparent text-focus underline-offset-4 hover:underline",
       },
     },
     defaultVariants: {

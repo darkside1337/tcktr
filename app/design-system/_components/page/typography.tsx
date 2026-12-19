@@ -7,8 +7,8 @@ import { Section } from "./shared";
 const TYPE_SCALE = [
   {
     role: "Display",
-    className: "text-4xl leading-[44px] font-semibold",
-    size: "36 / 44",
+    className: "text-[34px] leading-[44px] font-semibold",
+    size: "34 / 44",
     sample: "No access",
   },
   {
