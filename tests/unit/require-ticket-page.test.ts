@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   redirect: vi.fn(),
   notFound: vi.fn(),
   getVerifiedClaims: vi.fn(),
-  resolveOrganizationForClaims: vi.fn(),
+  resolveOrganization: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -17,7 +17,7 @@ vi.mock("../../lib/auth/server", () => ({
 }));
 
 vi.mock("../../lib/tenant/resolve-organization", () => ({
-  resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
+  resolveOrganization: mocks.resolveOrganization,
 }));
 
 import { requireCustomerPage } from "../../app/o/[orgSlug]/tickets/require-customer";
@@ -38,7 +38,7 @@ beforeEach(() => {
     throw new Error("notFound");
   });
   mocks.getVerifiedClaims.mockResolvedValue({ sub: "user-1" });
-  mocks.resolveOrganizationForClaims.mockResolvedValue(canonicalOrganization);
+  mocks.resolveOrganization.mockResolvedValue(canonicalOrganization);
 });
 
 describe("requireTicketPage canonical slug redirect", () => {
@@ -83,12 +83,12 @@ describe("requireTicketPage guards", () => {
     expect(mocks.redirect).toHaveBeenCalledWith(
       "/login?next=%2Fo%2Fmy-org%2Ftickets",
     );
-    expect(mocks.resolveOrganizationForClaims).not.toHaveBeenCalled();
+    expect(mocks.resolveOrganization).not.toHaveBeenCalled();
     expect(mocks.notFound).not.toHaveBeenCalled();
   });
 
   it("calls notFound without redirecting when unresolved", async () => {
-    mocks.resolveOrganizationForClaims.mockResolvedValue(null);
+    mocks.resolveOrganization.mockResolvedValue(null);
 
     await expect(requireTicketPage("missing-org")).rejects.toThrow(/^notFound/);
 
@@ -97,7 +97,7 @@ describe("requireTicketPage guards", () => {
   });
 
   it("returns claims, organization and role on the canonical slug", async () => {
-    mocks.resolveOrganizationForClaims.mockResolvedValue({
+    mocks.resolveOrganization.mockResolvedValue({
       ...canonicalOrganization,
       requestedSlug: "canonical",
     });
@@ -109,16 +109,13 @@ describe("requireTicketPage guards", () => {
       organization: canonicalOrganization.organization,
       role: "agent",
     });
-    expect(mocks.resolveOrganizationForClaims).toHaveBeenCalledWith(
-      { sub: "user-1" },
-      "canonical",
-    );
+    expect(mocks.resolveOrganization).toHaveBeenCalledWith("canonical");
     expect(mocks.redirect).not.toHaveBeenCalled();
     expect(mocks.notFound).not.toHaveBeenCalled();
   });
 
   it("lets a customer through on the canonical slug", async () => {
-    mocks.resolveOrganizationForClaims.mockResolvedValue({
+    mocks.resolveOrganization.mockResolvedValue({
       organization: canonicalOrganization.organization,
       membership: { role: "customer", status: "active" },
       requestedSlug: "canonical",
@@ -132,7 +129,7 @@ describe("requireTicketPage guards", () => {
   });
 
   it("calls notFound for a non-staff, non-customer role", async () => {
-    mocks.resolveOrganizationForClaims.mockResolvedValue({
+    mocks.resolveOrganization.mockResolvedValue({
       organization: canonicalOrganization.organization,
       membership: { role: "viewer", status: "active" },
       requestedSlug: "canonical",
@@ -145,7 +142,7 @@ describe("requireTicketPage guards", () => {
   });
 
   it("redirects an old slug before the role check runs", async () => {
-    mocks.resolveOrganizationForClaims.mockResolvedValue({
+    mocks.resolveOrganization.mockResolvedValue({
       organization: canonicalOrganization.organization,
       membership: { role: "viewer", status: "active" },
       requestedSlug: "old-slug",
@@ -182,7 +179,7 @@ describe("requireTicketPage guards", () => {
 
 describe("requireCustomerPage wrapper", () => {
   it("keeps the incoming search through the canonical redirect", async () => {
-    mocks.resolveOrganizationForClaims.mockResolvedValue({
+    mocks.resolveOrganization.mockResolvedValue({
       organization: canonicalOrganization.organization,
       membership: { role: "customer", status: "active" },
       requestedSlug: "old-slug",
@@ -197,7 +194,7 @@ describe("requireCustomerPage wrapper", () => {
   });
 
   it("redirects an old slug before the customer role check runs", async () => {
-    mocks.resolveOrganizationForClaims.mockResolvedValue({
+    mocks.resolveOrganization.mockResolvedValue({
       organization: canonicalOrganization.organization,
       membership: { role: "agent", status: "active" },
       requestedSlug: "old-slug",
@@ -212,7 +209,7 @@ describe("requireCustomerPage wrapper", () => {
   });
 
   it("returns claims and organization for a customer on the canonical slug", async () => {
-    mocks.resolveOrganizationForClaims.mockResolvedValue({
+    mocks.resolveOrganization.mockResolvedValue({
       organization: canonicalOrganization.organization,
       membership: { role: "customer", status: "active" },
       requestedSlug: "canonical",
@@ -229,7 +226,7 @@ describe("requireCustomerPage wrapper", () => {
   });
 
   it("calls notFound for a staff role on the canonical slug", async () => {
-    mocks.resolveOrganizationForClaims.mockResolvedValue({
+    mocks.resolveOrganization.mockResolvedValue({
       organization: canonicalOrganization.organization,
       membership: { role: "agent", status: "active" },
       requestedSlug: "canonical",

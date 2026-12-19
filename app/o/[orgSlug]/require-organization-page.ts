@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getVerifiedClaims } from "../../../lib/auth/server";
-import { resolveOrganizationForClaims } from "../../../lib/tenant/resolve-organization";
+import { resolveOrganization } from "../../../lib/tenant/resolve-organization";
 
 export type OrganizationPageSearchParams = Record<
   string,
@@ -47,7 +47,9 @@ export async function requireOrganizationPage(
     redirect(`/login?next=${next}`);
   }
 
-  const resolved = await resolveOrganizationForClaims(claims, orgSlug);
+  // Reuse the request-cached tenant read the layout already made: same slug,
+  // same request-scoped claims, same active-membership filter (ADR-0015).
+  const resolved = await resolveOrganization(orgSlug);
   if (!resolved) {
     notFound();
   }

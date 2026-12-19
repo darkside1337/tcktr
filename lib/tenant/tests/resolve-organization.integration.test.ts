@@ -159,6 +159,15 @@ describe("resolveOrganizationForClaims", () => {
     ).toBeNull();
   });
 
+  it("denies a suspended or removed membership through an old slug too", async () => {
+    await expect(
+      resolveOrganizationForClaims(claimsFor(ids.suspended), slugs.previous),
+    ).resolves.toBeNull();
+    await expect(
+      resolveOrganizationForClaims(claimsFor(ids.removed), slugs.previous),
+    ).resolves.toBeNull();
+  });
+
   it("returns null without a session", async () => {
     expect(await resolveOrganizationForClaims(null, slugs.current)).toBeNull();
   });
