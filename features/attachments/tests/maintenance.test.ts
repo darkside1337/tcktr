@@ -93,6 +93,90 @@ describe("drainOrphanObjects", () => {
     expect(summary.deadlineReached).toBe(false);
   });
 
+  it("picks up the objects an object-cap stop left behind on the next run", async () => {
+    const objects = ["a", "b", "c", "d", "e"];
+    const listPage = vi.fn(
+      async ({ offset, limit }: { offset: number; limit: number }) => {
+        const paths = objects.slice(offset, offset + limit);
+        return {
+          paths,
+          nextOffset: offset + limit < objects.length ? offset + limit : null,
+        };
+      },
+    );
+    const findOrphans = vi.fn(async (paths: readonly string[]) => [...paths]);
+    const deleteObject = vi.fn(async (path: string) => {
+      const index = objects.indexOf(path);
+      if (index >= 0) objects.splice(index, 1);
+    });
+
+    const first = await drainOrphanObjects(
+      { listPage, findOrphans, deleteObject, now: () => 0 },
+      { pageSize: 2, maxObjects: 3 },
+    );
+    expect(first.objectsScanned).toBe(3);
+    expect(first.orphansRemoved).toBe(3);
+    expect(first.completed).toBe(false);
+    expect(first.deadlineReached).toBe(false);
+    expect(objects).toEqual(["d", "e"]);
+
+    // The offset correction keeps the next run from skipping what is left.
+    const second = await drainOrphanObjects(
+      { listPage, findOrphans, deleteObject, now: () => 0 },
+      { pageSize: 2 },
+    );
+    expect(second.objectsScanned).toBe(2);
+    expect(second.orphansRemoved).toBe(2);
+    expect(second.completed).toBe(true);
+    expect(objects).toEqual([]);
+  });
+
+  it("picks up the objects a deadline stop left behind on the next run", async () => {
+    const objects = ["a", "b", "c"];
+    let time = 0;
+    const listPage = vi.fn(
+      async ({ offset, limit }: { offset: number; limit: number }) => {
+        const paths = objects.slice(offset, offset + limit);
+        return {
+          paths,
+          nextOffset: offset + limit < objects.length ? offset + limit : null,
+        };
+      },
+    );
+    const deleteObject = vi.fn(async (path: string) => {
+      time += 10;
+      const index = objects.indexOf(path);
+      if (index >= 0) objects.splice(index, 1);
+    });
+
+    const first = await drainOrphanObjects(
+      {
+        listPage,
+        findOrphans: async (paths) => [...paths],
+        deleteObject,
+        now: () => time,
+      },
+      { pageSize: 2, deadlineAt: 5 },
+    );
+    expect(first.orphansRemoved).toBe(1);
+    expect(first.deadlineReached).toBe(true);
+    expect(first.completed).toBe(false);
+    expect(objects).toEqual(["b", "c"]);
+
+    const second = await drainOrphanObjects(
+      {
+        listPage,
+        findOrphans: async (paths) => [...paths],
+        deleteObject,
+        now: () => 0,
+      },
+      { pageSize: 2 },
+    );
+    expect(second.orphansRemoved).toBe(2);
+    expect(second.completed).toBe(true);
+    expect(objects).toEqual([]);
+  });
+
   it("stops deleting when the wall-clock deadline is reached", async () => {
     let time = 0;
     const listPage = vi.fn(async () => ({

@@ -223,6 +223,106 @@ describe("attachment cleanup job", () => {
     expect(await objectBytes(availablePath)).toEqual(PNG_BYTES);
   });
 
+  it("resumes a claimed expired batch after its lease expires", async () => {
+    const paths = Array.from({ length: 3 }, () => run.uuid());
+    const staleAt = new Date(Date.now() - 100 * 24 * 60 * 60 * 1000);
+    for (const path of paths) {
+      await insertAttachment({
+        path,
+        status: "pending",
+        sizeBytes: 10,
+        createdAt: staleAt,
+      });
+      await uploadObject(path);
+    }
+    const quotaBefore = await quotaOf(postgres, orgId);
+
+    // The deadline is crossed by the first delete, so the batch is claimed but
+    // only one row is processed; the rest stay claimed with a lease.
+    let time = 0;
+    const deleted: string[] = [];
+    const first = await reapAttachments(
+      {
+        deleteObject: async (path) => {
+          time += 10;
+          deleted.push(path);
+        },
+      },
+      {
+        limit: 3,
+        maxBatches: 1,
+        respectLock: false,
+        deadlineAt: 5,
+        now: () => time,
+      },
+    );
+    expect(first).toEqual({ attempted: 1, reclaimed: 1, failed: 0 });
+    expect(deleted).toHaveLength(1);
+    const processedPath = deleted[0]!;
+    const leftoverPaths = paths.filter((path) => path !== processedPath);
+
+    const afterFirst = await postgres.query<{
+      id: string;
+      status: string;
+      reap_claimed_at: Date | null;
+    }>(
+      "select id, status, reap_claimed_at from public.message_attachments where id = any($1::uuid[])",
+      [paths],
+    );
+    const byId = new Map(afterFirst.rows.map((row) => [row.id, row]));
+    expect(byId.get(processedPath)?.status).toBe("reclaimed");
+    for (const path of leftoverPaths) {
+      expect(byId.get(path)?.status).toBe("expired");
+      expect(byId.get(path)?.reap_claimed_at).not.toBeNull();
+    }
+    // Quota is released once, for the processed row only.
+    expect(await quotaOf(postgres, orgId)).toBe(quotaBefore - 10);
+
+    // Lease expiry without sleeping: move the claim into the past.
+    await postgres.query(
+      "update public.message_attachments set reap_claimed_at = now() - interval '1 minute' where id = any($1::uuid[])",
+      [leftoverPaths],
+    );
+
+    // One leftover object was already deleted by an earlier partial attempt.
+    const alreadyDeleted = leftoverPaths[0]!;
+    const removed = await admin.storage
+      .from("attachments")
+      .remove([alreadyDeleted]);
+    expect(removed.error).toBeNull();
+
+    const second = await reapAttachments(
+      { deleteObject: async () => undefined },
+      { limit: 10, maxBatches: 1, respectLock: false },
+    );
+    expect(second.failed).toBe(0);
+    expect(second.reclaimed).toBeGreaterThanOrEqual(leftoverPaths.length);
+
+    const afterSecond = await postgres.query<{ id: string; status: string }>(
+      "select id, status from public.message_attachments where id = any($1::uuid[])",
+      [paths],
+    );
+    expect(afterSecond.rows.every((row) => row.status === "reclaimed")).toBe(
+      true,
+    );
+    expect(await quotaOf(postgres, orgId)).toBe(quotaBefore - 30);
+
+    // A third run leaves this organisation's rows and quota untouched.
+    const third = await reapAttachments(
+      { deleteObject: async () => undefined },
+      { limit: 10, maxBatches: 1, respectLock: false },
+    );
+    expect(third.failed).toBe(0);
+    const afterThird = await postgres.query<{ status: string }>(
+      "select status from public.message_attachments where id = any($1::uuid[])",
+      [paths],
+    );
+    expect(afterThird.rows.every((row) => row.status === "reclaimed")).toBe(
+      true,
+    );
+    expect(await quotaOf(postgres, orgId)).toBe(quotaBefore - 30);
+  });
+
   it("drains cron batches from stale rows even while an inline reaper holds the advisory lock", async () => {
     const seededIds = Array.from({ length: 120 }, () => run.uuid());
     for (const id of seededIds) {

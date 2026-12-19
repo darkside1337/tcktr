@@ -59,6 +59,66 @@ describe("createRefreshScheduler", () => {
     scheduler.cancel();
   });
 
+  it("runs one more refresh when a single event lands during debounce and the refresh resolves first", async () => {
+    let resolveFirst!: () => void;
+    const refresh = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValue(undefined);
+    const scheduler = createRefreshScheduler(refresh, 200);
+
+    scheduler.schedule();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    // One event while the first refresh is in flight, still inside its debounce.
+    scheduler.schedule();
+    await vi.advanceTimersByTimeAsync(100);
+    resolveFirst();
+    await vi.advanceTimersByTimeAsync(200);
+
+    // Exactly one trailing refresh: not lost, not duplicated.
+    expect(refresh).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    scheduler.cancel();
+  });
+
+  it("runs one more refresh when a single event lands during debounce and the timer fires first", async () => {
+    let resolveFirst!: () => void;
+    const refresh = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValue(undefined);
+    const scheduler = createRefreshScheduler(refresh, 200);
+
+    scheduler.schedule();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    scheduler.schedule();
+    // The debounce timer fires while the first refresh is still running.
+    await vi.advanceTimersByTimeAsync(200);
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    resolveFirst();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    scheduler.cancel();
+  });
+
   it("drops a pending refresh when cancelled on unmount", async () => {
     const refresh = vi.fn().mockResolvedValue(undefined);
     const scheduler = createRefreshScheduler(refresh, 200);
