@@ -4,10 +4,10 @@ Measured numbers for the test-speed work. Every entry is a real run on the
 developer machine (12 logical cores, 15.7 GB RAM), not an estimate. CI runners
 (4 vCPU) are slower; CI numbers are recorded here only when a CI run exists.
 
-Raw junit reports are committed next to this file:
-`docs/test-perf/baseline-unit-junit.xml`,
-`docs/test-perf/baseline-integration-junit.xml`,
-`docs/test-perf/baseline-e2e-junit.xml`.
+Raw junit reports for the two Vitest suites are committed next to this file:
+`docs/test-perf/baseline-unit-junit.xml` and
+`docs/test-perf/baseline-integration-junit.xml`. The E2E junit is a run
+artifact (`test-results/junit.xml`, git-ignored), so no E2E report is committed.
 
 ## Baseline (2026-12-16, branch `chore/test-suite-speed`, from `3959885`)
 

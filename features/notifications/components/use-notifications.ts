@@ -23,6 +23,11 @@ import {
   notificationsRealtimeTopic,
 } from "../realtime";
 import { createAnnouncementScheduler } from "./announcement-scheduler";
+import {
+  countAfterMarkAll,
+  decideNotificationRefresh,
+  isCurrentNotificationRequest,
+} from "./notification-refresh-state";
 import { createRefreshScheduler } from "./refresh-scheduler";
 
 export const NOTIFICATIONS_PAGE_SIZE = 30;
@@ -50,10 +55,6 @@ export type UseNotificationsResult = {
   markAll: () => Promise<void>;
   retry: () => void;
 };
-
-function announcementFor(title: string): string {
-  return `New alert: ${/[.!?]$/.test(title) ? title : `${title}.`}`;
-}
 
 // One browser client per tab: @supabase/ssr expects a singleton, and each
 // extra instance would open its own Realtime socket and auth refresh timer.
@@ -116,7 +117,7 @@ export function useNotifications({
           listNotificationsAction({ limit: pageSize }),
           getUnreadCountsAction(organizationId),
         ]);
-        if (request !== latestRequest.current) {
+        if (!isCurrentNotificationRequest(request, latestRequest.current)) {
           return;
         }
         setNotifications(rows);
@@ -124,27 +125,22 @@ export function useNotifications({
         setUnreadCount(counts.total);
         setOrganizationUnreadCount(counts.organization);
 
-        const known = knownIds.current;
-        if (known === null) {
-          // No baseline yet: only a count that grew can prove an arrival.
-          const grew = counts.total > previousUnread.current;
-          const newestUnread = rows.find((row) => row.readAt === null);
-          if (announce && grew && newestUnread) {
-            announcements.announce(announcementFor(newestUnread.title));
-          }
-        } else {
-          const fresh = rows.filter((row) => !known.has(row.id));
-          if (announce && fresh.length > 0) {
-            announcements.announce(announcementFor(fresh[0].title));
-          }
+        const decision = decideNotificationRefresh(
+          {
+            knownIds: knownIds.current,
+            previousUnread: previousUnread.current,
+          },
+          rows,
+          counts.total,
+          announce,
+        );
+        if (decision.announcement) {
+          announcements.announce(decision.announcement);
         }
-        knownIds.current = new Set([
-          ...(known ?? []),
-          ...rows.map((row) => row.id),
-        ]);
-        previousUnread.current = counts.total;
+        knownIds.current = decision.knownIds;
+        previousUnread.current = decision.previousUnread;
       } catch {
-        if (request !== latestRequest.current) {
+        if (!isCurrentNotificationRequest(request, latestRequest.current)) {
           return;
         }
         setStatus("error");
@@ -205,8 +201,8 @@ export function useNotifications({
       // subtract exactly what the action changed (never below zero) from both
       // totals, then let the re-query below settle the authoritative numbers.
       if (marked > 0) {
-        setUnreadCount((count) => Math.max(0, count - marked));
-        setOrganizationUnreadCount((count) => Math.max(0, count - marked));
+        setUnreadCount((count) => countAfterMarkAll(count, marked));
+        setOrganizationUnreadCount((count) => countAfterMarkAll(count, marked));
       }
     } catch {
       announcements.announce("Could not mark alerts as read.");

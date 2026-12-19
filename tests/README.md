@@ -16,7 +16,7 @@ The [seam definitions](../docs/SEAMS.md) say what each altitude proves. This fil
 | `tests/auth.setup.ts`                            | Playwright setup project: one signed-in storage state for the run.                      | Playwright  |
 | `tests/global-teardown.ts`                       | Sweeps e2e users and rows left by interrupted runs.                                     | Playwright  |
 
-Naming selects the project: a file ending in `.integration.test.ts` runs only in the integration project; every other `*.test.ts(x)` under `features/`, `lib/` or `tests/unit/` runs in the unit project. `tests/e2e/*.spec.ts` is Playwright only.
+Naming selects the project: a file ending in `.integration.test.ts(x)` runs only in the integration project; every other `*.test.ts(x)` under `app/`, `features/`, `lib/` or `tests/unit/` runs in the unit project. `tests/e2e/*.spec.ts` is Playwright only.
 
 Put a test at the lowest seam that can catch its bug. A rule or schema goes next to its module; anything that needs real roles, transactions or SQL belongs in the integration project; a whole user story goes in `tests/e2e/`. Do not put database tests in `tests/unit/`, and do not make an integration test prove presentation.
 
@@ -28,7 +28,7 @@ Each test gets a fresh `Run`; the fixture starts it before the test and always c
 
 - `createUser(key, displayName)` creates a confirmed auth user through the Admin API, inserts its `profiles` row and returns `{ id, email, password }`. `key` must be unique within the test.
 - `seedOrganization({ name, slug, members })` inserts the organisation, its `organization_slugs` row and one membership per entry (`role`, optional `status`), and returns the organisation id. Name slugs `e2e-${run.id}-...` so cleanup can find anything the helpers did not insert.
-- `seedTicket({ organizationId, number, customerUserId, subject, status?, priority?, assigneeUserId? })` inserts a ticket with the migration-role client (`status` defaults to `open`, `priority` to `normal`, `assigneeUserId` to unassigned), advances the organisation counter with `greatest(...)` and tracks it.
+- `seedTicket({ organizationId, number, customerUserId, subject, status?, priority?, assigneeUserId? })` inserts a ticket with the migration-role client (`status` defaults to `open`, `priority` to `normal`, `assigneeUserId` to unassigned) and tracks it.
 - `seedMessage({ ticketId, authorUserId, visibility, body })` inserts a public or internal message on a seeded ticket, tracks it and returns its id.
 - `seedInvitation({ organizationId, email, role, invitedBy, token?, expiresAt?, acceptedAt?, revokedAt? })` inserts an invitation with the production token hash (optional timestamps cover the expired, accepted and revoked states), tracks it and returns `{ id, token, email, role }`.
 - `signIn(request, context, user)` posts to `/api/test/session` and copies the resulting cookies into the browser context.
@@ -61,10 +61,10 @@ test("an owner reaches the empty queue", async ({ page, request, run }) => {
 Integration tests use `createIntegrationRun(prefix?)` from `tests/support/integration-run.ts` instead of hand-rolled ids and cleanup lists. A run gives every test random material that cleanup can find again:
 
 - `run.id` is a short random id; `run.emailPrefix` is `e2e+<id>`, `run.uuid()` is a fresh `randomUUID()`, and `run.slug(name)` returns a unique sanitized `e2e-<id>-…` slug.
-- `run.track(table, id)`, `run.trackOrganization(id)`, `run.trackProfile(id)` / `run.trackUser(id)`, `run.trackAuthUser(id)` and `run.trackAttachmentPath(path?)` register everything the test creates; `run.ownedIds()` snapshots the `RunOwnedIds` shape (organizations, user/profile ids, tracked ids per table).
+- `run.track(table, id)`, `run.trackOrganization(id)`, `run.trackProfile(id)` / `run.trackUser(id)`, `run.trackAuthUser(id)`, `run.trackAttachmentPath(path?)` and `run.trackAvatarPath(path)` register everything the test creates; `run.ownedIds()` snapshots the `RunOwnedIds` shape (organizations, user/profile ids, tracked ids per table), while `trackedAuthUserIds`, `trackedAttachmentPaths` and `trackedAvatarPaths` expose the rest.
 - `run.createConfirmedUser(key)` / `run.createUnconfirmedUser(key)` wrap the auth-users helpers and `run.createAuthenticatedUser({ key, … })` wraps the signed-in helper with this run's email prefix; all register the auth user for cleanup. Insert a `profiles` row with the same id where the test needs one.
 
-Creating a run immediately writes `.test-runs/integration/<id>.json` (run id, organizations, user/profile ids, tracked ids, auth user ids, attachment paths), rewritten synchronously on every tracking change. Call `await run.cleanup()` in `afterAll` (optionally passing a connected `db`/`admin` client to reuse): it deletes attachment objects, owned rows and auth users, and removes the marker only when all of that succeeds; failures throw and keep the marker. The integration project's Vitest global teardown (`tests/support/integration-global-setup.ts`) sweeps any markers a crashed or failed run left behind, attempts every marker, and fails the run if any remain dirty.
+Creating a run immediately writes `.test-runs/integration/<id>.json` (run id, organizations, user/profile ids, tracked ids, auth user ids, attachment and avatar paths) and appends one synchronous journal line to `.test-runs/integration/<id>.journal` on every tracking change (O(1) instead of re-serializing the marker). Call `await run.cleanup()` in `afterAll` (optionally passing a connected `db`/`admin` client to reuse): it deletes attachment objects, owned rows and auth users, and removes the marker and journal only when all of that succeeds; failures throw and keep them. The integration project's Vitest global teardown (`tests/support/integration-global-setup.ts`) sweeps any marker/journal pairs a crashed or failed run left behind (merging journal lines over the marker snapshot), attempts every run, and fails the run if any remain dirty.
 
 Migration expectation: migrated integration tests create one run per file/scope, build ids/slugs/emails from it, track every row, user and object they create (directly or via the `create*User` helpers), and end with `run.cleanup()` instead of open-coded delete loops.
 
@@ -73,7 +73,7 @@ Migration expectation: migrated integration tests create one run per file/scope,
 - **Clock.** `tests/support/env.ts` loads `.env.test` (without overriding a deliberate shell export) and sets `TZ=UTC` before any test module is imported. Playwright also pins `timezoneId: "UTC"`. Do not build expectations around the machine's local time.
 - **Fonts.** Web fonts settle after first paint. Call `settle(page)` before layout assertions, or read boxes through `box(locator)`, which waits for `document.fonts.ready` and two animation frames. Never compare a raw `boundingBox()` taken before that.
 - **No sleeps.** Never use `waitForTimeout`. Use web-first assertions (`expect(locator).toBeVisible()`) or `page.waitForURL` so the condition is what is awaited.
-- **One worker, no retries.** Playwright runs `workers: 1`, `fullyParallel: false` and `retries: 0`. A failure is reproducible by rerunning it; a retry that hides it is not allowed.
+- **Workers, no retries.** Playwright runs `fullyParallel: false` and `retries: 0`; workers scale by environment: `PW_WORKERS` when set, otherwise 2 under CI and 4 locally. A failure is reproducible by rerunning it; a retry that hides it is not allowed.
 - **Ports.** E2E owns port `3100` (`NEXT_PUBLIC_APP_URL` in `.env.test`); Playwright always starts its own `next dev` there and refuses to reuse an existing server, so a developer's `3000` server is irrelevant. The production smoke owns `3200` via `playwright.prod.config.ts`, which builds and starts its own server, so it cannot collide with either.
 - **Local only.** The integration setup requires `DATABASE_URL` and `DIRECT_DATABASE_URL`, checks `NEXT_PUBLIC_SUPABASE_URL` when it is set, and fails closed unless they point at the local stack. No test may touch the hosted project.
 
@@ -104,17 +104,17 @@ pnpm db:reset
 pnpm db:env
 ```
 
-| Command                 | Runs                                                                   |
-| ----------------------- | ---------------------------------------------------------------------- |
-| `pnpm test:unit`        | Vitest unit project only. No database.                                 |
-| `pnpm test:integration` | Vitest integration project against local Postgres; one file at a time. |
-| `pnpm test:e2e`         | Playwright: setup, desktop specs and the mobile project on port 3100.  |
-| `pnpm test:e2e:prod`    | Production smoke: `next build && next start` on port 3200.             |
-| `pnpm test`             | Both Vitest projects.                                                  |
-| `pnpm test:coverage`    | Both Vitest projects with V8 coverage; informational, no thresholds.   |
-| `pnpm verify`           | `format:check`, `typecheck`, `lint` and both Vitest projects.          |
-| `pnpm verify:unit`      | The same without the database: `test:unit` only.                       |
-| `pnpm verify:full`      | `verify`, then e2e.                                                    |
+| Command                 | Runs                                                                                |
+| ----------------------- | ----------------------------------------------------------------------------------- |
+| `pnpm test:unit`        | Vitest unit project only. No database.                                              |
+| `pnpm test:integration` | Vitest integration project against local Postgres; one file at a time.              |
+| `pnpm test:e2e`         | Playwright: setup, desktop specs and the mobile project on port 3100.               |
+| `pnpm test:e2e:prod`    | Production smoke: `next build && next start` on port 3200.                          |
+| `pnpm test`             | Both Vitest projects.                                                               |
+| `pnpm test:coverage`    | Both Vitest projects with V8 coverage; informational, no thresholds.                |
+| `pnpm verify`           | `format:check`, `typecheck`, `lint` and both Vitest projects.                       |
+| `pnpm verify:unit`      | `verify` without the database: `format:check`, `typecheck`, `lint` and `test:unit`. |
+| `pnpm verify:full`      | `verify`, then e2e.                                                                 |
 
 Coverage writes `text`, `html` and `lcov` reports to `coverage/` (git-ignored). HTML opens at `coverage/index.html`; the text summary is printed to the terminal. It includes `features/**`, `lib/**` and `app/**`, excludes test files and `drizzle/migrations/**`, and never fails on a percentage.
 

@@ -1,0 +1,84 @@
+// Browser-safe decision logic for the notification bell's refresh: what one
+// completed re-query announces, what it remembers, and how mark-all adjusts the
+// optimistic counts. Kept away from React and Supabase so it is directly
+// testable; use-notifications.ts owns the effects and server actions.
+
+export type AnnounceableNotification = {
+  id: string;
+  title: string;
+  readAt: string | null;
+};
+
+export type NotificationRefreshState = {
+  // null until the first successful query. The baseline itself is never
+  // announced; only rows that appear after it are.
+  knownIds: ReadonlySet<string> | null;
+  previousUnread: number;
+};
+
+export type NotificationRefreshDecision = {
+  // null means say nothing.
+  announcement: string | null;
+  knownIds: Set<string>;
+  previousUnread: number;
+};
+
+// A one-line sentence for the live region. The scheduler clears the region
+// before writing, so an identical repeat is still a new insertion.
+export function announcementFor(title: string): string {
+  return `New alert: ${/[.!?]$/.test(title) ? title : `${title}.`}`;
+}
+
+// Decides what a completed refresh announces and what it remembers. With no
+// baseline only a count that grew can prove an arrival; afterwards any row not
+// seen before is fresh, whether or not the total grew (a capped page can swap
+// rows one for one). Ids are accumulated, never replaced: a row that drops out
+// of the capped page must not be announced again when it scrolls back in.
+export function decideNotificationRefresh(
+  state: NotificationRefreshState,
+  rows: readonly AnnounceableNotification[],
+  unreadTotal: number,
+  announce = true,
+): NotificationRefreshDecision {
+  let announcement: string | null = null;
+
+  if (announce) {
+    if (state.knownIds === null) {
+      const grew = unreadTotal > state.previousUnread;
+      const newestUnread = rows.find((row) => row.readAt === null);
+      if (grew && newestUnread) {
+        announcement = announcementFor(newestUnread.title);
+      }
+    } else {
+      const fresh = rows.filter((row) => !state.knownIds?.has(row.id));
+      if (fresh.length > 0) {
+        announcement = announcementFor(fresh[0].title);
+      }
+    }
+  }
+
+  return {
+    announcement,
+    knownIds: new Set([
+      ...(state.knownIds ?? []),
+      ...rows.map((row) => row.id),
+    ]),
+    previousUnread: unreadTotal,
+  };
+}
+
+// Mark-all is organisation-scoped while the total is user-global: subtract
+// exactly what the action changed from each, never below zero, then let the
+// re-query settle the authoritative numbers.
+export function countAfterMarkAll(count: number, marked: number): number {
+  return Math.max(0, count - marked);
+}
+
+// The newest response wins: a slow earlier query (success or error) can never
+// overwrite a later one.
+export function isCurrentNotificationRequest(
+  request: number,
+  latestRequest: number,
+): boolean {
+  return request === latestRequest;
+}

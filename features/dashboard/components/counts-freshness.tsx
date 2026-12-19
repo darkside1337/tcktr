@@ -4,6 +4,12 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { checkTicketCountsRevisionAction } from "../actions";
 import { isCountsRevisionStale } from "../domain";
+import {
+  canProbeCounts,
+  isCountsNoticeStale,
+  isCurrentCountsProbe,
+  type CountsStaleAt,
+} from "./counts-freshness-state";
 import { StaleCountsNotice } from "./stale-counts-notice";
 
 const CHECK_INTERVAL_MS = 30_000;
@@ -18,8 +24,6 @@ type CountsFreshnessProps = {
   children?: React.ReactNode;
 };
 
-type StaleAt = { revision: string; updatedAt: string };
-
 // Owns the stale-counts check and the refresh transition for P-16 and P-08.
 // It probes only the aggregate revision: a null, failed or rejected check is
 // silent and keeps the last counts on screen.
@@ -31,7 +35,7 @@ export function CountsFreshness({
   children,
 }: CountsFreshnessProps) {
   const router = useRouter();
-  const [staleAt, setStaleAt] = useState<StaleAt | null>(null);
+  const [staleAt, setStaleAt] = useState<CountsStaleAt | null>(null);
   const [isPending, startTransition] = useTransition();
   const wrapper = useRef<HTMLDivElement>(null);
   const announcer = useRef<HTMLSpanElement>(null);
@@ -43,10 +47,7 @@ export function CountsFreshness({
   // The checked revision only counts while the page props it was checked
   // against are still current: a refresh changes updatedAt, which retires the
   // notice without a second state write.
-  const stale =
-    staleAt !== null &&
-    staleAt.updatedAt === updatedAt &&
-    isCountsRevisionStale(revision, staleAt.revision);
+  const stale = isCountsNoticeStale(staleAt, revision, updatedAt);
 
   // The mount-ready attribute gives the e2e suite a deterministic hydration
   // signal instead of a sleep.
@@ -55,21 +56,23 @@ export function CountsFreshness({
   }, []);
 
   const check = useCallback(async () => {
-    if (checkInFlight.current || refreshPending.current) return;
+    if (!canProbeCounts(checkInFlight.current, refreshPending.current)) return;
     const startedAt = ++generation.current;
     checkInFlight.current = true;
     const pageRevision = revision;
     const pageUpdatedAt = updatedAt;
     try {
       const result = await checkTicketCountsRevisionAction(organizationSlug);
-      if (startedAt !== generation.current) return;
+      if (!isCurrentCountsProbe(startedAt, generation.current)) return;
       if (result && isCountsRevisionStale(pageRevision, result.revision)) {
         setStaleAt({ revision: result.revision, updatedAt: pageUpdatedAt });
       }
     } catch {
       // A failed check is silent; the next focus or interval retries.
     } finally {
-      if (startedAt === generation.current) checkInFlight.current = false;
+      if (isCurrentCountsProbe(startedAt, generation.current)) {
+        checkInFlight.current = false;
+      }
     }
   }, [organizationSlug, revision, updatedAt]);
 
