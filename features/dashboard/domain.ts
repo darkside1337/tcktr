@@ -15,30 +15,16 @@ export type DashboardCounts = {
   unassigned: number;
 };
 
-export type DashboardRevisionInput = DashboardCounts & {
-  // Internal aggregate token (sum(version):max(updated_at)) so any ticket
-  // mutation changes the revision without a schema change.
-  changeToken: string;
+export type DashboardRevisionInput = {
+  // Organisation-wide ticket revision counter. It has no per-viewer dimension,
+  // so the page snapshot and the freshness probe derive the same string.
+  revision: string;
 };
 
-// Deterministic canonical string over every count field and the change token;
-// used by snapshot, queue freshness and action. Same input => same revision.
+// Deterministic canonical string over the organisation revision; used by the
+// snapshot, queue freshness and action. Same revision => same string.
 export function dashboardRevision(input: DashboardRevisionInput): string {
-  const status = TICKET_STATUSES.map(
-    (value) => `${value}:${input.byStatus[value]}`,
-  ).join(",");
-  const priority = TICKET_PRIORITIES.map(
-    (value) => `${value}:${input.byPriority[value]}`,
-  ).join(",");
-
-  return [
-    `total:${input.total}`,
-    `status:${status}`,
-    `priority:${priority}`,
-    `assigned:${input.assignedToViewer}`,
-    `unassigned:${input.unassigned}`,
-    `token:${input.changeToken}`,
-  ].join("|");
+  return `revision:${input.revision}`;
 }
 
 // False for null/undefined/equal; true only for a different non-null revision.

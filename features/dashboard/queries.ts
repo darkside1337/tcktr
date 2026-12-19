@@ -43,7 +43,6 @@ type DashboardCountsRow = {
   urgent: string;
   assigned_to_viewer: string;
   unassigned: string;
-  change_token: string;
 };
 
 function toCount(value: string): number {
@@ -66,13 +65,13 @@ async function isActiveStaff(
   return rows[0]?.active === true;
 }
 
-// One aggregate for the snapshot and the revision probe: the explicit
-// organisation predicate repeats what RLS enforces, and the change token folds
-// every row's version and the newest update into one comparable string.
+// The page aggregate: only the snapshot runs it. The freshness probe reads the
+// revision counter instead. The explicit organisation predicate repeats what
+// RLS enforces.
 async function readDashboardCounts(
   tx: DbTransaction,
   organizationId: string,
-): Promise<{ counts: DashboardCounts; changeToken: string }> {
+): Promise<DashboardCounts> {
   const rows = await tx.execute<DashboardCountsRow>(
     sql`select count(*)::text as total,
                count(*) filter (where t.status = 'open')::text as open,
@@ -85,8 +84,7 @@ async function readDashboardCounts(
                count(*) filter (where t.priority = 'high')::text as high,
                count(*) filter (where t.priority = 'urgent')::text as urgent,
                count(*) filter (where t.assignee_user_id = (select private.current_user_id()))::text as assigned_to_viewer,
-               count(*) filter (where t.assignee_user_id is null)::text as unassigned,
-               coalesce(sum(t.version), 0)::text || ':' || coalesce(max(t.updated_at)::text, '') as change_token
+               count(*) filter (where t.assignee_user_id is null)::text as unassigned
           from public.tickets t
          where t.organization_id = ${organizationId}`,
     "objects",
@@ -112,15 +110,27 @@ async function readDashboardCounts(
   };
 
   return {
-    counts: {
-      total: toCount(row.total),
-      byStatus,
-      byPriority,
-      assignedToViewer: toCount(row.assigned_to_viewer),
-      unassigned: toCount(row.unassigned),
-    },
-    changeToken: row.change_token,
+    total: toCount(row.total),
+    byStatus,
+    byPriority,
+    assignedToViewer: toCount(row.assigned_to_viewer),
+    unassigned: toCount(row.unassigned),
   };
+}
+
+// Cheap freshness read: one private counter row through the active-staff-guarded
+// definer helper, never the ticket aggregate. Null means non-staff.
+async function readTicketRevision(
+  tx: DbTransaction,
+  organizationId: string,
+): Promise<string | null> {
+  const rows = await tx.execute<{ revision: string | null }>(
+    sql`select private.ticket_revision(${organizationId}) as revision`,
+    "objects",
+  );
+
+  const revision = rows[0]?.revision;
+  return revision === null || revision === undefined ? null : String(revision);
 }
 
 type QueueTicketRow = {
@@ -183,17 +193,22 @@ export async function getDashboardSnapshotForClaims(
       return null;
     }
 
-    const { counts, changeToken } = await readDashboardCounts(
-      tx,
-      organizationId,
-    );
+    // Read the revision before the aggregate, in this transaction: a write
+    // that commits in between can only make the probe look stale (a harmless
+    // false notice), never hide a real update behind fresh-looking counts.
+    const revision = await readTicketRevision(tx, organizationId);
+    if (revision === null) {
+      return null;
+    }
+
+    const counts = await readDashboardCounts(tx, organizationId);
     const assigned = await readQueuePreview(tx, organizationId, true);
     const unassigned = await readQueuePreview(tx, organizationId, false);
 
     return {
       counts,
       queues: { assigned, unassigned },
-      revision: dashboardRevision({ ...counts, changeToken }),
+      revision: dashboardRevision({ revision }),
       updatedAt: new Date().toISOString(),
     };
   });
@@ -212,13 +227,13 @@ export async function getTicketCountsRevisionForClaims(
       return null;
     }
 
-    const { counts, changeToken } = await readDashboardCounts(
-      tx,
-      organizationId,
-    );
+    const revision = await readTicketRevision(tx, organizationId);
+    if (revision === null) {
+      return null;
+    }
 
     return {
-      revision: dashboardRevision({ ...counts, changeToken }),
+      revision: dashboardRevision({ revision }),
       updatedAt: new Date().toISOString(),
     };
   });

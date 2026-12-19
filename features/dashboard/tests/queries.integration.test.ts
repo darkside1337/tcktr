@@ -466,14 +466,12 @@ describe("ticket revision counter", () => {
     userId: string,
     organizationId: string,
   ): Promise<number> {
-    const rows = await withUserTransaction(claimsFor(userId), (tx) =>
-      tx.execute<{ revision: string | null }>(
-        sql`select private.ticket_revision(${organizationId}) as revision`,
-        "objects",
-      ),
+    const result = await getTicketCountsRevisionForClaims(
+      claimsFor(userId),
+      organizationId,
     );
-    expect(rows[0]?.revision).not.toBeNull();
-    return Number(rows[0]!.revision);
+    expect(result).not.toBeNull();
+    return Number(result!.revision.replace(/^revision:/, ""));
   }
 
   async function storedRevision(organizationId: string): Promise<string> {
@@ -676,17 +674,11 @@ describe("ticket revision counter", () => {
       [organizationId, staffId, ids.customerA],
     );
 
-    const readRevision = async () => {
-      const rows = await withUserTransaction(claimsFor(staffId), (tx) =>
-        tx.execute<{ revision: string | null }>(
-          sql`select private.ticket_revision(${organizationId}) as revision`,
-          "objects",
-        ),
-      );
-      return rows[0]?.revision;
-    };
-
-    expect(await readRevision()).toBe("0");
+    const zero = await getTicketCountsRevisionForClaims(
+      claimsFor(staffId),
+      organizationId,
+    );
+    expect(zero!.revision).toBe("revision:0");
 
     await postgres.query(
       `insert into public.tickets
@@ -695,7 +687,11 @@ describe("ticket revision counter", () => {
       [organizationId, ids.customerA],
     );
 
-    expect(await readRevision()).toBe("1");
+    const one = await getTicketCountsRevisionForClaims(
+      claimsFor(staffId),
+      organizationId,
+    );
+    expect(one!.revision).toBe("revision:1");
   });
 
   it("returns no counter to customers and non-members through the helper", async () => {
