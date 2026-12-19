@@ -5,6 +5,17 @@ import { RateLimitError } from "../observability/errors";
 
 // Persistent per-user limiter. The caller is resolved inside the SQL definer,
 // so there is no user-id argument and no caller can name another user's bucket.
+//
+// Rate-limit policy: slots are transaction-scoped.
+//
+// consumeRateLimit claims a slot through the SECURITY DEFINER helper inside the
+// caller's transaction (withUserTransaction), never on a connection of its own.
+// The counter increment therefore commits only together with the write it
+// guards. Any failure after the claim -- validation, attachment binding, a
+// version conflict, or the RateLimitError itself -- rolls the transaction back
+// and returns the slot, so a failed attempt does not burn quota. A successful
+// commit consumes exactly one slot, and concurrent transactions serialize on
+// the counter row instead of both slipping under the limit.
 export type RateLimitPolicy = {
   bucket: string;
   limit: number;

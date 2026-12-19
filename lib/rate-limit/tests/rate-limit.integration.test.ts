@@ -63,6 +63,15 @@ async function setClaims(client: pg.Client, userId: string): Promise<void> {
   ]);
 }
 
+async function counterFor(userId: string, bucket: string): Promise<number> {
+  const result = await postgres.query<{ count: number }>(
+    `select count from private.rate_limit_counters
+      where user_id = $1 and bucket = $2`,
+    [userId, bucket],
+  );
+  return result.rows[0]?.count ?? 0;
+}
+
 async function consumeOnConnection(
   client: pg.Client,
   userId: string,
@@ -121,6 +130,78 @@ describe("consumeRateLimit", () => {
     const retryAfterSeconds = (error as RateLimitError).retryAfterSeconds;
     expect(retryAfterSeconds).toBeGreaterThan(0);
     expect(retryAfterSeconds).toBeLessThanOrEqual(policy.windowSeconds);
+  });
+
+  it("commits the slot when the surrounding transaction succeeds", async () => {
+    const policy: RateLimitPolicy = {
+      bucket: `p2-limit-${run.id}-commit`,
+      limit: 3,
+      windowSeconds: 3600,
+    };
+
+    await withUserTransaction(claimsFor(allowedUser), (tx) =>
+      consumeRateLimit(tx, policy),
+    );
+
+    expect(await counterFor(allowedUser, policy.bucket)).toBe(1);
+  });
+
+  it("rolls the slot back when the transaction fails after consuming", async () => {
+    const policy: RateLimitPolicy = {
+      bucket: `p2-limit-${run.id}-rollback`,
+      limit: 1,
+      windowSeconds: 3600,
+    };
+    const failure = new Error("attachment bind failed");
+
+    await expect(
+      withUserTransaction(claimsFor(allowedUser), async (tx) => {
+        await consumeRateLimit(tx, policy);
+        // Any later write failure (attachment bind, version conflict, …)
+        // aborts the transaction, so the claimed slot must not persist.
+        throw failure;
+      }),
+    ).rejects.toBe(failure);
+
+    expect(await counterFor(allowedUser, policy.bucket)).toBe(0);
+
+    // The returned slot is usable: the next attempt is not rate limited.
+    await expect(
+      withUserTransaction(claimsFor(allowedUser), (tx) =>
+        consumeRateLimit(tx, policy),
+      ),
+    ).resolves.toBeUndefined();
+    expect(await counterFor(allowedUser, policy.bucket)).toBe(1);
+  });
+
+  it("keeps the counter at the limit when the over-limit attempt rolls back", async () => {
+    const policy: RateLimitPolicy = {
+      bucket: `p2-limit-${run.id}-boundary`,
+      limit: 2,
+      windowSeconds: 3600,
+    };
+
+    for (let call = 0; call < policy.limit; call += 1) {
+      await withUserTransaction(claimsFor(allowedUser), (tx) =>
+        consumeRateLimit(tx, policy),
+      );
+    }
+
+    // The definer increments before returning a retry, but the throw aborts
+    // the transaction, so the rejected attempt leaves the counter at the limit.
+    await expect(
+      withUserTransaction(claimsFor(allowedUser), (tx) =>
+        consumeRateLimit(tx, policy),
+      ),
+    ).rejects.toBeInstanceOf(RateLimitError);
+    expect(await counterFor(allowedUser, policy.bucket)).toBe(policy.limit);
+
+    await expect(
+      withUserTransaction(claimsFor(allowedUser), (tx) =>
+        consumeRateLimit(tx, policy),
+      ),
+    ).rejects.toBeInstanceOf(RateLimitError);
+    expect(await counterFor(allowedUser, policy.bucket)).toBe(policy.limit);
   });
 
   it("lets exactly one of two overlapping connections through at limit 1", async () => {
