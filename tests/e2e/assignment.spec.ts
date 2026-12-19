@@ -278,7 +278,6 @@ test.describe("S-06 assignment journey", () => {
 
     // The link is a plain anchor: a full document reload clears the conflict.
     await review.click();
-    await page.waitForLoadState("load");
     await expect(
       page.getByText("This ticket changed while you were working"),
     ).toHaveCount(0);

@@ -732,7 +732,6 @@ test.describe("S-07 status transitions and conflict surface", () => {
     );
 
     await review.click();
-    await page.waitForLoadState("load");
     await expect(
       rail(page).locator('[data-status-control] [role="alert"]'),
     ).toHaveCount(0);
@@ -776,12 +775,13 @@ test.describe("S-07 status transitions and conflict surface", () => {
     );
 
     await review.click();
-    await page.waitForLoadState("load");
-    await waitForPageHydration(page);
     const retry = page
       .locator("[data-status-action-live]")
       .getByRole("button", { name: "Close ticket" });
+    // The reloaded page is the first one where Close is enabled again; only
+    // then is the readiness marker guaranteed to describe the new document.
     await expect(retry).toBeEnabled();
+    await waitForPageHydration(page);
     await retry.click();
 
     await expect(
@@ -925,7 +925,6 @@ test.describe("S-07 status transitions and conflict surface", () => {
     );
 
     await review.click();
-    await page.waitForLoadState("load");
     await expect(composer.locator('[role="alert"]')).toHaveCount(0);
     await waitForHydration(page.locator("#reply-body-public"));
 
@@ -994,7 +993,6 @@ test.describe("S-07 status transitions and conflict surface", () => {
     await expectNoBlockingAxe(page);
 
     await review.click();
-    await page.waitForLoadState("load");
     await expect(composer.locator('[role="alert"]')).toHaveCount(0);
     await waitForHydration(page.locator("#reply-body"));
 

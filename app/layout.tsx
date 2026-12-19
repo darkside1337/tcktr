@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import "./globals.css";
 
+import { AppReady } from "@/components/shared/app-ready";
 import { BootScript } from "@/components/shared/boot-script";
 import { ThemeProvider } from "@/components/shared/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -32,7 +33,11 @@ export default async function RootLayout({
         <BootScript />
         <ThemeProvider>
           <NextIntlClientProvider messages={null}>
-            <TooltipProvider>{children}</TooltipProvider>
+            <TooltipProvider>
+              {children}
+              {/* Last child so its effect runs after the page's own effects. */}
+              <AppReady />
+            </TooltipProvider>
           </NextIntlClientProvider>
         </ThemeProvider>
       </body>
