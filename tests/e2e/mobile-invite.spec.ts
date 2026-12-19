@@ -7,6 +7,7 @@ import { type Locator } from "@playwright/test";
 const EXPIRED_AT = "2026-12-02T09:00:00Z";
 
 async function expectTouchTarget(locator: Locator) {
+  await expect(locator).toBeVisible();
   const measured = await box(locator);
   expect(measured.height).toBeGreaterThanOrEqual(44);
   expect(measured.width).toBeGreaterThanOrEqual(44);

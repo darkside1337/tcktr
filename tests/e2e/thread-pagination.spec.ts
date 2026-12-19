@@ -22,6 +22,7 @@ async function messageBodies(page: Page): Promise<(string | null)[]> {
 }
 
 async function expectTouchTarget(locator: Locator) {
+  await expect(locator).toBeVisible();
   const measured = await box(locator);
   expect(measured.height).toBeGreaterThanOrEqual(44);
   expect(measured.width).toBeGreaterThanOrEqual(44);
