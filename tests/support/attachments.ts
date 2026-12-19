@@ -96,19 +96,35 @@ export async function failureOf(promise: Promise<unknown>): Promise<unknown> {
   throw new Error("expected the operation to fail");
 }
 
+export type WaitForApplicationLockOptions = {
+  maxAttempts?: number;
+  pollIntervalMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+};
+
 // Polls pg_stat_activity for applicationName to block on a Lock, up to
-// 100 attempts 20 ms apart. shouldStop is checked before each poll, so a
-// caller that already settled its raced operation exits without polling.
+// 100 attempts 20 ms apart by default. shouldStop is checked before each
+// poll, so a caller that already settled its raced operation exits without
+// polling. Throws when the budget is exhausted without observing a waiter
+// and the operation was not already settled.
 export async function waitForApplicationLock(
   monitor: QueryExecutor,
   applicationName: string,
   shouldStop?: () => boolean,
+  options?: WaitForApplicationLockOptions,
 ): Promise<void> {
-  for (
-    let attempt = 0;
-    attempt < 100 && !(shouldStop?.() ?? false);
-    attempt += 1
-  ) {
+  const maxAttempts = options?.maxAttempts ?? 100;
+  const pollIntervalMs = options?.pollIntervalMs ?? 20;
+  const sleep =
+    options?.sleep ??
+    ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
+
+  let observedLockWait = false;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    if (shouldStop?.() ?? false) {
+      return;
+    }
+
     const waiting = await monitor.query<{ waiting: boolean }>(
       `select exists (
          select 1 from pg_stat_activity
@@ -117,8 +133,18 @@ export async function waitForApplicationLock(
        ) as waiting`,
       [applicationName],
     );
-    if (waiting.rows[0].waiting) break;
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    if (waiting.rows[0].waiting) {
+      observedLockWait = true;
+      return;
+    }
+
+    await sleep(pollIntervalMs);
+  }
+
+  if (!observedLockWait && !(shouldStop?.() ?? false)) {
+    throw new Error(
+      `Timed out after ${maxAttempts} attempts waiting for pg_stat_activity Lock wait (wait_event_type = 'Lock') on application_name ${applicationName}`,
+    );
   }
 }
 
@@ -228,6 +254,7 @@ export async function runConcurrentQuotaRace(
     await second.query("set local role tcktr_app");
     await setClaims(second, input.userId);
     const secondId = randomUUID();
+    let settled = false;
     const secondInsert = failureOf(
       insertPendingAttachment(second, {
         id: secondId,
@@ -237,9 +264,22 @@ export async function runConcurrentQuotaRace(
         contentType: input.contentType,
         sizeBytes: input.sizeBytes,
       }),
+    ).then(
+      (error) => {
+        settled = true;
+        return error;
+      },
+      (error: unknown) => {
+        settled = true;
+        throw error;
+      },
     );
 
-    await waitForApplicationLock(input.monitor, input.secondApplicationName);
+    await waitForApplicationLock(
+      input.monitor,
+      input.secondApplicationName,
+      () => settled,
+    );
     await first.query("commit");
     const loserError = await secondInsert;
     await second.query("rollback");
