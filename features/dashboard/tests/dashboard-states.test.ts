@@ -18,6 +18,13 @@ function render(element: ReactElement): string {
   return renderToStaticMarkup(element);
 }
 
+function staleLiveRegion(html: string): string {
+  return (
+    /<div[^>]*data-stale-counts-live[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ??
+    ""
+  );
+}
+
 function counts(
   overrides: Partial<DashboardCountsData> = {},
 ): DashboardCountsData {
@@ -345,6 +352,27 @@ describe("P-16 stale counts notice", () => {
       "A teammate changed tickets since this page loaded. These counts may be out of date.",
     );
     expect(html).toContain('role="status"');
+  });
+
+  it("keeps one status region mounted before and after the warning", () => {
+    const updatedAt = "2026-12-18T09:41:00.000Z";
+    const idle = render(
+      createElement(StaleCountsNotice, { updatedAt, stale: false }),
+    );
+    const shown = render(createElement(StaleCountsNotice, { updatedAt }));
+
+    // Before stale: the region exists and is empty, so the warning is an
+    // insertion into an existing live region instead of a new one.
+    expect(idle).toContain("data-stale-counts-live");
+    expect(idle).toContain('role="status"');
+    expect(staleLiveRegion(idle)).toBe("");
+    expect(idle).not.toContain("A teammate changed tickets");
+    expect(idle).not.toContain("Refresh counts");
+
+    expect(staleLiveRegion(shown)).toContain(
+      "A teammate changed tickets since this page loaded.",
+    );
+    expect((shown.match(/role="status"/g) ?? []).length).toBe(1);
   });
 
   it("keeps the Refresh counts button outside the live region", () => {

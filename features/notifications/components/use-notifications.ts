@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createBrowserSupabaseClient } from "../../../lib/auth/browser";
 import {
@@ -15,6 +22,7 @@ import {
   notificationsRealtimeFilter,
   notificationsRealtimeTopic,
 } from "../realtime";
+import { createAnnouncementScheduler } from "./announcement-scheduler";
 import { createRefreshScheduler } from "./refresh-scheduler";
 
 export const NOTIFICATIONS_PAGE_SIZE = 30;
@@ -72,7 +80,15 @@ export function useNotifications({
   const [organizationUnreadCount, setOrganizationUnreadCount] = useState(0);
   const [status, setStatus] = useState<NotificationsStatus>("loading");
   const [announcement, setAnnouncement] = useState("");
+  // Clears the live region before every write so an identical repeat still
+  // reaches assistive technology as a change.
+  const announcements = useMemo(
+    () => createAnnouncementScheduler(setAnnouncement),
+    [],
+  );
   const [markingAll, setMarkingAll] = useState(false);
+
+  useEffect(() => () => announcements.cancel(), [announcements]);
 
   const notificationsRef = useRef<NotificationDto[]>([]);
   useEffect(() => {
@@ -114,12 +130,12 @@ export function useNotifications({
           const grew = counts.total > previousUnread.current;
           const newestUnread = rows.find((row) => row.readAt === null);
           if (announce && grew && newestUnread) {
-            setAnnouncement(announcementFor(newestUnread.title));
+            announcements.announce(announcementFor(newestUnread.title));
           }
         } else {
           const fresh = rows.filter((row) => !known.has(row.id));
           if (announce && fresh.length > 0) {
-            setAnnouncement(announcementFor(fresh[0].title));
+            announcements.announce(announcementFor(fresh[0].title));
           }
         }
         knownIds.current = new Set([
@@ -134,7 +150,7 @@ export function useNotifications({
         setStatus("error");
       }
     },
-    [organizationId, pageSize],
+    [announcements, organizationId, pageSize],
   );
 
   // First load establishes the announcement baseline. A failure leaves the
@@ -193,12 +209,12 @@ export function useNotifications({
         setOrganizationUnreadCount((count) => Math.max(0, count - marked));
       }
     } catch {
-      setAnnouncement("Could not mark alerts as read.");
+      announcements.announce("Could not mark alerts as read.");
     } finally {
       setMarkingAll(false);
       void refresh({ announce: false });
     }
-  }, [markingAll, organizationId, refresh]);
+  }, [announcements, markingAll, organizationId, refresh]);
 
   // One channel per mounted bell. HeaderActions can mount more than once in a
   // page (bar and phone drawer), so the topic carries a unique instance id

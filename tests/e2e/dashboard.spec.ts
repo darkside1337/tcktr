@@ -414,6 +414,15 @@ test.describe("P-16 dashboard journey", () => {
     );
     await expect(freshness).toBeVisible();
 
+    // The warning's live region exists empty from the start. Mark the node so
+    // the reveal below can prove React updated it instead of inserting one.
+    const staleLive = page.locator("[data-stale-counts-live]");
+    await expect(staleLive).toHaveAttribute("role", "status");
+    await expect(staleLive).toHaveText("");
+    await staleLive.evaluate((element) => {
+      (element as HTMLElement & { __persisted?: boolean }).__persisted = true;
+    });
+
     await run.seedTicket({
       organizationId,
       number: 14,
@@ -438,6 +447,16 @@ test.describe("P-16 dashboard journey", () => {
         "A teammate changed tickets since this page loaded. These counts may be out of date.",
       ),
     ).toBeVisible();
+    await expect(staleLive).toContainText(
+      "A teammate changed tickets since this page loaded.",
+    );
+    expect(
+      await staleLive.evaluate(
+        (element) =>
+          (element as HTMLElement & { __persisted?: boolean }).__persisted ===
+          true,
+      ),
+    ).toBe(true);
     const time = page.locator("[data-counts-freshness] time").first();
     await expect(time).toHaveAttribute(
       "datetime",

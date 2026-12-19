@@ -138,13 +138,12 @@ export function CountsFreshness({
         className="sr-only"
         data-counts-announcer
       />
-      {stale ? (
-        <StaleCountsNotice
-          updatedAt={updatedAt}
-          pending={isPending}
-          onRefresh={refresh}
-        />
-      ) : null}
+      <StaleCountsNotice
+        updatedAt={updatedAt}
+        stale={stale}
+        pending={isPending}
+        onRefresh={refresh}
+      />
       {children}
     </div>
   );

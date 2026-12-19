@@ -480,6 +480,71 @@ test.describe("S-09 notifications journey", () => {
       .not.toBeNull();
   });
 
+  test("a repeated alert title is announced again", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(60_000);
+    await run.signIn(request, page.context(), owner);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets`);
+    await waitForPageHydration(page);
+
+    const status = bellStatus(page);
+    const seed = () =>
+      seedNotification(run, {
+        recipientUserId: owner.id,
+        organizationId,
+        ticketId,
+        type: "ticket.assigned",
+      });
+
+    await seed();
+    await expect(status).toHaveText(/^New alert: .+/, { timeout: 30_000 });
+    const first = await status.textContent();
+    expect(first).toBeTruthy();
+
+    // Record every text the live region takes. A second alert with the same
+    // title must clear and rewrite the region, not leave one unchanged string.
+    await page.evaluate(() => {
+      const target = document.querySelector("[data-notification-live]");
+      if (!target) throw new Error("notification live region missing");
+      const seen: string[] = [];
+      (
+        window as unknown as { __notificationTexts: string[] }
+      ).__notificationTexts = seen;
+      new MutationObserver(() => {
+        const text = target.textContent ?? "";
+        if (seen[seen.length - 1] !== text) seen.push(text);
+      }).observe(target, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    });
+
+    await seed();
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              (window as unknown as { __notificationTexts?: string[] })
+                .__notificationTexts?.length ?? 0,
+          ),
+        { timeout: 30_000 },
+      )
+      .toBeGreaterThanOrEqual(2);
+
+    const texts = await page.evaluate(
+      () =>
+        (window as unknown as { __notificationTexts?: string[] })
+          .__notificationTexts ?? [],
+    );
+    expect(texts).toContain("");
+    expect(texts[texts.length - 1]).toBe(first);
+  });
+
   test("a failed first load shows the retry and recovers", async ({
     page,
     request,
