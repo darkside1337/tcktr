@@ -24,7 +24,15 @@ alter table private.ticket_revisions enable row level security;
 alter table private.ticket_revisions force row level security;
 
 revoke all on table private.ticket_revisions
-  from public, anon, authenticated, service_role, tcktr_app, tcktr_login;
+  from public, anon, authenticated, service_role, tcktr_app;
+
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'tcktr_login') then
+    revoke all on table private.ticket_revisions from tcktr_login;
+  end if;
+end
+$$;
 
 -- Existing organisations start at 0; the trigger's upsert creates a row for a
 -- new organisation on its first ticket write, and the reader treats a missing
