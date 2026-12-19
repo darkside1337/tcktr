@@ -56,8 +56,9 @@ const PRIORITY_CHOICES: { value: TicketPriority | ""; label: string }[] = [
 
 function assigneeChoices(
   assignees: StaffAssignee[],
+  current?: string,
 ): { value: string; label: string }[] {
-  return [
+  const choices = [
     { value: "", label: "Anyone" },
     { value: "unassigned", label: "Unassigned" },
     ...assignees.map((assignee) => ({
@@ -65,6 +66,19 @@ function assigneeChoices(
       label: assignee.displayName,
     })),
   ];
+
+  // A suspended or removed assignee stays in the URL but drops out of the
+  // assignable staff list. Keep their UUID as an option so changing another
+  // filter submits the same assignee instead of silently dropping it.
+  if (
+    current &&
+    current !== "unassigned" &&
+    !assignees.some((assignee) => assignee.userId === current)
+  ) {
+    choices.push({ value: current, label: "Former assignee" });
+  }
+
+  return choices;
 }
 
 function FilterGroup<Value extends string>({
@@ -154,7 +168,7 @@ export function QueueToolbar({
           name="assignee"
           label="Filter by assignee"
           defaultValue={filters.assignee ?? ""}
-          options={assigneeChoices(assignees)}
+          options={assigneeChoices(assignees, filters.assignee)}
           className="md:w-[98px]"
         />
       </div>
@@ -188,7 +202,7 @@ export function QueueToolbar({
               />
               <FilterGroup
                 legend="Assignee"
-                options={assigneeChoices(assignees)}
+                options={assigneeChoices(assignees, filters.assignee)}
                 current={filters.assignee ?? ""}
                 hrefFor={(value) => sheetHref({ assignee: value || undefined })}
               />

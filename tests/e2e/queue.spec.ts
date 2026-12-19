@@ -262,6 +262,88 @@ test.describe("P-08 staff queue", () => {
     await expect(priority).toHaveValue("high");
   });
 
+  test("a suspended or former assignee stays selected and survives other filters", async ({
+    page,
+    request,
+  }) => {
+    const former = await run.createUser("queue-former", "Former Agent");
+    await run.seedMembership(organizationId, {
+      userId: former.id,
+      role: "agent",
+      status: "suspended",
+    });
+
+    await run.signIn(request, page.context(), staff);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets?assignee=${former.id}`);
+
+    const assignee = page.getByRole("combobox", { name: "Filter by assignee" });
+    await expect(assignee).toHaveValue(former.id);
+    await expect(assignee.locator(`option[value="${former.id}"]`)).toHaveText(
+      "Former assignee",
+    );
+
+    // Every other control submits the whole form, so the former assignee must
+    // remain in the URL instead of falling back to the first option.
+    await page
+      .getByRole("combobox", { name: "Filter by status" })
+      .selectOption("open");
+    await page.waitForURL(
+      (url) => url.search === `?status=open&assignee=${former.id}`,
+    );
+    await expect(assignee).toHaveValue(former.id);
+
+    await page
+      .getByRole("combobox", { name: "Filter by priority" })
+      .selectOption("high");
+    await page.waitForURL(
+      (url) =>
+        url.search === `?status=open&priority=high&assignee=${former.id}`,
+    );
+    await expect(assignee).toHaveValue(former.id);
+
+    const search = page.getByRole("searchbox", { name: "Search tickets" });
+    await search.fill("invoice");
+    await search.press("Enter");
+    await page.waitForURL(
+      (url) =>
+        url.search ===
+        `?q=invoice&status=open&priority=high&assignee=${former.id}`,
+    );
+    await expect(assignee).toHaveValue(former.id);
+
+    // Choosing Anyone removes it again.
+    await assignee.selectOption("");
+    await page.waitForURL(
+      (url) => url.search === "?q=invoice&status=open&priority=high",
+    );
+    await expect(assignee).toHaveValue("");
+
+    // The phone sheet keeps the same option active and preserves it when
+    // another filter is applied from the sheet.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/o/${orgSlug}/tickets?status=open&assignee=${former.id}`);
+    await page.getByRole("button", { name: "Filters" }).click();
+    const sheet = page.getByRole("dialog", { name: "Filters" });
+    const formerOption = sheet
+      .getByRole("group", { name: "Assignee" })
+      .getByRole("link", { name: "Former assignee", exact: true });
+    await expect(formerOption).toHaveAttribute("aria-current", "true");
+    await expect(formerOption).toHaveAttribute(
+      "href",
+      `/o/${orgSlug}/tickets?status=open&assignee=${former.id}`,
+    );
+
+    await sheet
+      .getByRole("group", { name: "Priority" })
+      .getByRole("link", { name: "High", exact: true })
+      .click();
+    await page.waitForURL(
+      (url) =>
+        url.search === `?status=open&priority=high&assignee=${former.id}`,
+    );
+  });
+
   test("the back and forward history entries restore the filter controls", async ({
     page,
     request,

@@ -33,6 +33,7 @@ import type { QueueFilters, RequestFilters } from "../schemas";
 
 const ADA = "11111111-1111-4111-8111-111111111111";
 const OMAR = "22222222-2222-4222-8222-222222222222";
+const FORMER = "33333333-3333-4333-8333-333333333333";
 
 const ASSIGNEES = [
   { userId: ADA, displayName: "Ada Agent" },
@@ -122,6 +123,33 @@ describe("P-08 queue toolbar", () => {
     expect(assignee).toContain(">Ada Agent</option>");
     expect(assignee).toContain(">Omar Owner</option>");
     expect(assignee).toContain(`value="${ADA}"`);
+  });
+
+  it("keeps a URL assignee that is no longer assignable selected", () => {
+    const html = staffToolbarHtml({
+      q: "invoice",
+      status: "open",
+      priority: "high",
+      assignee: FORMER,
+      page: 2,
+    });
+
+    const assignee = select(html, "assignee");
+    expect(assignee).toMatch(
+      new RegExp(`<option[^>]*value="${FORMER}"[^>]*selected`),
+    );
+    expect(assignee).toContain(">Former assignee</option>");
+
+    // The phone sheet shows the same option, marks it current and keeps it
+    // when another filter changes.
+    const former = anchorFor(html, "Former assignee");
+    expect(former).toContain(
+      `href="/o/acme/tickets?q=invoice&status=open&priority=high&assignee=${FORMER}"`,
+    );
+    expect(former).toContain('aria-current="true"');
+    expect(anchorFor(html, "Closed")).toContain(
+      `href="/o/acme/tickets?q=invoice&status=closed&priority=high&assignee=${FORMER}"`,
+    );
   });
 
   it("renders search as a live q input", () => {
