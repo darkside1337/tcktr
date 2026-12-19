@@ -1,5 +1,10 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import {
+  INTEGRATION_TEST_INCLUDE,
+  UNIT_TEST_EXCLUDE,
+  UNIT_TEST_INCLUDE,
+} from "./vitest.projects.mts";
 
 // Two altitudes, one command: `test` runs both projects; `--project integration`
 // narrows to the RLS/database seam.
@@ -46,20 +51,8 @@ export default defineConfig({
           allowOnly: false,
           setupFiles,
           include: [
-            "features/**/*.test.ts",
-            "features/**/*.test.tsx",
-            "lib/**/*.test.ts",
-            "lib/**/*.test.tsx",
-            "app/**/*.test.ts",
-            "app/**/*.test.tsx",
-            "tests/unit/**/*.test.ts",
-            "tests/unit/**/*.test.tsx",
-            "!features/**/*.integration.test.ts",
-            "!features/**/*.integration.test.tsx",
-            "!lib/**/*.integration.test.ts",
-            "!lib/**/*.integration.test.tsx",
-            "!app/**/*.integration.test.ts",
-            "!app/**/*.integration.test.tsx",
+            ...UNIT_TEST_INCLUDE,
+            ...UNIT_TEST_EXCLUDE.map((pattern) => `!${pattern}`),
           ],
         },
       },
@@ -71,10 +64,7 @@ export default defineConfig({
           // (`.test-runs/integration/`) before and after the project runs.
           globalSetup: ["tests/support/integration-global-setup.ts"],
           setupFiles: integrationSetupFiles,
-          include: [
-            "features/**/*.integration.test.ts",
-            "lib/**/*.integration.test.ts",
-          ],
+          include: INTEGRATION_TEST_INCLUDE,
           fileParallelism: false,
           testTimeout: 30000,
           hookTimeout: 30000,

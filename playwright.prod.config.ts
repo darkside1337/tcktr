@@ -12,6 +12,11 @@ if (existsSync(".env.test")) {
   }
 }
 
+// Manual-only (`pnpm test:e2e:prod`): this config owns a production build and
+// a second server, so it cannot share the CI e2e job's dev server and costs
+// more than the ~3 minute budget that would justify a separate CI job. CI runs
+// the dev-server suite; run this before a release.
+//
 // A dedicated port keeps the production smoke run independent of the dev
 // server (3000) and the e2e dev server (3100).
 const baseURL = "http://localhost:3200";

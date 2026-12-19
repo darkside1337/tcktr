@@ -147,6 +147,10 @@ jobs:
       - run: pnpm db:reset
       - run: pnpm db:env
 
+      # The production smoke (`pnpm test:e2e:prod`) stays manual-only: its
+      # config runs another `next build` and starts a second server on :3200,
+      # duplicating the static job's build for more than the ~3 minute budget a
+      # CI job would need to justify. Run it before a release instead.
       - run: pnpm test:e2e
 
       # Always upload: the junit report and html report are the timing

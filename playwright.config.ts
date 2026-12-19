@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { defineConfig, devices } from "@playwright/test";
+import { e2eRunDir } from "./tests/support/run-dir";
 
 // .env.test is authoritative: override inherited values so a shell export or
 // .env.local can never point this run at the hosted project.
@@ -11,6 +12,11 @@ if (existsSync(".env.test")) {
     process.env[key] = value;
   }
 }
+
+// One marker directory for this invocation. It is created here in the runner
+// and inherited by workers and global teardown, so a concurrent Playwright run
+// on the same checkout has its own markers and is never torn down by ours.
+e2eRunDir();
 
 // A dedicated port keeps e2e independent of a developer's dev server on 3000.
 // A host without an explicit port still needs the resolved port in the URL, or

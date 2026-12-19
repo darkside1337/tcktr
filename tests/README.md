@@ -4,17 +4,17 @@ The [seam definitions](../docs/SEAMS.md) say what each altitude proves. This fil
 
 ## Layout
 
-| Path                                             | Holds                                                                                   | Runner      |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------- | ----------- |
-| `features/<feature>/tests/*.test.ts`             | Unit tests for that feature: schemas, domain rules, action and query wiring.            | Vitest unit |
-| `features/<feature>/tests/*.integration.test.ts` | Feature operations against the local Postgres stack under real roles.                   | Integration |
-| `lib/<module>/tests/*.test.ts`                   | Unit tests for shared infrastructure and pure helpers.                                  | Vitest unit |
-| `lib/<module>/tests/*.integration.test.ts`       | Database, session, transaction and policy infrastructure.                               | Integration |
-| `tests/unit/*.test.ts(x)`                        | Unit tests for app-level surfaces that have no feature home, such as the root boundary. | Vitest unit |
-| `tests/e2e/*.spec.ts`                            | Playwright browser journeys, including accessibility and geometry checks.               | Playwright  |
-| `tests/support/`                                 | Fixtures and helpers shared by one or both runners.                                     | —           |
-| `tests/auth.setup.ts`                            | Playwright setup project: one signed-in storage state for the run.                      | Playwright  |
-| `tests/global-teardown.ts`                       | Sweeps e2e users and rows left by interrupted runs.                                     | Playwright  |
+| Path                                             | Holds                                                                                        | Runner      |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------- | ----------- |
+| `features/<feature>/tests/*.test.ts`             | Unit tests for that feature: schemas, domain rules, action and query wiring.                 | Vitest unit |
+| `features/<feature>/tests/*.integration.test.ts` | Feature operations against the local Postgres stack under real roles.                        | Integration |
+| `lib/<module>/tests/*.test.ts`                   | Unit tests for shared infrastructure and pure helpers.                                       | Vitest unit |
+| `lib/<module>/tests/*.integration.test.ts`       | Database, session, transaction and policy infrastructure.                                    | Integration |
+| `tests/unit/*.test.ts(x)`                        | Unit tests for app-level surfaces that have no feature home, such as the root boundary.      | Vitest unit |
+| `tests/e2e/*.spec.ts`                            | Playwright browser journeys, including accessibility and geometry checks.                    | Playwright  |
+| `tests/support/`                                 | Fixtures and helpers shared by one or both runners.                                          | —           |
+| `tests/auth.setup.ts`                            | Playwright setup project: one signed-in storage state for the run.                           | Playwright  |
+| `tests/global-teardown.ts`                       | Sweeps e2e users and rows left by interrupted runs in its own invocation's marker directory. | Playwright  |
 
 Naming selects the project: a file ending in `.integration.test.ts(x)` runs only in the integration project; every other `*.test.ts(x)` under `app/`, `features/`, `lib/` or `tests/unit/` runs in the unit project. `tests/e2e/*.spec.ts` is Playwright only.
 
@@ -24,7 +24,7 @@ Put a test at the lowest seam that can catch its bug. A rule or schema goes next
 
 `tests/support/run.ts` exports `test` and `expect`. Importing Playwright's `test` directly skips the fixture, so e2e specs use this module instead.
 
-Each test gets a fresh `Run`; the fixture starts it before the test and always calls `cleanup()` afterwards, including on failure or retry. A run writes `.test-runs/<run.id>.json` so global teardown can find its leftovers, and `run.id` is embedded in every email and slug it creates. The fixture refuses a Supabase URL or direct database URL outside `localhost`, `127.0.0.1` and `::1`.
+Each test gets a fresh `Run`; the fixture starts it before the test and always calls `cleanup()` afterwards, including on failure or retry. A run writes `.test-runs/e2e/<invocation-dir>/<run.id>.json` so global teardown can find its leftovers; each Playwright invocation gets its own marker directory, so overlapping runs tear down only their own markers. `run.id` is embedded in every email and slug it creates. The fixture checks URLs with the shared `assertLocalValue` guard: localhost, `127.0.0.1` and `[::1]` loopback hosts are allowed, while non-local hosts and `?host`/`?hostaddr` overrides are refused.
 
 - `createUser(key, displayName)` creates a confirmed auth user through the Admin API, inserts its `profiles` row and returns `{ id, email, password }`. `key` must be unique within the test.
 - `seedOrganization({ name, slug, members })` inserts the organisation, its `organization_slugs` row and one membership per entry (`role`, optional `status`), and returns the organisation id. Name slugs `e2e-${run.id}-...` so cleanup can find anything the helpers did not insert.
@@ -75,7 +75,7 @@ Migration expectation: migrated integration tests create one run per file/scope,
 - **No sleeps.** Never use `waitForTimeout`. Use web-first assertions (`expect(locator).toBeVisible()`) or `page.waitForURL` so the condition is what is awaited.
 - **Workers, no retries.** Playwright runs `fullyParallel: false` and `retries: 0`; workers scale by environment: `PW_WORKERS` when set, otherwise 2 under CI and 4 locally. A failure is reproducible by rerunning it; a retry that hides it is not allowed.
 - **Ports.** E2E owns port `3100` (`NEXT_PUBLIC_APP_URL` in `.env.test`); Playwright always starts its own `next dev` there and refuses to reuse an existing server, so a developer's `3000` server is irrelevant. The production smoke owns `3200` via `playwright.prod.config.ts`, which builds and starts its own server, so it cannot collide with either.
-- **Local only.** The integration setup requires `DATABASE_URL` and `DIRECT_DATABASE_URL`, checks `NEXT_PUBLIC_SUPABASE_URL` when it is set, and fails closed unless they point at the local stack. No test may touch the hosted project.
+- **Local only.** The integration setup requires `DATABASE_URL` and `DIRECT_DATABASE_URL`, checks `NEXT_PUBLIC_SUPABASE_URL` when it is set, and fails closed unless they point at the local stack (including pg `?host=`/`?hostaddr=` overrides). No test may touch the hosted project.
 
 ## Flake policy
 

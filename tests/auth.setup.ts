@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test as setup } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
+import { assertLocalValue } from "../lib/db/local-url";
+import { e2eRunDir } from "./support/run-dir";
 
 if (existsSync(".env.test")) {
   process.loadEnvFile(".env.test");
@@ -15,16 +17,13 @@ if (!supabaseUrl || !secretKey) {
   throw new Error("The local Supabase URL and secret key are required");
 }
 
-const host = new URL(supabaseUrl).hostname;
-if (!["localhost", "127.0.0.1", "::1"].includes(host)) {
-  throw new Error("E2E must run against the local Supabase stack");
-}
+assertLocalValue("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
 
 const runId =
   process.env.E2E_RUN_ID ?? randomUUID().replace(/-/g, "").slice(0, 10);
 const email = `e2e+${runId}@example.test`;
 const password = `E2e-${randomUUID()}-aA1!`;
-const runIdsDir = ".test-runs";
+const runIdsDir = e2eRunDir();
 
 // Record the run id before creating anything: if user creation or sign-in
 // fails, teardown can still find and remove the user by this id.

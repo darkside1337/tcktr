@@ -9,6 +9,7 @@ import {
 } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import pg from "pg";
+import { assertLocalValue } from "../../lib/db/local-url";
 import type {
   TicketPriority,
   TicketStatus,
@@ -25,9 +26,7 @@ import {
   type TrackedIds,
   type TrackedTable,
 } from "./cleanup";
-
-const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1"];
-const RUN_IDS_DIR = ".test-runs";
+import { e2eRunDir } from "./run-dir";
 
 // One pool per Playwright worker process: a Run lives for a single test, but
 // the worker process outlives hundreds of them. allowExitOnIdle lets the worker
@@ -123,19 +122,14 @@ type LocalEnv = {
   directDatabaseUrl: string;
 };
 
-function assertLocalURL(name: string, value: string) {
-  if (!LOCAL_HOSTS.includes(new URL(value).hostname)) {
-    throw new Error(
-      `${name} points outside the local Supabase stack; refusing to run e2e`,
-    );
-  }
-}
-
 // Owns everything one test seeds. The fixture creates a fresh instance per
 // test attempt, so a retry never inherits a previous attempt's rows or users.
 export class Run {
   readonly id = randomUUID().replace(/-/g, "").slice(0, 10);
 
+  // This invocation's marker directory, not a checkout-wide one: concurrent
+  // Playwright runs must never tear down each other's fixtures.
+  private readonly markerDir = e2eRunDir();
   private env: LocalEnv | undefined;
   private tracked = new Map<TrackedTable, Set<string>>();
   private userIds: string[] = [];
@@ -156,14 +150,14 @@ export class Run {
       );
     }
 
-    assertLocalURL("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
-    assertLocalURL("DIRECT_DATABASE_URL", directDatabaseUrl);
+    assertLocalValue("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
+    assertLocalValue("DIRECT_DATABASE_URL", directDatabaseUrl);
 
     this.env = { supabaseUrl, secretKey, directDatabaseUrl };
 
-    mkdirSync(RUN_IDS_DIR, { recursive: true });
+    mkdirSync(this.markerDir, { recursive: true });
     writeFileSync(
-      join(RUN_IDS_DIR, `${this.id}.json`),
+      join(this.markerDir, `${this.id}.json`),
       `${JSON.stringify({ runId: this.id }, null, 2)}\n`,
     );
   }
@@ -412,7 +406,7 @@ export class Run {
       // Keep the marker: global teardown retries this run from it.
       throw failure;
     }
-    rmSync(join(RUN_IDS_DIR, `${this.id}.json`), { force: true });
+    rmSync(join(this.markerDir, `${this.id}.json`), { force: true });
   }
 
   private get admin(): SupabaseClient {

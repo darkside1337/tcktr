@@ -2,15 +2,14 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
+import { assertLocalValue } from "../lib/db/local-url";
 import {
   deleteRunAttachmentObjects,
   deleteRunOwnedRows,
   findRunAttachmentPaths,
   findRunOrganizationIds,
 } from "./support/cleanup";
-
-const RUN_IDS_DIR = ".test-runs";
-const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1"];
+import { e2eRunDir } from "./support/run-dir";
 
 export function readRunIds(runIdsDir: string) {
   const files = existsSync(runIdsDir)
@@ -45,12 +44,20 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
+// Each invocation owns its directory, so an empty one can go. Anything left
+// inside (a failed or unparseable marker) stays for the next teardown attempt.
+function removeRunDirIfEmpty(runIdsDir: string) {
+  if (existsSync(runIdsDir) && readdirSync(runIdsDir).length === 0) {
+    rmSync(runIdsDir, { recursive: true, force: true });
+  }
+}
+
 // Deletes only the rows and users that carry one of the recorded run ids, and
 // does so per run so a crashed worker's memberships can never block the next
 // run's profiles from being removed. A run's marker is removed only after
 // that run cleans up completely; any failure is collected, every remaining
 // run is still attempted, and the failures are thrown together at the end.
-export async function teardownRunIds(runIdsDir = RUN_IDS_DIR) {
+export async function teardownRunIds(runIdsDir = e2eRunDir()) {
   if (existsSync(".env.test")) {
     process.loadEnvFile(".env.test");
   }
@@ -58,6 +65,7 @@ export async function teardownRunIds(runIdsDir = RUN_IDS_DIR) {
   const { runIds, files, filesByRunId, unparseableFiles } =
     readRunIds(runIdsDir);
   if (files.length === 0) {
+    removeRunDirIfEmpty(runIdsDir);
     return;
   }
 
@@ -75,12 +83,11 @@ export async function teardownRunIds(runIdsDir = RUN_IDS_DIR) {
     throw new Error(`Global teardown failed:\n${failures.join("\n")}`);
   }
 
-  if (!LOCAL_HOSTS.includes(new URL(supabaseUrl).hostname)) {
-    failures.push("Refusing to delete e2e users outside the local stack");
-    throw new Error(`Global teardown failed:\n${failures.join("\n")}`);
-  }
-  if (!LOCAL_HOSTS.includes(new URL(directDatabaseUrl).hostname)) {
-    failures.push("Refusing to delete e2e profiles outside the local stack");
+  try {
+    assertLocalValue("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
+    assertLocalValue("DIRECT_DATABASE_URL", directDatabaseUrl);
+  } catch (error) {
+    failures.push(errorMessage(error));
     throw new Error(`Global teardown failed:\n${failures.join("\n")}`);
   }
 
@@ -219,6 +226,7 @@ export async function teardownRunIds(runIdsDir = RUN_IDS_DIR) {
   if (failures.length > 0) {
     throw new Error(`Global teardown failed:\n${failures.join("\n")}`);
   }
+  removeRunDirIfEmpty(runIdsDir);
 }
 
 export default async function globalTeardown() {
