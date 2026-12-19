@@ -75,6 +75,7 @@ Migration expectation: migrated integration tests create one run per file/scope,
 ## Determinism
 
 - **Clock.** `tests/support/env.ts` loads `.env.test` (without overriding a deliberate shell export) and sets `TZ=UTC` before any test module is imported. Playwright also pins `timezoneId: "UTC"`. Do not build expectations around the machine's local time.
+- **Env precedence.** Playwright treats `.env.test` as authoritative: `playwright.config.ts` overrides inherited shell exports, so a shell value or `.env.local` cannot point a run at the hosted project. Vitest `loadTestEnv()` (`tests/support/env.ts`) loads `.env.test` without overriding, so a deliberate shell export wins; the local-stack guard (`assertLocalDatabase()` / integration setup) is what blocks a non-local target.
 - **Fonts.** Web fonts settle after first paint. Call `settle(page)` before layout assertions, or read boxes through `box(locator)`, which waits for `document.fonts.ready` and two animation frames. Never compare a raw `boundingBox()` taken before that.
 - **No sleeps.** Never use `waitForTimeout`. Use web-first assertions (`expect(locator).toBeVisible()`) or `page.waitForURL` so the condition is what is awaited.
 - **Workers, no retries.** Playwright runs `fullyParallel: false` and `retries: 0`; workers scale by environment: `PW_WORKERS` when set, otherwise 2 under CI and 4 locally. A failure is reproducible by rerunning it; a retry that hides it is not allowed.
