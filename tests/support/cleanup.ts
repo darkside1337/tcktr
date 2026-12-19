@@ -184,6 +184,31 @@ export async function findRunAttachmentPaths(
     );
 }
 
+// The avatar objects a run owns live on the run's profiles; read them before
+// those rows are deleted so the storage objects can never leak silently.
+export async function findRunAvatarPaths(
+  db: pg.Client,
+  owned: RunOwnedIds,
+): Promise<string[]> {
+  const userIds = [...owned.userIds];
+  if (userIds.length === 0) {
+    return [];
+  }
+
+  const result = await db.query<{ avatar_path: string | null }>(
+    `select distinct avatar_path
+       from public.profiles
+      where id = any($1::uuid[])
+        and avatar_path is not null`,
+    [userIds],
+  );
+  return result.rows
+    .map((row) => row.avatar_path)
+    .filter(
+      (path): path is string => typeof path === "string" && path.length > 0,
+    );
+}
+
 function isNotFoundStorageError(error: unknown): boolean {
   if (typeof error !== "object" || error === null) {
     return false;

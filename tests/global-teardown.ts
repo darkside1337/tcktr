@@ -5,8 +5,10 @@ import pg from "pg";
 import { assertLocalValue } from "../lib/db/local-url.ts";
 import {
   deleteRunAttachmentObjects,
+  deleteRunAvatarObjects,
   deleteRunOwnedRows,
   findRunAttachmentPaths,
+  findRunAvatarPaths,
   findRunOrganizationIds,
 } from "./support/cleanup.ts";
 import { e2eRunDir } from "./support/run-dir.ts";
@@ -168,8 +170,20 @@ export async function teardownRunIds(runIdsDir = e2eRunDir()) {
           );
         }
 
+        if (!runFailed) {
+          try {
+            const avatarPaths = await findRunAvatarPaths(database, owned);
+            await deleteRunAvatarObjects(admin, avatarPaths);
+          } catch (error) {
+            runFailed = true;
+            failures.push(
+              `Could not delete e2e avatar objects for run ${runId}: ${errorMessage(error)}`,
+            );
+          }
+        }
+
         // Rows and users stay in place after a storage failure so the next
-        // teardown can still find the attachment paths through them.
+        // teardown can still find the attachment/avatar paths through them.
         if (!runFailed) {
           try {
             await deleteRunOwnedRows(database, owned);

@@ -20,8 +20,10 @@ import {
 } from "../../features/invitations/domain/token";
 import {
   deleteRunAttachmentObjects,
+  deleteRunAvatarObjects,
   deleteRunOwnedRows,
   findRunAttachmentPaths,
+  findRunAvatarPaths,
   findRunOrganizationIds,
   type TrackedIds,
   type TrackedTable,
@@ -450,6 +452,8 @@ export class Run {
     };
     const attachmentPaths = await findRunAttachmentPaths(db, owned);
     await deleteRunAttachmentObjects(this.admin, attachmentPaths);
+    const avatarPaths = await findRunAvatarPaths(db, owned);
+    await deleteRunAvatarObjects(this.admin, avatarPaths);
     await deleteRunOwnedRows(db, owned);
   }
 }
