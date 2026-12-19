@@ -1,7 +1,6 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
-import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
 import {
   ConflictError,
   ForbiddenError,
@@ -14,6 +13,7 @@ import { requiredEnv } from "../../../tests/support/env";
 import { listMembersForClaims } from "../queries";
 import { updateMemberRole, updateMemberStatus } from "../mutations";
 import { parseMemberListSearchParams } from "../schemas";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 const run = createIntegrationRun("member-mutations");
@@ -23,10 +23,6 @@ type Role = "owner" | "admin" | "agent" | "customer";
 type Status = "active" | "suspended" | "removed" | "deleted_user";
 type TicketStatus =
   "open" | "in_progress" | "waiting_for_customer" | "resolved" | "closed";
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 type Workspace = {
   orgId: string;

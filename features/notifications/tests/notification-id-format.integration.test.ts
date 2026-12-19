@@ -3,10 +3,7 @@ import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getPool } from "../../../lib/db/client";
-import {
-  withUserTransaction,
-  type VerifiedClaims,
-} from "../../../lib/db/with-user-transaction";
+import { withUserTransaction } from "../../../lib/db/with-user-transaction";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { notificationCursorSchema, notificationIdSchema } from "../schemas";
 
@@ -33,6 +30,7 @@ vi.mock("../../../lib/auth/server", () => ({
 }));
 
 import { markNotificationReadAction } from "../actions";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const run = createIntegrationRun("notification-id-format");
 
@@ -48,10 +46,6 @@ const organizationSlug = run.slug("notification-ids");
 const KIND = "ticket.assigned";
 
 let postgres: pg.Client;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 // The exact expression private.enqueue_notifications uses for the row id.
 function fanOutId(eventId: string, recipient: string, kind: string): string {

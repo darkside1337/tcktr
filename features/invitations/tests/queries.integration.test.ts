@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
-import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import {
   countInvitationsForClaims,
@@ -15,6 +14,7 @@ import {
   seedInvitationWorkspace,
   type InvitationWorkspaceIds,
 } from "./support/workspace";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -45,10 +45,6 @@ const orgASlug = run.slug("query-org-a");
 const orgBSlug = run.slug("query-org-b");
 
 let postgres: pg.Client;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 function sha256Hex(value: string): string {
   return createHash("sha256").update(value).digest("hex");

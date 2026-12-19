@@ -16,10 +16,7 @@ import {
 } from "../../../tests/support/integration-run";
 import { setClaims } from "../../../tests/support/attachments";
 import { getPool } from "../client";
-import {
-  withUserTransaction,
-  type VerifiedClaims,
-} from "../with-user-transaction";
+import { withUserTransaction } from "../with-user-transaction";
 
 const mocks = vi.hoisted(() => ({ getVerifiedClaims: vi.fn() }));
 vi.mock("../../auth/server", () => ({
@@ -34,6 +31,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from "../../../features/notifications/mutations";
+import { claimsFor } from "../../../tests/support/attachments";
 
 // S-09 RLS policy seam: the authenticated read path (P-20 + the SELECT policy)
 // against a raw JWT, and P-20's verdicts against the tcktr_app policy on the
@@ -94,10 +92,6 @@ let outsider: AuthenticatedTestUser;
 let staff2: TestAuthUser;
 let otherCustomer: TestAuthUser;
 let customerB: TestAuthUser;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 const userIds = () => [
   staff1.id,

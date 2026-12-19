@@ -1,10 +1,10 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
-import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { countTickets, listAssignableStaff, listTickets } from "../queries";
 import { parseQueueSearchParams } from "../schemas";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -111,10 +111,6 @@ for (const ticketId of ticketIds) {
 }
 
 let postgres: pg.Client;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });

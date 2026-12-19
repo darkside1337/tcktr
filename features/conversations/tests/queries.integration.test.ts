@@ -1,9 +1,9 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
-import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { listPublicMessages, listThreadMessages } from "../queries";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -69,10 +69,6 @@ for (const id of [
   ids.messageDeletedAuthor,
 ]) {
   run.track("messages", id);
-}
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
 }
 
 beforeAll(async () => {

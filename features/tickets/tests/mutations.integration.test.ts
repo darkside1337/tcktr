@@ -13,7 +13,6 @@ import { getPool } from "../../../lib/db/client";
 import {
   withUserTransaction,
   type DbTransaction,
-  type VerifiedClaims,
 } from "../../../lib/db/with-user-transaction";
 import {
   ForbiddenError,
@@ -24,6 +23,7 @@ import {
 } from "../../../lib/observability/errors";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { createTicket, insertTicketWithInitialMessage } from "../mutations";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -38,10 +38,6 @@ const run = createIntegrationRun("mut");
 
 let postgres: pg.Client;
 let slugCounter = 0;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 type Workspace = {
   organizationId: string;

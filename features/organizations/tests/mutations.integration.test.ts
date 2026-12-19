@@ -1,7 +1,6 @@
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
-import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
 import {
   ConflictError,
   ForbiddenError,
@@ -14,6 +13,7 @@ import { deleteRunOwnedRows } from "../../../tests/support/cleanup";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { listOrganizationsForClaims } from "../queries";
 import { createOrganization, updateOrganization } from "../mutations";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -74,10 +74,6 @@ const slugs = {
 } as const;
 
 let postgres: pg.Client;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 async function seedUpdateFixtures() {
   await postgres.query(

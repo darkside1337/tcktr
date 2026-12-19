@@ -1,10 +1,7 @@
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
-import {
-  withUserTransaction,
-  type VerifiedClaims,
-} from "../../../lib/db/with-user-transaction";
+import { withUserTransaction } from "../../../lib/db/with-user-transaction";
 import { RateLimitError } from "../../../lib/observability/errors";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import {
@@ -12,6 +9,7 @@ import {
   formatRetryAfterMinutes,
   type RateLimitPolicy,
 } from "../index";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -33,10 +31,6 @@ for (const id of fixtureUserIds) {
 }
 
 let postgres: pg.Client;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 function postgresCode(error: unknown): string | undefined {
   let current: unknown = error;

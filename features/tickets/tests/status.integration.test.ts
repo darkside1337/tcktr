@@ -8,7 +8,6 @@ import { getPool } from "../../../lib/db/client";
 import {
   withUserTransaction,
   type DbTransaction,
-  type VerifiedClaims,
 } from "../../../lib/db/with-user-transaction";
 import {
   ConflictError,
@@ -23,6 +22,7 @@ import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { createReply } from "../../conversations/mutations";
 import type { ReplyInput } from "../../conversations/schemas";
 import { updateTicket, updateTicketInTransaction } from "../mutations";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -126,10 +126,6 @@ for (const organizationId of organizationIds) {
 }
 
 let postgres: pg.Client;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 type TicketStateRow = {
   status: string;

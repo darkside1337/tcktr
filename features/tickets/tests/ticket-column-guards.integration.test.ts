@@ -2,11 +2,9 @@ import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
-import {
-  withUserTransaction,
-  type VerifiedClaims,
-} from "../../../lib/db/with-user-transaction";
+import { withUserTransaction } from "../../../lib/db/with-user-transaction";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
+import { claimsFor } from "../../../tests/support/attachments";
 
 // Ponytail audit finding 2: ticket rows have no column guard on update, and the
 // per-organisation counter is writable by admins, so one statement can brick
@@ -24,10 +22,6 @@ const run = createIntegrationRun("ticket-column-guards");
 
 let postgres: pg.Client;
 let slugCounter = 0;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 type SeededOrganization = {
   organizationId: string;

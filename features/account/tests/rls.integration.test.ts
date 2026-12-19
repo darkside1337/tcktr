@@ -2,21 +2,15 @@ import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
-import {
-  withUserTransaction,
-  type VerifiedClaims,
-} from "../../../lib/db/with-user-transaction";
+import { withUserTransaction } from "../../../lib/db/with-user-transaction";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { requiredEnv } from "../../../tests/support/env";
 import { sqlState } from "../../../tests/support/attachments";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 const run = createIntegrationRun("account-rls");
 let postgres: pg.Client;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 const ids = {
   ownerA: run.uuid(),

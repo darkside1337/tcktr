@@ -7,7 +7,6 @@ import { getPool } from "../../../lib/db/client";
 import {
   withUserTransaction,
   type DbTransaction,
-  type VerifiedClaims,
 } from "../../../lib/db/with-user-transaction";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import {
@@ -17,6 +16,7 @@ import {
 } from "../../tickets/mutations";
 import { createReply } from "../../conversations/mutations";
 import type { ReplyInput } from "../../conversations/schemas";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -94,10 +94,6 @@ let orgBEventId: string;
 let baselineAuditIds: string[] = [];
 let baselineMessageIds: string[] = [];
 let baselineNotificationIds: string[] = [];
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 type TicketSeed = {
   id: string;

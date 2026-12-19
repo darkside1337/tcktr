@@ -1,10 +1,10 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
-import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { listPublicMessages } from "../../conversations/queries";
 import { getStaffTicketDetail, getTicketDetail } from "../queries";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -62,10 +62,6 @@ run.track("messages", ids.messagePublic);
 run.track("messages", ids.messageInternal);
 run.track("messages", ids.messageDeletedAuthor);
 run.track("messages", ids.messageOtherOrganization);
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });

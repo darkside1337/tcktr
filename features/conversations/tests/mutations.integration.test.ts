@@ -14,7 +14,6 @@ import { getPool } from "../../../lib/db/client";
 import {
   withUserTransaction,
   type DbTransaction,
-  type VerifiedClaims,
 } from "../../../lib/db/with-user-transaction";
 import {
   ConflictError,
@@ -29,6 +28,7 @@ import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { listThreadMessages } from "../queries";
 import { createReply, insertReply } from "../mutations";
 import type { ReplyInput } from "../schemas";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -42,10 +42,6 @@ const run = createIntegrationRun("conversations-mutations");
 const SEEDED_UPDATED_AT = "2026-12-01T11:00:00.000Z";
 
 let postgres: pg.Client;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 type Workspace = {
   organizationId: string;

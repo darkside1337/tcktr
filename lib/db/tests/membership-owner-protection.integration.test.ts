@@ -3,10 +3,8 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { getPool } from "../client";
-import {
-  withUserTransaction,
-  type VerifiedClaims,
-} from "../with-user-transaction";
+import { withUserTransaction } from "../with-user-transaction";
+import { claimsFor } from "../../../tests/support/attachments";
 
 // Ponytail audit finding 1: the active owner row must not be movable, even by
 // an admin whose RLS predicate covers every membership in the organisation.
@@ -35,10 +33,6 @@ const ids = {
 const organizationSlug = run.slug("owner-protection");
 
 let postgres: pg.Client;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 type Attempt<T> =
   { status: "resolved"; value: T } | { status: "rejected"; error: unknown };

@@ -1,7 +1,6 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
-import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
 import {
   ensureProfile,
   type ProfileUser,
@@ -10,15 +9,12 @@ import { ProfileDeletedError } from "../../../lib/observability/errors";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { requiredEnv } from "../../../tests/support/env";
 import { getAccountOverviewForClaims } from "../queries";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 const run = createIntegrationRun("account-provisioning");
 
 let postgres: pg.Client;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 function userFor(id: string, displayName: string): ProfileUser {
   return {

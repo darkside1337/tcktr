@@ -9,10 +9,7 @@ import {
   vi,
 } from "vitest";
 import { getPool } from "../../../lib/db/client";
-import {
-  withUserTransaction,
-  type VerifiedClaims,
-} from "../../../lib/db/with-user-transaction";
+import { withUserTransaction } from "../../../lib/db/with-user-transaction";
 import {
   ForbiddenError,
   NotFoundError,
@@ -37,6 +34,7 @@ import {
   getVisibleAvatarPathForClaims,
 } from "../queries";
 import type { DeleteAccountInput } from "../schemas";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const adminMocks = vi.hoisted(() => ({
   deleteAuthUser: vi.fn(),
@@ -87,10 +85,6 @@ const WEBP_BYTES = (() => {
 })();
 
 let postgres: pg.Client;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 async function seedProfile(
   displayName = "Account User",

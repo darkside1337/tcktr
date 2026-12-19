@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { getPool } from "../client";
 import { withUserTransaction } from "../with-user-transaction";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -33,10 +34,6 @@ const orgBSlug = run.slug("org-b");
 const rollbackSlug = run.slug("rollback-org");
 
 let postgres: pg.Client;
-
-function claimsFor(sub: string) {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 async function currentUserIdFor(sub: string) {
   const rows = await withUserTransaction(claimsFor(sub), async (tx) => {

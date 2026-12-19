@@ -7,7 +7,6 @@ import { getPool } from "../../../lib/db/client";
 import {
   withUserTransaction,
   type DbTransaction,
-  type VerifiedClaims,
 } from "../../../lib/db/with-user-transaction";
 import {
   ConflictError,
@@ -24,6 +23,7 @@ import {
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { assignTicket, assignTicketInTransaction } from "../mutations";
 import { listAssignableStaff } from "../queries";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -102,10 +102,6 @@ for (const profileId of profileIds) {
 }
 for (const organizationId of organizationIds) {
   run.trackOrganization(organizationId);
-}
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
 }
 
 function assignmentInput(assigneeUserId: string, version: number) {

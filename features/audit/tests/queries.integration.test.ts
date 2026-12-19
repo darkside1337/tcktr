@@ -1,21 +1,17 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
-import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
 import { requiredEnv } from "../../../tests/support/env";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import type { OrganizationAuditLogActor } from "../domain";
 import { listOrganizationAuditLog, listTicketEvents } from "../queries";
 import type { AuditDateRange, AuditLogFilters } from "../schemas";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 
 const run = createIntegrationRun("audit-queries");
 let postgres: pg.Client;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

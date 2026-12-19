@@ -2,10 +2,7 @@ import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
-import {
-  withUserTransaction,
-  type VerifiedClaims,
-} from "../../../lib/db/with-user-transaction";
+import { withUserTransaction } from "../../../lib/db/with-user-transaction";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import type { TicketPriority, TicketStatus } from "../../tickets/schemas";
 import type { DashboardCounts } from "../domain";
@@ -13,6 +10,7 @@ import {
   getDashboardSnapshotForClaims,
   getTicketCountsRevisionForClaims,
 } from "../queries";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -205,10 +203,6 @@ run.trackOrganization(ids.orgA);
 run.trackOrganization(ids.orgB);
 run.track("organization_slugs", slugA);
 run.track("organization_slugs", slugB);
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 async function insertTickets(
   organizationId: string,

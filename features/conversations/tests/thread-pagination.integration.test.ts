@@ -19,6 +19,7 @@ import {
   type ThreadPage,
   type ThreadPageOptions,
 } from "../queries";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -65,10 +66,6 @@ const internalWalkIds = new Set<string>();
 const tieMessages: { id: string; body: string }[] = [];
 const attachmentFilenames = new Map<string, string>();
 const attachmentMessageIds: string[] = [];
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 async function seedMessages(rows: SeedMessage[]): Promise<void> {
   if (rows.length === 0) {

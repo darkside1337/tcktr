@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { getPool } from "../client";
 import { withUserTransaction } from "../with-user-transaction";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -48,10 +49,6 @@ const profileIds = [
 const organizationIds = [ids.orgA, ids.orgB];
 
 let postgres: pg.Client;
-
-function claimsFor(sub: string) {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 // Used only by the message_attachments lifecycle test below. Each call is
 // its own user transaction, preserving the per-statement write-policy

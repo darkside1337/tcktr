@@ -1,9 +1,9 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "../../db/client";
-import type { VerifiedClaims } from "../../db/with-user-transaction";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
 import { resolveOrganizationForClaims } from "../resolve-organization";
+import { claimsFor } from "../../../tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
 
@@ -36,10 +36,6 @@ const slugs = {
 } as const;
 
 let postgres: pg.Client;
-
-function claimsFor(sub: string): VerifiedClaims {
-  return { sub, claims: { sub, role: "authenticated" } };
-}
 
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
