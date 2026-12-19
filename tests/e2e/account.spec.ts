@@ -264,6 +264,14 @@ test.describe("S-11 P-19/P-20/P-21 account", () => {
     await expect(saved).toHaveAttribute("role", "status");
     await expect(saved).toContainText(SAVED_COPY);
 
+    // A newer validation error must clear the stale saved notice.
+    await displayName.fill("");
+    await page.getByRole("button", { name: "Save profile" }).click();
+    await expect(summary).toContainText("Enter a display name");
+    await expect(
+      page.locator('[data-tone="success"]', { hasText: "Profile saved" }),
+    ).toHaveCount(0);
+
     await page.reload();
     await expect(page.getByLabel("Display name")).toHaveValue("Renamed Member");
     const profile = await run.pg.query<{ display_name: string }>(

@@ -12,7 +12,10 @@ import {
   AccountDeletionOwnerBlock,
   ownerDeletionSentence,
 } from "../components/owner-block";
-import { ProfileSectionView } from "../components/profile-section";
+import {
+  ProfileSectionView,
+  type ProfileSectionViewProps,
+} from "../components/profile-section";
 import { ThemeToggleControl } from "../components/theme-toggle";
 import { AuthShell } from "../../../components/shared/auth-shell";
 import { THEME_PROVIDER_OPTIONS } from "../../../components/shared/theme-provider";
@@ -132,6 +135,77 @@ describe("P-19 account page composition", () => {
       expect(html).toContain("Profile saved");
       expect(html).toContain("Your display name and avatar are up to date.");
     }
+  });
+
+  it("hides a stale saved notice while either action shows an error", () => {
+    const profileSuccess = {
+      status: "success",
+      displayName: "Tom Okafor",
+    } as const;
+    const avatarSuccess = {
+      status: "success",
+      avatarUrl: "/api/avatars/98000000-0000-4000-8000-000000000001",
+    } as const;
+    const cases: Array<
+      Pick<ProfileSectionViewProps, "profileState" | "avatarState">
+    > = [
+      {
+        profileState: profileSuccess,
+        avatarState: {
+          status: "error",
+          code: "unknown",
+          notice: "Avatar could not be uploaded.",
+        },
+      },
+      {
+        profileState: {
+          status: "error",
+          code: "validation",
+          fieldErrors: { displayName: "Enter a display name" },
+          notice: "Check the highlighted fields and try again.",
+          values: { displayName: "" },
+        },
+        avatarState: avatarSuccess,
+      },
+      {
+        profileState: {
+          status: "error",
+          code: "unknown",
+          fieldErrors: {},
+          notice: "The profile could not be saved.",
+          values: { displayName: "Tom Okafor" },
+        },
+        avatarState: avatarSuccess,
+      },
+    ];
+
+    for (const props of cases) {
+      const html = render(ProfileSectionView, {
+        displayName: "Tom Okafor",
+        email: EMAIL,
+        avatarUrl: null,
+        ...props,
+      });
+
+      expect(html).not.toContain("Profile saved");
+      expect(html).toContain('role="alert"');
+    }
+  });
+
+  it("announces saved when both the profile and avatar actions succeed", () => {
+    const html = render(ProfileSectionView, {
+      displayName: "Tom Okafor",
+      email: EMAIL,
+      avatarUrl: "/api/avatars/98000000-0000-4000-8000-000000000001",
+      profileState: { status: "success", displayName: "Tom Okafor" },
+      avatarState: {
+        status: "success",
+        avatarUrl: "/api/avatars/98000000-0000-4000-8000-000000000001",
+      },
+    });
+
+    expect(html).toContain('role="status"');
+    expect(html).toContain("Profile saved");
   });
 
   it("renders the validation summary and field error for an empty display name", () => {

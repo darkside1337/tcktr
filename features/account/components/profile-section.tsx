@@ -83,8 +83,12 @@ export function ProfileSectionView({
     avatarState.status === "error" && avatarState.code !== "unauthenticated"
       ? avatarState
       : null;
+  // A success left over from an earlier action must not sit next to a newer error.
+  const hasError =
+    profileState.status === "error" || avatarState.status === "error";
   const saved =
-    profileState.status === "success" || avatarState.status === "success";
+    !hasError &&
+    (profileState.status === "success" || avatarState.status === "success");
   const displayNameError = validation?.fieldErrors.displayName;
   const describedBy = `${DISPLAY_NAME_HELP_ID}${
     displayNameError ? ` ${DISPLAY_NAME_ERROR_ID}` : ""
