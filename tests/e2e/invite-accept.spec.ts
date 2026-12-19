@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { expectNoBlockingAxe } from "../support/axe";
 import { box } from "../support/geometry";
+import { supabaseCodeVerifierCookieName } from "../support/supabase-cookie";
 import {
   expect,
   test,
@@ -882,14 +883,18 @@ test.describe("P-06 invitation acceptance", () => {
     if (!baseURL) {
       throw new Error("NEXT_PUBLIC_APP_URL is required");
     }
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (!supabaseUrl) {
+      throw new Error("NEXT_PUBLIC_SUPABASE_URL is required");
+    }
 
     const { code, verifier } = await pkceCodeForEmail(invitee.email, baseURL);
 
     // The server client reads this verifier from its cookie storage during the
-    // PKCE exchange; @supabase/ssr derives the key from the local host.
+    // PKCE exchange; @supabase/ssr derives the key from the project URL host.
     await page.context().addCookies([
       {
-        name: "sb-127-auth-token-code-verifier",
+        name: supabaseCodeVerifierCookieName(supabaseUrl),
         value: JSON.stringify(verifier),
         url: baseURL,
       },
