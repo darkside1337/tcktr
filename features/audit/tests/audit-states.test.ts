@@ -78,9 +78,14 @@ function logPage(
     page: 1,
     pageCount: 0,
     actors: [],
+    asOf: null,
+    hasNewer: false,
     ...overrides,
   };
 }
+
+const AS_OF =
+  "2026-12-19T10:11:12.123456Z_11111111-1111-4111-8111-111111111111";
 
 const DEFAULTS: AuditLogFilters = { range: "all", page: 1 };
 
@@ -393,6 +398,51 @@ describe("P-17 audit record", () => {
     expect(html).toContain("No organisation events yet");
     expect(html).not.toContain('aria-label="Pagination"');
     expect(html).not.toContain('role="table"');
+  });
+
+  it("offers a refresh that clears the boundary only when newer events exist", () => {
+    const filters: AuditLogFilters = {
+      type: "membership.removed",
+      range: "7d",
+      page: 2,
+      asOf: AS_OF,
+    };
+    const newer = renderToStaticMarkup(
+      createElement(AuditLogRecord, {
+        organizationSlug: "acme",
+        filters,
+        page: logPage({
+          entries: eightEntries(),
+          total: 24,
+          page: 2,
+          pageCount: 3,
+          asOf: AS_OF,
+          hasNewer: true,
+        }),
+      }),
+    );
+
+    expect(newer).toContain("New events available, refresh");
+    // Filters survive; the boundary and page reset to the fresh snapshot.
+    expect(newer).toContain(
+      'href="/o/acme/audit?type=membership.removed&amp;range=7d"',
+    );
+
+    const current = renderToStaticMarkup(
+      createElement(AuditLogRecord, {
+        organizationSlug: "acme",
+        filters,
+        page: logPage({
+          entries: eightEntries(),
+          total: 24,
+          page: 2,
+          pageCount: 3,
+          asOf: AS_OF,
+          hasNewer: false,
+        }),
+      }),
+    );
+    expect(current).not.toContain("New events available");
   });
 
   it("renders the filtered-empty state with the actor name from the options", () => {

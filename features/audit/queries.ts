@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import {
   withUserTransaction,
+  type DbTransaction,
   type VerifiedClaims,
 } from "../../lib/db/with-user-transaction";
 import {
@@ -14,8 +15,11 @@ import {
 } from "./domain";
 import {
   AUDIT_LOG_PAGE_SIZE,
+  encodeAuditLogAsOf,
+  parseAuditLogAsOf,
   type AuditDateRange,
   type AuditLogFilters,
+  type AuditLogSnapshot,
 } from "./schemas";
 
 export type { OrganizationAuditLogActor, OrganizationAuditLogEntry };
@@ -237,15 +241,143 @@ export type OrganizationAuditLogPage = {
   page: number;
   pageCount: number;
   actors: OrganizationAuditLogActor[];
+  asOf: string | null;
+  hasNewer: boolean;
 };
 
 function emptyAuditLogPage(): OrganizationAuditLogPage {
-  return { entries: [], total: 0, page: 1, pageCount: 0, actors: [] };
+  return {
+    entries: [],
+    total: 0,
+    page: 1,
+    pageCount: 0,
+    actors: [],
+    asOf: null,
+    hasNewer: false,
+  };
+}
+
+// The org-log scope, independent of the snapshot boundary: membership and
+// invitation rows only, narrowed by the toolbar filters.
+function auditLogScope(organizationId: string, filters: AuditLogFilters) {
+  return sql`e.organization_id = ${organizationId}
+      and e.ticket_id is null
+      and e.entity_type in ('membership', 'invitation')
+      ${filters.type ? sql`and e.event_type = ${filters.type}` : sql``}
+      ${filters.actor ? sql`and e.actor_user_id = ${filters.actor}::uuid` : sql``}
+      ${rangeClause(filters.range)}`;
+}
+
+function snapshotClause(asOf: AuditLogSnapshot | null) {
+  return asOf
+    ? sql`and (e.created_at, e.id) <= (${asOf.createdAt}::timestamptz, ${asOf.id}::uuid)`
+    : sql``;
+}
+
+// The boundary keeps all six fractional digits, so it is read as formatted
+// text: a JS Date would truncate to milliseconds and lose the tie-break.
+async function newestSnapshot(
+  tx: DbTransaction,
+  organizationId: string,
+): Promise<AuditLogSnapshot | null> {
+  const rows = await tx.execute<{ created_at: string; id: string }>(
+    sql`select to_char(e.created_at at time zone 'UTC',
+                       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as created_at,
+               e.id::text as id
+          from public.audit_events e
+         where e.organization_id = ${organizationId}
+           and e.ticket_id is null
+           and e.entity_type in ('membership', 'invitation')
+         order by e.created_at desc, e.id desc
+         limit 1`,
+    "objects",
+  );
+  const row = rows[0];
+  return row ? { createdAt: row.created_at, id: row.id } : null;
+}
+
+// A first visit has no boundary yet: resolve it once, then the page can
+// canonicalise the URL so pagination, filters and refresh share one snapshot.
+export async function resolveOrganizationAuditLogAsOf(
+  verifiedClaims: VerifiedClaims | null,
+  organizationId: string,
+): Promise<string | null> {
+  if (!verifiedClaims) return null;
+
+  return withUserTransaction(verifiedClaims, async (tx) => {
+    const allowedRows = await tx.execute<{ allowed: boolean }>(
+      sql`select private.is_active_admin_or_owner(${organizationId}) as allowed`,
+      "objects",
+    );
+    if (allowedRows[0]?.allowed !== true) return null;
+
+    const asOf = await newestSnapshot(tx, organizationId);
+    return asOf ? encodeAuditLogAsOf(asOf) : null;
+  });
+}
+
+async function loadActors(
+  tx: DbTransaction,
+  organizationId: string,
+  asOf: AuditLogSnapshot | null,
+  staleActor?: string,
+): Promise<OrganizationAuditLogActor[]> {
+  // Actor options describe the whole snapshot, not the filtered page, so
+  // changing a filter never hides the actor you need to switch to.
+  const actorRows = await tx.execute<ActorRow>(
+    sql`select e.actor_user_id,
+               p.display_name,
+               p.is_deleted
+          from public.audit_events e
+          left join public.profiles p on p.id = e.actor_user_id
+         where e.organization_id = ${organizationId}
+           and e.ticket_id is null
+           and e.entity_type in ('membership', 'invitation')
+           and e.actor_user_id is not null
+           ${snapshotClause(asOf)}
+         group by e.actor_user_id, p.display_name, p.is_deleted`,
+    "objects",
+  );
+  const actors: OrganizationAuditLogActor[] = actorRows.map((row) => ({
+    userId: row.actor_user_id,
+    displayName: resolvedProfileName(row.display_name, row.is_deleted),
+  }));
+  actors.sort(compareActors);
+  if (staleActor && !actors.some((actor) => actor.userId === staleActor)) {
+    actors.push({ userId: staleActor, displayName: "Unknown actor" });
+  }
+  return actors;
+}
+
+// Toolbar-only read: the controls render from the URL while the record streams.
+export async function listOrganizationAuditLogActors(
+  verifiedClaims: VerifiedClaims | null,
+  organizationId: string,
+  filters: AuditLogFilters,
+): Promise<OrganizationAuditLogActor[]> {
+  if (!verifiedClaims) return [];
+
+  return withUserTransaction(verifiedClaims, async (tx) => {
+    const allowedRows = await tx.execute<{ allowed: boolean }>(
+      sql`select private.is_active_admin_or_owner(${organizationId}) as allowed`,
+      "objects",
+    );
+    if (allowedRows[0]?.allowed !== true) return [];
+
+    const asOf =
+      parseAuditLogAsOf(filters.asOf) ??
+      (await newestSnapshot(tx, organizationId));
+    return loadActors(tx, organizationId, asOf, filters.actor);
+  });
 }
 
 // The organisation log is owner/admin only. The check is explicit in addition
 // to RLS (ADR-0015), and the scope is membership/invitation rows only: ticket
 // events and organization.created never reach the P-17 log.
+//
+// Count and rows share one asOf boundary, so an insert during the visit is
+// outside both: an offset page can neither repeat nor skip a row. hasNewer
+// tells the reader the log moved on.
 export async function listOrganizationAuditLog(
   verifiedClaims: VerifiedClaims | null,
   organizationId: string,
@@ -264,12 +396,11 @@ export async function listOrganizationAuditLog(
       return emptyAuditLogPage();
     }
 
-    const where = sql`e.organization_id = ${organizationId}
-      and e.ticket_id is null
-      and e.entity_type in ('membership', 'invitation')
-      ${filters.type ? sql`and e.event_type = ${filters.type}` : sql``}
-      ${filters.actor ? sql`and e.actor_user_id = ${filters.actor}::uuid` : sql``}
-      ${rangeClause(filters.range)}`;
+    const asOf =
+      parseAuditLogAsOf(filters.asOf) ??
+      (await newestSnapshot(tx, organizationId));
+    const where = sql`${auditLogScope(organizationId, filters)}
+      ${snapshotClause(asOf)}`;
 
     const countRows = await tx.execute<{ total: string }>(
       sql`select count(*)::text as total
@@ -303,32 +434,20 @@ export async function listOrganizationAuditLog(
       "objects",
     );
 
-    // Actor options describe the whole log, not the filtered page, so changing
-    // a filter never hides the actor you need to switch to.
-    const actorRows = await tx.execute<ActorRow>(
-      sql`select e.actor_user_id,
-                 p.display_name,
-                 p.is_deleted
-            from public.audit_events e
-            left join public.profiles p on p.id = e.actor_user_id
-           where e.organization_id = ${organizationId}
-             and e.ticket_id is null
-             and e.entity_type in ('membership', 'invitation')
-             and e.actor_user_id is not null
-           group by e.actor_user_id, p.display_name, p.is_deleted`,
-      "objects",
-    );
-    const actors: OrganizationAuditLogActor[] = actorRows.map((row) => ({
-      userId: row.actor_user_id,
-      displayName: resolvedProfileName(row.display_name, row.is_deleted),
-    }));
-    actors.sort(compareActors);
-    if (
-      filters.actor &&
-      !actors.some((actor) => actor.userId === filters.actor)
-    ) {
-      actors.push({ userId: filters.actor, displayName: "Unknown actor" });
-    }
+    const newerRows = asOf
+      ? await tx.execute<{ has_newer: boolean }>(
+          sql`select exists(
+                select 1
+                  from public.audit_events e
+                 where ${auditLogScope(organizationId, filters)}
+                   and (e.created_at, e.id) > (${asOf.createdAt}::timestamptz, ${asOf.id}::uuid)
+              ) as has_newer`,
+          "objects",
+        )
+      : [];
+    const hasNewer = newerRows[0]?.has_newer === true;
+
+    const actors = await loadActors(tx, organizationId, asOf, filters.actor);
 
     const entries = rows.map((row): OrganizationAuditLogEntry => {
       const payload = payloadObject(row.payload);
@@ -359,6 +478,8 @@ export async function listOrganizationAuditLog(
       page: filters.page,
       pageCount: Math.ceil(total / AUDIT_LOG_PAGE_SIZE),
       actors,
+      asOf: asOf ? encodeAuditLogAsOf(asOf) : null,
+      hasNewer,
     };
   });
 }

@@ -2,6 +2,52 @@ import { z } from "zod";
 
 export const AUDIT_LOG_PAGE_SIZE = 8;
 
+// The snapshot boundary is the newest (created_at, id) at the first load. It is
+// carried in the URL so every page of one visit reads the same frozen log, and
+// the timestamp keeps all six fractional digits: audit rows can tie on the
+// millisecond while still ordering by their microseconds.
+const AUDIT_AS_OF_TIMESTAMP =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{6})Z$/;
+const AUDIT_AS_OF_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type AuditLogSnapshot = { createdAt: string; id: string };
+
+export function encodeAuditLogAsOf(snapshot: AuditLogSnapshot): string {
+  return `${snapshot.createdAt}_${snapshot.id.toLowerCase()}`;
+}
+
+function isCalendarTimestamp(value: string): boolean {
+  const match = AUDIT_AS_OF_TIMESTAMP.exec(value);
+  if (!match) return false;
+  const [, year, month, day, hour, minute, second] = match.map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day &&
+    date.getUTCHours() === hour &&
+    date.getUTCMinutes() === minute &&
+    date.getUTCSeconds() === second
+  );
+}
+
+// A malformed boundary is ignored rather than rejected: the page then starts a
+// fresh snapshot, which is always safe and never widens what a reader can see.
+export function parseAuditLogAsOf(
+  value: string | null | undefined,
+): AuditLogSnapshot | null {
+  if (!value) return null;
+  const separator = value.lastIndexOf("_");
+  if (separator <= 0) return null;
+  const createdAt = value.slice(0, separator);
+  const id = value.slice(separator + 1);
+  if (!isCalendarTimestamp(createdAt) || !AUDIT_AS_OF_UUID.test(id)) {
+    return null;
+  }
+  return { createdAt, id: id.toLowerCase() };
+}
+
 export const AUDIT_DATE_RANGES = ["24h", "7d", "30d", "all"] as const;
 export type AuditDateRange = (typeof AUDIT_DATE_RANGES)[number];
 export const AUDIT_DATE_RANGE_LABELS: Record<AuditDateRange, string> = {
@@ -40,6 +86,7 @@ export const auditLogSearchParamsSchema = z.object({
   actor: z.uuid().optional().catch(undefined),
   range: z.enum(AUDIT_DATE_RANGES).optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(100_000).catch(1),
+  asOf: z.string().optional().catch(undefined),
 });
 
 export type AuditLogFilters = {
@@ -47,18 +94,21 @@ export type AuditLogFilters = {
   actor?: string;
   range: AuditDateRange;
   page: number;
+  asOf?: string;
 };
 
 export function parseAuditLogSearchParams(
   input: Record<string, string | string[] | undefined> | undefined,
 ): AuditLogFilters {
   const parsed = auditLogSearchParamsSchema.parse(input ?? {});
+  const asOf = parseAuditLogAsOf(parsed.asOf);
 
   return {
     type: parsed.type,
     actor: parsed.actor,
     range: parsed.range ?? "all",
     page: parsed.page,
+    asOf: asOf ? encodeAuditLogAsOf(asOf) : undefined,
   };
 }
 
@@ -75,6 +125,7 @@ export function buildAuditLogHref(
   if (filters.actor) params.set("actor", filters.actor);
   if (filters.range !== "all") params.set("range", filters.range);
   if (filters.page > 1) params.set("page", String(filters.page));
+  if (filters.asOf) params.set("asOf", filters.asOf);
 
   const query = params.toString();
   return `/o/${organizationSlug}/audit${query ? `?${query}` : ""}`;

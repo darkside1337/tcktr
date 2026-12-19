@@ -6,7 +6,9 @@ import {
   AUDIT_LOG_EVENT_TYPES,
   AUDIT_LOG_PAGE_SIZE,
   buildAuditLogHref,
+  encodeAuditLogAsOf,
   hasAuditLogFilters,
+  parseAuditLogAsOf,
   parseAuditLogSearchParams,
   type AuditLogFilters,
 } from "../schemas";
@@ -19,6 +21,48 @@ const DEFAULTS: AuditLogFilters = {
 };
 
 const ACTOR = "11111111-1111-4111-8111-111111111111";
+const AS_OF =
+  "2026-12-19T10:11:12.123456Z_11111111-1111-4111-8111-111111111111";
+
+describe("audit log snapshot boundary", () => {
+  it("round-trips the exact microsecond timestamp and id", () => {
+    expect(
+      parseAuditLogAsOf(
+        encodeAuditLogAsOf({
+          createdAt: "2026-12-19T10:11:12.123456Z",
+          id: ACTOR,
+        }),
+      ),
+    ).toEqual({ createdAt: "2026-12-19T10:11:12.123456Z", id: ACTOR });
+    expect(parseAuditLogAsOf(AS_OF)).toEqual({
+      createdAt: "2026-12-19T10:11:12.123456Z",
+      id: ACTOR,
+    });
+  });
+
+  it("canonicalises the id to lower case without touching the timestamp", () => {
+    expect(
+      encodeAuditLogAsOf({
+        createdAt: "2026-12-19T10:11:12.123456Z",
+        id: ACTOR.toUpperCase(),
+      }),
+    ).toBe(AS_OF);
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["empty", ""],
+    ["no id", "2026-12-19T10:11:12.123456Z"],
+    ["no timestamp", `_${ACTOR}`],
+    ["millisecond timestamp", `2026-12-19T10:11:12.123_${ACTOR}`],
+    ["offset timestamp", `2026-12-19T11:11:12.123456+01:00_${ACTOR}`],
+    ["impossible date", `2026-02-30T10:11:12.123456Z_${ACTOR}`],
+    ["bad uuid", "2026-12-19T10:11:12.123456Z_not-a-uuid"],
+    ["trailing text", `${AS_OF}_extra`],
+  ])("ignores a %s value", (_name, value) => {
+    expect(parseAuditLogAsOf(value)).toBeNull();
+  });
+});
 
 describe("audit log vocabulary", () => {
   it("fixes the page size at eight rows", () => {
@@ -132,6 +176,17 @@ describe("parseAuditLogSearchParams", () => {
     expect(parseAuditLogSearchParams({ page: "100001" }).page).toBe(1);
     expect(parseAuditLogSearchParams({ page: "2.5" }).page).toBe(1);
   });
+
+  it("keeps a valid snapshot boundary and ignores a malformed one", () => {
+    expect(parseAuditLogSearchParams({ asOf: AS_OF }).asOf).toBe(AS_OF);
+    expect(
+      parseAuditLogSearchParams({ asOf: "2026-12-19T10:11:12Z_not-a-uuid" })
+        .asOf,
+    ).toBeUndefined();
+    expect(parseAuditLogSearchParams({ asOf: [AS_OF, AS_OF] }).asOf).toBe(
+      undefined,
+    );
+  });
 });
 
 describe("hasAuditLogFilters", () => {
@@ -147,6 +202,10 @@ describe("hasAuditLogFilters", () => {
     ).toBe(true);
     expect(hasAuditLogFilters({ ...DEFAULTS, actor: ACTOR })).toBe(true);
     expect(hasAuditLogFilters({ ...DEFAULTS, range: "24h" })).toBe(true);
+  });
+
+  it("does not treat the snapshot boundary as a filter", () => {
+    expect(hasAuditLogFilters({ ...DEFAULTS, asOf: AS_OF })).toBe(false);
   });
 });
 
@@ -184,5 +243,24 @@ describe("buildAuditLogHref", () => {
         type: "invitation.created",
       }),
     ).toBe("/o/acme-e2e/audit?type=invitation.created");
+  });
+
+  it("carries the snapshot boundary last, after the page", () => {
+    const filters: AuditLogFilters = {
+      type: "membership.removed",
+      actor: ACTOR,
+      range: "30d",
+      page: 5,
+      asOf: AS_OF,
+    };
+    expect(buildAuditLogHref("acme", filters)).toBe(
+      `/o/acme/audit?${new URLSearchParams({
+        type: "membership.removed",
+        actor: ACTOR,
+        range: "30d",
+        page: "5",
+        asOf: AS_OF,
+      }).toString()}`,
+    );
   });
 });

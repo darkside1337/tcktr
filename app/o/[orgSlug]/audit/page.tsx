@@ -1,21 +1,31 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { PageHeader } from "../../../../components/shared/page-header";
 import { AuditLogAccessDenied } from "../../../../features/audit/components/audit-log-access-denied";
 import { AuditLogRecord } from "../../../../features/audit/components/audit-log-record";
-import { AuditLogFailure } from "../../../../features/audit/components/audit-log-states";
+import {
+  AuditLogFailure,
+  AuditLogLoading,
+} from "../../../../features/audit/components/audit-log-states";
 import { AuditLogToolbar } from "../../../../features/audit/components/audit-log-toolbar";
 import {
   listOrganizationAuditLog,
+  listOrganizationAuditLogActors,
+  resolveOrganizationAuditLogAsOf,
+  type OrganizationAuditLogActor,
   type OrganizationAuditLogPage,
 } from "../../../../features/audit/queries";
 import {
   buildAuditLogHref,
+  parseAuditLogAsOf,
   parseAuditLogSearchParams,
+  type AuditLogFilters,
 } from "../../../../features/audit/schemas";
 import {
   isAdministratorRole,
   isStaffRole,
 } from "../../../../lib/permissions/roles";
+import type { VerifiedClaims } from "../../../../lib/db/with-user-transaction";
 import { requireOrganizationPage } from "../require-organization-page";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +34,50 @@ type AuditLogPageProps = {
   params: Promise<{ orgSlug: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
+
+// Only the rows stream: the header, the filter form and the record shell render
+// from the URL first, so a navigation never blanks the context the reader set.
+async function AuditLogEntries({
+  claims,
+  organizationId,
+  organizationSlug,
+  filters,
+}: {
+  claims: VerifiedClaims;
+  organizationId: string;
+  organizationSlug: string;
+  filters: AuditLogFilters;
+}) {
+  let page: OrganizationAuditLogPage;
+  try {
+    page = await listOrganizationAuditLog(claims, organizationId, filters);
+  } catch {
+    return (
+      <AuditLogFailure
+        retryHref={buildAuditLogHref(organizationSlug, filters)}
+      />
+    );
+  }
+
+  const lastPage = Math.max(1, page.pageCount);
+  if (filters.page > lastPage) {
+    redirect(
+      buildAuditLogHref(organizationSlug, {
+        ...filters,
+        asOf: page.asOf ?? filters.asOf,
+        page: lastPage,
+      }),
+    );
+  }
+
+  return (
+    <AuditLogRecord
+      organizationSlug={organizationSlug}
+      filters={{ ...filters, asOf: page.asOf ?? filters.asOf }}
+      page={page}
+    />
+  );
+}
 
 // P-17. Re-verifies claims, organisation and role independently of the layout
 // (ADR-0015): the page owns the role check, the canonical redirect and the
@@ -60,23 +114,31 @@ export default async function AuditLogPage({
 
   const filters = parseAuditLogSearchParams(rawSearchParams);
 
-  let page: OrganizationAuditLogPage;
-  try {
-    page = await listOrganizationAuditLog(claims, organization.id, filters);
-  } catch {
-    // redirect()/notFound() stay outside this catch: only the query fails here.
-    return (
-      <AuditLogFailure
-        retryHref={buildAuditLogHref(organization.slug, filters)}
-      />
-    );
+  // First load (or a filter change) has no boundary: pin the newest
+  // (created_at, id) into the URL so every later page reads the same snapshot.
+  if (!filters.asOf) {
+    let asOf: string | null = null;
+    try {
+      asOf = await resolveOrganizationAuditLogAsOf(claims, organization.id);
+    } catch {
+      asOf = null; // The record query owns the failure state.
+    }
+    // Only redirect to a boundary the parser will accept next time; anything
+    // else would redirect forever.
+    if (asOf && parseAuditLogAsOf(asOf)) {
+      redirect(buildAuditLogHref(organization.slug, { ...filters, asOf }));
+    }
   }
 
-  const lastPage = Math.max(1, page.pageCount);
-  if (filters.page > lastPage) {
-    redirect(
-      buildAuditLogHref(organization.slug, { ...filters, page: lastPage }),
+  let actors: OrganizationAuditLogActor[] = [];
+  try {
+    actors = await listOrganizationAuditLogActors(
+      claims,
+      organization.id,
+      filters,
     );
+  } catch {
+    actors = [];
   }
 
   return (
@@ -94,14 +156,17 @@ export default async function AuditLogPage({
         <AuditLogToolbar
           organizationSlug={organization.slug}
           filters={filters}
-          actors={page.actors}
+          actors={actors}
         />
 
-        <AuditLogRecord
-          organizationSlug={organization.slug}
-          filters={filters}
-          page={page}
-        />
+        <Suspense fallback={<AuditLogLoading />}>
+          <AuditLogEntries
+            claims={claims}
+            organizationId={organization.id}
+            organizationSlug={organization.slug}
+            filters={filters}
+          />
+        </Suspense>
       </section>
     </div>
   );

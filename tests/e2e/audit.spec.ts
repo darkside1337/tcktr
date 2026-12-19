@@ -147,7 +147,8 @@ test.describe("S-10 audit log and ticket history", () => {
       await expect(auditLink).toHaveAttribute("href", `/o/${orgSlug}/audit`);
 
       await auditLink.click();
-      await page.waitForURL(`**/o/${orgSlug}/audit`);
+      // The first load pins a snapshot boundary into the URL.
+      await page.waitForURL((url) => url.pathname === `/o/${orgSlug}/audit`);
       await expect(
         page.getByRole("heading", { level: 1, name: "Audit log" }),
       ).toBeVisible();
@@ -371,7 +372,7 @@ test.describe("S-10 audit log and ticket history", () => {
     ).toHaveCount(0);
 
     await page.getByRole("link", { name: "Clear filters" }).click();
-    await page.waitForURL(`**/o/${orgSlug}/audit`);
+    await page.waitForURL((url) => url.pathname === `/o/${orgSlug}/audit`);
     await expect(page.locator("[data-audit-row]")).toHaveCount(1);
   });
 
@@ -405,6 +406,150 @@ test.describe("S-10 audit log and ticket history", () => {
     await page.goto(`/o/${orgSlug}/audit?page=99`);
     await page.waitForURL((url) => url.searchParams.get("page") === "2");
     await expect(page.getByText("Showing 9–10 of 10")).toBeVisible();
+  });
+
+  test("a snapshot neither repeats nor skips rows when an event arrives between pages", async ({
+    page,
+    request,
+  }) => {
+    for (let index = 1; index <= 9; index += 1) {
+      await seedAuditEvent(run, {
+        organizationId,
+        eventType: "invitation.created",
+        entityType: "invitation",
+        actorUserId: owner.id,
+        payload: {
+          email: `snapshot${index}@northwind.co`,
+          role: "agent",
+        },
+        createdAt: hoursAgo(index),
+      });
+    }
+
+    await run.signIn(request, page.context(), owner);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openAuditLog(page, orgSlug);
+    await page.waitForURL((url) => url.searchParams.has("asOf"));
+    const boundary = new URL(page.url()).searchParams.get("asOf");
+    expect(boundary).toBeTruthy();
+
+    const rows = page.locator("[data-audit-row]");
+    await expect(rows).toHaveCount(8);
+    await expect(page.getByText("Showing 1–8 of 9")).toBeVisible();
+    await expect(
+      page.getByText("snapshot8@northwind.co · Agent"),
+    ).toBeVisible();
+    await expect(page.getByText("snapshot9@northwind.co · Agent")).toHaveCount(
+      0,
+    );
+
+    // Activity lands after the boundary was pinned.
+    await seedAuditEvent(run, {
+      organizationId,
+      eventType: "invitation.created",
+      entityType: "invitation",
+      actorUserId: owner.id,
+      payload: { email: "arrived-later@northwind.co", role: "agent" },
+      createdAt: new Date().toISOString(),
+    });
+
+    await page.getByRole("link", { name: "Next page" }).click();
+    await page.waitForURL((url) => url.searchParams.get("page") === "2");
+    expect(new URL(page.url()).searchParams.get("asOf")).toBe(boundary);
+
+    await expect(rows).toHaveCount(1);
+    await expect(
+      page.getByText("snapshot9@northwind.co · Agent"),
+    ).toBeVisible();
+    // Without the boundary snapshot8 would repeat from page 1 and snapshot9
+    // would be skipped entirely.
+    await expect(page.getByText("snapshot8@northwind.co · Agent")).toHaveCount(
+      0,
+    );
+    await expect(page.getByText("Showing 9–9 of 9")).toBeVisible();
+
+    const refresh = page.getByRole("link", {
+      name: "New events available, refresh",
+    });
+    await expect(refresh).toBeVisible();
+    await expect(refresh).toHaveAttribute("href", `/o/${orgSlug}/audit`);
+    await refresh.click();
+
+    await expect(
+      page.getByText("arrived-later@northwind.co · Agent"),
+    ).toBeVisible();
+    await expect(page.getByText("Showing 1–8 of 10")).toBeVisible();
+    expect(new URL(page.url()).searchParams.get("asOf")).not.toBe(boundary);
+    await expect(
+      page.getByRole("link", { name: "New events available, refresh" }),
+    ).toHaveCount(0);
+  });
+
+  test("filters stay applied while a navigation is loading", async ({
+    page,
+    request,
+  }) => {
+    for (let index = 1; index <= 4; index += 1) {
+      const invitation = index % 2 === 1;
+      await seedAuditEvent(run, {
+        organizationId,
+        eventType: invitation ? "invitation.created" : "membership.removed",
+        entityType: invitation ? "invitation" : "membership",
+        actorUserId: owner.id,
+        payload: invitation
+          ? { email: `person${index}@northwind.co`, role: "agent" }
+          : { displayName: `Member ${index}` },
+        createdAt: hoursAgo(index),
+      });
+    }
+
+    await run.signIn(request, page.context(), owner);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/audit?type=invitation.created`);
+    await page.waitForURL((url) => url.searchParams.has("asOf"));
+    await expect(page.locator("[data-audit-row]")).toHaveCount(2);
+
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(`**/o/${orgSlug}/audit**`, async (route) => {
+      if (route.request().resourceType() === "fetch") await held;
+      await route.continue();
+    });
+
+    await page
+      .getByRole("combobox", { name: "Filter by date" })
+      .selectOption("7d");
+
+    try {
+      // The RSC request is held, yet the header, filters and pager are still
+      // the page the reader was looking at.
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Audit log" }),
+      ).toBeVisible();
+      await expect(page.locator("[data-audit-filters]")).toBeVisible();
+      await expect(
+        page.getByRole("combobox", { name: "Filter by event type" }),
+      ).toHaveValue("invitation.created");
+      await expect(
+        page.getByRole("navigation", { name: "Pagination" }),
+      ).toBeVisible();
+    } finally {
+      release();
+    }
+
+    await page.waitForURL(
+      (url) =>
+        url.searchParams.get("range") === "7d" && url.searchParams.has("asOf"),
+    );
+    await expect(
+      page.getByRole("combobox", { name: "Filter by event type" }),
+    ).toHaveValue("invitation.created");
+    await expect(
+      page.getByRole("combobox", { name: "Filter by date" }),
+    ).toHaveValue("7d");
+    await page.unroute(`**/o/${orgSlug}/audit**`);
   });
 
   test("an old organisation slug redirects to the canonical one with filters intact", async ({

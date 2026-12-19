@@ -14,19 +14,20 @@ import type { AuditLogFilters } from "../schemas";
 
 const SKELETON_ROWS = 8;
 
-// One polite announcement inside the busy boundary; the page header and
-// footnote stay outside the route-level loading state.
+// One polite announcement inside the busy boundary. The page header, filters
+// and the shell around the record stay rendered while this replaces only the
+// rows.
 export function AuditLogLoading() {
   return (
     <div
       data-audit-loading
       aria-busy="true"
-      className="flex min-h-0 flex-1 flex-col p-4 md:p-8"
+      className="flex min-h-0 flex-1 flex-col"
     >
       <p role="status" aria-live="polite" className="sr-only">
         Loading events
       </p>
-      <div aria-hidden="true" className="flex flex-col gap-2">
+      <div aria-hidden="true" className="flex flex-col gap-2 p-4 md:p-6">
         {Array.from({ length: SKELETON_ROWS }, (_, index) => (
           <div
             key={index}

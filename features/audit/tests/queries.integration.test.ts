@@ -46,6 +46,7 @@ const ids = {
   orgA: run.uuid(),
   orgB: run.uuid(),
   orgC: run.uuid(),
+  orgD: run.uuid(),
   ticketA: run.uuid(),
   ticketB: run.uuid(),
   ticketOther: run.uuid(),
@@ -54,6 +55,7 @@ const ids = {
 const slugA = run.slug("audit-queries-a");
 const slugB = run.slug("audit-queries-b");
 const slugC = run.slug("audit-queries-c");
+const slugD = run.slug("audit-queries-d");
 
 const profileNames: Record<string, string> = {
   [ids.owner]: "Audit Owner",
@@ -278,7 +280,7 @@ type LogSeed = {
   actorType?: "user" | "system";
   entityId?: string;
   payload: unknown;
-  createdAt: Date;
+  createdAt: Date | string;
 };
 
 const paginationSeeds: LogSeed[] = Array.from({ length: 8 }, (_, index) => ({
@@ -425,6 +427,52 @@ const orgBLogSeed: LogSeed = {
   createdAt: at(-1 * HOUR),
 };
 
+// Snapshot-boundary fixtures live in their own organisation so inserting a
+// newer event mid-test cannot disturb the exact counts of the orgA suites. The
+// newest row carries real microseconds: the boundary must keep them, because
+// two rows can share a millisecond and still order by microseconds.
+const snapshotNewestId = run.uuid();
+const snapshotMicros = at(-30 * 60_000)
+  .toISOString()
+  .replace(/\.\d{3}Z$/, ".123456Z");
+const snapshotSeeds: LogSeed[] = [
+  {
+    key: "snapshot-newest",
+    id: snapshotNewestId,
+    organizationId: ids.orgD,
+    eventType: "membership.suspended",
+    entityType: "membership",
+    actorUserId: ids.ownerC,
+    payload: { displayName: "Snapshot Newest" },
+    createdAt: snapshotMicros,
+  },
+  ...Array.from({ length: 9 }, (_, index) => {
+    const invitation = index % 2 === 0;
+    return {
+      key: `snapshot-${index + 2}`,
+      id: run.uuid(),
+      organizationId: ids.orgD,
+      eventType: invitation ? "invitation.created" : "membership.removed",
+      entityType: (invitation ? "invitation" : "membership") as
+        "invitation" | "membership",
+      actorUserId: index % 3 === 0 ? ids.admin : ids.ownerC,
+      payload: invitation
+        ? { email: `snapshot${index + 2}@example.test`, role: "agent" }
+        : { displayName: `Snapshot Member ${index + 2}` },
+      createdAt: at(-(index + 2) * HOUR),
+    };
+  }),
+];
+
+function expectedSnapshotRows(): LogSeed[] {
+  return [...snapshotSeeds].sort((a, b) => {
+    const byTime =
+      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    if (byTime !== 0) return byTime;
+    return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+  });
+}
+
 const organizationCreatedSeed = {
   id: run.uuid(),
   organizationId: ids.orgA,
@@ -481,10 +529,11 @@ function expectedLogRows(filters: {
       (seed) =>
         (!filters.type || seed.eventType === filters.type) &&
         (!filters.actor || seed.actorUserId === filters.actor) &&
-        inRange(seed.createdAt.getTime(), filters.range ?? "all"),
+        inRange(new Date(seed.createdAt).getTime(), filters.range ?? "all"),
     )
     .sort((a, b) => {
-      const byTime = b.createdAt.getTime() - a.createdAt.getTime();
+      const byTime =
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       if (byTime !== 0) return byTime;
       return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
     });
@@ -524,6 +573,8 @@ const EMPTY_PAGE = {
   page: 1,
   pageCount: 0,
   actors: [],
+  asOf: null,
+  hasNewer: false,
 };
 
 beforeAll(async () => {
@@ -533,7 +584,7 @@ beforeAll(async () => {
   for (const profileId of Object.keys(profileNames)) {
     run.trackProfile(profileId);
   }
-  for (const organizationId of [ids.orgA, ids.orgB, ids.orgC]) {
+  for (const organizationId of [ids.orgA, ids.orgB, ids.orgC, ids.orgD]) {
     run.trackOrganization(organizationId);
   }
   for (const ticketId of [ids.ticketA, ids.ticketB, ids.ticketOther]) {
@@ -542,6 +593,7 @@ beforeAll(async () => {
   run.track("organization_slugs", slugA);
   run.track("organization_slugs", slugB);
   run.track("organization_slugs", slugC);
+  run.track("organization_slugs", slugD);
 
   const profileIds = Object.keys(profileNames);
   await postgres.query(
@@ -564,6 +616,19 @@ beforeAll(async () => {
     `insert into public.organization_slugs (slug, organization_id) values
        ($1, $4), ($2, $5), ($3, $6)`,
     [slugA, slugB, slugC, ids.orgA, ids.orgB, ids.orgC],
+  );
+  await postgres.query(
+    `insert into public.organizations (id, name, slug) values ($1, 'Audit Queries D', $2)`,
+    [ids.orgD, slugD],
+  );
+  await postgres.query(
+    `insert into public.organization_slugs (slug, organization_id) values ($1, $2)`,
+    [slugD, ids.orgD],
+  );
+  await postgres.query(
+    `insert into public.memberships (organization_id, user_id, role, status)
+     values ($1, $2, 'owner', 'active')`,
+    [ids.orgD, ids.ownerC],
   );
   await postgres.query(
     `insert into public.memberships (organization_id, user_id, role, status) values
@@ -641,6 +706,9 @@ beforeAll(async () => {
     });
   }
   for (const seed of logSeeds) {
+    await seedAudit(seed);
+  }
+  for (const seed of snapshotSeeds) {
     await seedAudit(seed);
   }
   await seedAudit(orgBLogSeed);
@@ -1109,6 +1177,8 @@ describe("listOrganizationAuditLog", () => {
       page: 2,
       pageCount: 0,
       actors: [],
+      asOf: null,
+      hasNewer: false,
     });
   });
 
@@ -1178,5 +1248,128 @@ describe("listOrganizationAuditLog", () => {
     expect(serialized).not.toContain("PAYLOAD_SECRET");
     expect(serialized).not.toContain("fromRole");
     expect(serialized).not.toContain("toRole");
+  });
+});
+
+describe("listOrganizationAuditLog snapshot boundary", () => {
+  const insertedId = run.uuid();
+  let baselineAsOf: string;
+
+  // The baseline is the first load's boundary; the insert then stands in for
+  // activity that arrives while the reader is between page 1 and page 2.
+  beforeAll(async () => {
+    const baseline = await listOrganizationAuditLog(
+      claimsFor(ids.ownerC),
+      ids.orgD,
+      DEFAULTS,
+    );
+    if (!baseline.asOf) throw new Error("expected a snapshot boundary");
+    baselineAsOf = baseline.asOf;
+
+    await seedAudit({
+      id: insertedId,
+      organizationId: ids.orgD,
+      eventType: "invitation.created",
+      entityType: "invitation",
+      actorUserId: ids.ownerC,
+      payload: { email: "after-boundary@example.test", role: "agent" },
+      createdAt: at(0),
+    });
+  });
+
+  it("encodes the newest (created_at, id) with microsecond precision", () => {
+    expect(baselineAsOf).toBe(`${snapshotMicros}_${snapshotNewestId}`);
+  });
+
+  it("neither repeats nor skips rows across pages and keeps the total consistent", async () => {
+    const expected = expectedSnapshotRows();
+    const pageOne = await listOrganizationAuditLog(
+      claimsFor(ids.ownerC),
+      ids.orgD,
+      { ...DEFAULTS, asOf: baselineAsOf },
+    );
+    const pageTwo = await listOrganizationAuditLog(
+      claimsFor(ids.ownerC),
+      ids.orgD,
+      { ...DEFAULTS, asOf: baselineAsOf, page: 2 },
+    );
+
+    for (const page of [pageOne, pageTwo]) {
+      expect(page.total).toBe(snapshotSeeds.length);
+      expect(page.pageCount).toBe(2);
+      expect(page.asOf).toBe(baselineAsOf);
+      expect(page.hasNewer).toBe(true);
+    }
+
+    const idsSeen = [...pageOne.entries, ...pageTwo.entries].map(
+      (entry) => entry.id,
+    );
+    expect(idsSeen).toEqual(expected.map((seed) => seed.id));
+    expect(new Set(idsSeen).size).toBe(idsSeen.length);
+    expect(idsSeen).not.toContain(insertedId);
+    expect(idsSeen).toHaveLength(pageOne.total);
+  });
+
+  it("clears the boundary to see the new event in a fresh snapshot", async () => {
+    const fresh = await listOrganizationAuditLog(
+      claimsFor(ids.ownerC),
+      ids.orgD,
+      DEFAULTS,
+    );
+
+    expect(fresh.asOf).not.toBe(baselineAsOf);
+    expect(fresh.total).toBe(snapshotSeeds.length + 1);
+    expect(fresh.entries[0].id).toBe(insertedId);
+    expect(fresh.hasNewer).toBe(false);
+  });
+
+  it("applies filters inside the snapshot and only reports newer matching events", async () => {
+    const suspended = await listOrganizationAuditLog(
+      claimsFor(ids.ownerC),
+      ids.orgD,
+      { ...DEFAULTS, asOf: baselineAsOf, type: "membership.suspended" },
+    );
+    const expectedSuspended = expectedSnapshotRows().filter(
+      (seed) => seed.eventType === "membership.suspended",
+    );
+    expect(suspended.total).toBe(expectedSuspended.length);
+    expect(suspended.entries.map((entry) => entry.id)).toEqual(
+      expectedSuspended.map((seed) => seed.id),
+    );
+    // The inserted row is an invitation event, so it is not newer here.
+    expect(suspended.hasNewer).toBe(false);
+
+    const invited = await listOrganizationAuditLog(
+      claimsFor(ids.ownerC),
+      ids.orgD,
+      { ...DEFAULTS, asOf: baselineAsOf, type: "invitation.created" },
+    );
+    expect(invited.hasNewer).toBe(true);
+  });
+
+  it("derives the page count from the bounded total on a page past the end", async () => {
+    const pastEnd = await listOrganizationAuditLog(
+      claimsFor(ids.ownerC),
+      ids.orgD,
+      { ...DEFAULTS, asOf: baselineAsOf, page: 3 },
+    );
+
+    expect(pastEnd.entries).toEqual([]);
+    expect(pastEnd.total).toBe(snapshotSeeds.length);
+    expect(pastEnd.page).toBe(3);
+    expect(pastEnd.pageCount).toBe(2);
+    expect(pastEnd.asOf).toBe(baselineAsOf);
+  });
+
+  it("ignores a malformed boundary and starts a fresh snapshot", async () => {
+    const page = await listOrganizationAuditLog(
+      claimsFor(ids.ownerC),
+      ids.orgD,
+      { ...DEFAULTS, asOf: "not-a-snapshot" },
+    );
+
+    expect(page.asOf).not.toBeNull();
+    expect(page.total).toBe(snapshotSeeds.length + 1);
+    expect(page.hasNewer).toBe(false);
   });
 });

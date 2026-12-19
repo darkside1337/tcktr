@@ -98,9 +98,12 @@ export function AuditLogToolbar({
 }) {
   const router = useRouter();
   const canonicalHref = buildAuditLogHref(organizationSlug, filters);
+  // A filter change starts a fresh snapshot: the pinned boundary only makes
+  // sense while the same result set is being paged through.
   const sheetHref = (overrides: Partial<AuditLogFilters>) =>
     buildAuditLogHref(organizationSlug, {
       ...filters,
+      asOf: undefined,
       ...overrides,
       page: 1,
     });
