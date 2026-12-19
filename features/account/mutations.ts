@@ -84,6 +84,10 @@ async function profileStateForUpdate(
   tx: DbTransaction,
   userId: string,
 ): Promise<{ avatarPath: string | null }> {
+  // Lock order: caller profile row first; no earlier row locks (same rule as
+  // private.ensure_profile and private.delete_account). The lock makes each
+  // avatar write read the path it actually replaces, so concurrent uploads and
+  // removals serialise instead of both deleting the same old object.
   const rows = await tx.execute<{
     avatar_path: string | null;
     is_deleted: boolean;
@@ -91,11 +95,25 @@ async function profileStateForUpdate(
     sql`select p.avatar_path, p.is_deleted
           from public.profiles p
          where p.id = ${userId}::uuid
-         limit 1`,
+         limit 1
+         for update`,
     "objects",
   );
   const row = rows[0];
   if (!row) {
+    // SELECT ... FOR UPDATE also applies the UPDATE policy, which hides an
+    // anonymised profile. Re-read without the lock to keep the deleted profile
+    // forbidden rather than missing; nothing is written on this path.
+    const existing = await tx.execute<{ is_deleted: boolean }>(
+      sql`select p.is_deleted
+            from public.profiles p
+           where p.id = ${userId}::uuid
+           limit 1`,
+      "objects",
+    );
+    if (existing[0]?.is_deleted) {
+      throw new ForbiddenError();
+    }
     throw new NotFoundError();
   }
   if (row.is_deleted) {
