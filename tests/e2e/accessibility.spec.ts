@@ -26,7 +26,11 @@ async function scanAt(
 
 async function readInLight(page: Page, url: string) {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.evaluate(() => localStorage.setItem("theme", "light"));
+  await page.addInitScript(() => {
+    if (location.protocol === "http:" || location.protocol === "https:") {
+      localStorage.setItem("theme", "light");
+    }
+  });
   await page.goto(url);
   await expect(page.locator("html")).toHaveClass(/light/);
   await scan(page);
