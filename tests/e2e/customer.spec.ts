@@ -131,10 +131,9 @@ test.describe("P-09 customer landing and customer shell", () => {
     });
 
     await run.signIn(request, page.context(), customer);
-    const myRequests = page.getByRole("link", {
-      name: "My requests",
-      exact: true,
-    });
+    const myRequests = page
+      .locator("header")
+      .getByRole("link", { name: "My requests", exact: true });
 
     await page.goto(`/o/${orgSlug}/tickets`);
     await expect(myRequests).toHaveAttribute("aria-current", "page");
