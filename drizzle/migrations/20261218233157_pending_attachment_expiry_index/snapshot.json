@@ -3,9 +3,7 @@
   "version": "10",
   "dialect": "postgres",
   "id": "9116a728-7567-4b05-a782-2b7eb6cb801e",
-  "prevIds": [
-    "41376bbf-b754-4709-a73f-ce04b9aab2b2"
-  ],
+  "prevIds": ["41376bbf-b754-4709-a73f-ce04b9aab2b2"],
   "footprints": [
     {
       "statementType": "create_index",
