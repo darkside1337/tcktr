@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getActionTranslator } from "@/lib/i18n/action-translator";
+import { getActionTranslator } from "@/lib/i18n/server";
 
 describe("action translator seam (Vitest alias)", () => {
   it("returns an English translator without Next request context", async () => {

@@ -47,6 +47,11 @@ export function intlLocaleForAppLocale(locale: AppLocaleOrPseudo): IntlLocale {
   return APP_TO_INTL_LOCALE[locale];
 }
 
+export function htmlLangForLocale(locale: AppLocaleOrPseudo): string {
+  if (locale === "ar") return "ar";
+  return APP_TO_INTL_LOCALE.en;
+}
+
 function parseAcceptLanguageEntry(entry: string): AppLocale | "other" | null {
   const [token] = entry.trim().split(";");
   if (!token) return null;

@@ -6,6 +6,7 @@ import {
   DEFAULT_APP_LOCALE,
   LOCALE_COOKIE_NAME,
   directionForLocale,
+  htmlLangForLocale,
   intlLocaleForAppLocale,
   parseAcceptLanguage,
   resolveAppLocale,
@@ -21,6 +22,12 @@ describe("locale config", () => {
     expect(APP_TO_INTL_LOCALE.en).toBe("en-GB");
     expect(APP_TO_INTL_LOCALE.ar).toBe("ar-u-ca-gregory-nu-latn");
     expect(APP_TO_INTL_LOCALE["pseudo-rtl"]).toBe("en-GB");
+  });
+
+  it("maps app locales to HTML lang attributes", () => {
+    expect(htmlLangForLocale("en")).toBe("en-GB");
+    expect(htmlLangForLocale("ar")).toBe("ar");
+    expect(htmlLangForLocale("pseudo-rtl")).toBe("en-GB");
   });
 
   it("exposes the locale cookie name", () => {

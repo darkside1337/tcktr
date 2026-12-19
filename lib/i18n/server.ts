@@ -11,7 +11,7 @@ import {
 import { isArabicEnabled, isPseudoRtlEnabled } from "@/i18n/server-config";
 import { appLocaleFromIntlLocaleStrict } from "./locale";
 
-export { getActionTranslator } from "./action-translator";
+export { getActionTranslator } from "@/lib/i18n/action-translator";
 
 export async function getAppLocale(): Promise<AppLocale> {
   // Prefer the real request resolution so pseudo-rtl is detected even though it

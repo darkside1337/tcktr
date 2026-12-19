@@ -6,7 +6,7 @@ import { BootScript } from "../components/shared/boot-script";
 import { ThemeProvider } from "../components/shared/theme-provider";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { sen } from "../i18n/fonts";
-import { directionForLocale, intlLocaleForAppLocale } from "../i18n/config";
+import { directionForLocale, htmlLangForLocale } from "../i18n/config";
 import { getResolvedAppLocale } from "../lib/i18n/server";
 
 export const metadata: Metadata = {
@@ -18,12 +18,12 @@ export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const appLocale = await getResolvedAppLocale();
-  const locale = intlLocaleForAppLocale(appLocale);
+  const lang = htmlLangForLocale(appLocale);
   const direction = directionForLocale(appLocale);
 
   return (
     <html
-      lang={locale}
+      lang={lang}
       dir={direction}
       suppressHydrationWarning
       className={sen.variable}

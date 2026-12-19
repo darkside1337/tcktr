@@ -30,10 +30,7 @@ test.describe("Phase 0 i18n locale resolution", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Sign in" }),
     ).toBeVisible();
-    await expect(page.locator("html")).toHaveAttribute(
-      "lang",
-      "ar-u-ca-gregory-nu-latn",
-    );
+    await expect(page.locator("html")).toHaveAttribute("lang", "ar");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   });
 
