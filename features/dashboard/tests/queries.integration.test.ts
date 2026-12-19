@@ -1,8 +1,13 @@
 import pg from "pg";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getPool } from "../../../lib/db/client";
-import type { VerifiedClaims } from "../../../lib/db/with-user-transaction";
+import {
+  withUserTransaction,
+  type VerifiedClaims,
+} from "../../../lib/db/with-user-transaction";
 import { createIntegrationRun } from "../../../tests/support/integration-run";
+import { createReply } from "../../conversations/mutations";
 import {
   assignTicket,
   createTicket,
@@ -453,5 +458,256 @@ describe("getTicketCountsRevisionForClaims", () => {
     await expect(
       getTicketCountsRevisionForClaims(null, ids.orgA),
     ).resolves.toBeNull();
+  });
+});
+
+describe("ticket revision counter", () => {
+  async function revisionValue(
+    userId: string,
+    organizationId: string,
+  ): Promise<number> {
+    const rows = await withUserTransaction(claimsFor(userId), (tx) =>
+      tx.execute<{ revision: string | null }>(
+        sql`select private.ticket_revision(${organizationId}) as revision`,
+        "objects",
+      ),
+    );
+    expect(rows[0]?.revision).not.toBeNull();
+    return Number(rows[0]!.revision);
+  }
+
+  async function storedRevision(organizationId: string): Promise<string> {
+    const result = await postgres.query<{ revision: string }>(
+      "select revision::text from private.ticket_revisions where organization_id = $1",
+      [organizationId],
+    );
+    return result.rows[0]?.revision ?? "0";
+  }
+
+  async function ticketVersion(ticketId: string): Promise<number> {
+    const result = await postgres.query<{ version: number }>(
+      "select version from public.tickets where id = $1",
+      [ticketId],
+    );
+    return result.rows[0]!.version;
+  }
+
+  it("bumps exactly once for a multi-row statement in one organisation", async () => {
+    const before = await revisionValue(ids.ownerA, ids.orgA);
+
+    await postgres.query(
+      "update public.tickets set priority = 'high' where organization_id = $1",
+      [ids.orgA],
+    );
+
+    expect(await revisionValue(ids.ownerA, ids.orgA)).toBe(before + 1);
+  });
+
+  it("bumps each organisation once when one statement touches two organisations", async () => {
+    const beforeA = await revisionValue(ids.ownerA, ids.orgA);
+    const beforeB = await revisionValue(ids.ownerB, ids.orgB);
+
+    await postgres.query(
+      "update public.tickets set priority = 'urgent' where organization_id in ($1, $2)",
+      [ids.orgA, ids.orgB],
+    );
+
+    expect(await revisionValue(ids.ownerA, ids.orgA)).toBe(beforeA + 1);
+    expect(await revisionValue(ids.ownerB, ids.orgB)).toBe(beforeB + 1);
+  });
+
+  it("does not bump for a rolled-back write", async () => {
+    const before = await revisionValue(ids.ownerA, ids.orgA);
+
+    await postgres.query("begin");
+    await postgres.query(
+      "update public.tickets set priority = 'low' where organization_id = $1",
+      [ids.orgA],
+    );
+    await postgres.query("rollback");
+
+    expect(await revisionValue(ids.ownerA, ids.orgA)).toBe(before);
+  });
+
+  it("bumps on ticket delete", async () => {
+    const ticketId = run.uuid();
+    const number = await postgres.query<{ number: number }>(
+      "select coalesce(max(number), 0) + 1000 as number from public.tickets where organization_id = $1",
+      [ids.orgA],
+    );
+    await postgres.query(
+      `insert into public.tickets
+         (id, organization_id, number, customer_user_id, subject, status, priority)
+       values ($1, $2, $3, $4, 'Delete me', 'open', 'normal')`,
+      [ticketId, ids.orgA, number.rows[0]!.number, ids.customerA],
+    );
+
+    const before = await revisionValue(ids.ownerA, ids.orgA);
+    await postgres.query("delete from public.tickets where id = $1", [
+      ticketId,
+    ]);
+
+    expect(await revisionValue(ids.ownerA, ids.orgA)).toBe(before + 1);
+  });
+
+  it("advances twice for two concurrent committed writes", async () => {
+    const first = orgATickets[10]!;
+    const second = orgATickets[11]!;
+    const before = await revisionValue(ids.ownerA, ids.orgA);
+    const [firstVersion, secondVersion] = await Promise.all([
+      ticketVersion(first.id),
+      ticketVersion(second.id),
+    ]);
+
+    await Promise.all([
+      assignTicket(claimsFor(ids.ownerA), ids.orgA, first.id, {
+        assigneeUserId: ids.agentA,
+        version: firstVersion,
+      }),
+      assignTicket(claimsFor(ids.ownerA), ids.orgA, second.id, {
+        assigneeUserId: ids.agentA,
+        version: secondVersion,
+      }),
+    ]);
+
+    expect(await revisionValue(ids.ownerA, ids.orgA)).toBe(before + 2);
+  });
+
+  it("bumps on a public reply and on a customer reopen, and the probe then differs from the page snapshot", async () => {
+    const snapshot = await getDashboardSnapshotForClaims(
+      claimsFor(ids.ownerA),
+      ids.orgA,
+    );
+
+    await createReply(claimsFor(ids.customerA), ids.orgA, orgATickets[0]!.id, {
+      body: "A public reply",
+      visibility: "public",
+      idempotencyKey: run.uuid(),
+      version: await ticketVersion(orgATickets[0]!.id),
+    });
+
+    const reopened = await createReply(
+      claimsFor(ids.customerA),
+      ids.orgA,
+      orgATickets[8]!.id,
+      {
+        body: "This resolved request is still open",
+        visibility: "public",
+        idempotencyKey: run.uuid(),
+        version: await ticketVersion(orgATickets[8]!.id),
+      },
+    );
+    expect(reopened.reopened).toBe(true);
+
+    const probe = await getTicketCountsRevisionForClaims(
+      claimsFor(ids.ownerA),
+      ids.orgA,
+    );
+    expect(probe!.revision).not.toBe(snapshot!.revision);
+  });
+
+  it("bumps when a membership change unassigns tickets", async () => {
+    const before = await revisionValue(ids.ownerA, ids.orgA);
+
+    await postgres.query(
+      "update public.memberships set status = 'suspended' where organization_id = $1 and user_id = $2",
+      [ids.orgA, ids.agentA],
+    );
+
+    expect(await revisionValue(ids.ownerA, ids.orgA)).toBeGreaterThan(before);
+
+    await postgres.query(
+      "update public.memberships set status = 'active' where organization_id = $1 and user_id = $2",
+      [ids.orgA, ids.agentA],
+    );
+  });
+
+  it("denies direct counter reads to the app role", async () => {
+    let failure: unknown;
+    try {
+      await withUserTransaction(claimsFor(ids.agentA), (tx) =>
+        tx.execute(sql`select revision from private.ticket_revisions`),
+      );
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure).toBeDefined();
+    const cause = (failure as { cause?: unknown }).cause;
+    expect(String(cause)).toMatch(/permission denied/i);
+  });
+
+  it("returns the counter to active staff through the helper", async () => {
+    const expected = await storedRevision(ids.orgA);
+
+    const rows = await withUserTransaction(claimsFor(ids.agentA), (tx) =>
+      tx.execute<{ revision: string | null }>(
+        sql`select private.ticket_revision(${ids.orgA}) as revision`,
+        "objects",
+      ),
+    );
+
+    expect(rows[0]?.revision).toBe(expected);
+  });
+
+  it("reads a missing counter row as 0 and creates it on the first write", async () => {
+    const organizationId = run.uuid();
+    const staffId = run.uuid();
+    const slug = run.slug("revision-new-org");
+    run.trackOrganization(organizationId);
+    run.trackProfile(staffId);
+    run.track("organization_slugs", slug);
+
+    await postgres.query(
+      "insert into public.profiles (id, display_name) values ($1, 'Fresh Staff')",
+      [staffId],
+    );
+    await postgres.query(
+      "insert into public.organizations (id, name, slug) values ($1, 'Fresh Org', $2)",
+      [organizationId, slug],
+    );
+    await postgres.query(
+      "insert into public.organization_slugs (slug, organization_id) values ($1, $2)",
+      [slug, organizationId],
+    );
+    await postgres.query(
+      `insert into public.memberships (organization_id, user_id, role, status) values
+         ($1, $2, 'owner', 'active'), ($1, $3, 'customer', 'active')`,
+      [organizationId, staffId, ids.customerA],
+    );
+
+    const readRevision = async () => {
+      const rows = await withUserTransaction(claimsFor(staffId), (tx) =>
+        tx.execute<{ revision: string | null }>(
+          sql`select private.ticket_revision(${organizationId}) as revision`,
+          "objects",
+        ),
+      );
+      return rows[0]?.revision;
+    };
+
+    expect(await readRevision()).toBe("0");
+
+    await postgres.query(
+      `insert into public.tickets
+         (organization_id, number, customer_user_id, subject, status, priority)
+       values ($1, 1, $2, 'First ticket', 'open', 'normal')`,
+      [organizationId, ids.customerA],
+    );
+
+    expect(await readRevision()).toBe("1");
+  });
+
+  it("returns no counter to customers and non-members through the helper", async () => {
+    for (const userId of [ids.customerA, run.uuid()]) {
+      const rows = await withUserTransaction(claimsFor(userId), (tx) =>
+        tx.execute<{ revision: string | null }>(
+          sql`select private.ticket_revision(${ids.orgA}) as revision`,
+          "objects",
+        ),
+      );
+
+      expect(rows[0]?.revision, userId).toBeNull();
+    }
   });
 });

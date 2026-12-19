@@ -99,6 +99,7 @@ const expectedFunctions = [
   "accept_invitation",
   "assign_ticket_number",
   "attachment_orphan_paths",
+  "bump_ticket_revision",
   "can_access_attachment",
   "can_read_notification",
   "can_upload_attachment",
@@ -131,6 +132,7 @@ const expectedFunctions = [
   "reject_audit_mutation",
   "release_expired_attachment_claim",
   "set_updated_at",
+  "ticket_revision",
   "user_can_view_ticket",
 ];
 
@@ -146,13 +148,16 @@ const expectedTriggers = [
   "organizations_set_updated_at",
   "profiles_set_updated_at",
   "tickets_assign_number",
+  "tickets_bump_revision_delete",
+  "tickets_bump_revision_insert",
+  "tickets_bump_revision_update",
   "tickets_enforce_membership_roles",
   "tickets_enforce_status_transitions",
   "tickets_require_change_audit",
   "tickets_set_updated_at",
 ];
 
-const expectedPrivateTables = ["rate_limit_counters"];
+const expectedPrivateTables = ["rate_limit_counters", "ticket_revisions"];
 const privateCounterRoles = [
   "PUBLIC",
   "anon",
@@ -1336,6 +1341,20 @@ function assertChecks(
   ) {
     failures.push(
       `private tables: private.rate_limit_counters primary key is ${counterPk?.definition ?? "missing"}, expected PRIMARY KEY (user_id, bucket, window_start)`,
+    );
+  }
+  const revisionPk = constraints.find(
+    (row) =>
+      row.schema === "private" &&
+      row.table === "ticket_revisions" &&
+      row.type === "p",
+  );
+  if (
+    revisionPk?.definition !== "PRIMARY KEY (organization_id)" ||
+    revisionPk?.validated !== true
+  ) {
+    failures.push(
+      `private tables: private.ticket_revisions primary key is ${revisionPk?.definition ?? "missing"}, expected PRIMARY KEY (organization_id)`,
     );
   }
   for (const constraint of constraints) {

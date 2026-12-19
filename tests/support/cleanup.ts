@@ -327,6 +327,15 @@ export async function deleteRunOwnedRows(db: pg.Client, owned: RunOwnedIds) {
       );
     }
 
+    // Replica mode skips the counter's ON DELETE CASCADE, so its per-run rows
+    // are removed explicitly by organisation id.
+    if (organizationIds.length > 0) {
+      await db.query(
+        "delete from private.ticket_revisions where organization_id = any($1::uuid[])",
+        [organizationIds],
+      );
+    }
+
     await db.query("commit");
   } catch (error) {
     await db.query("rollback").catch(() => undefined);
