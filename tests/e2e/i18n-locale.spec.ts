@@ -35,7 +35,10 @@ test.describe("Phase 0 i18n locale resolution", () => {
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   });
 
-  test("pseudo-rtl cookie is accepted outside production", async ({
+  // The main suite runs against a production build, and isPseudoRtlEnabled()
+  // is deliberately false under NODE_ENV=production. Dev-mode acceptance is
+  // covered by lib/i18n/tests/locale.test.ts and server-config.test.ts.
+  test("pseudo-rtl cookie is ignored in production", async ({
     context,
     page,
     baseURL,
@@ -54,7 +57,7 @@ test.describe("Phase 0 i18n locale resolution", () => {
       page.getByRole("heading", { level: 1, name: "Sign in" }),
     ).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", "en-GB");
-    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   });
 
   test("Chromium Intl supports the Arabic locale contract", async ({

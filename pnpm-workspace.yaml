@@ -1,22 +1,21 @@
-minimumReleaseAgeExclude:
-  - '@next/env@16.5.1'
-  - '@next/swc-darwin-arm64@16.5.1'
-  - '@next/swc-darwin-x64@16.5.1'
-  - '@next/swc-linux-arm64-gnu@16.5.1'
-  - '@next/swc-linux-arm64-musl@16.5.1'
-  - '@next/swc-linux-x64-gnu@16.5.1'
-  - '@next/swc-linux-x64-musl@16.5.1'
-  - '@next/swc-win32-arm64-msvc@16.5.1'
-  - '@next/swc-win32-x64-msvc@16.5.1'
-  - next@16.5.1
+# Supply-chain policy (pnpm 12): refuse versions published less than a day
+# ago, and refuse a release whose trust evidence is weaker than an earlier
+# release of the same package.
+minimumReleaseAge: 1440
+trustPolicy: no-downgrade
+# 3.10.1 is a backport to the 3.x line published (2025-04-21) after 4.x had
+# already started shipping with provenance, so pnpm reads it as a trust
+# downgrade even though it is not a takeover.
+trustPolicyExclude:
+  - eslint-import-resolver-typescript@3.10.1
 patchedDependencies:
   next-themes@0.4.6: patches/next-themes@0.4.6.patch
 # Explicit pnpm 12 decisions: native optional prebuilds cover both packages and
 # the drizzle-kit agent skill is not linked into this repository.
 permissions:
-  '@parcel/watcher':
+  "@parcel/watcher":
     build: false
-  '@swc/core':
+  "@swc/core":
     build: false
   drizzle-kit:
     skills: false

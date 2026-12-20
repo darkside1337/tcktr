@@ -4,6 +4,7 @@ import {
   countAfterMarkAll,
   decideNotificationRefresh,
   isCurrentNotificationRequest,
+  organizationCountAfterMarkOne,
   unreadCountsFromPage,
   type NotificationRefreshState,
 } from "@/features/notifications/components/notification-refresh-state";
@@ -185,6 +186,24 @@ describe("countAfterMarkAll", () => {
 
   it("leaves the count alone when nothing changed", () => {
     expect(countAfterMarkAll(4, 0)).toBe(4);
+  });
+});
+
+describe("organizationCountAfterMarkOne", () => {
+  it("decrements the organisation count for a row in the organisation in scope", () => {
+    expect(organizationCountAfterMarkOne(3, "org-a", "org-a")).toBe(2);
+  });
+
+  it("leaves the organisation count alone for another organisation's row", () => {
+    expect(organizationCountAfterMarkOne(3, "org-b", "org-a")).toBe(3);
+  });
+
+  it("leaves the organisation count alone when no organisation is in scope", () => {
+    expect(organizationCountAfterMarkOne(3, "org-a")).toBe(3);
+  });
+
+  it("never goes below zero", () => {
+    expect(organizationCountAfterMarkOne(0, "org-a", "org-a")).toBe(0);
   });
 });
 

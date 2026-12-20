@@ -1,7 +1,11 @@
 import { z } from "zod";
 
-// Browser-safe: no server-only, database or Node imports. The panel and the
-// actions share these parsers.
+// Browser-safe: no server-only, database or Node imports. The panel, the
+// actions and the read Route Handler share these parsers.
+
+// One newest page for the bell; the read Route Handler defaults to it when a
+// caller omits `limit`.
+export const NOTIFICATIONS_PAGE_SIZE = 30;
 
 // Keyset cursor: the last row already rendered, so a page boundary never
 // skips a row that shares its created_at. `createdAt` must be the exact

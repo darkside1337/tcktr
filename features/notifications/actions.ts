@@ -1,21 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth/server";
 import { UnauthenticatedError } from "@/lib/observability/errors";
 import { organizationIdSchema } from "@/features/organizations/schemas";
 import { markAllNotificationsRead, markNotificationRead } from "./mutations";
-import {
-  getUnreadCounts,
-  listNotifications,
-  type NotificationDto,
-  type UnreadCounts,
-} from "./queries";
-import {
-  listNotificationsInputSchema,
-  notificationIdSchema,
-  type ListNotificationsInput,
-} from "./schemas";
+import { notificationIdSchema } from "./schemas";
 
 const SESSION_EXPIRED_NOTICE =
   "Your session has expired. Sign in again and try again.";
@@ -33,38 +22,11 @@ async function requireSession(): Promise<void> {
   }
 }
 
-export async function listNotificationsAction(
-  input: ListNotificationsInput,
-): Promise<NotificationDto[]> {
-  const parsed = listNotificationsInputSchema.safeParse(input);
-  if (!parsed.success) {
-    return [];
-  }
-
-  await requireSession();
-  return listNotifications(parsed.data);
-}
-
-// The bell's count is user-global and RLS-scoped: the panel can only prove it
-// from a short page, so the client asks for it explicitly. With an
-// organisation in scope the same query also proves that organisation's unread
-// total, which is what mark-all may act on.
-export async function getUnreadCountsAction(
-  organizationId?: string,
-): Promise<UnreadCounts> {
-  let organization: string | undefined;
-  if (organizationId !== undefined) {
-    const parsed = organizationIdSchema.safeParse(organizationId);
-    if (!parsed.success) {
-      return { total: 0, organization: 0 };
-    }
-    organization = parsed.data;
-  }
-
-  await requireSession();
-  return getUnreadCounts(organization);
-}
-
+// Reads are a GET Route Handler (app/api/notifications), not Server Actions:
+// Next serializes actions per client, so a burst of refresh signals queued
+// behind each other. These mutations stay actions; they deliberately do not
+// revalidate the layout, because the bell reconciles from its own RLS re-query
+// (ADR-0026).
 export async function markNotificationReadAction(id: string): Promise<boolean> {
   const parsed = notificationIdSchema.safeParse(id);
   if (!parsed.success) {
@@ -72,11 +34,7 @@ export async function markNotificationReadAction(id: string): Promise<boolean> {
   }
 
   await requireSession();
-  const changed = await markNotificationRead(parsed.data);
-  if (changed) {
-    revalidatePath("/", "layout");
-  }
-  return changed;
+  return markNotificationRead(parsed.data);
 }
 
 export async function markAllNotificationsReadAction(
@@ -88,9 +46,5 @@ export async function markAllNotificationsReadAction(
   }
 
   await requireSession();
-  const marked = await markAllNotificationsRead(parsed.data);
-  if (marked > 0) {
-    revalidatePath("/", "layout");
-  }
-  return marked;
+  return markAllNotificationsRead(parsed.data);
 }

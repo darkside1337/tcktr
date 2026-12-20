@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/test/session/route";
 
+const { signInWithPassword } = vi.hoisted(() => ({
+  signInWithPassword: vi.fn(),
+}));
+
+vi.mock("next/headers", () => ({ cookies: async () => ({}) }));
+vi.mock("@/lib/auth/server", () => ({
+  createServerSupabaseClient: () => ({ auth: { signInWithPassword } }),
+}));
+
 const originalE2E = process.env.E2E_TEST_AUTH;
 const originalSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
@@ -20,6 +29,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  signInWithPassword.mockReset();
   vi.unstubAllEnvs();
   if (originalE2E === undefined) {
     delete process.env.E2E_TEST_AUTH;
@@ -34,7 +44,8 @@ afterEach(() => {
 });
 
 describe("POST /api/test/session", () => {
-  it("is not found when the test-auth flag is unset", async () => {
+  it("is not found on a production build when the test-auth flag is unset", async () => {
+    vi.stubEnv("NODE_ENV", "production");
     delete process.env.E2E_TEST_AUTH;
 
     const response = await post({
@@ -45,15 +56,40 @@ describe("POST /api/test/session", () => {
     expect(response.status).toBe(404);
   });
 
-  it("is not found in production even with the flag set", async () => {
+  // The e2e suite runs against `next build && next start`, so NODE_ENV is
+  // "production" there: the explicit flag plus the loopback Supabase URL is
+  // what keeps the route test-only, not NODE_ENV.
+  it("signs in from a production build when the flag and a loopback URL are set", async () => {
     vi.stubEnv("NODE_ENV", "production");
+    signInWithPassword.mockResolvedValue({ error: null });
 
     const response = await post({
       email: "e2e+run@example.test",
       password: "correct-horse",
     });
 
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ ok: true });
+    expect(signInWithPassword).toHaveBeenCalledWith({
+      email: "e2e+run@example.test",
+      password: "correct-horse",
+    });
+  });
+
+  it("never leaks the Supabase sign-in error", async () => {
+    signInWithPassword.mockResolvedValue({
+      error: { message: "Invalid login credentials for e2e+run@example.test" },
+    });
+
+    const response = await post({
+      email: "e2e+run@example.test",
+      password: "correct-horse",
+    });
+
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({
+      error: "Could not create the test session.",
+    });
   });
 
   it.each([

@@ -26,7 +26,7 @@ E2E ownership (MI1): `tests/e2e/queue.spec.ts`, `inbox.spec.ts` and `customer.sp
 
 `tests/support/run.ts` exports `test` and `expect`. Importing Playwright's `test` directly skips the fixture, so e2e specs use this module instead.
 
-Each test gets a fresh `Run`; the fixture starts it before the test and always calls `cleanup()` afterwards, including on failure or retry. A run writes `.test-runs/e2e/<invocation-dir>/<run.id>.json` so global teardown can find its leftovers; each Playwright invocation gets its own marker directory, so overlapping runs tear down only their own markers. A crashed invocation leaves its directory and fixtures behind, because no later invocation's teardown visits it; `pnpm test:clean` sweeps `.test-runs/e2e/*` directories older than 24 hours through the same teardown, keeping a directory until its run cleans up completely. `run.id` is embedded in every email and slug it creates. The fixture checks URLs with the shared `assertLocalValue` guard: localhost, `127.0.0.1` and `[::1]` loopback hosts are allowed, while non-local hosts and `?host`/`?hostaddr` overrides are refused.
+Each test gets a fresh `Run`; the fixture starts it before the test, waits for the page to quiesce, and always calls `cleanup()` afterwards, including on failure or retry. A passed test removes its marker only after a complete cleanup; a failed or interrupted test keeps the marker even when cleanup succeeds, because an organisation created through the UI before it was tracked is reachable only through the marker's run id and the guarded slug discovery. A cleanup failure is fatal and keeps the marker for global teardown. A run writes `.test-runs/e2e/<invocation-dir>/<run.id>.json` so global teardown can find its leftovers; each Playwright invocation gets its own marker directory, so overlapping runs tear down only their own markers. A crashed invocation leaves its directory and fixtures behind, because no later invocation's teardown visits it; `pnpm test:clean` sweeps `.test-runs/e2e/*` directories older than 24 hours through the same teardown, keeping a directory until its run cleans up completely. `run.id` is embedded in every email and slug it creates. The fixture checks URLs with the shared `assertLocalValue` guard: localhost, `127.0.0.1` and `[::1]` loopback hosts are allowed, while non-local hosts and `?host`/`?hostaddr` overrides are refused.
 
 Playwright artifacts are invocation-scoped too: output goes to `test-results/<invocation-id>/`, the JUnit report to `test-results/<invocation-id>/junit.xml`, the HTML report to `playwright-report/<invocation-id>/`, and the saved auth state to `test-results/<invocation-id>/auth.json` (both `tests/auth.setup.ts` and `tests/e2e/auth.spec.ts` read the same helper path). The production smoke writes to its own `test-results/prod-<invocation-id>/` so it never sits inside or clears a dev invocation's output directory. CI uploads the parent `test-results/` and `playwright-report/` directories recursively and does not assume a flat `test-results/auth.json`.
 
@@ -37,7 +37,7 @@ Playwright artifacts are invocation-scoped too: output goes to `test-results/<in
 - `seedInvitation({ organizationId, email, role, invitedBy, token?, expiresAt?, acceptedAt?, revokedAt? })` inserts an invitation with the production token hash (optional timestamps cover the expired, accepted and revoked states), tracks it and returns `{ id, token, email, role }`.
 - `signIn(request, context, user)` posts to `/api/test/session` and copies the resulting cookies into the browser context.
 - `run.pg` is a lazily connected direct database client for assertions and setup. Call `run.track(table, id)` for any row created outside the helpers so cleanup removes it.
-- `cleanup()` deletes tracked rows in dependency order and then the auth users. It is automatic; do not delete these rows in the test body.
+- `cleanup()` deletes tracked rows in dependency order and then the auth users. Tracked organisation ids are authoritative: a live run never discovers organisations, which global teardown does only when recovering a kept marker. It is automatic; do not delete these rows in the test body.
 
 ```ts
 import { expect, test } from "../support/run";
@@ -80,8 +80,8 @@ Migration expectation: migrated integration tests create one run per file/scope,
 - **Env precedence.** Playwright treats `.env.test` as authoritative: `playwright.config.ts` overrides inherited shell exports, so a shell value or `.env.local` cannot point a run at the hosted project. Vitest `loadTestEnv()` (`tests/support/env.ts`) loads `.env.test` without overriding, so a deliberate shell export wins; the local-stack guard (`assertLocalDatabase()` / integration setup) is what blocks a non-local target.
 - **Fonts.** Web fonts settle after first paint. Call `settle(page)` before layout assertions, or read boxes through `box(locator)`, which waits for `document.fonts.ready` and two animation frames. Never compare a raw `boundingBox()` taken before that.
 - **No sleeps.** Never use `waitForTimeout`. Use web-first assertions (`expect(locator).toBeVisible()`) or `page.waitForURL` so the condition is what is awaited.
-- **Workers, no retries.** Playwright runs `fullyParallel: false` and `retries: 0`; workers scale by environment: `PW_WORKERS` when set, otherwise 2 under CI and 4 locally. A failure is reproducible by rerunning it; a retry that hides it is not allowed.
-- **Ports and build output.** E2E owns port `3100` (`NEXT_PUBLIC_APP_URL` in `.env.test`); Playwright always starts its own `next dev` there and refuses to reuse an existing server, so a developer's `3000` server is irrelevant. Ports stay fixed, so only one active dev-server E2E invocation per checkout is supported at a time; a second run fails cleanly on the occupied port without touching the first run's invocation-scoped artifacts. The production smoke owns `3200` via `playwright.prod.config.ts`, builds and starts its own server with `NEXT_DIST_DIR=.next-prod` (isolated from the default `.next/`), so it cannot collide with either port or build output. Dev and E2E builds keep using the default `.next/`.
+- **Workers, no retries.** Playwright runs `fullyParallel: false` and `retries: 0`; workers scale by environment: `PW_WORKERS` when set, otherwise 1 under CI and 4 locally. A failure is reproducible by rerunning it; a retry that hides it is not allowed.
+- **Ports and build output.** E2E owns port `3100` (`NEXT_PUBLIC_APP_URL` in `.env.test`); Playwright always starts its own production server (`next build && next start`) there and refuses to reuse an existing server, so a developer's `3000` dev server is irrelevant. The build uses `NEXT_DIST_DIR=.next-prod`, isolated from the default `.next/` that dev uses; its Next cache is `.next-prod/cache`. Ports stay fixed, so only one active E2E invocation per checkout is supported at a time; a second run fails cleanly on the occupied port without touching the first run's invocation-scoped artifacts. The manual smoke config (`playwright.prod.config.ts`) narrows the same `.next-prod` build and port `3100` server to `tests/e2e/smoke`, so it also cannot run alongside a full invocation.
 - **Local only.** The integration setup requires `DATABASE_URL` and `DIRECT_DATABASE_URL`, checks `NEXT_PUBLIC_SUPABASE_URL` when it is set, and fails closed unless they point at the local stack (including pg `?host=`/`?hostaddr=` overrides). No test may touch the hosted project.
 
 ## Flake policy
@@ -111,25 +111,25 @@ pnpm db:reset
 pnpm db:env
 ```
 
-| Command                 | Runs                                                                                |
-| ----------------------- | ----------------------------------------------------------------------------------- |
-| `pnpm test:unit`        | Vitest unit project only. No database.                                              |
-| `pnpm test:integration` | Vitest integration project against local Postgres; one file at a time.              |
-| `pnpm test:e2e`         | Playwright: setup, desktop specs and the mobile project on port 3100.               |
-| `pnpm test:e2e:prod`    | Production smoke: `next build && next start` on port 3200.                          |
-| `pnpm test`             | Both Vitest projects.                                                               |
-| `pnpm test:coverage`    | Both Vitest projects with V8 coverage; informational, no thresholds.                |
-| `pnpm test:clean`       | Tears down `.test-runs/e2e/*` directories older than 24 hours and their fixtures.   |
-| `pnpm verify`           | `format:check`, `typecheck`, `lint` and both Vitest projects.                       |
-| `pnpm verify:unit`      | `verify` without the database: `format:check`, `typecheck`, `lint` and `test:unit`. |
-| `pnpm verify:full`      | `verify`, then e2e.                                                                 |
+| Command                 | Runs                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| `pnpm test:unit`        | Vitest unit project only. No database.                                                           |
+| `pnpm test:integration` | Vitest integration project against local Postgres; one file at a time.                           |
+| `pnpm test:e2e`         | Playwright: setup, desktop specs and the mobile project against a production build on port 3100. |
+| `pnpm test:e2e:prod`    | Public smoke against the same production build and port 3100 server.                             |
+| `pnpm test`             | Both Vitest projects.                                                                            |
+| `pnpm test:coverage`    | Both Vitest projects with V8 coverage; informational, no thresholds.                             |
+| `pnpm test:clean`       | Tears down `.test-runs/e2e/*` directories older than 24 hours and their fixtures.                |
+| `pnpm verify`           | `format:check`, `typecheck`, `lint` and both Vitest projects.                                    |
+| `pnpm verify:unit`      | `verify` without the database: `format:check`, `typecheck`, `lint` and `test:unit`.              |
+| `pnpm verify:full`      | `verify`, then e2e.                                                                              |
 
 Coverage writes `text`, `html` and `lcov` reports to `coverage/` (git-ignored). HTML opens at `coverage/index.html`; the text summary is printed to the terminal. It includes `features/**`, `lib/**` and `app/**`, excludes test files and `drizzle/migrations/**`, and never fails on a percentage.
 
-Production smoke builds the app and serves it from its own server on port 3200:
+The public smoke runs the app's production build on port 3100:
 
 ```sh
 pnpm test:e2e:prod
 ```
 
-It runs the public-only specs in `tests/e2e/smoke/`. The production build has no test session route, so those specs sign nobody in; they supplement, and do not replace, the dev-server e2e suite.
+It runs the public-only specs in `tests/e2e/smoke/` through the same `.next-prod` server as the main suite. Those specs sign nobody in, so they supplement, and do not replace, the full e2e suite.

@@ -4,6 +4,9 @@ import { box } from "@/tests/support/geometry";
 import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 async function expectTouchTarget(locator: Locator) {
+  // A revalidated row can be attached before it is visible; measuring then
+  // yields a null box, not a small one.
+  await expect(locator).toBeVisible();
   const measured = await box(locator);
   expect(measured.height).toBeGreaterThanOrEqual(44);
   expect(measured.width).toBeGreaterThanOrEqual(44);

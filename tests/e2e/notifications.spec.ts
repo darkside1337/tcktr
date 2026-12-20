@@ -3,20 +3,10 @@ import type { Locator, Page } from "@playwright/test";
 import { expectNoBlockingAxe } from "@/tests/support/axe";
 import { waitForPageHydration } from "@/tests/support/hydration";
 import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
-import { resolveServerActionIds } from "@/tests/support/server-actions";
 
 // P-18 journey: the bell on every authenticated screen, the panel states, the
 // live arrival, mark-one/mark-all and the removed member's empty re-query.
 // Run at T5: the data layer (T3) owns the queries and actions this drives.
-
-const NOTIFICATION_LOAD_ACTIONS = [
-  "features/notifications/actions.ts#listNotificationsAction",
-  "features/notifications/actions.ts#getUnreadCountsAction",
-] as const;
-
-function notificationLoadIds(): Set<string> {
-  return resolveServerActionIds(NOTIFICATION_LOAD_ACTIONS, { require: "all" });
-}
 
 type NotificationSeed = {
   recipientUserId: string;
@@ -541,15 +531,11 @@ test.describe("S-09 notifications journey", () => {
 
     let blocked = true;
     let aborted = 0;
-    await page.route(`**/o/${orgSlug}/tickets`, async (route) => {
-      const posted = route.request();
-      const action = posted.headers()["next-action"];
-      if (
-        blocked &&
-        posted.method() === "POST" &&
-        action &&
-        notificationLoadIds().has(action)
-      ) {
+    // The bell's reads are GETs on the no-store Route Handler (ADR-0026).
+    // Blocking them proves the panel's error state; the RSC count seed is
+    // untouched, so the bell itself keeps working.
+    await page.route("**/api/notifications*", async (route) => {
+      if (blocked && route.request().method() === "GET") {
         aborted += 1;
         await route.abort("failed");
         return;

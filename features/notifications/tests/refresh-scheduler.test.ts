@@ -119,6 +119,37 @@ describe("createRefreshScheduler", () => {
     scheduler.cancel();
   });
 
+  it("merges a burst's options: an announcing trigger wins over silent ones", async () => {
+    const refresh = vi.fn().mockResolvedValue(undefined);
+    const scheduler = createRefreshScheduler(refresh, 200);
+
+    // Mount baseline and subscribe/auth re-queries are silent; a Realtime
+    // event may announce. One coarse trigger must not make the merged run
+    // announce, but one announcing trigger must win.
+    scheduler.schedule();
+    scheduler.schedule({ announce: false });
+    scheduler.schedule({ announce: true });
+    scheduler.schedule({ announce: false });
+
+    await vi.advanceTimersByTimeAsync(200);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledWith({ announce: true });
+    scheduler.cancel();
+  });
+
+  it("runs a silent burst silently", async () => {
+    const refresh = vi.fn().mockResolvedValue(undefined);
+    const scheduler = createRefreshScheduler(refresh, 200);
+
+    scheduler.schedule();
+    scheduler.schedule({ announce: false });
+
+    await vi.advanceTimersByTimeAsync(200);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledWith({ announce: false });
+    scheduler.cancel();
+  });
+
   it("drops a pending refresh when cancelled on unmount", async () => {
     const refresh = vi.fn().mockResolvedValue(undefined);
     const scheduler = createRefreshScheduler(refresh, 200);

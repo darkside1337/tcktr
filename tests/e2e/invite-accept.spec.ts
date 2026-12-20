@@ -920,7 +920,7 @@ test.describe("P-06 invitation acceptance", () => {
     await expect(
       page.getByRole("button", { name: "Redirecting to Google…" }),
     ).toBeDisabled();
-    expect(authorizeUrl).toContain("/auth/v1/authorize");
+    await expect.poll(() => authorizeUrl).toContain("/auth/v1/authorize");
     expect(authorizeUrl).not.toContain(invitation.token);
     expect(new URL(authorizeUrl).searchParams.get("redirect_to")).not.toContain(
       invitation.token,

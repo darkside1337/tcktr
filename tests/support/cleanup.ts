@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type pg from "pg";
 
@@ -27,8 +28,16 @@ export type RunOwnedIds = {
 };
 
 // Organizations belong to a run either because their slug starts with the
-// run's prefix or because one of the run's users is a member. Both are needed:
-// a crashed worker can leave the organization after the slug or user is gone.
+// run's prefix or because one of the run's users is a member. Both are needed
+// for crash recovery: a crashed worker can leave the organization after the
+// slug or user is gone. This is a recovery-only lookup; a live Run deletes the
+// organizations it tracked.
+//
+// A candidate is only claimed when every one of its members is a run user.
+// Otherwise the run would delete an organization shared with someone else
+// (for example another run's members, or a local developer account) and take
+// their rows with it. With no known run users, an organization that still has
+// members is therefore left for a human instead of being guessed at.
 export async function findRunOrganizationIds(
   db: pg.Client,
   runId: string,
@@ -54,7 +63,21 @@ export async function findRunOrganizationIds(
     }
   }
 
-  return [...ids];
+  const candidates = [...ids];
+  if (candidates.length === 0) {
+    return [];
+  }
+
+  const foreignMembers = await db.query<{ organization_id: string }>(
+    `select distinct organization_id
+       from public.memberships
+      where organization_id = any($1::uuid[])
+        and not (user_id = any($2::uuid[]))`,
+    [candidates, userIds],
+  );
+  const shared = new Set(foreignMembers.rows.map((row) => row.organization_id));
+
+  return candidates.filter((id) => !shared.has(id));
 }
 
 function idsFor(trackedIds: TrackedIds | undefined, table: TrackedTable) {
@@ -307,13 +330,16 @@ function deleteStatement(spec: DeleteSpec): string {
   return `delete from public.${spec.table} where ${conditions.join(" or ")}`;
 }
 
-// Deletes every row a run owns, in FK order. audit_events is append-only, so
-// the whole delete runs in one transaction with `session_replication_role =
-// replica`: that disables the append-only trigger without catalogue DDL, and
-// is scoped to this transaction and the run's own ids. Replica mode also
-// disables FK check triggers, so the child-before-parent order in DELETES is
-// what keeps referential integrity intact (no parent is removed while a child
-// of another run could reference it; the delete clauses are run-scoped).
+// Deletes every row a run owns, in FK order, in one transaction. audit_events
+// is append-only, so only its delete needs `session_replication_role =
+// replica` (transaction-local, no catalogue DDL) to skip the append-only
+// trigger. Everything else keeps its triggers and FK checks: the
+// child-before-parent order in DELETES satisfies them, and a cross-run
+// reference now fails loudly instead of being silently orphaned.
+const REPLICA_BYPASS_TABLES: ReadonlySet<TrackedTable> = new Set([
+  "audit_events",
+]);
+
 export async function deleteRunOwnedRows(db: pg.Client, owned: RunOwnedIds) {
   const organizationIds = [...owned.organizationIds];
   const userIds = [...owned.userIds];
@@ -321,8 +347,6 @@ export async function deleteRunOwnedRows(db: pg.Client, owned: RunOwnedIds) {
 
   await db.query("begin");
   try {
-    await db.query("set local session_replication_role = replica");
-
     // Sequential on purpose: a failure stops later deletes.
     for (const spec of DELETES) {
       const values = spec.clauses.map((clause) =>
@@ -339,7 +363,14 @@ export async function deleteRunOwnedRows(db: pg.Client, owned: RunOwnedIds) {
         continue;
       }
 
+      const bypass = REPLICA_BYPASS_TABLES.has(spec.table);
+      if (bypass) {
+        await db.query("set local session_replication_role = replica");
+      }
       await db.query(deleteStatement(spec), values);
+      if (bypass) {
+        await db.query("set local session_replication_role = origin");
+      }
     }
 
     // The private limiter table is not a tracked public table. Its counters
@@ -352,8 +383,9 @@ export async function deleteRunOwnedRows(db: pg.Client, owned: RunOwnedIds) {
       );
     }
 
-    // Replica mode skips the counter's ON DELETE CASCADE, so its per-run rows
-    // are removed explicitly by organisation id.
+    // The counter cascades from organizations, but its per-run rows are also
+    // removed explicitly by organisation id so cleanup never depends on which
+    // statements ran with triggers enabled.
     if (organizationIds.length > 0) {
       await db.query(
         "delete from private.ticket_revisions where organization_id = any($1::uuid[])",
@@ -365,5 +397,25 @@ export async function deleteRunOwnedRows(db: pg.Client, owned: RunOwnedIds) {
   } catch (error) {
     await db.query("rollback").catch(() => undefined);
     throw error;
+  }
+}
+
+// A test body can end while a server action or its revalidation is still in
+// flight; deleting the run's rows then races that write. Let the page's
+// network settle, then close it so nothing new can be issued. A page that
+// never goes idle is still closed: the close is the guarantee, and cleanup
+// must not hang on a dev-server websocket.
+export const QUIESCE_TIMEOUT_MS = 5_000;
+
+export async function quiescePage(page: Page): Promise<void> {
+  if (page.isClosed()) {
+    return;
+  }
+  try {
+    await page.waitForLoadState("networkidle", { timeout: QUIESCE_TIMEOUT_MS });
+  } catch {
+    // Best effort; a still-busy page is closed below.
+  } finally {
+    await page.close();
   }
 }

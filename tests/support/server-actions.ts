@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 
@@ -20,10 +20,19 @@ export type ResolveServerActionIdsOptions = ReadServerActionManifestOptions & {
   require?: "all" | "any";
 };
 
-export const DEFAULT_SERVER_ACTIONS_MANIFEST_PATH = join(
-  process.cwd(),
-  ".next/dev/server/server-reference-manifest.json",
-);
+// `next dev` writes under <distDir>/dev/server and `next build` under
+// <distDir>/server. The e2e suite runs a production build in .next-prod, so the
+// default must follow NEXT_DIST_DIR instead of assuming the dev layout.
+export function defaultServerActionsManifestPath(): string {
+  const distDir = process.env.NEXT_DIST_DIR ?? ".next";
+  const dev = join(
+    process.cwd(),
+    distDir,
+    "dev/server/server-reference-manifest.json",
+  );
+  if (existsSync(dev)) return dev;
+  return join(process.cwd(), distDir, "server/server-reference-manifest.json");
+}
 
 const DEFAULT_RETRIES = 3;
 
@@ -88,7 +97,7 @@ function readManifestOnce(
     if (isMissingFileError(error)) {
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(
-        `Server-reference manifest not found at ${manifestPath}; start the app with \`next dev\` and let the route compile. (${message})`,
+        `Server-reference manifest not found at ${manifestPath}; start the app (\`next dev\` or the e2e production build) and let the route compile. (${message})`,
       );
     }
     const message = error instanceof Error ? error.message : String(error);
@@ -103,7 +112,7 @@ export function readServerActionManifest(
   options: ReadServerActionManifestOptions = {},
 ): ServerReferenceManifest {
   const manifestPath =
-    options.manifestPath ?? DEFAULT_SERVER_ACTIONS_MANIFEST_PATH;
+    options.manifestPath ?? defaultServerActionsManifestPath();
   const retries = Math.max(1, options.retries ?? DEFAULT_RETRIES);
   const readFile = options.readFile ?? defaultReadFile;
 
@@ -135,7 +144,7 @@ function readManifestCached(
   options: ReadServerActionManifestOptions = {},
 ): ServerReferenceManifest {
   const manifestPath =
-    options.manifestPath ?? DEFAULT_SERVER_ACTIONS_MANIFEST_PATH;
+    options.manifestPath ?? defaultServerActionsManifestPath();
   const statFile = options.statFile ?? defaultStatFile;
   // When readFile is injected without statFile we can't validate a stable cache key.
   if (options.readFile && !options.statFile) {
@@ -184,7 +193,7 @@ export function resolveServerActionIds(
   options: ResolveServerActionIdsOptions = {},
 ): Set<string> {
   const manifestPath =
-    options.manifestPath ?? DEFAULT_SERVER_ACTIONS_MANIFEST_PATH;
+    options.manifestPath ?? defaultServerActionsManifestPath();
   const requireMode = options.require ?? "all";
   const manifest = readManifestCached(options);
 
@@ -252,7 +261,7 @@ export function trackTicketWrites(page: Page): string[] {
 }
 
 function ticketWriteActionIds(): Set<string> {
-  const manifestPath = DEFAULT_SERVER_ACTIONS_MANIFEST_PATH;
+  const manifestPath = defaultServerActionsManifestPath();
   let manifest: ServerReferenceManifest;
   try {
     manifest = readManifestCached({ manifestPath });
@@ -260,7 +269,7 @@ function ticketWriteActionIds(): Set<string> {
     if (error instanceof Error && /not found/.test(error.message)) {
       const detail = error.message;
       throw new Error(
-        `Ticket write tracking needs the next dev server-reference manifest at ${manifestPath}; start the app with \`next dev\` and let the ticket route compile. (${detail})`,
+        `Ticket write tracking needs the server-reference manifest at ${manifestPath}; start the app and let the ticket route compile. (${detail})`,
       );
     }
     throw error;

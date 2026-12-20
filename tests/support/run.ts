@@ -21,7 +21,7 @@ import {
   deleteRunOwnedRows,
   findRunAttachmentPaths,
   findRunAvatarPaths,
-  findRunOrganizationIds,
+  quiescePage,
   type TrackedIds,
   type TrackedTable,
 } from "./cleanup";
@@ -35,7 +35,6 @@ let workerPool: pg.Pool | undefined;
 type StoredCookie = Awaited<
   ReturnType<APIRequestContext["storageState"]>
 >["cookies"][number];
-const sessionCookies = new Map<string, StoredCookie[]>();
 
 function poolFor(connectionString: string): pg.Pool {
   workerPool ??= new pg.Pool({
@@ -65,6 +64,14 @@ export type E2eUser = {
   id: string;
   email: string;
   password: string;
+};
+
+export type RunCleanupOptions = {
+  // Keep the marker for the global teardown's crash recovery. The fixture sets
+  // this after a failed test: an organisation created through the UI but never
+  // tracked (the test failed before trackOrganizationBySlug) is only reachable
+  // through the marker's run id and the guarded slug discovery.
+  keepMarker?: boolean;
 };
 
 export type MembershipSeed = {
@@ -135,6 +142,9 @@ export class Run {
   private adminClient: SupabaseClient | undefined;
   private pgUsed = false;
   private pgFacade: pg.Client | undefined;
+  // Per Run, not per worker: a test that signs a user out or rotates the
+  // session must never leave stale cookies for the next test to replay.
+  private readonly sessionCookies = new Map<string, StoredCookie[]>();
 
   async start() {
     if (this.env) return;
@@ -189,6 +199,22 @@ export class Run {
     const ids = this.tracked.get(table) ?? new Set<string>();
     ids.add(id);
     this.tracked.set(table, ids);
+  }
+
+  // A UI-created organisation has no seeded id to track. Look it up by the
+  // slug the UI just navigated to and own it like any seeded organisation, so
+  // normal cleanup never needs the crash-recovery discovery sweep.
+  async trackOrganizationBySlug(slug: string): Promise<string> {
+    const result = await this.pg.query<{ id: string }>(
+      "select id from public.organizations where slug = $1",
+      [slug],
+    );
+    const id = result.rows[0]?.id;
+    if (!id) {
+      throw new Error(`Could not track the e2e organisation with slug ${slug}`);
+    }
+    this.track("organizations", id);
+    return id;
   }
 
   async createUser(key: string, displayName: string): Promise<E2eUser> {
@@ -353,9 +379,9 @@ export class Run {
     context: BrowserContext,
     user: E2eUser,
   ) {
-    // One real GoTrue sign-in per user per worker; later sign-ins for the same
+    // One real GoTrue sign-in per user per Run; later sign-ins for the same
     // user only replay the saved cookies (valid for the local 1h JWT expiry).
-    let cookies = sessionCookies.get(user.id);
+    let cookies = this.sessionCookies.get(user.id);
     if (!cookies) {
       const response = await request.post("/api/test/session", {
         data: { email: user.email, password: user.password },
@@ -363,13 +389,13 @@ export class Run {
       expect(response.ok()).toBeTruthy();
       const state = await request.storageState();
       cookies = state.cookies;
-      sessionCookies.set(user.id, cookies);
+      this.sessionCookies.set(user.id, cookies);
     }
     await context.clearCookies();
     await context.addCookies(cookies);
   }
 
-  async cleanup() {
+  async cleanup(options: RunCleanupOptions = {}) {
     let failure: unknown;
     let rowsFailed = false;
 
@@ -405,6 +431,12 @@ export class Run {
       // Keep the marker: global teardown retries this run from it.
       throw failure;
     }
+    if (options.keepMarker) {
+      // The test failed after this run cleaned up. The marker stays so global
+      // teardown can still discover an untracked organisation by its run-prefixed
+      // slug, even though this run's users are already gone.
+      return;
+    }
     rmSync(join(this.markerDir, `${this.id}.json`), { force: true });
   }
 
@@ -437,13 +469,10 @@ export class Run {
   }
 
   private async deleteRows(db: pg.Client) {
-    const organizationIds = new Set(this.trackedIds("organizations"));
-    for (const id of await findRunOrganizationIds(db, this.id, this.userIds)) {
-      organizationIds.add(id);
-    }
-
+    // Tracked ids are authoritative. A live run never discovers organisations:
+    // the global teardown's recovery sweep owns that after a crash.
     const owned = {
-      organizationIds: [...organizationIds],
+      organizationIds: this.trackedIds("organizations"),
       userIds: this.userIds,
       trackedIds: this.trackedSnapshot(),
     };
@@ -456,13 +485,21 @@ export class Run {
 }
 
 export const test = base.extend<{ run: Run }>({
-  run: async ({}, provide) => {
+  run: async ({ page }, provide, testInfo) => {
     const run = new Run();
     await run.start();
     try {
       await provide(run);
     } finally {
-      await run.cleanup();
+      // Settle in-flight writes, then close the page, before deleting rows.
+      // Cleanup still runs (and its failure still propagates) if quiescing
+      // itself throws. A failed or interrupted attempt keeps its marker so
+      // global teardown can recover anything the test created but never tracked.
+      try {
+        await quiescePage(page);
+      } finally {
+        await run.cleanup({ keepMarker: testInfo.status !== "passed" });
+      }
     }
   },
 });

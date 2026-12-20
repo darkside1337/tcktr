@@ -27,7 +27,6 @@ import {
   deleteRunAvatarObjects,
   deleteRunOwnedRows,
   findRunAttachmentPaths,
-  findRunOrganizationIds,
   type RunOwnedIds,
   type TrackedIds,
   type TrackedTable,
@@ -307,7 +306,9 @@ export class IntegrationRun {
    * Deletes tracked attachment objects, then every owned row, then tracked auth
    * users, and removes the crash marker only after all of that succeeds.
    * Attachment paths are tracked paths plus paths found through owned rows.
-   * Organizations discoverable by slug prefix or membership are included.
+   * Tracked organization ids are authoritative; a live run never discovers
+   * organizations, because the global setup's recovery sweep owns that after a
+   * crash.
    * Failures are never swallowed and the marker is kept for the global sweep.
    * A caller-supplied `db` is reused and not closed; an owned `db` is closed.
    */
@@ -326,21 +327,7 @@ export class IntegrationRun {
         await db.connect();
       }
 
-      const organizationIds = new Set(owned.organizationIds);
-      for (const id of await findRunOrganizationIds(
-        db,
-        this.id,
-        owned.userIds,
-      )) {
-        organizationIds.add(id);
-      }
-      const expanded: RunOwnedIds = {
-        organizationIds: [...organizationIds],
-        userIds: owned.userIds,
-        trackedIds: owned.trackedIds,
-      };
-
-      const dbPaths = await findRunAttachmentPaths(db, expanded);
+      const dbPaths = await findRunAttachmentPaths(db, owned);
       const paths = [
         ...new Set([...this.attachmentPathSet, ...dbPaths]),
       ].filter((path) => path.length > 0);
@@ -357,7 +344,7 @@ export class IntegrationRun {
         }
       }
 
-      await deleteRunOwnedRows(db, expanded);
+      await deleteRunOwnedRows(db, owned);
 
       const authFailures: string[] = [];
       for (const id of this.authIds) {

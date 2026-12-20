@@ -10,6 +10,7 @@ import {
   type UploadPayload,
 } from "@/tests/support/attachment-ui";
 import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { waitForPageHydration } from "@/tests/support/hydration";
 import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 const PNG_1X1 = Buffer.from(
@@ -47,34 +48,7 @@ const VALID_PDF: UploadPayload = {
 // The rail status editor used by the closed-attachments journey below:
 // hydration proxy, Change expansion, and one tile click.
 async function chooseRailStatus(page: Page, label: string) {
-  await expect
-    .poll(
-      () =>
-        page.locator("main").evaluate((root) => {
-          const hasHandler = (element: Element) =>
-            Object.entries(element).some(([key, value]) => {
-              if (
-                !key.startsWith("__reactProps$") ||
-                value === null ||
-                typeof value !== "object"
-              ) {
-                return false;
-              }
-              const props = value as Record<string, unknown>;
-              return (
-                typeof props.onClick === "function" ||
-                typeof props.onChange === "function" ||
-                typeof props.onSubmit === "function"
-              );
-            });
-          return (
-            hasHandler(root) ||
-            Array.from(root.querySelectorAll("*")).some(hasHandler)
-          );
-        }),
-      { timeout: 15_000 },
-    )
-    .toBe(true);
+  await waitForPageHydration(page);
   await page
     .locator("[data-ticket-rail]")
     .getByRole("button", { name: "Change Status" })

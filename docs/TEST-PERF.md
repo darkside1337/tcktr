@@ -183,10 +183,56 @@ Before reset, `pg_replication_slots` had two active slots
 slots; `realtime.integration.test.ts` still passed (6 tests, 16.48 s) and
 recreated both slots during the run. There was no stale-slot blocker.
 
+## CI reliability pass (2026-12-19, branch `fix/ci-reliability`)
+
+The main E2E suite now runs against a production build instead of `next dev`
+([ADR-0027](adr/0027-production-build-e2e.md)). Configuration facts, not
+measurements:
+
+- Server: `next build && next start` on port 3100, `NEXT_DIST_DIR=.next-prod`,
+  webServer timeout 240 s. `.next-prod` is isolated from the `.next/` a
+  developer's dev server uses.
+- Workers: 1 under CI (`PW_WORKERS` still overrides), 4 locally. `retries: 0`,
+  `fullyParallel: false` and the 5 s expect timeout are unchanged.
+- `globalTimeout`: 20 min. The CI `e2e` job timeout is 45 min, so an overlong
+  run is reported and its artifacts are written instead of being killed
+  silently.
+- CI caches `.next-prod/cache` keyed on source hashes (no restore fallback) and
+  Playwright browsers keyed on the exact installed Playwright version, with no
+  broad restore key.
+- CI pins `ubuntu-24.04`, Node 26 and the Node 24 action majors
+  (checkout v7, setup-node v7, pnpm/action-setup v6, cache v6,
+  upload-artifact v7). `permissions` is `contents: read`; only pull-request runs
+  cancel in progress, so main pushes queue.
+- pnpm supply-chain policy: `minimumReleaseAge: 1440` and
+  `trustPolicy: no-downgrade`. `trustPolicyExclude` carries
+  `eslint-import-resolver-typescript@3.10.1`, a 3.x backport published after
+  4.x shipped provenance; revisit when that package ships a trusted update.
+
+### Results
+
+- **Baseline CI run 50540291413** (base `088c639`) **failed**: Browser
+  journeys 251 passed / 1 failed in 7.7 min, a strict-mode
+  `locator('header')` resolving two "My requests" links at
+  `tests/e2e/customer.spec.ts:147`. The static/unit and integration/schema jobs
+  passed. The locator is now scoped to the banner.
+- **The final local full production-build E2E run is green: 252 passed**
+  (2.2 min at workers 4; CI uses 1 worker). The two `i18n-locale` failures are
+  fixed: Arabic runs with `.env.test`, the production contract asserts that
+  pseudo-RTL is ignored in production, and the pseudo-RTL environment wiring is
+  covered by `lib/i18n/tests/server-config.test.ts`.
+- Final local Vitest counts: unit 122 files / 1396 tests, integration 57 files /
+  727 tests.
+- **No CI timing for the production-build suite exists yet.** The only CI
+  figure is the failed dev-server baseline above, so no speed comparison is
+  claimed.
+
 ## Unresolved
 
-1. No CI timing exists yet; CI figures (including 4-vCPU runner timings) will be
-   added when a workflow run is available.
+1. No usable CI timing exists yet; the only CI figure is the failed dev-server
+   baseline in the CI reliability pass section. Production-build CI figures
+   (including 4-vCPU runner timings) will be added when a workflow run is
+   available.
 2. The bell's cost is below noise at page-load level; any remaining cost
    (Realtime join, re-render after `SUBSCRIBED`, contention at higher worker
    counts) is unmeasured.
@@ -196,6 +242,8 @@ recreated both slots during the run. There was no stale-slot blocker.
 4. Six local workers is rejected for now: 150/159 passed, with nine
    load-induced 5 s expect timeouts. Making it work would need dev-server
    throughput work or a timeout policy change, not a worker-count change.
+5. The benefit of the `.next-prod/cache` CI cache is unmeasured; it is kept
+   because its source-hashed key cannot restore output from different sources.
 
 ## PR description
 

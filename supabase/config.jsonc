@@ -230,8 +230,9 @@
       // Number of sessions that can be refreshed in a 5 minute interval per IP address.
       "token_refresh": 150,
       // Number of sign up and sign-in requests that can be made in a 5 minute interval per IP address (excludes anonymous users).
-      // Local test stack only: the e2e suite makes 145+ sign-ins from one IP across parallel workers; hosted config is untouched.
-      "sign_in_sign_ups": 300,
+      // Local test stack only: the e2e suite makes 145+ sign-ins from one IP across parallel workers, and the
+      // shared local stack has peaked near 985 password sign-ins in one 5 minute window; hosted config is untouched.
+      "sign_in_sign_ups": 1000,
       // Number of OTP / Magic link verifications that can be made in a 5 minute interval per IP address.
       "token_verifications": 30,
       // Number of Web3 logins that can be made in a 5 minute interval per IP address.
@@ -466,9 +467,11 @@
 
   // Experimental features may be deprecated any time
   "experimental": {
-    // Off: the managed stack assigns a port per branch, which breaks the fixed
-    // Google OAuth redirect URI, and its control plane timed out on setup here.
-    "stack": false,
+    "stack": {
+      // Off: the managed stack assigns a port per branch, which breaks the fixed
+      // Google OAuth redirect URI, and its control plane timed out on setup here.
+      "enabled": false
+    },
     // Configures S3 bucket URL, eg. <bucket_name>.s3-<region>.amazonaws.com
     // "s3_host": "env(S3_HOST)",
     // Configures S3 bucket region, eg. us-east-1
