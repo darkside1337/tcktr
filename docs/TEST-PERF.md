@@ -198,14 +198,20 @@ measurements:
   3101 with `NEXT_DIST_DIR=.next-rtl` (`chromium-rtl` and `mobile-rtl`
   projects), because `pseudo-rtl` is rejected in production; every other
   project and the manual smoke stay on the production server on port 3100.
+  Targeted production-only invocations start only the port 3100 server and
+  never bind 3101; a full invocation starts both. Global teardown restores
+  `next-env.d.ts` and `tsconfig.json` after Next rewrites their type paths.
 - Workers: 1 under CI (`PW_WORKERS` still overrides), 4 locally. `retries: 0`,
   `fullyParallel: false` and the 5 s expect timeout are unchanged.
 - `globalTimeout`: 20 min. The CI `e2e` job timeout is 45 min, so an overlong
   run is reported and its artifacts are written instead of being killed
   silently.
-- CI caches `.next-prod/cache` keyed on source hashes (no restore fallback) and
-  Playwright browsers keyed on the exact installed Playwright version, with no
-  broad restore key.
+- CI checks out pull-request merge refs for pull requests (not the head branch
+  alone) and `github.sha` for pushes to `main`, then runs
+  `pnpm run verify:full` in the full-gate job on the combined tree.
+- CI caches `.next-prod/cache` and `.next-rtl/dev/cache` with separate
+  source-hashed keys (no restore fallback), and Playwright browsers keyed on the
+  exact installed Playwright version, with no broad restore key.
 - CI pins `ubuntu-24.04`, Node 26 and the Node 24 action majors
   (checkout v7, setup-node v7, pnpm/action-setup v6, cache v6,
   upload-artifact v7). `permissions` is `contents: read`; only pull-request runs
@@ -231,16 +237,24 @@ measurements:
   covered by `lib/i18n/tests/server-config.test.ts`.
 - Final local Vitest counts: unit 122 files / 1396 tests, integration 57 files /
   727 tests.
-- **No CI timing for the production-build suite exists yet.** The only CI
-  figure is the failed dev-server baseline above, so no speed comparison is
+- **Local combined full-gate run (2026-12-20, branch
+  `fix/phase1-ci-reliability-followups`, local machine workers 4 — not a CI
+  runner): `pnpm run verify:full` passed in 278 s wall time (4m38s).** It ran
+  format:check, typecheck, lint, both Vitest projects (194 files / 2317 tests),
+  then all 263 Playwright tests across the production server on 3100 and the
+  forced-RTL dev server on 3101 (Playwright reported 3.2m); `git status` showed
+  no generated-file changes. This is a local measurement, not a 4-vCPU CI
+  timing.
+- **No CI timing for the combined gate exists yet.** The only CI figure is the
+  failed dev-server baseline above, so no speed comparison against CI is
   claimed.
 
 ## Unresolved
 
 1. No usable CI timing exists yet; the only CI figure is the failed dev-server
-   baseline in the CI reliability pass section. Production-build CI figures
-   (including 4-vCPU runner timings) will be added when a workflow run is
-   available.
+   baseline in the CI reliability pass section. The combined full gate has a
+   local measurement above, but 4-vCPU runner timings will be added when a
+   workflow run is available.
 2. The bell's cost is below noise at page-load level; any remaining cost
    (Realtime join, re-render after `SUBSCRIBED`, contention at higher worker
    counts) is unmeasured.
@@ -250,8 +264,9 @@ measurements:
 4. Six local workers is rejected for now: 150/159 passed, with nine
    load-induced 5 s expect timeouts. Making it work would need dev-server
    throughput work or a timeout policy change, not a worker-count change.
-5. The benefit of the `.next-prod/cache` CI cache is unmeasured; it is kept
-   because its source-hashed key cannot restore output from different sources.
+5. The benefit of the `.next-prod/cache` and `.next-rtl/dev/cache` CI caches is
+   unmeasured; they are kept because their source-hashed keys cannot restore
+   output from different sources.
 
 ## PR description
 
