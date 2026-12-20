@@ -32,11 +32,24 @@ const configuredUrl = new URL(
 const port = configuredUrl.port || "3100";
 const baseURL = `${configuredUrl.protocol}//${configuredUrl.hostname}:${port}`;
 
+// The forced-RTL specs use the non-production `pseudo-rtl` locale, which is
+// deliberately rejected in production (D12/D13). They run against a second,
+// dev-mode server on the next port; every other project keeps the production
+// server. The same host as the base URL keeps cookies and request fixtures on
+// the loopback name Next binds.
+const rtlPort = Number.isFinite(Number(port))
+  ? String(Number(port) + 1)
+  : "3101";
+const rtlBaseURL = `${configuredUrl.protocol}//${configuredUrl.hostname}:${rtlPort}`;
+
 // The suite runs against a production build: `next dev` compiles on demand,
 // double-invokes effects under StrictMode and bursts Server Actions, which
 // produced load flakes that only existed in dev. `.next-prod` keeps this
 // build out of the default `.next/` a developer's dev server is using.
 const distDir = ".next-prod";
+// The RTL dev server needs its own output directory so it never shares or
+// clobbers `.next-prod` (or a developer's `.next`).
+const rtlDistDir = ".next-rtl";
 
 const serverEnv = Object.fromEntries(
   Object.entries(process.env).filter(
@@ -47,6 +60,32 @@ serverEnv.NEXT_DIST_DIR = distDir;
 // Workers read the server-reference manifest from the build output, so they
 // need the same dist directory as the server.
 process.env.NEXT_DIST_DIR = distDir;
+
+const rtlServerEnv = {
+  ...serverEnv,
+  NEXT_DIST_DIR: rtlDistDir,
+  NODE_ENV: "development",
+};
+
+export const prodWebServer = {
+  command: `pnpm exec next build && pnpm exec next start --port ${port}`,
+  url: baseURL,
+  // Always start our own server so it inherits .env.test and can never point
+  // at a hosted project left running on the port.
+  reuseExistingServer: false,
+  // Covers the production build (the bulk of it) plus server startup.
+  timeout: 240_000,
+  env: serverEnv,
+};
+
+const rtlWebServer = {
+  command: `pnpm exec next dev --port ${rtlPort}`,
+  url: rtlBaseURL,
+  reuseExistingServer: false,
+  // A cold dev compile of the visited routes; no production build to wait for.
+  timeout: 120_000,
+  env: rtlServerEnv,
+};
 
 export default defineConfig({
   testDir: "./tests",
@@ -100,10 +139,13 @@ export default defineConfig({
       // Mobile has its own device project; the manual smoke config narrows
       // this same server to tests/e2e/smoke; the session-dependent auth spec
       // runs in the auth project so setup does not gate the whole suite.
+      // The forced-RTL spec needs the non-production dev server, so it runs
+      // in chromium-rtl instead.
       testIgnore: [
         /e2e\/mobile-.*\.spec\.ts/,
         /e2e\/smoke\//,
         /e2e\/auth-session\.spec\.ts/,
+        /e2e\/i18n-rtl\.spec\.ts/,
       ],
       use: { ...devices["Desktop Chrome"] },
     },
@@ -113,17 +155,21 @@ export default defineConfig({
       // a narrow desktop viewport.
       name: "mobile-smoke",
       testMatch: /e2e\/mobile-.*\.spec\.ts/,
+      testIgnore: /e2e\/mobile-i18n-rtl\.spec\.ts/,
       use: { ...devices["Pixel 7"] },
     },
+    {
+      // Forced RTL (`pseudo-rtl`) is a dev-only locale, so this project points
+      // at the second dev server while the assertions stay unchanged.
+      name: "chromium-rtl",
+      testMatch: /e2e\/i18n-rtl\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], baseURL: rtlBaseURL },
+    },
+    {
+      name: "mobile-rtl",
+      testMatch: /e2e\/mobile-i18n-rtl\.spec\.ts/,
+      use: { ...devices["Pixel 7"], baseURL: rtlBaseURL },
+    },
   ],
-  webServer: {
-    command: `pnpm exec next build && pnpm exec next start --port ${port}`,
-    url: baseURL,
-    // Always start our own server so it inherits .env.test and can never point
-    // at a hosted project left running on the port.
-    reuseExistingServer: false,
-    // Covers the production build (the bulk of it) plus server startup.
-    timeout: 240_000,
-    env: serverEnv,
-  },
+  webServer: [prodWebServer, rtlWebServer],
 });

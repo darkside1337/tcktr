@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import baseConfig from "./playwright.config";
+import baseConfig, { prodWebServer } from "./playwright.config";
 import { e2eProdOutputDir } from "./tests/support/run-dir";
 
 // Manual-only (`pnpm test:e2e:prod`): the public smoke on a production build.
@@ -15,6 +15,8 @@ export default defineConfig({
   outputDir: e2eProdOutputDir(),
   workers: 1,
   reporter: [["list"]],
+  // Only the production server: the manual smoke never needs the RTL dev server.
+  webServer: prodWebServer,
   projects: [
     {
       name: "smoke",
