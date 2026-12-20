@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { defineConfig, devices } from "@playwright/test";
+import { snapshotGeneratedFiles } from "./tests/support/generated-files";
+import { selectedWebServers } from "./tests/support/playwright-invocation";
 import {
   e2eHtmlReportDir,
   e2eJunitPath,
@@ -22,6 +24,7 @@ if (existsSync(".env.test")) {
 // and inherited by workers and global teardown, so a concurrent Playwright run
 // on the same checkout has its own markers and is never torn down by ours.
 e2eRunDir();
+snapshotGeneratedFiles();
 
 // A dedicated port keeps e2e independent of a developer's dev server on 3000.
 // A host without an explicit port still needs the resolved port in the URL, or
@@ -80,7 +83,7 @@ export const prodWebServer = {
   env: serverEnv,
 };
 
-const rtlWebServer = {
+export const rtlWebServer = {
   command: `pnpm exec next dev --port ${rtlPort}`,
   url: rtlBaseURL,
   reuseExistingServer: false,
@@ -88,6 +91,14 @@ const rtlWebServer = {
   timeout: 120_000,
   env: rtlServerEnv,
 };
+
+const webServerSelection = selectedWebServers(process.argv);
+const webServer =
+  webServerSelection === "production"
+    ? prodWebServer
+    : webServerSelection === "rtl"
+      ? rtlWebServer
+      : [prodWebServer, rtlWebServer];
 
 export default defineConfig({
   testDir: "./tests",
@@ -173,5 +184,7 @@ export default defineConfig({
       use: { ...devices["Pixel 7"], baseURL: rtlBaseURL },
     },
   ],
-  webServer: [prodWebServer, rtlWebServer],
+  // Selected per invocation: production-only specs only bind 3100,
+  // forced-RTL-only specs only bind 3101, and a full run binds both.
+  webServer,
 });

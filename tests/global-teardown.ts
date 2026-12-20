@@ -11,6 +11,7 @@ import {
   findRunAvatarPaths,
   findRunOrganizationIds,
 } from "./support/cleanup.ts";
+import { restoreGeneratedFiles } from "./support/generated-files.ts";
 import { e2eRunDir } from "./support/run-dir.ts";
 
 export function readRunIds(runIdsDir: string) {
@@ -244,5 +245,9 @@ export async function teardownRunIds(runIdsDir = e2eRunDir()) {
 }
 
 export default async function globalTeardown() {
-  await teardownRunIds();
+  try {
+    await teardownRunIds();
+  } finally {
+    restoreGeneratedFiles();
+  }
 }
