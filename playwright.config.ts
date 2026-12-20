@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { defineConfig, devices } from "@playwright/test";
-import { snapshotGeneratedFiles } from "./tests/support/generated-files";
+import { protectGeneratedFiles } from "./tests/support/generated-files";
 import { selectedWebServers } from "./tests/support/playwright-invocation";
 import {
   e2eHtmlReportDir,
@@ -24,7 +24,7 @@ if (existsSync(".env.test")) {
 // and inherited by workers and global teardown, so a concurrent Playwright run
 // on the same checkout has its own markers and is never torn down by ours.
 e2eRunDir();
-snapshotGeneratedFiles();
+protectGeneratedFiles();
 
 // A dedicated port keeps e2e independent of a developer's dev server on 3000.
 // A host without an explicit port still needs the resolved port in the URL, or

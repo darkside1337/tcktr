@@ -26,8 +26,8 @@
     "test:e2e:prod": "playwright test --config playwright.prod.config.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "verify": "pnpm format:check && pnpm typecheck && pnpm lint && pnpm test",
-    "verify:unit": "pnpm format:check && pnpm typecheck && pnpm lint && pnpm test:unit",
+    "verify": "node scripts/check-generated-files.mts && pnpm format:check && pnpm typecheck && pnpm lint && pnpm test",
+    "verify:unit": "node scripts/check-generated-files.mts && pnpm format:check && pnpm typecheck && pnpm lint && pnpm test:unit",
     "verify:full": "pnpm verify && pnpm test:e2e"
   },
   "devDependencies": {
