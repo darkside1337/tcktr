@@ -17,6 +17,9 @@ permissions:
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
+  # Pull requests are tested on GitHub's synthetic merge ref, not the branch
+  # head alone, so the combined tree with the current base is what runs.
+  CHECKOUT_REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
 
 jobs:
   static:
@@ -25,6 +28,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
 
       # package.json pins pnpm through packageManager; a version input here
       # would be a second source of truth.
@@ -59,6 +64,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
 
       - uses: pnpm/action-setup@v6
         with:
@@ -161,13 +168,16 @@ jobs:
           if-no-files-found: warn
 
   e2e:
-    name: Browser journeys
+    name: Full gate
     runs-on: ubuntu-24.04
-    # Prod build + workers:1 need more headroom than the dev-server run; the
+    # Full gate (format, typecheck, lint, both Vitest projects, prod build +
+    # all Playwright projects across both servers) with CI workers:1; the
     # Playwright globalTimeout must stay below this so reports are written.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
 
       - uses: pnpm/action-setup@v6
         with:
@@ -201,6 +211,15 @@ jobs:
         with:
           path: ${{ github.workspace }}/.next-prod/cache
           key: next-prod-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'proxy.ts', 'app/**', 'components/**', 'features/**', 'lib/**', 'i18n/**', 'messages/**') }}
+
+      # The forced-RTL dev server has its own isolated Turbopack cache. Key it
+      # on the same source inputs with its own prefix and no restore fallback,
+      # so a production or stale source tree can never seed dev output.
+      - name: Cache Next.js RTL dev cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.next-rtl/dev/cache
+          key: next-rtl-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'proxy.ts', 'app/**', 'components/**', 'features/**', 'lib/**', 'i18n/**', 'messages/**') }}
 
       - run: pnpm exec playwright install --with-deps chromium
 
@@ -262,11 +281,11 @@ jobs:
       # starts its own `.next-prod` server on port 3100 (refusing reuse), then
       # runs only tests/e2e/smoke. It cannot run alongside the main invocation;
       # keep it as a release check.
-      - name: Run E2E
+      - name: Run full gate
         run: |
           set -o pipefail
           mkdir -p failure-logs
-          pnpm test:e2e 2>&1 | tee failure-logs/e2e.log
+          pnpm run verify:full 2>&1 | tee failure-logs/verify-full.log
 
       - name: Collect Supabase and Docker diagnostics
         if: failure()
