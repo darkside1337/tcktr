@@ -36,3 +36,4 @@ Number records sequentially in the order listed in SPEC §19. Keep an existing n
 | ADR-0026 | Notification read transport and refresh coalescing                 | [Notification read transport and refresh coalescing](0026-notification-read-transport.md)                       |
 | ADR-0027 | E2E runs against a production build                                | [E2E runs against a production build](0027-production-build-e2e.md)                                             |
 | ADR-0028 | Login role bootstrap and attribute ownership                       | [Login role bootstrap precedes migrations; db:env owns its attributes](0028-login-role-bootstrap.md)            |
+| ADR-0029 | Forced-RTL e2e specs run against a separate dev server             | [Forced-RTL e2e specs run against a separate dev server](0029-forced-rtl-dev-server.md)                         |

@@ -81,7 +81,7 @@ Migration expectation: migrated integration tests create one run per file/scope,
 - **Fonts.** Web fonts settle after first paint. Call `settle(page)` before layout assertions, or read boxes through `box(locator)`, which waits for `document.fonts.ready` and two animation frames. Never compare a raw `boundingBox()` taken before that.
 - **No sleeps.** Never use `waitForTimeout`. Use web-first assertions (`expect(locator).toBeVisible()`) or `page.waitForURL` so the condition is what is awaited.
 - **Workers, no retries.** Playwright runs `fullyParallel: false` and `retries: 0`; workers scale by environment: `PW_WORKERS` when set, otherwise 1 under CI and 4 locally. A failure is reproducible by rerunning it; a retry that hides it is not allowed.
-- **Ports and build output.** E2E owns port `3100` (`NEXT_PUBLIC_APP_URL` in `.env.test`); Playwright always starts its own production server (`next build && next start`) there and refuses to reuse an existing server, so a developer's `3000` dev server is irrelevant. The build uses `NEXT_DIST_DIR=.next-prod`, isolated from the default `.next/` that dev uses; its Next cache is `.next-prod/cache`. Ports stay fixed, so only one active E2E invocation per checkout is supported at a time; a second run fails cleanly on the occupied port without touching the first run's invocation-scoped artifacts. The manual smoke config (`playwright.prod.config.ts`) narrows the same `.next-prod` build and port `3100` server to `tests/e2e/smoke`, so it also cannot run alongside a full invocation.
+- **Ports and build output.** E2E owns port `3100` (`NEXT_PUBLIC_APP_URL` in `.env.test`); Playwright always starts its own production server (`next build && next start`) there and refuses to reuse an existing server, so a developer's `3000` dev server is irrelevant. The build uses `NEXT_DIST_DIR=.next-prod`, isolated from the default `.next/` that dev uses; its Next cache is `.next-prod/cache`. The two forced-RTL specs (`i18n-rtl.spec.ts`, `mobile-i18n-rtl.spec.ts`) run in the `chromium-rtl`/`mobile-rtl` projects against a second `next dev` server on port `3101` with `NEXT_DIST_DIR=.next-rtl` (gitignored and ESLint-ignored), because `pseudo-rtl` is rejected in production; every other project stays on the production server. Ports stay fixed, so only one active E2E invocation per checkout is supported at a time; a second run fails cleanly on the occupied port without touching the first run's invocation-scoped artifacts. The manual smoke config (`playwright.prod.config.ts`) starts only the production server and narrows the same `.next-prod` build and port `3100` server to `tests/e2e/smoke`, so it also cannot run alongside a full invocation.
 - **Local only.** The integration setup requires `DATABASE_URL` and `DIRECT_DATABASE_URL`, checks `NEXT_PUBLIC_SUPABASE_URL` when it is set, and fails closed unless they point at the local stack (including pg `?host=`/`?hostaddr=` overrides). No test may touch the hosted project.
 
 ## Flake policy
@@ -111,18 +111,18 @@ pnpm db:reset
 pnpm db:env
 ```
 
-| Command                 | Runs                                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------------ |
-| `pnpm test:unit`        | Vitest unit project only. No database.                                                           |
-| `pnpm test:integration` | Vitest integration project against local Postgres; one file at a time.                           |
-| `pnpm test:e2e`         | Playwright: setup, desktop specs and the mobile project against a production build on port 3100. |
-| `pnpm test:e2e:prod`    | Public smoke against the same production build and port 3100 server.                             |
-| `pnpm test`             | Both Vitest projects.                                                                            |
-| `pnpm test:coverage`    | Both Vitest projects with V8 coverage; informational, no thresholds.                             |
-| `pnpm test:clean`       | Tears down `.test-runs/e2e/*` directories older than 24 hours and their fixtures.                |
-| `pnpm verify`           | `format:check`, `typecheck`, `lint` and both Vitest projects.                                    |
-| `pnpm verify:unit`      | `verify` without the database: `format:check`, `typecheck`, `lint` and `test:unit`.              |
-| `pnpm verify:full`      | `verify`, then e2e.                                                                              |
+| Command                 | Runs                                                                                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm test:unit`        | Vitest unit project only. No database.                                                                                                    |
+| `pnpm test:integration` | Vitest integration project against local Postgres; one file at a time.                                                                    |
+| `pnpm test:e2e`         | Playwright: setup, desktop/mobile specs against a production build on port 3100, plus forced-RTL specs against a dev server on port 3101. |
+| `pnpm test:e2e:prod`    | Public smoke against the same production build and port 3100 server.                                                                      |
+| `pnpm test`             | Both Vitest projects.                                                                                                                     |
+| `pnpm test:coverage`    | Both Vitest projects with V8 coverage; informational, no thresholds.                                                                      |
+| `pnpm test:clean`       | Tears down `.test-runs/e2e/*` directories older than 24 hours and their fixtures.                                                         |
+| `pnpm verify`           | `format:check`, `typecheck`, `lint` and both Vitest projects.                                                                             |
+| `pnpm verify:unit`      | `verify` without the database: `format:check`, `typecheck`, `lint` and `test:unit`.                                                       |
+| `pnpm verify:full`      | `verify`, then e2e.                                                                                                                       |
 
 Coverage writes `text`, `html` and `lcov` reports to `coverage/` (git-ignored). HTML opens at `coverage/index.html`; the text summary is printed to the terminal. It includes `features/**`, `lib/**` and `app/**`, excludes test files and `drizzle/migrations/**`, and never fails on a percentage.
 

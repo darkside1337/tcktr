@@ -192,6 +192,12 @@ measurements:
 - Server: `next build && next start` on port 3100, `NEXT_DIST_DIR=.next-prod`,
   webServer timeout 240 s. `.next-prod` is isolated from the `.next/` a
   developer's dev server uses.
+- Forced-RTL exception (Phase 2 follow-up `7f0feb1`,
+  [ADR-0029](adr/0029-forced-rtl-dev-server.md)): `i18n-rtl.spec.ts` and
+  `mobile-i18n-rtl.spec.ts` run against a second `next dev` server on port
+  3101 with `NEXT_DIST_DIR=.next-rtl` (`chromium-rtl` and `mobile-rtl`
+  projects), because `pseudo-rtl` is rejected in production; every other
+  project and the manual smoke stay on the production server on port 3100.
 - Workers: 1 under CI (`PW_WORKERS` still overrides), 4 locally. `retries: 0`,
   `fullyParallel: false` and the 5 s expect timeout are unchanged.
 - `globalTimeout`: 20 min. The CI `e2e` job timeout is 45 min, so an overlong
