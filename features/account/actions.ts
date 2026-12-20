@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser, signOutCurrentSession } from "@/lib/auth/server";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
-import { errorCodeOrFallback } from "@/lib/i18n/error-message";
+import {
+  errorCodeOrFallback,
+  type MessageTranslator,
+} from "@/lib/i18n/error-message";
 import { getActionTranslator } from "@/lib/i18n/server";
 import {
   ForbiddenError,
@@ -157,6 +160,36 @@ export type AvatarActionState =
       notice: string;
     };
 
+function avatarActionError(
+  t: MessageTranslator,
+  error: unknown,
+): AvatarActionState {
+  if (error instanceof UnauthenticatedError) {
+    return {
+      status: "error",
+      code: "unauthenticated",
+      notice: resolveAccountMessage(t, "session_expired"),
+    };
+  }
+  if (error instanceof ValidationError) {
+    const code = errorCodeOrFallback(
+      error,
+      ACCOUNT_MESSAGE_KEYS,
+      "avatar_validation",
+    );
+    return {
+      status: "error",
+      code: "validation",
+      notice: resolveAccountMessage(t, code),
+    };
+  }
+  return {
+    status: "error",
+    code: "unknown",
+    notice: resolveAccountMessage(t, "avatar_unknown"),
+  };
+}
+
 export async function uploadAvatarAction(
   _prevState: AvatarActionState,
   formData: FormData,
@@ -177,30 +210,7 @@ export async function uploadAvatarAction(
     revalidatePath("/account");
     return { status: "success", avatarUrl: uploaded.avatarUrl };
   } catch (error) {
-    if (error instanceof UnauthenticatedError) {
-      return {
-        status: "error",
-        code: "unauthenticated",
-        notice: resolveAccountMessage(t, "session_expired"),
-      };
-    }
-    if (error instanceof ValidationError) {
-      const code = errorCodeOrFallback(
-        error,
-        ACCOUNT_MESSAGE_KEYS,
-        "avatar_validation",
-      );
-      return {
-        status: "error",
-        code: "validation",
-        notice: resolveAccountMessage(t, code),
-      };
-    }
-    return {
-      status: "error",
-      code: "unknown",
-      notice: resolveAccountMessage(t, "avatar_unknown"),
-    };
+    return avatarActionError(t, error);
   }
 }
 
@@ -212,30 +222,7 @@ export async function removeAvatarAction(): Promise<AvatarActionState> {
     revalidatePath("/account");
     return { status: "success", avatarUrl: null };
   } catch (error) {
-    if (error instanceof UnauthenticatedError) {
-      return {
-        status: "error",
-        code: "unauthenticated",
-        notice: resolveAccountMessage(t, "session_expired"),
-      };
-    }
-    if (error instanceof ValidationError) {
-      const code = errorCodeOrFallback(
-        error,
-        ACCOUNT_MESSAGE_KEYS,
-        "avatar_validation",
-      );
-      return {
-        status: "error",
-        code: "validation",
-        notice: resolveAccountMessage(t, code),
-      };
-    }
-    return {
-      status: "error",
-      code: "unknown",
-      notice: resolveAccountMessage(t, "avatar_unknown"),
-    };
+    return avatarActionError(t, error);
   }
 }
 

@@ -40,7 +40,7 @@ import {
   type TicketUpdateInput,
 } from "./schemas";
 import { canTransitionStatus } from "./domain/transitions";
-import type { TicketsErrorCode } from "./messages";
+import { fieldErrorCodesFromIssues, type TicketsErrorCode } from "./messages";
 import {
   attachmentRejectionFromFailure,
   bindAttachmentsInTransaction,
@@ -108,16 +108,8 @@ function validationCodeForIssue(
   if (!issue) {
     return undefined;
   }
-  const field = issue.path[0];
-  if (field === "subject") {
-    return issue.code === "too_big" ? "subject_too_long" : "subject_required";
-  }
-  if (field === "description") {
-    return issue.code === "too_big"
-      ? "description_too_long"
-      : "description_required";
-  }
-  return undefined;
+  const codes = fieldErrorCodesFromIssues([issue]);
+  return codes.subject ?? codes.description;
 }
 
 function parseOrThrow<T>(

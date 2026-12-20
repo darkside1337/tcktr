@@ -19,13 +19,11 @@ import {
   type ResolvedOrganization,
 } from "@/lib/tenant/resolve-organization";
 import { getActionTranslator } from "@/lib/i18n/server";
-import {
-  resolveMessage,
-  type MessageTranslator,
-} from "@/lib/i18n/error-message";
+import { resolveMessage } from "@/lib/i18n/error-message";
 import { assignTicket, createTicket, updateTicket } from "./mutations";
 import {
   fieldErrorCodesFromIssues,
+  resolveFieldErrors,
   resolveTicketNotice,
   TICKETS_MESSAGE_KEYS,
 } from "./messages";
@@ -108,27 +106,6 @@ function readAttachmentIds(formData: FormData): string[] | undefined {
   return values.map((value) => (typeof value === "string" ? value : ""));
 }
 
-function fieldErrorsFromIssues(
-  t: MessageTranslator,
-  issues: { path: PropertyKey[]; code: string }[],
-): TicketFieldErrors {
-  const codes = fieldErrorCodesFromIssues(issues);
-  const errors: TicketFieldErrors = {};
-
-  if (codes.subject) {
-    errors.subject = resolveMessage(t, TICKETS_MESSAGE_KEYS, codes.subject);
-  }
-  if (codes.description) {
-    errors.description = resolveMessage(
-      t,
-      TICKETS_MESSAGE_KEYS,
-      codes.description,
-    );
-  }
-
-  return errors;
-}
-
 function errorState(
   code: Extract<CreateTicketActionState, { status: "error" }>["code"],
   values: TicketFormValues,
@@ -160,7 +137,7 @@ export async function createTicketAction(
         "validation",
         values,
         resolveMessage(t, TICKETS_MESSAGE_KEYS, "validation"),
-        fieldErrorsFromIssues(t, parsed.error.issues),
+        resolveFieldErrors(t, fieldErrorCodesFromIssues(parsed.error.issues)),
       );
     }
 

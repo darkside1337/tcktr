@@ -3,6 +3,24 @@ import enMessages from "@/messages/en.json";
 
 type TestLocale = "en-GB" | "ar-u-ca-gregory-nu-latn";
 
+export type JsonValue =
+  string | number | boolean | null | { [key: string]: JsonValue } | JsonValue[];
+
+export function collectStrings(
+  value: JsonValue,
+  prefix = "",
+): Array<{ key: string; value: string }> {
+  if (typeof value === "string") {
+    return [{ key: prefix, value }];
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return [];
+  }
+  return Object.entries(value).flatMap(([key, child]) =>
+    collectStrings(child, prefix ? `${prefix}.${key}` : key),
+  );
+}
+
 export function createTestTranslator(locale: TestLocale = "en-GB") {
   return createTranslator({
     locale,

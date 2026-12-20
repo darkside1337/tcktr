@@ -215,30 +215,36 @@ describe("organizationIdSchema", () => {
 });
 
 describe("stable validation codes", () => {
+  function codeFor(result: {
+    error?: { issues: { message: string }[] };
+  }): string | undefined {
+    return result.error?.issues[0]?.message;
+  }
+
   it("puts a code, never English, in each schema issue", () => {
-    expect(
-      organizationNameSchema.safeParse("   ").error?.issues[0]?.message,
-    ).toBe("nameRequired");
-    expect(
-      organizationNameSchema.safeParse("a".repeat(NAME_MAX_LENGTH + 1)).error
-        ?.issues[0]?.message,
-    ).toBe("nameTooLong");
-    expect(organizationSlugSchema.safeParse("").error?.issues[0]?.message).toBe(
-      "slugRequired",
+    expect(codeFor(organizationNameSchema.safeParse("   "))).toBe(
+      "nameRequired",
     );
     expect(
-      organizationSlugSchema.safeParse("a".repeat(SLUG_MAX_LENGTH + 1)).error
-        ?.issues[0]?.message,
+      codeFor(
+        organizationNameSchema.safeParse("a".repeat(NAME_MAX_LENGTH + 1)),
+      ),
+    ).toBe("nameTooLong");
+    expect(codeFor(organizationSlugSchema.safeParse(""))).toBe("slugRequired");
+    expect(
+      codeFor(
+        organizationSlugSchema.safeParse("a".repeat(SLUG_MAX_LENGTH + 1)),
+      ),
     ).toBe("slugTooLong");
-    expect(
-      organizationSlugSchema.safeParse("Not A Slug").error?.issues[0]?.message,
-    ).toBe("slugInvalid");
-    expect(
-      organizationSlugSchema.safeParse("login").error?.issues[0]?.message,
-    ).toBe("slugReserved");
-    expect(
-      organizationIdSchema.safeParse("nope").error?.issues[0]?.message,
-    ).toBe("organizationIdInvalid");
+    expect(codeFor(organizationSlugSchema.safeParse("Not A Slug"))).toBe(
+      "slugInvalid",
+    );
+    expect(codeFor(organizationSlugSchema.safeParse("login"))).toBe(
+      "slugReserved",
+    );
+    expect(codeFor(organizationIdSchema.safeParse("nope"))).toBe(
+      "organizationIdInvalid",
+    );
   });
 });
 

@@ -12,10 +12,7 @@ import {
   UnauthenticatedError,
 } from "@/lib/observability/errors";
 import { getActionTranslator } from "@/lib/i18n/server";
-import {
-  resolveMessage,
-  type MessageTranslator,
-} from "@/lib/i18n/error-message";
+import type { MessageTranslator } from "@/lib/i18n/error-message";
 import { organizationSlugSchema } from "@/features/organizations/schemas";
 import {
   resolveOrganizationForClaims,
@@ -28,7 +25,7 @@ import {
   verifyAttachmentUpload,
 } from "./mutations";
 import {
-  ATTACHMENT_MESSAGE_KEYS,
+  attachmentMessage,
   attachmentRejectionCode,
   type AttachmentErrorCode,
 } from "./messages";
@@ -43,14 +40,6 @@ function claimsForUser(user: { id: string }): VerifiedClaims {
   return { sub: user.id, claims: { sub: user.id } };
 }
 
-function notice(
-  t: MessageTranslator,
-  code: AttachmentErrorCode,
-  params?: Record<string, string | number>,
-): string {
-  return resolveMessage(t, ATTACHMENT_MESSAGE_KEYS, code, params);
-}
-
 function rejectionNotice(
   t: MessageTranslator,
   error: AttachmentRejectedError,
@@ -59,14 +48,14 @@ function rejectionNotice(
     error.code === "not_ready_to_bind"
       ? "not_ready_to_bind"
       : attachmentRejectionCode(error.reason);
-  return notice(t, code);
+  return attachmentMessage(t, code);
 }
 
 function uploadFailure(t: MessageTranslator): AttachmentUploadActionResult {
   return {
     status: "error",
     code: "failed",
-    notice: notice(t, "upload_failed"),
+    notice: attachmentMessage(t, "upload_failed"),
   };
 }
 
@@ -74,7 +63,7 @@ function verifyFailure(t: MessageTranslator): AttachmentVerifyActionResult {
   return {
     status: "error",
     code: "failed",
-    notice: notice(t, "upload_failed"),
+    notice: attachmentMessage(t, "upload_failed"),
   };
 }
 
@@ -82,7 +71,7 @@ function removeFailure(t: MessageTranslator): AttachmentRemoveActionResult {
   return {
     status: "error",
     code: "failed",
-    notice: notice(t, "remove_failed"),
+    notice: attachmentMessage(t, "remove_failed"),
   };
 }
 
@@ -107,10 +96,13 @@ function mapCommonError(
   forbiddenCode: AttachmentErrorCode,
 ): CommonActionError | null {
   if (error instanceof UnauthenticatedError) {
-    return { code: "unauthenticated", notice: notice(t, "session_expired") };
+    return {
+      code: "unauthenticated",
+      notice: attachmentMessage(t, "session_expired"),
+    };
   }
   if (error instanceof ForbiddenError) {
-    return { code: "forbidden", notice: notice(t, forbiddenCode) };
+    return { code: "forbidden", notice: attachmentMessage(t, forbiddenCode) };
   }
   return null;
 }
@@ -128,7 +120,11 @@ function mapUploadError(
     };
   }
   if (error instanceof QuotaExceededError) {
-    return { status: "error", code: "quota", notice: notice(t, "quota") };
+    return {
+      status: "error",
+      code: "quota",
+      notice: attachmentMessage(t, "quota"),
+    };
   }
   const common = mapCommonError(t, error, "upload_failed");
   if (common) {
@@ -157,7 +153,7 @@ function mapVerifyError(
     return {
       status: "error",
       code: "not-found",
-      notice: notice(t, "upload_failed"),
+      notice: attachmentMessage(t, "upload_failed"),
     };
   }
   return verifyFailure(t);
@@ -175,14 +171,14 @@ function mapRemoveError(
     return {
       status: "error",
       code: "not-found",
-      notice: notice(t, "remove_failed"),
+      notice: attachmentMessage(t, "remove_failed"),
     };
   }
   if (error instanceof ConflictError) {
     return {
       status: "error",
       code: "conflict",
-      notice: notice(t, "remove_conflict"),
+      notice: attachmentMessage(t, "remove_conflict"),
     };
   }
   return removeFailure(t);
@@ -236,7 +232,10 @@ export async function requestAttachmentUploadAction(input: {
         status: "error",
         code: "rejected",
         reason: parsedIntent.reason,
-        notice: notice(t, attachmentRejectionCode(parsedIntent.reason)),
+        notice: attachmentMessage(
+          t,
+          attachmentRejectionCode(parsedIntent.reason),
+        ),
       };
     }
 

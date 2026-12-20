@@ -114,14 +114,6 @@ function fieldErrorsFromIssues(
   return resolveFieldErrors(t, fieldErrorCodesFromIssues(issues));
 }
 
-function message(
-  t: MessageTranslator,
-  code: ConversationsErrorCode,
-  params?: Record<string, string | number>,
-): string {
-  return conversationMessage(t, code, params);
-}
-
 function sendFailureCode(visibility: ReplyVisibility): ConversationsErrorCode {
   return visibility === "internal"
     ? "internal_send_failure"
@@ -162,7 +154,7 @@ export async function replyAction(
       return errorState(
         "validation",
         values,
-        message(t, "validation_summary"),
+        conversationMessage(t, "validation_summary"),
         parsed.success ? {} : fieldErrorsFromIssues(t, parsed.error.issues),
       );
     }
@@ -188,18 +180,22 @@ export async function replyAction(
     );
   } catch (error) {
     if (error instanceof ValidationError) {
-      return errorState("validation", values, message(t, "validation_summary"));
+      return errorState(
+        "validation",
+        values,
+        conversationMessage(t, "validation_summary"),
+      );
     }
     if (error instanceof VersionConflictError) {
       return errorState(
         "conflict",
         values,
-        message(
+        conversationMessage(
           t,
           isCustomer ? "customer_conflict_title" : "staff_conflict_title",
         ),
         {},
-        message(
+        conversationMessage(
           t,
           isCustomer ? "customer_conflict_body" : "staff_conflict_body",
         ),
@@ -209,14 +205,14 @@ export async function replyAction(
       return errorState(
         "closed",
         values,
-        message(t, isCustomer ? "customer_closed" : "staff_closed"),
+        conversationMessage(t, isCustomer ? "customer_closed" : "staff_closed"),
       );
     }
     if (error instanceof RateLimitError) {
       return errorState(
         "rate-limit",
         values,
-        message(t, "rate_limit", {
+        conversationMessage(t, "rate_limit", {
           minutes: Math.max(1, Math.ceil(error.retryAfterSeconds / 60)),
         }),
       );
@@ -225,28 +221,28 @@ export async function replyAction(
       return errorState(
         "unauthenticated",
         values,
-        message(t, "session_expired"),
+        conversationMessage(t, "session_expired"),
       );
     }
     if (error instanceof ForbiddenError) {
       return errorState(
         "forbidden",
         values,
-        message(t, sendFailureCode(values.visibility)),
+        conversationMessage(t, sendFailureCode(values.visibility)),
       );
     }
     if (error instanceof NotFoundError) {
       return errorState(
         "unknown",
         values,
-        message(t, sendFailureCode(values.visibility)),
+        conversationMessage(t, sendFailureCode(values.visibility)),
       );
     }
 
     return errorState(
       "unknown",
       values,
-      message(t, sendFailureCode(values.visibility)),
+      conversationMessage(t, sendFailureCode(values.visibility)),
     );
   }
 

@@ -51,12 +51,14 @@ const distDir = ".next-prod";
 // clobbers `.next-prod` (or a developer's `.next`).
 const rtlDistDir = ".next-rtl";
 
-const serverEnv = Object.fromEntries(
-  Object.entries(process.env).filter(
-    (entry): entry is [string, string] => entry[1] !== undefined,
+const serverEnv = {
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined,
+    ),
   ),
-);
-serverEnv.NEXT_DIST_DIR = distDir;
+  NEXT_DIST_DIR: distDir,
+};
 // Workers read the server-reference manifest from the build output, so they
 // need the same dist directory as the server.
 process.env.NEXT_DIST_DIR = distDir;

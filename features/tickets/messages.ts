@@ -1,5 +1,9 @@
 import type { MessageKey } from "@/lib/i18n/message-key";
-import type { MessageTranslator } from "@/lib/i18n/error-message";
+import {
+  resolveMessage,
+  type MessageTranslator,
+} from "@/lib/i18n/error-message";
+import type { TicketFieldErrors } from "./schemas";
 
 // Browser-safe error contract for tickets: stable codes in, English out. No
 // server-only, database or next-intl server imports may reach this module.
@@ -94,6 +98,26 @@ export function fieldErrorCodesFromIssues(
           ? "description_too_long"
           : "description_required";
     }
+  }
+
+  return errors;
+}
+
+export function resolveFieldErrors(
+  t: MessageTranslator,
+  codes: TicketFieldErrorCodes,
+): TicketFieldErrors {
+  const errors: TicketFieldErrors = {};
+
+  if (codes.subject) {
+    errors.subject = resolveMessage(t, TICKETS_MESSAGE_KEYS, codes.subject);
+  }
+  if (codes.description) {
+    errors.description = resolveMessage(
+      t,
+      TICKETS_MESSAGE_KEYS,
+      codes.description,
+    );
   }
 
   return errors;

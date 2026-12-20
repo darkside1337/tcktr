@@ -4,6 +4,7 @@ import path from "node:path";
 import { createTranslator } from "use-intl";
 
 import enMessages from "@/messages/en.json";
+import { collectStrings } from "@/tests/support/i18n";
 
 const PARITY_NAMESPACES = [] as const;
 
@@ -40,17 +41,6 @@ function getPath(value: JsonValue, dotted: string): JsonValue | undefined {
     if (!current || !isObject(current)) return undefined;
     return current[part];
   }, value);
-}
-
-function collectStrings(
-  value: JsonValue,
-  prefix = "",
-): Array<{ key: string; value: string }> {
-  if (typeof value === "string") return [{ key: prefix, value }];
-  if (!isObject(value)) return [];
-  return Object.entries(value).flatMap(([key, child]) =>
-    collectStrings(child, prefix ? `${prefix}.${key}` : key),
-  );
 }
 
 function renderSmoke(value: string): string {

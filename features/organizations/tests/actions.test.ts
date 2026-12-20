@@ -133,23 +133,37 @@ describe("createOrganizationAction", () => {
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
-  it("maps a coded mutation ValidationError through the typed map", async () => {
-    mocks.createOrganization.mockRejectedValue(
-      new ValidationError({ code: "nameTooLong", params: { max: 80 } }),
-    );
-
-    const state = await createOrganizationAction(
-      idle,
-      form({ name: "Northwind", slug: "northwind" }),
-    );
-
-    expect(state).toMatchObject({
-      status: "error",
-      code: "validation",
+  it.each([
+    {
+      label: "a coded name error",
+      error: new ValidationError({ code: "nameTooLong", params: { max: 80 } }),
       notice: "Use 80 characters or fewer.",
-      values: { name: "Northwind", slug: "northwind" },
-    });
-  });
+    },
+    {
+      label: "a reserved slug",
+      error: new ValidationError({ code: "slugReserved" }),
+      notice: "That address is reserved. Choose another.",
+    },
+  ])(
+    "maps $label through the typed map without redirecting",
+    async ({ error, notice }) => {
+      mocks.createOrganization.mockRejectedValue(error);
+
+      const state = await createOrganizationAction(
+        idle,
+        form({ name: "Northwind", slug: "northwind" }),
+      );
+
+      expect(state).toMatchObject({
+        status: "error",
+        code: "validation",
+        notice,
+        values: { name: "Northwind", slug: "northwind" },
+      });
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+      expect(mocks.redirect).not.toHaveBeenCalled();
+    },
+  );
 
   it("falls back to the generic organisation notice for an unknown code", async () => {
     mocks.createOrganization.mockRejectedValue(
@@ -166,26 +180,6 @@ describe("createOrganizationAction", () => {
       code: "validation",
       notice: "Invalid organisation",
     });
-  });
-
-  it("returns a mutation ValidationError as a validation notice", async () => {
-    mocks.createOrganization.mockRejectedValue(
-      new ValidationError({ code: "slugReserved" }),
-    );
-
-    const state = await createOrganizationAction(
-      idle,
-      form({ name: "Northwind", slug: "northwind" }),
-    );
-
-    expect(state).toMatchObject({
-      status: "error",
-      code: "validation",
-      notice: "That address is reserved. Choose another.",
-      values: { name: "Northwind", slug: "northwind" },
-    });
-    expect(mocks.revalidatePath).not.toHaveBeenCalled();
-    expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
   it("maps an expired session to returned state the UI can act on", async () => {

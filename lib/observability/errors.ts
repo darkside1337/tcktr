@@ -57,46 +57,38 @@ export function isCodedError(value: unknown): value is CodedError {
   );
 }
 
-export class ValidationError extends Error {
+class CodedAppError extends Error {
   readonly code: string;
   readonly params: ErrorParams;
 
-  constructor(input?: ErrorMessageInput) {
-    const resolved = resolveErrorInput(input, "Invalid input", "validation");
+  constructor(
+    input: ErrorMessageInput | undefined,
+    defaultMessage: string,
+    defaultCode: string,
+  ) {
+    const resolved = resolveErrorInput(input, defaultMessage, defaultCode);
     super(resolved.message);
-    this.name = "ValidationError";
+    this.name = new.target.name;
     this.code = resolved.code;
     this.params = resolved.params;
   }
 }
 
-export class UnauthenticatedError extends Error {
-  readonly code: string;
-  readonly params: ErrorParams;
-
+export class ValidationError extends CodedAppError {
   constructor(input?: ErrorMessageInput) {
-    const resolved = resolveErrorInput(
-      input,
-      "Authentication required",
-      "unauthenticated",
-    );
-    super(resolved.message);
-    this.name = "UnauthenticatedError";
-    this.code = resolved.code;
-    this.params = resolved.params;
+    super(input, "Invalid input", "validation");
   }
 }
 
-export class ForbiddenError extends Error {
-  readonly code: string;
-  readonly params: ErrorParams;
-
+export class UnauthenticatedError extends CodedAppError {
   constructor(input?: ErrorMessageInput) {
-    const resolved = resolveErrorInput(input, "Forbidden", "forbidden");
-    super(resolved.message);
-    this.name = "ForbiddenError";
-    this.code = resolved.code;
-    this.params = resolved.params;
+    super(input, "Authentication required", "unauthenticated");
+  }
+}
+
+export class ForbiddenError extends CodedAppError {
+  constructor(input?: ErrorMessageInput) {
+    super(input, "Forbidden", "forbidden");
   }
 }
 
@@ -116,81 +108,35 @@ export class ProfileDeletedError extends ForbiddenError {
   }
 }
 
-export class NotFoundError extends Error {
-  readonly code: string;
-  readonly params: ErrorParams;
-
+export class NotFoundError extends CodedAppError {
   constructor(input?: ErrorMessageInput) {
-    const resolved = resolveErrorInput(input, "Not found", "not_found");
-    super(resolved.message);
-    this.name = "NotFoundError";
-    this.code = resolved.code;
-    this.params = resolved.params;
+    super(input, "Not found", "not_found");
   }
 }
 
-export class ConflictError extends Error {
-  readonly code: string;
-  readonly params: ErrorParams;
-
+export class ConflictError extends CodedAppError {
   constructor(input?: ErrorMessageInput) {
-    const resolved = resolveErrorInput(input, "Conflict", "conflict");
-    super(resolved.message);
-    this.name = "ConflictError";
-    this.code = resolved.code;
-    this.params = resolved.params;
+    super(input, "Conflict", "conflict");
   }
 }
 
-export class IneligibleAssigneeError extends Error {
-  readonly code: string;
-  readonly params: ErrorParams;
-
+export class IneligibleAssigneeError extends CodedAppError {
   constructor(input?: ErrorMessageInput) {
-    const resolved = resolveErrorInput(
-      input,
-      "Assignee is not eligible",
-      "ineligible_assignee",
-    );
-    super(resolved.message);
-    this.name = "IneligibleAssigneeError";
-    this.code = resolved.code;
-    this.params = resolved.params;
+    super(input, "Assignee is not eligible", "ineligible_assignee");
   }
 }
 
-export class QuotaExceededError extends Error {
-  readonly code: string;
-  readonly params: ErrorParams;
-
+export class QuotaExceededError extends CodedAppError {
   constructor(input?: ErrorMessageInput) {
-    const resolved = resolveErrorInput(
-      input,
-      "Quota exceeded",
-      "quota_exceeded",
-    );
-    super(resolved.message);
-    this.name = "QuotaExceededError";
-    this.code = resolved.code;
-    this.params = resolved.params;
+    super(input, "Quota exceeded", "quota_exceeded");
   }
 }
 
-export class RateLimitError extends Error {
-  readonly code: string;
-  readonly params: ErrorParams;
+export class RateLimitError extends CodedAppError {
   readonly retryAfterSeconds: number;
 
   constructor(input?: ErrorMessageInput, retryAfterSeconds = 0) {
-    const resolved = resolveErrorInput(
-      input,
-      "Too many requests",
-      "rate_limit",
-    );
-    super(resolved.message);
-    this.name = "RateLimitError";
-    this.code = resolved.code;
-    this.params = resolved.params;
+    super(input, "Too many requests", "rate_limit");
     this.retryAfterSeconds = retryAfterSeconds;
   }
 }
@@ -221,20 +167,9 @@ export class OrganizationChangedError extends ConflictError {
   }
 }
 
-export class InvalidTicketChangeError extends Error {
-  readonly code: string;
-  readonly params: ErrorParams;
-
+export class InvalidTicketChangeError extends CodedAppError {
   constructor(input?: ErrorMessageInput) {
-    const resolved = resolveErrorInput(
-      input,
-      "Ticket change is not allowed",
-      "invalid_ticket_change",
-    );
-    super(resolved.message);
-    this.name = "InvalidTicketChangeError";
-    this.code = resolved.code;
-    this.params = resolved.params;
+    super(input, "Ticket change is not allowed", "invalid_ticket_change");
   }
 }
 

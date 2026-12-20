@@ -4,25 +4,11 @@ import { errorCodeOrFallback, resolveMessage } from "@/lib/i18n/error-message";
 import type { MessageKey } from "@/lib/i18n/message-key";
 import { ConflictError } from "@/lib/observability/errors";
 import enMessages from "@/messages/en.json";
-import { createTestTranslator } from "@/tests/support/i18n";
-
-type JsonValue =
-  string | number | boolean | null | { [key: string]: JsonValue } | JsonValue[];
-
-function collectStrings(
-  value: JsonValue,
-  prefix = "",
-): Array<{ key: string; value: string }> {
-  if (typeof value === "string") {
-    return [{ key: prefix, value }];
-  }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return [];
-  }
-  return Object.entries(value).flatMap(([key, child]) =>
-    collectStrings(child, prefix ? `${prefix}.${key}` : key),
-  );
-}
+import {
+  collectStrings,
+  createTestTranslator,
+  type JsonValue,
+} from "@/tests/support/i18n";
 
 const accountKeys = {
   displayNameRequired: "Account.Validation.displayNameRequired",
