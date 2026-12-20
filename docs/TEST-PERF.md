@@ -222,9 +222,11 @@ measurements:
   `locator('header')` resolving two "My requests" links at
   `tests/e2e/customer.spec.ts:147`. The static/unit and integration/schema jobs
   passed. The locator is now scoped to the banner.
-- **The final local full production-build E2E run is green: 252 passed**
-  (2.2 min at workers 4; CI uses 1 worker). The two `i18n-locale` failures are
-  fixed: Arabic runs with `.env.test`, the production contract asserts that
+- **The final local full production-build E2E run on the `fix/ci-reliability`
+  branch is green: 252 passed** (2.2 min at workers 4; CI uses 1 worker). That
+  run predates the Phase 1 merge; the combined suite is 263 tests, with the 11
+  forced-RTL specs on the dev server (ADR-0029). The two `i18n-locale` failures
+  are fixed: Arabic runs with `.env.test`, the production contract asserts that
   pseudo-RTL is ignored in production, and the pseudo-RTL environment wiring is
   covered by `lib/i18n/tests/server-config.test.ts`.
 - Final local Vitest counts: unit 122 files / 1396 tests, integration 57 files /

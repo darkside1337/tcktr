@@ -12,18 +12,19 @@ import { settle } from "./geometry";
 export const PSEUDO_RTL = "pseudo-rtl";
 export const ENGLISH = "en";
 
-const DEFAULT_BASE_URL = "http://localhost:3100";
-
 export async function setLocale(
   context: BrowserContext,
   baseURL: string | undefined,
   value: string,
 ) {
+  if (!baseURL) {
+    throw new Error("setLocale requires the project baseURL");
+  }
   await context.addCookies([
     {
       name: "tcktr_locale",
       value,
-      url: baseURL ?? DEFAULT_BASE_URL,
+      url: baseURL,
     },
   ]);
 }
