@@ -210,8 +210,11 @@ measurements:
   alone) and `github.sha` for pushes to `main`, then runs
   `pnpm run verify:full` in the full-gate job on the combined tree.
 - CI caches `.next-prod/cache` and `.next-rtl/dev/cache` with separate
-  source-hashed keys (no restore fallback), and Playwright browsers keyed on the
-  exact installed Playwright version, with no broad restore key.
+  lockfile-scoped source-hashed keys and lockfile-prefixed restore-keys
+  fallbacks, and Playwright browsers keyed on the exact installed Playwright
+  version, with no broad restore key. The browser suite still runs a fresh
+  `next build && next start` and `next dev`, so a restored cache cannot change
+  test results.
 - CI pins `ubuntu-24.04`, Node 26 and the Node 24 action majors
   (checkout v7, setup-node v7, pnpm/action-setup v6, cache v6,
   upload-artifact v7). `permissions` is `contents: read`; only pull-request runs
@@ -238,23 +241,21 @@ measurements:
 - Final local Vitest counts: unit 122 files / 1396 tests, integration 57 files /
   727 tests.
 - **Local combined full-gate run (2026-12-20, branch
-  `fix/phase1-ci-reliability-followups`, local machine workers 4 — not a CI
-  runner): `pnpm run verify:full` passed in 278 s wall time (4m38s).** It ran
+  `fix/phase1-ci-reliability-followups`, local, workers 4 — not a CI runner):
+  `pnpm run verify:full` passed in 280 s wall time (4m40s).** It ran
   format:check, typecheck, lint, both Vitest projects (194 files / 2317 tests),
   then all 263 Playwright tests across the production server on 3100 and the
-  forced-RTL dev server on 3101 (Playwright reported 3.2m); `git status` showed
-  no generated-file changes. This is a local measurement, not a 4-vCPU CI
-  timing.
-- **No CI timing for the combined gate exists yet.** The only CI figure is the
-  failed dev-server baseline above, so no speed comparison against CI is
-  claimed.
+  forced-RTL dev server on 3101 (Playwright reported 3.1m); `git status` showed
+  no generated-file changes.
+- **CI wall-clock: pending first CI run.** The only CI figure is the failed
+  dev-server baseline above, so no speed comparison against CI is claimed.
 
 ## Unresolved
 
-1. No usable CI timing exists yet; the only CI figure is the failed dev-server
-   baseline in the CI reliability pass section. The combined full gate has a
-   local measurement above, but 4-vCPU runner timings will be added when a
-   workflow run is available.
+1. CI wall-clock: pending first CI run. The only CI figure is the failed
+   dev-server baseline in the CI reliability pass section. The combined full
+   gate has a local measurement above, but 4-vCPU runner timings will be added
+   when a workflow run is available.
 2. The bell's cost is below noise at page-load level; any remaining cost
    (Realtime join, re-render after `SUBSCRIBED`, contention at higher worker
    counts) is unmeasured.
