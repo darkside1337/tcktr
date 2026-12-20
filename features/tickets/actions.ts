@@ -14,12 +14,21 @@ import {
   ValidationError,
   VersionConflictError,
 } from "@/lib/observability/errors";
-import { formatRetryAfterMinutes } from "@/lib/rate-limit";
 import {
   resolveOrganizationForClaims,
   type ResolvedOrganization,
 } from "@/lib/tenant/resolve-organization";
+import { getActionTranslator } from "@/lib/i18n/server";
+import {
+  resolveMessage,
+  type MessageTranslator,
+} from "@/lib/i18n/error-message";
 import { assignTicket, createTicket, updateTicket } from "./mutations";
+import {
+  fieldErrorCodesFromIssues,
+  resolveTicketNotice,
+  TICKETS_MESSAGE_KEYS,
+} from "./messages";
 import {
   assignmentInputSchema,
   createTicketInputSchema,
@@ -29,11 +38,6 @@ import {
   type UpdateTicketActionState,
 } from "./schemas";
 
-const VALIDATION_SUMMARY_NOTICE = "Check your request and try again.";
-const SESSION_EXPIRED_NOTICE =
-  "Your session has expired. Sign in again and try again.";
-const CREATE_FAILURE_NOTICE =
-  "Your request could not be created. Nothing was created. Try again.";
 const TICKETS_PATH = "/o/[orgSlug]/tickets";
 const TICKET_DETAIL_PATH = "/o/[orgSlug]/tickets/[ticketNumber]";
 
@@ -105,18 +109,21 @@ function readAttachmentIds(formData: FormData): string[] | undefined {
 }
 
 function fieldErrorsFromIssues(
-  issues: { path: PropertyKey[]; message: string }[],
+  t: MessageTranslator,
+  issues: { path: PropertyKey[]; code: string }[],
 ): TicketFieldErrors {
+  const codes = fieldErrorCodesFromIssues(issues);
   const errors: TicketFieldErrors = {};
 
-  for (const issue of issues) {
-    const field = issue.path[0];
-    if (field === "subject" && !errors.subject) {
-      errors.subject = issue.message;
-    }
-    if (field === "description" && !errors.description) {
-      errors.description = issue.message;
-    }
+  if (codes.subject) {
+    errors.subject = resolveMessage(t, TICKETS_MESSAGE_KEYS, codes.subject);
+  }
+  if (codes.description) {
+    errors.description = resolveMessage(
+      t,
+      TICKETS_MESSAGE_KEYS,
+      codes.description,
+    );
   }
 
   return errors;
@@ -135,6 +142,7 @@ export async function createTicketAction(
   _previous: CreateTicketActionState,
   formData: FormData,
 ): Promise<CreateTicketActionState> {
+  const t = await getActionTranslator();
   const values = readValues(formData);
   const attachmentIds = readAttachmentIds(formData);
   let created!: Awaited<ReturnType<typeof createTicket>>;
@@ -151,8 +159,8 @@ export async function createTicketAction(
       return errorState(
         "validation",
         values,
-        VALIDATION_SUMMARY_NOTICE,
-        fieldErrorsFromIssues(parsed.error.issues),
+        resolveMessage(t, TICKETS_MESSAGE_KEYS, "validation"),
+        fieldErrorsFromIssues(t, parsed.error.issues),
       );
     }
 
@@ -183,41 +191,49 @@ export async function createTicketAction(
       return errorState(
         "rate-limit",
         values,
-        `You've reached the request limit. Try again in ${formatRetryAfterMinutes(error.retryAfterSeconds)}.`,
+        resolveMessage(t, TICKETS_MESSAGE_KEYS, "rate_limit", {
+          minutes: Math.max(1, Math.ceil(error.retryAfterSeconds / 60)),
+        }),
       );
     }
     if (error instanceof UnauthenticatedError) {
-      return errorState("unauthenticated", values, SESSION_EXPIRED_NOTICE);
+      return errorState(
+        "unauthenticated",
+        values,
+        resolveMessage(t, TICKETS_MESSAGE_KEYS, "unauthenticated"),
+      );
     }
     if (error instanceof ForbiddenError) {
-      return errorState("forbidden", values, CREATE_FAILURE_NOTICE);
+      return errorState(
+        "forbidden",
+        values,
+        resolveMessage(t, TICKETS_MESSAGE_KEYS, "create_failed"),
+      );
     }
     if (error instanceof ValidationError) {
-      return errorState("validation", values, VALIDATION_SUMMARY_NOTICE);
+      return errorState(
+        "validation",
+        values,
+        resolveMessage(t, TICKETS_MESSAGE_KEYS, "validation"),
+      );
     }
 
-    return errorState("unknown", values, CREATE_FAILURE_NOTICE);
+    return errorState(
+      "unknown",
+      values,
+      resolveMessage(t, TICKETS_MESSAGE_KEYS, "create_failed"),
+    );
   }
 
   revalidatePath(TICKETS_PATH, "page");
   redirect(`/o/${organizationSlug}/tickets/${created.number}`);
 }
 
-const ASSIGNMENT_FAILED_NOTICE = {
-  title: "The assignee could not be changed",
-  body: "Nothing was changed. Try again.",
-} as const;
-
-const UNAUTHENTICATED_NOTICE = {
-  title: SESSION_EXPIRED_NOTICE,
-  body: "",
-  action: "sign-in",
-} as const;
-
 export async function assignTicketAction(
   _previous: AssignTicketActionState,
   formData: FormData,
 ): Promise<AssignTicketActionState> {
+  const t = await getActionTranslator();
   const organizationSlug = stringField(formData, "orgSlug");
 
   try {
@@ -232,7 +248,7 @@ export async function assignTicketAction(
       return {
         status: "error",
         code: "failed",
-        notice: ASSIGNMENT_FAILED_NOTICE,
+        notice: resolveTicketNotice(t, "assignment_failed"),
       };
     }
     const ticketId = parsedTicketId.data;
@@ -268,61 +284,37 @@ export async function assignTicketAction(
       return {
         status: "error",
         code: "ineligible",
-        notice: {
-          title: "That member is no longer eligible",
-          body: "Nothing was changed. Choose another assignee.",
-        },
+        notice: resolveTicketNotice(t, "ineligible"),
       };
     }
     if (error instanceof ConflictError) {
       return {
         status: "error",
         code: "conflict",
-        notice: {
-          title: "This ticket changed while you were working",
-          body: "Review the latest before changing the assignee.",
-          action: "review-latest",
-        },
+        notice: resolveTicketNotice(t, "assign_conflict"),
       };
     }
     if (error instanceof UnauthenticatedError) {
       return {
         status: "error",
         code: "unauthenticated",
-        notice: UNAUTHENTICATED_NOTICE,
+        notice: resolveTicketNotice(t, "unauthenticated"),
       };
     }
 
     return {
       status: "error",
       code: "failed",
-      notice: ASSIGNMENT_FAILED_NOTICE,
+      notice: resolveTicketNotice(t, "assignment_failed"),
     };
   }
 }
-
-const UPDATE_GENERIC_FAILURE_NOTICE = {
-  title: "The ticket could not be updated",
-  body: "Nothing was changed. Try again.",
-} as const;
-const UPDATE_STATUS_FAILURE_NOTICE = {
-  title: "The status could not be changed",
-  body: "Nothing was changed. Try again.",
-} as const;
-const UPDATE_PRIORITY_FAILURE_NOTICE = {
-  title: "The priority could not be changed",
-  body: "Nothing was changed. Try again.",
-} as const;
-const UPDATE_CONFLICT_NOTICE = {
-  title: "This ticket changed while you were working",
-  body: "A teammate updated the ticket after you opened it. Review the latest before making changes.",
-  action: "review-latest",
-} as const;
 
 export async function updateTicketAction(
   _previous: UpdateTicketActionState,
   formData: FormData,
 ): Promise<UpdateTicketActionState> {
+  const t = await getActionTranslator();
   const organizationSlug = stringField(formData, "orgSlug");
   const rawField = stringField(formData, "field");
   const rawInput =
@@ -346,7 +338,7 @@ export async function updateTicketAction(
     return {
       status: "error",
       code: "failed",
-      notice: UPDATE_GENERIC_FAILURE_NOTICE,
+      notice: resolveTicketNotice(t, "update_failed"),
     };
   }
   const ticketId = parsedTicketId.data;
@@ -385,23 +377,23 @@ export async function updateTicketAction(
       return {
         status: "error",
         code: "conflict",
-        notice: UPDATE_CONFLICT_NOTICE,
+        notice: resolveTicketNotice(t, "update_conflict"),
       };
     }
     if (error instanceof UnauthenticatedError) {
       return {
         status: "error",
         code: "unauthenticated",
-        notice: UNAUTHENTICATED_NOTICE,
+        notice: resolveTicketNotice(t, "unauthenticated"),
       };
     }
     return {
       status: "error",
       code: "failed",
-      notice:
-        input.field === "priority"
-          ? UPDATE_PRIORITY_FAILURE_NOTICE
-          : UPDATE_STATUS_FAILURE_NOTICE,
+      notice: resolveTicketNotice(
+        t,
+        input.field === "priority" ? "priority_failed" : "status_failed",
+      ),
     };
   }
 }

@@ -6,6 +6,8 @@ import {
   UnauthenticatedError,
   ValidationError,
 } from "@/lib/observability/errors";
+import { getActionTranslator } from "@/lib/i18n/server";
+import { memberMessage } from "@/features/members/messages";
 
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
@@ -126,6 +128,7 @@ describe("changeMemberRoleAction", () => {
       expect(state).toMatchObject({
         status: "error",
         code: "validation",
+        notice: "Check the selected member and try again.",
         values,
       });
     }
@@ -134,20 +137,45 @@ describe("changeMemberRoleAction", () => {
   });
 
   it.each([
-    [new UnauthenticatedError(), "unauthenticated"],
-    [new ForbiddenError(), "forbidden"],
-    [new NotFoundError(), "not-found"],
-    [new ConflictError("member_changed"), "conflict"],
-    [new ValidationError("Nope"), "validation"],
-    [new Error("boom"), "unknown"],
+    [
+      new UnauthenticatedError(),
+      "unauthenticated",
+      "Your session has expired. Sign in again and try again.",
+    ],
+    [
+      new ForbiddenError(),
+      "forbidden",
+      "Only owners and admins can manage members.",
+    ],
+    [
+      new NotFoundError(),
+      "not-found",
+      "That member could not be found. Reload the page and try again.",
+    ],
+    [
+      new ConflictError({ code: "member_changed" }),
+      "conflict",
+      "A teammate updated this member after you loaded the page. Review the latest before changing access.",
+    ],
+    [
+      new ValidationError({ code: "invalid_member_change" }),
+      "validation",
+      "Invalid member change",
+    ],
+    [
+      new Error("boom"),
+      "unknown",
+      "The member could not be updated. Nothing was changed. Try again.",
+    ],
   ] as const)(
     "maps mutation errors to the member action error code %s -> %s",
-    async (error, code) => {
+    async (error, code, notice) => {
       mocks.updateMemberRole.mockRejectedValueOnce(error);
       const state = await changeMemberRoleAction(idle, roleForm());
       expect(state).toMatchObject({
         status: "error",
         code,
+        notice,
         values: {
           organizationId: ORGANIZATION_ID,
           membershipId: MEMBERSHIP_ID,
@@ -155,9 +183,6 @@ describe("changeMemberRoleAction", () => {
           expectedRole: "agent",
         },
       });
-      if (state.status === "error") {
-        expect(state.notice).toBeTruthy();
-      }
       expect(mocks.revalidatePath).not.toHaveBeenCalled();
     },
   );
@@ -245,7 +270,7 @@ describe("changeMemberStatusAction", () => {
     for (const [error, code] of [
       [new ForbiddenError(), "forbidden"],
       [new NotFoundError(), "not-found"],
-      [new ConflictError("member_changed"), "conflict"],
+      [new ConflictError({ code: "member_changed" }), "conflict"],
       [new Error("boom"), "unknown"],
     ] as const) {
       mocks.updateMemberStatus.mockRejectedValueOnce(error);
@@ -267,5 +292,47 @@ describe("changeMemberStatusAction", () => {
       code: "unauthenticated",
     });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe("coded member failures through the action seam", () => {
+  const idle = { status: "idle" } as const;
+
+  it.each([
+    ["role_change_not_allowed", "validation"],
+    ["status_change_not_allowed", "validation"],
+    ["invalid_member_change", "validation"],
+    ["member_changed", "conflict"],
+  ] as const)(
+    "maps %s to its English notice through getActionTranslator",
+    async (errorCode, actionCode) => {
+      const t = await getActionTranslator();
+      mocks.updateMemberRole.mockRejectedValueOnce(
+        errorCode === "member_changed"
+          ? new ConflictError({ code: errorCode })
+          : new ValidationError({ code: errorCode }),
+      );
+
+      const state = await changeMemberRoleAction(idle, roleForm());
+
+      expect(state).toMatchObject({ status: "error", code: actionCode });
+      if (state.status === "error") {
+        expect(state.notice).toBe(memberMessage(t, errorCode));
+      }
+    },
+  );
+
+  it("falls back to the validation notice for an unmapped coded failure", async () => {
+    const t = await getActionTranslator();
+    mocks.updateMemberRole.mockRejectedValueOnce(
+      new ValidationError({ code: "profile_deleted" }),
+    );
+
+    const state = await changeMemberRoleAction(idle, roleForm());
+
+    expect(state).toMatchObject({ status: "error", code: "validation" });
+    if (state.status === "error") {
+      expect(state.notice).toBe(memberMessage(t, "validation"));
+    }
   });
 });

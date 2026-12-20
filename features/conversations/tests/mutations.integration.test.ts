@@ -635,6 +635,10 @@ describe("createReply version conflicts", () => {
     ).catch((caught: unknown) => caught);
     expect(staffPublic).toBeInstanceOf(ConflictError);
     expect(staffPublic).not.toBeInstanceOf(VersionConflictError);
+    if (!(staffPublic instanceof ConflictError)) {
+      throw new Error("expected a coded closed conflict");
+    }
+    expect(staffPublic.code).toBe("ticket_closed");
 
     const staffInternal = await createReply(
       claimsFor(workspace.ownerId),
@@ -766,6 +770,44 @@ describe("createReply idempotency and ordering", () => {
     expect(await auditRowsFor(workspace.waitingTicketId)).toHaveLength(1);
     expect((await ticketState(workspace.waitingTicketId)).status).toBe(
       "closed",
+    );
+  });
+
+  it("replays a retried send after a lost response without duplicating row, audit or status", async () => {
+    const workspace = await seedWorkspace();
+    const idempotencyKey = run.uuid();
+
+    // The first send commits, but the client never receives the response.
+    await createReply(
+      claimsFor(workspace.customerAId),
+      workspace.organizationId,
+      workspace.waitingTicketId,
+      replyInput({ idempotencyKey, body: "Lost response" }),
+    );
+    const afterFirst = {
+      messageCount: await messageCount(workspace.waitingTicketId),
+      auditCount: (await auditRowsFor(workspace.waitingTicketId)).length,
+      ticket: await ticketState(workspace.waitingTicketId),
+    };
+    expect(afterFirst.messageCount).toBe(1);
+
+    const retry = await createReply(
+      claimsFor(workspace.customerAId),
+      workspace.organizationId,
+      workspace.waitingTicketId,
+      replyInput({ idempotencyKey, body: "Lost response" }),
+    );
+
+    expect(retry.message.body).toBe("Lost response");
+    expect(retry.reopened).toBe(false);
+    expect(await messageCount(workspace.waitingTicketId)).toBe(
+      afterFirst.messageCount,
+    );
+    expect(await auditRowsFor(workspace.waitingTicketId)).toHaveLength(
+      afterFirst.auditCount,
+    );
+    expect(await ticketState(workspace.waitingTicketId)).toEqual(
+      afterFirst.ticket,
     );
   });
 

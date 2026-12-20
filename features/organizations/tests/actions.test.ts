@@ -107,7 +107,9 @@ describe("createOrganizationAction", () => {
   });
 
   it("maps a slug conflict to a returned slug field error", async () => {
-    mocks.createOrganization.mockRejectedValue(new ConflictError("slug"));
+    mocks.createOrganization.mockRejectedValue(
+      new ConflictError({ code: "slug" }),
+    );
 
     const state = await createOrganizationAction(
       idle,
@@ -121,13 +123,19 @@ describe("createOrganizationAction", () => {
     });
     expect(state.status === "error" && state.fieldErrors.slug).toBeTruthy();
     expect(state.status === "error" && state.fieldErrors.name).toBeUndefined();
+    expect(state.status === "error" && state.notice).toBe(
+      "That address is not available. Choose another and try again.",
+    );
+    expect(state.status === "error" && state.fieldErrors.slug).toBe(
+      "That organisation address is already in use. Choose another.",
+    );
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
-  it("returns a mutation ValidationError as a validation notice", async () => {
+  it("maps a coded mutation ValidationError through the typed map", async () => {
     mocks.createOrganization.mockRejectedValue(
-      new ValidationError("That organisation address is reserved."),
+      new ValidationError({ code: "nameTooLong", params: { max: 80 } }),
     );
 
     const state = await createOrganizationAction(
@@ -138,7 +146,42 @@ describe("createOrganizationAction", () => {
     expect(state).toMatchObject({
       status: "error",
       code: "validation",
-      notice: "That organisation address is reserved.",
+      notice: "Use 80 characters or fewer.",
+      values: { name: "Northwind", slug: "northwind" },
+    });
+  });
+
+  it("falls back to the generic organisation notice for an unknown code", async () => {
+    mocks.createOrganization.mockRejectedValue(
+      new ValidationError("legacy token"),
+    );
+
+    const state = await createOrganizationAction(
+      idle,
+      form({ name: "Northwind", slug: "northwind" }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      notice: "Invalid organisation",
+    });
+  });
+
+  it("returns a mutation ValidationError as a validation notice", async () => {
+    mocks.createOrganization.mockRejectedValue(
+      new ValidationError({ code: "slugReserved" }),
+    );
+
+    const state = await createOrganizationAction(
+      idle,
+      form({ name: "Northwind", slug: "northwind" }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      notice: "That address is reserved. Choose another.",
       values: { name: "Northwind", slug: "northwind" },
     });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
@@ -391,7 +434,9 @@ describe("updateOrganizationAction", () => {
   });
 
   it("maps a slug conflict to a field error with an -hq suggestion", async () => {
-    mocks.updateOrganization.mockRejectedValue(new ConflictError("slug"));
+    mocks.updateOrganization.mockRejectedValue(
+      new ConflictError({ code: "slug" }),
+    );
 
     const state = await updateOrganizationAction(
       idle,
@@ -406,6 +451,9 @@ describe("updateOrganizationAction", () => {
     expect(state.status === "error" && state.fieldErrors.slug).toBe(
       "That address is already in use. Try northwind-hq.",
     );
+    expect(state.status === "error" && state.notice).toBe(
+      "That address is already in use. Choose another and try again.",
+    );
     expect(state.status === "error" && state.fieldErrors.name).toBeUndefined();
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
     expect(mocks.redirect).not.toHaveBeenCalled();
@@ -413,7 +461,9 @@ describe("updateOrganizationAction", () => {
 
   it("omits the suggestion when -hq would exceed the slug limit", async () => {
     const slug = "a".repeat(64);
-    mocks.updateOrganization.mockRejectedValue(new ConflictError("slug"));
+    mocks.updateOrganization.mockRejectedValue(
+      new ConflictError({ code: "slug" }),
+    );
 
     const state = await updateOrganizationAction(
       idle,
@@ -515,7 +565,7 @@ describe("updateOrganizationAction", () => {
 
   it("returns a mutation ValidationError with the values preserved", async () => {
     mocks.updateOrganization.mockRejectedValue(
-      new ValidationError("That organisation address is reserved."),
+      new ValidationError({ code: "slugReserved" }),
     );
 
     const state = await updateOrganizationAction(
@@ -526,7 +576,7 @@ describe("updateOrganizationAction", () => {
     expect(state).toMatchObject({
       status: "error",
       code: "validation",
-      notice: "That organisation address is reserved.",
+      notice: "That address is reserved. Choose another.",
       values: { organizationId, name: "Northwind", slug: "northwind" },
     });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();

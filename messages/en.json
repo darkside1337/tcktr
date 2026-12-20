@@ -1,5 +1,197 @@
 {
   "Common": {
     "appName": "Tcktr"
+  },
+  "Account": {
+    "Errors": {
+      "sessionExpired": "Your session has expired. Sign in again and try again.",
+      "profileValidation": "Check the highlighted fields and try again.",
+      "profileUnknown": "The profile could not be saved. Nothing was changed. Try again.",
+      "avatarValidation": "Choose a PNG, JPEG or WebP image up to 2 MB.",
+      "avatarUnknown": "Avatar could not be uploaded. Nothing has changed. Your current avatar is still in use.",
+      "deleteValidation": "Type your email address to confirm.",
+      "deleteMismatch": "The address must match exactly. Delete account stays held until it does.",
+      "deleteOwnerBlock": "Ownership cannot be transferred in this version, so this account cannot be deleted.",
+      "deleteUnknown": "The result could not be confirmed, so reload the page to check your account before trying again.",
+      "deleteIncomplete": "Your profile and memberships were deleted, but your sign-in still exists. Try again to finish deleting the account.",
+      "profileNotFound": "Your profile could not be found. Reload the page and try again.",
+      "profileNoLongerUpdatable": "This profile can no longer be updated.",
+      "avatarTooLarge": "Avatar must be 2 MB or smaller.",
+      "avatarInvalidType": "Choose a PNG, JPEG or WebP image.",
+      "avatarSignatureMismatch": "This file's contents do not match its type.",
+      "deletionIncomplete": "The profile was deleted, but the sign-in could not be removed."
+    },
+    "Validation": {
+      "displayNameRequired": "Enter a display name",
+      "displayNameTooLong": "Keep the display name to {max} characters or fewer.",
+      "confirmationRequired": "Type your email address to confirm.",
+      "confirmationTooLong": "Too big: expected string to have <=320 characters"
+    }
+  },
+  "Members": {
+    "Errors": {
+      "sessionExpired": "Your session has expired. Sign in again and try again.",
+      "forbidden": "Only owners and admins can manage members.",
+      "notFound": "That member could not be found. Reload the page and try again.",
+      "conflict": "A teammate updated this member after you loaded the page. Review the latest before changing access.",
+      "unknown": "The member could not be updated. Nothing was changed. Try again.",
+      "memberChangedConflictTitle": "This changed while you were working",
+      "memberChangedConflictBody": "A teammate updated this member after you loaded the page. Review the latest before changing access.",
+      "ownerProtection": "The owner cannot be removed, suspended, or demoted.",
+      "roleChangeNotAllowed": "Only active admins and agents can have their role changed.",
+      "statusChangeNotAllowed": "That status change is not allowed for this member.",
+      "invalidMemberChange": "Invalid member change"
+    },
+    "Validation": {
+      "invalidSelection": "Check the selected member and try again."
+    }
+  },
+  "Organizations": {
+    "Errors": {
+      "sessionExpired": "Your session has expired. Sign in again and try again.",
+      "profileDeleted": "Account deletion is incomplete. Finish deleting your account before creating an organisation.",
+      "createConflict": "That address is not available. Choose another and try again.",
+      "createConflictSlugField": "That organisation address is already in use. Choose another.",
+      "createUnknown": "The organisation could not be created. Nothing was changed. Try again.",
+      "organizationNotFound": "That organisation could not be identified. Reload the page and try again.",
+      "stale": "This organisation changed while you were working. Reload to see the latest details.",
+      "updateConflict": "That address is already in use. Choose another and try again.",
+      "updateForbidden": "You cannot change these settings.",
+      "updateUnknown": "The organisation could not be updated. Nothing was changed. Try again.",
+      "addressInUse": "That address is already in use.",
+      "addressInUseSuggestion": "That address is already in use. Try {slug}.",
+      "invalidOrganization": "Invalid organisation"
+    },
+    "Validation": {
+      "summary": "Check the highlighted fields and try again.",
+      "fieldCount": "{count, plural, one {Check 1 field and try again.} other {Check # fields and try again.}}",
+      "fieldsBeforeSave": "{count, plural, one {Check 1 field before you save.} other {Check # fields before you save.}}",
+      "nameRequired": "Enter an organisation name.",
+      "nameTooLong": "Use {max} characters or fewer.",
+      "slugRequired": "Enter an organisation address.",
+      "slugTooLong": "Use {max} characters or fewer.",
+      "slugInvalid": "Use lowercase letters, numbers and hyphens only.",
+      "slugReserved": "That address is reserved. Choose another.",
+      "organizationIdInvalid": "That organisation could not be identified."
+    }
+  },
+  "Attachments": {
+    "Errors": {
+      "sessionExpired": "Your session has expired. Sign in again and try again.",
+      "fileType": "This file type is not supported. Use PNG, JPEG, WebP, GIF, PDF, TXT, CSV or MD.",
+      "fileSize": "Each file must be 10 MB or smaller.",
+      "tooMany": "You can add up to 5 files per message.",
+      "totalSize": "Files on one message can total 25 MB at most.",
+      "signatureMismatch": "This file's contents do not match its type.",
+      "quota": "The organisation has reached its 500 MB storage limit. You can send without this file.",
+      "uploadFailed": "The file could not be uploaded. Try again.",
+      "removeFailed": "The file could not be removed. Try again.",
+      "removeConflict": "This file was already sent and can no longer be removed.",
+      "dropped": "{count, plural, one {1 attachment expired and was removed, please re-add it.} other {# attachments expired and were removed, please re-add them.}}",
+      "invalidOrganization": "Invalid organisation",
+      "invalidAttachmentId": "Invalid attachment id",
+      "notAvailable": "Attachment is not available for this draft",
+      "alreadySent": "Attachment was already sent",
+      "stateChanged": "Attachment state changed",
+      "duplicateId": "Duplicate attachment id",
+      "notReadyToBind": "Attachment is not ready to bind",
+      "uploadedFileNotFound": "The uploaded file could not be found",
+      "removalFailed": "Attachment removal failed"
+    },
+    "Validation": {
+      "invalidInput": "Invalid attachment input"
+    }
+  },
+  "Conversations": {
+    "Errors": {
+      "validationSummary": "Check your reply and try again.",
+      "sessionExpired": "Your session has expired. Sign in again and try again.",
+      "publicSendFailure": "Your reply could not be sent. Nothing was sent. Try again.",
+      "internalSendFailure": "Your note could not be saved. Nothing was saved. Try again.",
+      "customerClosed": "This request is closed. Staff can reopen it.",
+      "staffClosed": "This ticket is closed. Reopen it to reply.",
+      "staffConflictBody": "A teammate updated the ticket after you opened it. Review the latest before you send your reply.",
+      "customerConflictBody": "Staff updated your request after you opened it. Review the latest before you send your reply.",
+      "customerConflictTitle": "This request changed while you were working",
+      "staffConflictTitle": "This ticket changed while you were working",
+      "rateLimit": "You''ve reached the reply limit. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+      "ticketClosed": "Ticket is closed",
+      "threadValidation": "Earlier replies could not be loaded. Reload the thread and try again.",
+      "threadForbidden": "You do not have access to this conversation.",
+      "threadFailure": "Earlier replies could not be loaded. Try again."
+    },
+    "Validation": {
+      "bodyRequired": "Enter a reply.",
+      "bodyTooLong": "Keep the reply to 10,000 characters or fewer.",
+      "invalidReply": "Invalid reply"
+    }
+  },
+  "Tickets": {
+    "Errors": {
+      "validationSummary": "Check your request and try again.",
+      "sessionExpired": "Your session has expired. Sign in again and try again.",
+      "createFailure": "Your request could not be created. Nothing was created. Try again.",
+      "rateLimit": "You''ve reached the request limit. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+      "assigneeFailedTitle": "The assignee could not be changed",
+      "nothingChangedBody": "Nothing was changed. Try again.",
+      "ineligibleTitle": "That member is no longer eligible",
+      "ineligibleBody": "Nothing was changed. Choose another assignee.",
+      "conflictTitle": "This ticket changed while you were working",
+      "conflictAssigneeBody": "Review the latest before changing the assignee.",
+      "updateFailedTitle": "The ticket could not be updated",
+      "statusFailedTitle": "The status could not be changed",
+      "priorityFailedTitle": "The priority could not be changed",
+      "conflictUpdateBody": "A teammate updated the ticket after you opened it. Review the latest before making changes.",
+      "versionConflict": "Ticket version conflict"
+    },
+    "Validation": {
+      "subjectRequired": "Enter a subject.",
+      "subjectTooLong": "Keep the subject to 200 characters or fewer.",
+      "descriptionRequired": "Enter a description.",
+      "descriptionTooLong": "Keep the description to 10,000 characters or fewer.",
+      "invalidTicketId": "Invalid ticket id"
+    }
+  },
+  "Invitations": {
+    "Errors": {
+      "appUrlMissing": "The invitation could not be prepared. Nothing was changed. Try again.",
+      "createUnknown": "The invitation could not be created. Nothing was changed. Try again.",
+      "regenerateUnknown": "The invitation could not be resent. Nothing was changed. Try again.",
+      "sessionExpired": "Your session has expired. Sign in again and try again.",
+      "emailPending": "That address already has a pending invitation. Resend it instead.",
+      "resendConflict": "That invitation can no longer be resent. Reload the page and try again.",
+      "adminOnly": "Only owners and admins can manage invitations.",
+      "acceptUnknown": "The invitation could not be accepted. Nothing was changed. Try again.",
+      "revokeUnknown": "The invitation could not be revoked. Nothing was changed. Try again.",
+      "revokeConflict": "That invitation can no longer be revoked. Reload the page and try again.",
+      "rateLimit": "You''ve reached the invitation limit. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+      "organizationNotFound": "That organisation could not be identified. Reload the page and try again.",
+      "invitationNotFound": "That invitation could not be identified. Reload the page and try again.",
+      "invitationGone": "That invitation no longer exists. Reload the page and try again.",
+      "invalidLink": "This invitation link is not valid. Check the link and try again.",
+      "profileDeleted": "Account deletion is incomplete. Finish deleting your account before accepting an invitation.",
+      "forbiddenAccept": "This invitation cannot be accepted with this account. Use the invited account.",
+      "notFoundAccept": "This invitation link is not valid. Check the link, or ask the person who invited you for a new one.",
+      "acceptanceExpiredTitle": "This invitation has expired",
+      "acceptanceExpiredBody": "Invitations last seven days. Ask an administrator to resend it.",
+      "acceptanceRevokedTitle": "This invitation was revoked",
+      "acceptanceRevokedBody": "The link no longer works. Ask an administrator for a new invitation.",
+      "acceptanceAlreadyAcceptedTitle": "This invitation was already accepted",
+      "acceptanceAlreadyAcceptedBody": "Each invitation can be used once. Sign in to open your organisation.",
+      "acceptanceRoleConflictTitle": "You are already a member of {organizationName}",
+      "acceptanceRoleConflictBody": "Your role cannot be changed by accepting an invitation. Ask an owner or admin to update your membership.",
+      "acceptanceAssignedTicketsTitle": "This membership still has assigned tickets",
+      "acceptanceAssignedTicketsBody": "This membership still has assigned tickets. Ask an admin to unassign them before accepting this invitation.",
+      "invalidInvitation": "Invalid invitation"
+    },
+    "Validation": {
+      "summary": "Check the highlighted fields and try again.",
+      "checkDetails": "Check the invitation details and try again.",
+      "emailInvalid": "Enter an email address in the form name@example.com.",
+      "emailTooLong": "Use {max} characters or fewer.",
+      "roleInvalid": "Choose admin, agent or customer.",
+      "tokenInvalid": "That invitation link is not valid.",
+      "invitationIdInvalid": "That invitation could not be identified."
+    }
   }
 }

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages } from "next-intl/server";
 import { PageHeader } from "@/components/shared/page-header";
 import { RoleDenied } from "@/components/shared/role-denied";
 import { StateSurface } from "@/components/shared/state-surface";
@@ -177,6 +179,13 @@ export default async function InvitationsPage({
     total = null;
   }
 
+  // The create form validates in the browser, so it receives only the
+  // Validation slice it renders; the page keeps the full server catalog.
+  const messages = await getMessages();
+  const createFormMessages = {
+    Invitations: { Validation: messages.Invitations.Validation },
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col p-4 md:p-8">
       <PageHeader
@@ -186,7 +195,9 @@ export default async function InvitationsPage({
       />
 
       <InvitationsPanel organizationId={organization.id}>
-        <InvitationCreateRegion organizationId={organization.id} />
+        <NextIntlClientProvider messages={createFormMessages}>
+          <InvitationCreateRegion organizationId={organization.id} />
+        </NextIntlClientProvider>
 
         <section
           aria-labelledby="invitations-heading"

@@ -6,6 +6,7 @@ import {
   ForbiddenError,
 } from "@/lib/observability/errors";
 import { isStaffRole } from "@/lib/permissions/roles";
+import { getActionTranslator } from "@/lib/i18n/server";
 import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
 import { decodeMessageCursor } from "./cursor";
 import {
@@ -14,17 +15,11 @@ import {
   type PublicMessage,
   type ThreadMessage,
 } from "./queries";
+import { conversationMessage } from "./messages";
 import {
   loadEarlierRepliesInputSchema,
   type LoadEarlierRepliesInput,
 } from "./schemas";
-
-const VALIDATION_NOTICE =
-  "Earlier replies could not be loaded. Reload the thread and try again.";
-const SESSION_EXPIRED_NOTICE =
-  "Your session has expired. Sign in again and try again.";
-const FORBIDDEN_NOTICE = "You do not have access to this conversation.";
-const FAILURE_NOTICE = "Earlier replies could not be loaded. Try again.";
 
 export type LoadEarlierRepliesResult =
   | {
@@ -51,13 +46,14 @@ function failure(
 export async function loadEarlierRepliesAction(
   input: LoadEarlierRepliesInput,
 ): Promise<LoadEarlierRepliesResult> {
+  const t = await getActionTranslator();
   const parsed = loadEarlierRepliesInputSchema.safeParse(input);
   if (!parsed.success) {
-    return failure("validation", VALIDATION_NOTICE);
+    return failure("validation", conversationMessage(t, "thread_validation"));
   }
   const before = decodeMessageCursor(parsed.data.cursor);
   if (!before) {
-    return failure("validation", VALIDATION_NOTICE);
+    return failure("validation", conversationMessage(t, "thread_validation"));
   }
 
   try {
@@ -70,7 +66,7 @@ export async function loadEarlierRepliesAction(
       parsed.data.orgSlug,
     );
     if (!organization || organization.membership.status !== "active") {
-      return failure("forbidden", FORBIDDEN_NOTICE);
+      return failure("forbidden", conversationMessage(t, "thread_forbidden"));
     }
 
     if (organization.membership.role === "customer") {
@@ -89,7 +85,7 @@ export async function loadEarlierRepliesAction(
     }
 
     if (!isStaffRole(organization.membership.role)) {
-      return failure("forbidden", FORBIDDEN_NOTICE);
+      return failure("forbidden", conversationMessage(t, "thread_forbidden"));
     }
 
     const page = await listThreadMessages(
@@ -106,11 +102,14 @@ export async function loadEarlierRepliesAction(
     };
   } catch (error) {
     if (error instanceof UnauthenticatedError) {
-      return failure("unauthenticated", SESSION_EXPIRED_NOTICE);
+      return failure(
+        "unauthenticated",
+        conversationMessage(t, "session_expired"),
+      );
     }
     if (error instanceof ForbiddenError) {
-      return failure("forbidden", FORBIDDEN_NOTICE);
+      return failure("forbidden", conversationMessage(t, "thread_forbidden"));
     }
-    return failure("unknown", FAILURE_NOTICE);
+    return failure("unknown", conversationMessage(t, "thread_failure"));
   }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isAttachmentContentType,
+  parseAttachmentIntent,
   validateAttachmentBatch,
   validateAttachmentFile,
 } from "@/features/attachments/domain/validation";
@@ -108,6 +109,48 @@ describe("validateAttachmentFile", () => {
         }),
       ),
     ).toBe("type");
+  });
+});
+
+describe("parseAttachmentIntent", () => {
+  it("returns a stable validation code instead of English for malformed input", () => {
+    const inputs: unknown[] = [
+      null,
+      {},
+      { ...file(), existingAttachmentIds: "not-an-array" },
+      { ...file(), existingAttachmentIds: ["not-a-uuid"] },
+    ];
+    for (const input of inputs) {
+      const result = parseAttachmentIntent(input);
+      expect(result).toEqual({ status: "invalid", code: "invalid_input" });
+      expect(result).not.toHaveProperty("message");
+    }
+  });
+
+  it("keeps rejection reasons for type and batch limits", () => {
+    expect(
+      parseAttachmentIntent({
+        ...file({ contentType: "application/zip" }),
+        existingAttachmentIds: [],
+      }),
+    ).toEqual({ status: "rejected", reason: "type" });
+
+    const six = Array.from(
+      { length: 6 },
+      (_, index) => `a9300000-0000-4000-8000-00000000000${index + 1}`,
+    );
+    expect(
+      parseAttachmentIntent({ ...file(), existingAttachmentIds: six }),
+    ).toEqual({ status: "rejected", reason: "too-many" });
+  });
+
+  it("accepts a valid intent", () => {
+    expect(
+      parseAttachmentIntent({ ...file(), existingAttachmentIds: [] }),
+    ).toEqual({
+      status: "ok",
+      data: { ...file(), existingAttachmentIds: [] },
+    });
   });
 });
 

@@ -205,7 +205,9 @@ describe("assignTicketAction error mappings", () => {
   });
 
   it("maps a conflict to the review-latest notice", async () => {
-    mocks.assignTicket.mockRejectedValue(new ConflictError("stale"));
+    mocks.assignTicket.mockRejectedValue(
+      new ConflictError({ code: "assign_version_conflict" }),
+    );
 
     const state = await assignTicketAction(idle, form());
 

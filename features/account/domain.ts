@@ -2,15 +2,31 @@
 export const DELETED_DISPLAY_NAME = "Deleted User";
 export const ACCOUNT_DELETED_LOGIN_REASON = "account-deleted";
 
+export type AccountDeletionIncompleteParams = Record<string, string | number>;
+
+export type AccountDeletionIncompleteInput =
+  string | { code?: string; params?: AccountDeletionIncompleteParams };
+
 // P-7 committed the profile anonymisation, but removing the Auth identity
 // failed. The account is not usable and not fully deleted; only the identity
-// removal is left to retry.
+// removal is left to retry. `code` is stable for the action's message map; the
+// English message stays an internal diagnostic.
 export class AccountDeletionIncompleteError extends Error {
-  constructor(
-    message = "The profile was deleted, but the sign-in could not be removed.",
-  ) {
+  readonly code: string;
+  readonly params: AccountDeletionIncompleteParams;
+
+  constructor(input?: AccountDeletionIncompleteInput) {
+    const message =
+      typeof input === "string"
+        ? input
+        : "The profile was deleted, but the sign-in could not be removed.";
     super(message);
     this.name = "AccountDeletionIncompleteError";
+    this.code =
+      typeof input === "object" && input?.code
+        ? input.code
+        : "deletion_incomplete";
+    this.params = typeof input === "object" && input.params ? input.params : {};
   }
 }
 

@@ -270,7 +270,7 @@ describe("createTicketAction", () => {
 
   it("maps the rate limit to whole minutes and preserves the values", async () => {
     mocks.createTicket.mockRejectedValue(
-      new RateLimitError("Too many requests", 61),
+      new RateLimitError({ code: "rate_limit" }, 61),
     );
 
     const state = await createTicketAction(idle, form());
@@ -291,7 +291,7 @@ describe("createTicketAction", () => {
 
   it("rounds a one-minute retry to the singular form", async () => {
     mocks.createTicket.mockRejectedValue(
-      new RateLimitError("Too many requests", 60),
+      new RateLimitError({ code: "rate_limit" }, 60),
     );
 
     const state = await createTicketAction(idle, form());
@@ -360,7 +360,7 @@ describe("createTicketAction", () => {
   it.each([
     new AttachmentRejectedError("too-many"),
     new AttachmentRejectedError("total-size"),
-    new ValidationError("bad attachment"),
+    new ValidationError({ code: "attachment_rejected" }),
   ])(
     "maps a send-time attachment rejection to the validation state (%s)",
     async (error) => {

@@ -1,5 +1,9 @@
 import type { AttachmentRejectionReason } from "@/lib/observability/errors";
 import {
+  attachmentValidationCode,
+  type AttachmentValidationCode,
+} from "@/features/attachments/messages";
+import {
   ATTACHMENT_CONTENT_TYPES,
   ATTACHMENT_FILENAME_MAX,
   ATTACHMENT_MAX_FILE_BYTES,
@@ -42,13 +46,16 @@ export function validateAttachmentFile(input: {
 export type ParseAttachmentIntentResult =
   | { status: "ok"; data: AttachmentUploadIntentInput }
   | { status: "rejected"; reason: AttachmentRejectionReason }
-  | { status: "invalid"; message: string };
+  | { status: "invalid"; code: AttachmentValidationCode };
 
 export function parseAttachmentIntent(
   raw: unknown,
 ): ParseAttachmentIntentResult {
   if (!raw || typeof raw !== "object") {
-    return { status: "invalid", message: "Invalid attachment input" };
+    return {
+      status: "invalid",
+      code: attachmentValidationCode("invalid_input"),
+    };
   }
   const intent = raw as {
     originalFilename: string;
@@ -62,7 +69,10 @@ export function parseAttachmentIntent(
     typeof intent.sizeBytes !== "number" ||
     !Array.isArray(intent.existingAttachmentIds)
   ) {
-    return { status: "invalid", message: "Invalid attachment input" };
+    return {
+      status: "invalid",
+      code: attachmentValidationCode("invalid_input"),
+    };
   }
   const domainRejection = validateAttachmentFile({
     originalFilename: intent.originalFilename,
@@ -79,9 +89,10 @@ export function parseAttachmentIntent(
     ) {
       return { status: "rejected", reason: "too-many" };
     }
+    // Zod messages are English prose; only the stable code leaves the domain.
     return {
       status: "invalid",
-      message: parsed.error.issues[0]?.message ?? "Invalid attachment input",
+      code: attachmentValidationCode("invalid_input"),
     };
   }
   return { status: "ok", data: parsed.data };

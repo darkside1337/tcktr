@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { ensureProfile } from "@/lib/auth/ensure-profile";
 import { requireUser } from "@/lib/auth/server";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
+import { errorCodeOrFallback } from "@/lib/i18n/error-message";
+import { getActionTranslator } from "@/lib/i18n/server";
 import {
   ConflictError,
   ForbiddenError,
@@ -19,11 +21,14 @@ import {
   updateOrganization,
   type UpdatedOrganization,
 } from "./mutations";
+import { ORGANIZATIONS_MESSAGE_KEYS } from "./messages";
 import {
   createOrganizationInputSchema,
   fieldErrorsFromIssues,
   organizationIdSchema,
   organizationSlugSchema,
+  resolveFieldErrors,
+  resolveOrganizationCode,
   updateOrganizationInputSchema,
   SLUG_MAX_LENGTH,
   type OrganizationFieldErrors,
@@ -100,6 +105,7 @@ export async function createOrganizationAction(
   _prevState: CreateOrganizationActionState,
   formData: FormData,
 ): Promise<CreateOrganizationActionState> {
+  const t = await getActionTranslator();
   const values = readValues(formData);
   let created: { organizationId: string; slug: string };
 
@@ -109,12 +115,15 @@ export async function createOrganizationAction(
 
     const parsed = createOrganizationInputSchema.safeParse(values);
     if (!parsed.success) {
-      const fieldErrors = fieldErrorsFromIssues(parsed.error.issues);
+      const fieldErrors = resolveFieldErrors(
+        t,
+        fieldErrorsFromIssues(parsed.error.issues),
+      );
 
       return errorState(
         "validation",
         values,
-        "Check the highlighted fields and try again.",
+        resolveOrganizationCode(t, "summary"),
         fieldErrors,
       );
     }
@@ -125,7 +134,7 @@ export async function createOrganizationAction(
       return errorState(
         "unauthenticated",
         values,
-        "Your session has expired. Sign in again and try again.",
+        resolveOrganizationCode(t, "sessionExpired"),
       );
     }
 
@@ -133,7 +142,7 @@ export async function createOrganizationAction(
       return errorState(
         "profile-deleted",
         values,
-        "Account deletion is incomplete. Finish deleting your account before creating an organisation.",
+        resolveOrganizationCode(t, "profileDeleted"),
       );
     }
 
@@ -141,21 +150,28 @@ export async function createOrganizationAction(
       return errorState(
         "conflict",
         values,
-        "That address is not available. Choose another and try again.",
-        {
-          slug: "That organisation address is already in use. Choose another.",
-        },
+        resolveOrganizationCode(t, "createConflict"),
+        { slug: resolveOrganizationCode(t, "createConflictSlugField") },
       );
     }
 
     if (error instanceof ValidationError) {
-      return errorState("validation", values, error.message);
+      const code = errorCodeOrFallback(
+        error,
+        ORGANIZATIONS_MESSAGE_KEYS,
+        "invalidOrganization",
+      );
+      return errorState(
+        "validation",
+        values,
+        resolveOrganizationCode(t, code, error.params),
+      );
     }
 
     return errorState(
       "unknown",
       values,
-      "The organisation could not be created. Nothing was changed. Try again.",
+      resolveOrganizationCode(t, "createUnknown"),
     );
   }
 
@@ -187,30 +203,11 @@ function updateErrorState(
   return { status: "error", code, fieldErrors, notice, values };
 }
 
-function fieldErrorSummary(count: number): string {
-  return count === 1
-    ? "Check 1 field and try again."
-    : `Check ${count} fields and try again.`;
-}
-
-function conflictFieldError(slug: string): string {
-  const notice = "That address is already in use.";
-  const suggestedSlug = `${slug}-hq`;
-
-  if (
-    suggestedSlug.length <= SLUG_MAX_LENGTH &&
-    organizationSlugSchema.safeParse(suggestedSlug).success
-  ) {
-    return `${notice} Try ${suggestedSlug}.`;
-  }
-
-  return notice;
-}
-
 export async function updateOrganizationAction(
   _prevState: UpdateOrganizationActionState,
   formData: FormData,
 ): Promise<UpdateOrganizationActionState> {
+  const t = await getActionTranslator();
   const values = readUpdateValues(formData);
   let updated: UpdatedOrganization;
 
@@ -225,15 +222,15 @@ export async function updateOrganizationAction(
     if (!target.success || !parsed.success) {
       const fieldErrors: OrganizationFieldErrors = parsed.success
         ? {}
-        : fieldErrorsFromIssues(parsed.error.issues);
+        : resolveFieldErrors(t, fieldErrorsFromIssues(parsed.error.issues));
 
       const count = Object.keys(fieldErrors).length;
       return updateErrorState(
         "validation",
         values,
         count > 0
-          ? fieldErrorSummary(count)
-          : "That organisation could not be identified. Reload the page and try again.",
+          ? resolveOrganizationCode(t, "fieldCount", { count })
+          : resolveOrganizationCode(t, "organizationNotFound"),
         fieldErrors,
       );
     }
@@ -250,7 +247,7 @@ export async function updateOrganizationAction(
       return updateErrorState(
         "unauthenticated",
         values,
-        "Your session has expired. Sign in again and try again.",
+        resolveOrganizationCode(t, "sessionExpired"),
       );
     }
 
@@ -258,16 +255,27 @@ export async function updateOrganizationAction(
       return updateErrorState(
         "stale",
         values,
-        "This organisation changed while you were working. Reload to see the latest details.",
+        resolveOrganizationCode(t, "stale"),
       );
     }
 
     if (error instanceof ConflictError) {
+      const suggestedSlug = `${values.slug.trim()}-hq`;
+      const canSuggest =
+        suggestedSlug.length <= SLUG_MAX_LENGTH &&
+        organizationSlugSchema.safeParse(suggestedSlug).success;
+
       return updateErrorState(
         "conflict",
         values,
-        "That address is already in use. Choose another and try again.",
-        { slug: conflictFieldError(values.slug.trim()) },
+        resolveOrganizationCode(t, "updateConflict"),
+        {
+          slug: canSuggest
+            ? resolveOrganizationCode(t, "addressInUseSuggestion", {
+                slug: suggestedSlug,
+              })
+            : resolveOrganizationCode(t, "addressInUse"),
+        },
       );
     }
 
@@ -277,18 +285,27 @@ export async function updateOrganizationAction(
       return updateErrorState(
         error instanceof ForbiddenError ? "forbidden" : "not-found",
         values,
-        "You cannot change these settings.",
+        resolveOrganizationCode(t, "updateForbidden"),
       );
     }
 
     if (error instanceof ValidationError) {
-      return updateErrorState("validation", values, error.message);
+      const code = errorCodeOrFallback(
+        error,
+        ORGANIZATIONS_MESSAGE_KEYS,
+        "invalidOrganization",
+      );
+      return updateErrorState(
+        "validation",
+        values,
+        resolveOrganizationCode(t, code, error.params),
+      );
     }
 
     return updateErrorState(
       "unknown",
       values,
-      "The organisation could not be updated. Nothing was changed. Try again.",
+      resolveOrganizationCode(t, "updateUnknown"),
     );
   }
 

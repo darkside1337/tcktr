@@ -24,6 +24,7 @@ import {
   canChangeMemberStatus,
   type MemberStatusAction,
 } from "./domain";
+import { memberErrorCode } from "./messages";
 import {
   updateMemberRoleInputSchema,
   updateMemberStatusInputSchema,
@@ -50,14 +51,13 @@ type MembershipRow = {
 
 type ActorRow = { role: string; status: string };
 
-function parseOrThrow<T>(
-  schema: ZodType<T>,
-  value: unknown,
-  fallback: string,
-): T {
+function parseOrThrow<T>(schema: ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
-    throw new ValidationError(parsed.error.issues[0]?.message ?? fallback);
+    // Never relay Zod's English issue text: the action owns user copy.
+    throw new ValidationError({
+      code: memberErrorCode("invalid_member_change"),
+    });
   }
   return parsed.data;
 }
@@ -187,11 +187,7 @@ export async function updateMemberRole(
   if (!verifiedClaims) {
     throw new UnauthenticatedError();
   }
-  const parsed = parseOrThrow(
-    updateMemberRoleInputSchema,
-    input,
-    "Invalid member change",
-  );
+  const parsed = parseOrThrow(updateMemberRoleInputSchema, input);
 
   return withUserTransaction(verifiedClaims, async (tx) => {
     const userId = await currentUserId(tx);
@@ -212,9 +208,9 @@ export async function updateMemberRole(
       status: target.status as MembershipStatus,
     };
     if (!canChangeMemberRole(actor, targetFacts)) {
-      throw new ValidationError(
-        "Only active admins and agents can have their role changed.",
-      );
+      throw new ValidationError({
+        code: memberErrorCode("role_change_not_allowed"),
+      });
     }
 
     const displayName = targetDisplayName(target);
@@ -246,7 +242,7 @@ export async function updateMemberRole(
     );
     const row = updated[0];
     if (!row) {
-      throw new ConflictError("member_changed");
+      throw new ConflictError({ code: memberErrorCode("member_changed") });
     }
 
     return {
@@ -284,11 +280,7 @@ export async function updateMemberStatus(
   if (!verifiedClaims) {
     throw new UnauthenticatedError();
   }
-  const parsed = parseOrThrow(
-    updateMemberStatusInputSchema,
-    input,
-    "Invalid member change",
-  );
+  const parsed = parseOrThrow(updateMemberStatusInputSchema, input);
 
   return withUserTransaction(verifiedClaims, async (tx) => {
     const userId = await currentUserId(tx);
@@ -309,9 +301,9 @@ export async function updateMemberStatus(
       status: target.status as MembershipStatus,
     };
     if (!canChangeMemberStatus(actor, targetFacts, parsed.action)) {
-      throw new ValidationError(
-        "That status change is not allowed for this member.",
-      );
+      throw new ValidationError({
+        code: memberErrorCode("status_change_not_allowed"),
+      });
     }
 
     const displayName = targetDisplayName(target);
@@ -340,7 +332,7 @@ export async function updateMemberStatus(
     );
     const row = updated[0];
     if (!row) {
-      throw new ConflictError("member_changed");
+      throw new ConflictError({ code: memberErrorCode("member_changed") });
     }
 
     return {

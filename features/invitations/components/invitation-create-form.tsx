@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useTranslations } from "next-intl";
 import { SettingsSection } from "@/components/shared/settings-section";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import {
 import {
   createInvitationInputSchema,
   fieldErrorsFromIssues,
+  resolveFieldErrors,
   type InvitationFieldErrors,
   type InvitationRole,
 } from "@/features/invitations/schemas";
@@ -47,6 +49,7 @@ export function InvitationCreateForm({
 }: {
   organizationId: string;
 }) {
+  const t = useTranslations();
   const { showIssuedLink } = useInvitationsPanel();
   const [state, formAction, pending] = useActionState(
     async (prev: CreateInvitationActionState, formData: FormData) => {
@@ -98,10 +101,10 @@ export function InvitationCreateForm({
     const parsed = createInvitationInputSchema.safeParse({ email, role });
     if (!parsed.success) {
       event.preventDefault();
-      const errors = fieldErrorsFromIssues(parsed.error.issues);
-      setClientErrors(errors);
-      if (Object.keys(errors).length === 0) {
-        setClientNotice("Check the invitation details and try again.");
+      const codes = fieldErrorsFromIssues(parsed.error.issues);
+      setClientErrors(resolveFieldErrors(t, codes));
+      if (Object.keys(codes).length === 0) {
+        setClientNotice(t("Invitations.Validation.checkDetails"));
       }
       return;
     }

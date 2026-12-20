@@ -127,22 +127,22 @@ async function validateAvatar(file: File): Promise<{
   contentType: AvatarMimeType;
 }> {
   if (file.size > AVATAR_MAX_BYTES) {
-    throw new ValidationError("Avatar must be 2 MB or smaller.");
+    throw new ValidationError({ code: "avatar_too_large" });
   }
   if (file.size <= 0) {
-    throw new ValidationError("Choose a PNG, JPEG or WebP image.");
+    throw new ValidationError({ code: "avatar_invalid_type" });
   }
   const normalizedType = (file.type.split(";")[0] ?? "").trim().toLowerCase();
   if (!(AVATAR_MIME_TYPES as readonly string[]).includes(normalizedType)) {
-    throw new ValidationError("Choose a PNG, JPEG or WebP image.");
+    throw new ValidationError({ code: "avatar_invalid_type" });
   }
   const contentType = normalizedType as AvatarMimeType;
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes.length > AVATAR_MAX_BYTES) {
-    throw new ValidationError("Avatar must be 2 MB or smaller.");
+    throw new ValidationError({ code: "avatar_too_large" });
   }
   if (bytes.length === 0 || !matchesMagicBytes(contentType, bytes)) {
-    throw new ValidationError("This file's contents do not match its type.");
+    throw new ValidationError({ code: "avatar_signature_mismatch" });
   }
   return { bytes, contentType };
 }
@@ -162,7 +162,12 @@ export async function updateOwnProfile(
   const claims = await requireClaims(verifiedClaims);
   const parsed = updateProfileInputSchema.safeParse(input);
   if (!parsed.success) {
-    throw new ValidationError("displayName");
+    const required = parsed.error.issues.some(
+      (issue) => issue.code === "too_small",
+    );
+    throw new ValidationError({
+      code: required ? "display_name_required" : "display_name_invalid",
+    });
   }
 
   return withUserTransaction(claims, async (tx) => {
@@ -275,10 +280,15 @@ export async function deleteOwnAccount(
   const claims = await requireClaims(verifiedClaims);
   const parsed = deleteAccountInputSchema.safeParse(input);
   if (!parsed.success) {
-    throw new ValidationError("confirmation");
+    const required = parsed.error.issues.some(
+      (issue) => issue.code === "too_small",
+    );
+    throw new ValidationError({
+      code: required ? "confirmation_required" : "confirmation_too_long",
+    });
   }
   if (!matchesDeletionConfirmation(parsed.data.confirmation, verifiedEmail)) {
-    throw new ValidationError("confirmation");
+    throw new ValidationError({ code: "confirmation_mismatch" });
   }
 
   let row:

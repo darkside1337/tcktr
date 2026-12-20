@@ -150,7 +150,9 @@ describe("createInvitationAction", () => {
   });
 
   it("maps a duplicate address to the email field and preserves the values", async () => {
-    mocks.createInvitation.mockRejectedValue(new ConflictError("email"));
+    mocks.createInvitation.mockRejectedValue(
+      new ConflictError({ code: "email_pending" }),
+    );
 
     const state = await createInvitationAction(idle, createForm());
 
@@ -163,7 +165,9 @@ describe("createInvitationAction", () => {
         role: "customer",
       },
     });
-    expect(state.status === "error" && state.fieldErrors.email).toBeTruthy();
+    expect(state.status === "error" && state.fieldErrors.email).toBe(
+      "That address already has a pending invitation. Resend it instead.",
+    );
     expect(state.status === "error" && state.fieldErrors.role).toBeUndefined();
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
@@ -209,8 +213,15 @@ describe("createInvitationAction", () => {
         role: "owner",
       },
     });
-    expect(state.status === "error" && state.fieldErrors.email).toBeTruthy();
-    expect(state.status === "error" && state.fieldErrors.role).toBeTruthy();
+    expect(state.status === "error" && state.fieldErrors.email).toBe(
+      "Enter an email address in the form name@example.com.",
+    );
+    expect(state.status === "error" && state.fieldErrors.role).toBe(
+      "Choose admin, agent or customer.",
+    );
+    expect(state.status === "error" && state.notice).toBe(
+      "Check the highlighted fields and try again.",
+    );
     expect(mocks.requireUser).not.toHaveBeenCalled();
     expect(mocks.createInvitation).not.toHaveBeenCalled();
   });
@@ -296,11 +307,11 @@ describe("regenerateInvitationAction", () => {
 
   it.each([
     [new NotFoundError(), "not-found"],
-    [new ConflictError("invitation"), "conflict"],
-    [new ConflictError("email"), "conflict"],
+    [new ConflictError({ code: "invitation_conflict" }), "conflict"],
+    [new ConflictError({ code: "email_pending" }), "conflict"],
     [new ForbiddenError(), "forbidden"],
     [new UnauthenticatedError(), "unauthenticated"],
-    [new ValidationError("Invalid invitation"), "validation"],
+    [new ValidationError({ code: "invalidInvitation" }), "validation"],
     [new RateLimitError("Too many requests", 120), "rate-limit"],
     [new Error("boom"), "unknown"],
   ] as const)(
@@ -431,13 +442,49 @@ describe("acceptInvitationAction", () => {
   });
 
   it.each([
-    [new ConflictError("invitation_expired"), "expired"],
-    [new ConflictError("invitation_revoked"), "revoked"],
-    [new ConflictError("invitation_already_accepted"), "already-accepted"],
-    [new ConflictError("membership_role_conflict"), "role-conflict"],
-    [new ConflictError("membership_has_assigned_tickets"), "assigned-tickets"],
+    [
+      new ConflictError({ code: "invitation_expired" }),
+      "expired",
+      "Invitations last seven days. Ask an administrator to resend it.",
+    ],
+    [
+      new ConflictError({ code: "invitation_revoked" }),
+      "revoked",
+      "The link no longer works. Ask an administrator for a new invitation.",
+    ],
+    [
+      new ConflictError({ code: "invitation_already_accepted" }),
+      "already-accepted",
+      "Each invitation can be used once. Sign in to open your organisation.",
+    ],
+    [
+      new ConflictError({ code: "membership_role_conflict" }),
+      "role-conflict",
+      "Your role cannot be changed by accepting an invitation. Ask an owner or admin to update your membership.",
+    ],
+    [
+      new ConflictError({ code: "membership_has_assigned_tickets" }),
+      "assigned-tickets",
+      "This membership still has assigned tickets. Ask an admin to unassign them before accepting this invitation.",
+    ],
+  ] as const)(
+    "maps the typed conflict %s to the %s state with its exact catalog body",
+    async (error, code, notice) => {
+      mocks.acceptInvitation.mockRejectedValue(error);
+
+      const state = await acceptInvitationAction(idle, acceptForm());
+
+      expect(state).toMatchObject({ status: "error", code, token: TOKEN });
+      expect(state.status === "error" && state.notice).toBe(notice);
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+      expect(mocks.redirect).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
     [new ForbiddenError(), "forbidden"],
     [new NotFoundError(), "not-found"],
+    [new ConflictError({ code: "invitation_conflict" }), "unknown"],
     [new Error("boom"), "unknown"],
   ] as const)(
     "maps %s to the %s state and preserves the token",
@@ -461,6 +508,9 @@ describe("acceptInvitationAction", () => {
       code: "validation",
       token: "not-a-token",
     });
+    expect(state.status === "error" && state.notice).toBe(
+      "This invitation link is not valid. Check the link and try again.",
+    );
     expect(mocks.requireUser).not.toHaveBeenCalled();
     expect(mocks.ensureProfile).not.toHaveBeenCalled();
     expect(mocks.acceptInvitation).not.toHaveBeenCalled();
@@ -551,8 +601,8 @@ describe("revokeInvitationAction", () => {
     [new UnauthenticatedError(), "unauthenticated"],
     [new ForbiddenError(), "forbidden"],
     [new NotFoundError(), "not-found"],
-    [new ConflictError("invitation"), "conflict"],
-    [new ValidationError("Invalid invitation"), "validation"],
+    [new ConflictError({ code: "invitation_conflict" }), "conflict"],
+    [new ValidationError({ code: "invalidInvitation" }), "validation"],
     [new Error("boom"), "unknown"],
   ] as const)(
     "maps %s to the %s state and preserves the values",

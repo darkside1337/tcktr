@@ -334,7 +334,7 @@ describe("createOrganization", () => {
         name: "Second",
         slug: slugs.duplicate,
       }),
-    ).rejects.toMatchObject({ name: "ConflictError", message: "slug" });
+    ).rejects.toMatchObject({ name: "ConflictError", code: "slug" });
 
     expect(await countsFor(slugs.duplicate)).toEqual({
       organizations: 1,

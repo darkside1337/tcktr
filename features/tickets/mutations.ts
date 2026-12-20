@@ -40,6 +40,7 @@ import {
   type TicketUpdateInput,
 } from "./schemas";
 import { canTransitionStatus } from "./domain/transitions";
+import type { TicketsErrorCode } from "./messages";
 import {
   attachmentRejectionFromFailure,
   bindAttachmentsInTransaction,
@@ -99,14 +100,36 @@ function postgresFailure(error: unknown): PostgresFailure {
   return {};
 }
 
+// Schema issues become stable feature codes. The fallback is the feature's
+// catalog-backed fallback, so no Zod English can reach user copy.
+function validationCodeForIssue(
+  issue: { path: PropertyKey[]; code: string } | undefined,
+): TicketsErrorCode | undefined {
+  if (!issue) {
+    return undefined;
+  }
+  const field = issue.path[0];
+  if (field === "subject") {
+    return issue.code === "too_big" ? "subject_too_long" : "subject_required";
+  }
+  if (field === "description") {
+    return issue.code === "too_big"
+      ? "description_too_long"
+      : "description_required";
+  }
+  return undefined;
+}
+
 function parseOrThrow<T>(
   schema: ZodType<T>,
   value: unknown,
-  fallback: string,
+  fallback: TicketsErrorCode,
 ): T {
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
-    throw new ValidationError(parsed.error.issues[0]?.message ?? fallback);
+    throw new ValidationError({
+      code: validationCodeForIssue(parsed.error.issues[0]) ?? fallback,
+    });
   }
   return parsed.data;
 }
@@ -384,7 +407,7 @@ export async function createTicket(
   const parsed = parseOrThrow(
     createTicketInputSchema,
     input,
-    "Invalid request",
+    "invalid_ticket_id",
   );
 
   try {
@@ -546,7 +569,7 @@ export async function assignTicketInTransaction(
   }
 
   if (ticket.version !== input.version) {
-    throw new ConflictError("Ticket version conflict");
+    throw new ConflictError({ code: "assign_version_conflict" });
   }
 
   // Read the target once, after the version check so a stale submission still
@@ -579,7 +602,7 @@ export async function assignTicketInTransaction(
         status: targetMember.status as MembershipStatus,
       })
     ) {
-      throw new IneligibleAssigneeError();
+      throw new IneligibleAssigneeError({ code: "ineligible_assignee" });
     }
     targetAssignee = {
       userId: targetUserId,
@@ -599,7 +622,7 @@ export async function assignTicketInTransaction(
   );
   const newVersion = updated[0]?.version;
   if (newVersion === undefined) {
-    throw new ConflictError("Ticket version conflict");
+    throw new ConflictError({ code: "assign_version_conflict" });
   }
 
   const eventId = await insertTicketAuditEvent(tx, {
@@ -645,11 +668,11 @@ export async function assignTicket(
     throw new NotFoundError();
   }
 
-  const parsedTicketId = parseOrThrow(z.uuid(), ticketId, "Invalid ticket id");
+  const parsedTicketId = parseOrThrow(z.uuid(), ticketId, "invalid_ticket_id");
   const parsedInput = parseOrThrow(
     assignmentInputSchema,
     input,
-    "Invalid assignment",
+    "invalid_ticket_id",
   );
 
   return withUserTransaction(verifiedClaims, (tx) =>
@@ -718,14 +741,14 @@ export async function updateTicketInTransaction(
   }
 
   if (ticket.version !== input.version) {
-    throw new VersionConflictError();
+    throw new VersionConflictError({ code: "version_conflict" });
   }
 
   if (input.field === "status") {
     const currentStatus = ticket.status as TicketStatus;
     const targetStatus = input.status;
     if (!canTransitionStatus(currentStatus, targetStatus, "staff")) {
-      throw new InvalidTicketChangeError();
+      throw new InvalidTicketChangeError({ code: "invalid_ticket_change" });
     }
 
     const updated = await tx.execute<{ version: number }>(
@@ -751,7 +774,7 @@ export async function updateTicketInTransaction(
     );
     const newVersion = updated[0]?.version;
     if (newVersion === undefined) {
-      throw new VersionConflictError();
+      throw new VersionConflictError({ code: "version_conflict" });
     }
 
     const statusEventId = await insertTicketAuditEvent(tx, {
@@ -782,7 +805,7 @@ export async function updateTicketInTransaction(
   }
 
   if (ticket.status === "closed") {
-    throw new InvalidTicketChangeError();
+    throw new InvalidTicketChangeError({ code: "invalid_ticket_change" });
   }
 
   const targetPriority = input.priority;
@@ -807,7 +830,7 @@ export async function updateTicketInTransaction(
   );
   const newVersion = updated[0]?.version;
   if (newVersion === undefined) {
-    throw new VersionConflictError();
+    throw new VersionConflictError({ code: "version_conflict" });
   }
 
   await insertTicketAuditEvent(tx, {
@@ -844,11 +867,11 @@ export async function updateTicket(
     throw new NotFoundError();
   }
 
-  const parsedTicketId = parseOrThrow(z.uuid(), ticketId, "Invalid ticket id");
+  const parsedTicketId = parseOrThrow(z.uuid(), ticketId, "invalid_ticket_id");
   const parsedInput = parseOrThrow(
     ticketUpdateInputSchema,
     input,
-    "Invalid ticket update",
+    "invalid_ticket_id",
   );
 
   return withUserTransaction(verifiedClaims, (tx) =>

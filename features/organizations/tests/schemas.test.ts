@@ -2,13 +2,22 @@ import { describe, expect, it } from "vitest";
 import {
   createOrganizationInputSchema,
   deriveSlug,
+  fieldErrorsFromIssues,
+  NAME_MAX_LENGTH,
   organizationIdSchema,
   organizationNameSchema,
   organizationSlugSchema,
+  resolveFieldErrors,
+  resolveOrganizationCode,
   RESERVED_SLUGS,
   SLUG_MAX_LENGTH,
   updateOrganizationInputSchema,
 } from "@/features/organizations/schemas";
+import {
+  ORGANIZATIONS_MESSAGE_KEYS,
+  type OrganizationsErrorCode,
+} from "@/features/organizations/messages";
+import { createTestTranslator } from "@/tests/support/i18n";
 
 describe("deriveSlug", () => {
   it("lowercases and hyphenates words", () => {
@@ -201,6 +210,102 @@ describe("organizationIdSchema", () => {
       expect(organizationIdSchema.safeParse(organizationId).success).toBe(
         false,
       );
+    }
+  });
+});
+
+describe("stable validation codes", () => {
+  it("puts a code, never English, in each schema issue", () => {
+    expect(
+      organizationNameSchema.safeParse("   ").error?.issues[0]?.message,
+    ).toBe("nameRequired");
+    expect(
+      organizationNameSchema.safeParse("a".repeat(NAME_MAX_LENGTH + 1)).error
+        ?.issues[0]?.message,
+    ).toBe("nameTooLong");
+    expect(organizationSlugSchema.safeParse("").error?.issues[0]?.message).toBe(
+      "slugRequired",
+    );
+    expect(
+      organizationSlugSchema.safeParse("a".repeat(SLUG_MAX_LENGTH + 1)).error
+        ?.issues[0]?.message,
+    ).toBe("slugTooLong");
+    expect(
+      organizationSlugSchema.safeParse("Not A Slug").error?.issues[0]?.message,
+    ).toBe("slugInvalid");
+    expect(
+      organizationSlugSchema.safeParse("login").error?.issues[0]?.message,
+    ).toBe("slugReserved");
+    expect(
+      organizationIdSchema.safeParse("nope").error?.issues[0]?.message,
+    ).toBe("organizationIdInvalid");
+  });
+});
+
+describe("fieldErrorsFromIssues", () => {
+  it("returns stable codes per known field", () => {
+    const parsed = createOrganizationInputSchema.safeParse({
+      name: "",
+      slug: "login",
+    });
+
+    expect(parsed.success).toBe(false);
+    expect(
+      fieldErrorsFromIssues(parsed.success ? [] : parsed.error.issues),
+    ).toEqual({ name: "nameRequired", slug: "slugReserved" });
+  });
+
+  it("ignores English text, default Zod messages and other paths", () => {
+    expect(
+      fieldErrorsFromIssues([
+        { path: ["name"], message: "Enter an organisation name." },
+        { path: ["slug"], message: "Invalid input: expected string" },
+        { path: ["expectedSlug"], message: "slugRequired" },
+      ]),
+    ).toEqual({});
+  });
+
+  it("keeps the first code per field", () => {
+    expect(
+      fieldErrorsFromIssues([
+        { path: ["slug"], message: "slugRequired" },
+        { path: ["slug"], message: "slugReserved" },
+      ]),
+    ).toEqual({ slug: "slugRequired" });
+  });
+});
+
+describe("client resolvers", () => {
+  const t = createTestTranslator("en-GB");
+
+  it("renders field codes with their schema params", () => {
+    expect(
+      resolveFieldErrors(t, { name: "nameTooLong", slug: "slugTooLong" }),
+    ).toEqual({
+      name: `Use ${NAME_MAX_LENGTH} characters or fewer.`,
+      slug: `Use ${SLUG_MAX_LENGTH} characters or fewer.`,
+    });
+  });
+
+  it("renders the fields-before-save summary with exact plurals", () => {
+    expect(t("Organizations.Validation.fieldsBeforeSave", { count: 1 })).toBe(
+      "Check 1 field before you save.",
+    );
+    expect(t("Organizations.Validation.fieldsBeforeSave", { count: 2 })).toBe(
+      "Check 2 fields before you save.",
+    );
+  });
+
+  it("resolves every map entry to non-empty English", () => {
+    const codes = Object.keys(
+      ORGANIZATIONS_MESSAGE_KEYS,
+    ) as OrganizationsErrorCode[];
+
+    for (const code of codes) {
+      expect(
+        resolveOrganizationCode(t, code, { slug: "acme-hq", count: 2 }),
+        code,
+      ).not.toBe("");
     }
   });
 });

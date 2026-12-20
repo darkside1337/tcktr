@@ -17,6 +17,7 @@ import {
   createOrganizationInputSchema,
   organizationIdSchema,
   updateOrganizationInputSchema,
+  validationErrorCode,
   type CreateOrganizationInput,
   type UpdateOrganizationInput,
 } from "./schemas";
@@ -62,16 +63,16 @@ export async function updateOrganization(
 
   const target = organizationIdSchema.safeParse(organizationId);
   if (!target.success) {
-    throw new ValidationError(
-      target.error.issues[0]?.message ?? "Invalid organisation",
-    );
+    throw new ValidationError({
+      code: validationErrorCode(target.error.issues),
+    });
   }
 
   const parsed = updateOrganizationInputSchema.safeParse(input);
   if (!parsed.success) {
-    throw new ValidationError(
-      parsed.error.issues[0]?.message ?? "Invalid organisation",
-    );
+    throw new ValidationError({
+      code: validationErrorCode(parsed.error.issues),
+    });
   }
 
   try {
@@ -132,7 +133,7 @@ export async function updateOrganization(
     // Another organisation's current slug (organizations_slug_key) or a
     // historical slug rejected by the trigger are both the slug field.
     if (postgresErrorCode(error) === "23505") {
-      throw new ConflictError("slug");
+      throw new ConflictError({ code: "slug" });
     }
 
     throw error;
@@ -149,9 +150,9 @@ export async function createOrganization(
 
   const parsed = createOrganizationInputSchema.safeParse(input);
   if (!parsed.success) {
-    throw new ValidationError(
-      parsed.error.issues[0]?.message ?? "Invalid organisation",
-    );
+    throw new ValidationError({
+      code: validationErrorCode(parsed.error.issues),
+    });
   }
 
   try {
@@ -169,7 +170,7 @@ export async function createOrganization(
     // A unique violation is either the current slug on organisations or a
     // historical slug on organization_slugs; both are the slug field's conflict.
     if (code === "23505") {
-      throw new ConflictError("slug");
+      throw new ConflictError({ code: "slug" });
     }
 
     // The definer raises 28000 when the bound claim is not a usable identity.

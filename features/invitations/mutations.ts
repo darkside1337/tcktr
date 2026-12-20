@@ -18,8 +18,8 @@ import {
   consumeRateLimit,
   INVITATION_CREATE_RATE_LIMIT,
 } from "@/lib/rate-limit";
-import { ACCEPTANCE_OUTCOMES } from "./domain/invitation";
 import { generateInvitationToken, hashInvitationToken } from "./domain/token";
+import { ACCEPTANCE_CONFLICT_CODES } from "./messages";
 import { isActiveAdministrator } from "./queries";
 import {
   acceptInvitationInputSchema,
@@ -27,6 +27,7 @@ import {
   organizationIdSchema,
   regenerateInvitationInputSchema,
   revokeInvitationInputSchema,
+  validationErrorCode,
   type AcceptInvitationInput,
   type CreateInvitationInput,
   type InvitationRole,
@@ -108,14 +109,12 @@ async function requireAdministrator(
   }
 }
 
-function parseOrThrow<T>(
-  schema: ZodType<T>,
-  value: unknown,
-  fallback: string,
-): T {
+function parseOrThrow<T>(schema: ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
-    throw new ValidationError(parsed.error.issues[0]?.message ?? fallback);
+    throw new ValidationError({
+      code: validationErrorCode(parsed.error.issues),
+    });
   }
   return parsed.data;
 }
@@ -201,7 +200,7 @@ function mapWriteFailure(error: unknown): never {
   // The partial one-pending-per-email index is the backstop for a concurrent
   // create or regenerate; both are the email field's conflict.
   if (failure.code === "23505") {
-    throw new ConflictError("email");
+    throw new ConflictError({ code: "email_pending" });
   }
   if (failure.code === "23503") {
     throw new NotFoundError();
@@ -219,16 +218,8 @@ export async function createInvitation(
     throw new UnauthenticatedError();
   }
 
-  const target = parseOrThrow(
-    organizationIdSchema,
-    organizationId,
-    "Invalid organisation",
-  );
-  const parsed = parseOrThrow(
-    createInvitationInputSchema,
-    input,
-    "Invalid invitation",
-  );
+  const target = parseOrThrow(organizationIdSchema, organizationId);
+  const parsed = parseOrThrow(createInvitationInputSchema, input);
 
   const token = generateInvitationToken();
   const tokenHash = hashInvitationToken(token);
@@ -256,7 +247,7 @@ export async function createInvitation(
         "objects",
       );
       if (pending[0]) {
-        throw new ConflictError("email");
+        throw new ConflictError({ code: "email_pending" });
       }
 
       await consumeRateLimit(tx, INVITATION_CREATE_RATE_LIMIT);
@@ -299,11 +290,10 @@ export async function regenerateInvitation(
     throw new UnauthenticatedError();
   }
 
-  const target = parseOrThrow(
-    regenerateInvitationInputSchema,
-    { organizationId, invitationId },
-    "Invalid invitation",
-  );
+  const target = parseOrThrow(regenerateInvitationInputSchema, {
+    organizationId,
+    invitationId,
+  });
 
   const token = generateInvitationToken();
   const tokenHash = hashInvitationToken(token);
@@ -332,7 +322,7 @@ export async function regenerateInvitation(
         throw new NotFoundError();
       }
       if (previous.accepted_at !== null || previous.revoked_at !== null) {
-        throw new ConflictError("invitation");
+        throw new ConflictError({ code: "invitation_conflict" });
       }
 
       await consumeRateLimit(tx, INVITATION_CREATE_RATE_LIMIT);
@@ -386,11 +376,10 @@ export async function revokeInvitation(
     throw new UnauthenticatedError();
   }
 
-  const target = parseOrThrow(
-    revokeInvitationInputSchema,
-    { organizationId, invitationId },
-    "Invalid invitation",
-  );
+  const target = parseOrThrow(revokeInvitationInputSchema, {
+    organizationId,
+    invitationId,
+  });
 
   return withUserTransaction(verifiedClaims, async (tx) => {
     const userId = await currentUserId(tx);
@@ -415,7 +404,7 @@ export async function revokeInvitation(
       throw new NotFoundError();
     }
     if (previous.accepted_at !== null || previous.revoked_at !== null) {
-      throw new ConflictError("invitation");
+      throw new ConflictError({ code: "invitation_conflict" });
     }
 
     const updated = await tx.execute<{ id: string }>(
@@ -429,7 +418,7 @@ export async function revokeInvitation(
       "objects",
     );
     if (!updated[0]) {
-      throw new ConflictError("invitation");
+      throw new ConflictError({ code: "invitation_conflict" });
     }
 
     await recordInvitationAudit(tx, {
@@ -457,16 +446,14 @@ type AcceptRow = {
   reactivated: boolean;
 };
 
+// Postgres raises the acceptance conflict as a 23514 message; this is the one
+// internal classification point that turns the driver text into a typed code.
 function mapAcceptanceConflict(message: string): never {
-  const conflict = Object.values(ACCEPTANCE_OUTCOMES)
-    .map((outcome) => outcome.conflict)
-    .find((name) => message.includes(name));
+  const conflict = ACCEPTANCE_CONFLICT_CODES.find((code) =>
+    message.includes(code),
+  );
 
-  if (conflict) {
-    throw new ConflictError(conflict);
-  }
-
-  throw new ConflictError("invitation");
+  throw new ConflictError({ code: conflict ?? "invitation_conflict" });
 }
 
 export async function acceptInvitation(
@@ -477,11 +464,7 @@ export async function acceptInvitation(
     throw new UnauthenticatedError();
   }
 
-  const parsed = parseOrThrow(
-    acceptInvitationInputSchema,
-    { token },
-    "Invalid invitation link",
-  );
+  const parsed = parseOrThrow(acceptInvitationInputSchema, { token });
 
   const tokenHash = hashInvitationToken(parsed.token);
 

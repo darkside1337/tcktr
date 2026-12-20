@@ -161,6 +161,33 @@ describe("replyAction success", () => {
     });
   });
 
+  it("passes a retried replay through as the same success shape", async () => {
+    const first = await replyAction(idle, form());
+    const retry = await replyAction(idle, form());
+
+    expect(retry).toEqual(first);
+    expect(retry).toEqual({
+      status: "sent",
+      messageId: MESSAGE_ID,
+      visibility: "public",
+      reopened: false,
+    });
+    expect(mocks.createReply).toHaveBeenNthCalledWith(
+      1,
+      { sub: user.id, claims: { sub: user.id } },
+      ORGANIZATION_ID,
+      TICKET_ID,
+      expect.objectContaining({ idempotencyKey: IDEMPOTENCY_KEY }),
+    );
+    expect(mocks.createReply).toHaveBeenNthCalledWith(
+      2,
+      { sub: user.id, claims: { sub: user.id } },
+      ORGANIZATION_ID,
+      TICKET_ID,
+      expect.objectContaining({ idempotencyKey: IDEMPOTENCY_KEY }),
+    );
+  });
+
   it("returns an internal note's visibility", async () => {
     mocks.createReply.mockResolvedValue({
       message: sentMessage("internal"),
@@ -245,7 +272,7 @@ describe("replyAction attachmentIds", () => {
   it.each([
     new AttachmentRejectedError("too-many"),
     new AttachmentRejectedError("total-size"),
-    new ValidationError("bad attachment"),
+    new ValidationError({ code: "invalid_reply" }),
   ])(
     "maps a send-time attachment rejection to the validation notice (%s)",
     async (error) => {
@@ -298,7 +325,9 @@ describe("replyAction attachmentIds", () => {
 
 describe("replyAction closed notices", () => {
   it("uses the customer notice when a customer's reply hits a closed ticket", async () => {
-    mocks.createReply.mockRejectedValue(new ConflictError("Ticket is closed"));
+    mocks.createReply.mockRejectedValue(
+      new ConflictError({ code: "ticket_closed" }),
+    );
 
     const state = await replyAction(idle, form({ body: "  My raw reply  " }));
 
@@ -319,7 +348,9 @@ describe("replyAction closed notices", () => {
     mocks.resolveOrganizationForClaims.mockResolvedValue(
       resolvedOrganization("owner"),
     );
-    mocks.createReply.mockRejectedValue(new ConflictError("Ticket is closed"));
+    mocks.createReply.mockRejectedValue(
+      new ConflictError({ code: "ticket_closed" }),
+    );
 
     const state = await replyAction(idle, form());
 
@@ -385,7 +416,9 @@ describe("replyAction version conflicts", () => {
   });
 
   it("leaves body undefined on non-conflict errors", async () => {
-    mocks.createReply.mockRejectedValue(new ConflictError("Ticket is closed"));
+    mocks.createReply.mockRejectedValue(
+      new ConflictError({ code: "ticket_closed" }),
+    );
 
     const state = await replyAction(idle, form({ body: "  Keep me  " }));
 
@@ -407,7 +440,7 @@ describe("replyAction version conflicts", () => {
 describe("replyAction error mappings", () => {
   it("formats the rate limit with the complete minute output and a full stop", async () => {
     mocks.createReply.mockRejectedValue(
-      new RateLimitError("Too many requests", 150),
+      new RateLimitError({ code: "rate_limit" }, 150),
     );
 
     const state = await replyAction(idle, form({ body: "  Keep this  " }));

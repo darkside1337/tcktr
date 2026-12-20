@@ -138,7 +138,7 @@ describe("updateProfileAction", () => {
 
   it("maps validation, not-found, forbidden and unknown mutation failures preserving values", async () => {
     const cases = [
-      [new ValidationError("displayName"), "validation"],
+      [new ValidationError({ code: "display_name_invalid" }), "validation"],
       [new NotFoundError(), "unknown"],
       [new ForbiddenError(), "unknown"],
       [new Error("boom"), "unknown"],
@@ -155,7 +155,7 @@ describe("updateProfileAction", () => {
         values: { displayName: "Tom" },
       });
       if (code === "validation" && state.status === "error") {
-        expect(state.fieldErrors.displayName).toBeTruthy();
+        expect(state.fieldErrors.displayName).toBe("Enter a display name");
       }
     }
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
@@ -211,7 +211,7 @@ describe("avatar actions", () => {
     formData.set("avatar", file);
 
     mocks.uploadOwnAvatar.mockRejectedValueOnce(
-      new ValidationError("Avatar must be 2 MB or smaller."),
+      new ValidationError({ code: "avatar_too_large" }),
     );
     expect(await uploadAvatarAction(idle, formData)).toMatchObject({
       status: "error",
@@ -293,9 +293,9 @@ describe("deleteAccountAction", () => {
     expect(mocks.deleteOwnAccount).not.toHaveBeenCalled();
   });
 
-  it("maps an exact-mismatch ValidationError(confirmation) to the confirmation field", async () => {
+  it("maps an exact-mismatch coded ValidationError to the confirmation field and notice", async () => {
     mocks.deleteOwnAccount.mockRejectedValueOnce(
-      new ValidationError("confirmation"),
+      new ValidationError({ code: "confirmation_mismatch" }),
     );
     const state = await deleteAccountAction(
       idle,
@@ -304,10 +304,13 @@ describe("deleteAccountAction", () => {
     expect(state).toMatchObject({
       status: "error",
       code: "validation",
+      fieldErrors: {
+        confirmation:
+          "The address must match exactly. Delete account stays held until it does.",
+      },
+      notice:
+        "The address must match exactly. Delete account stays held until it does.",
     });
-    expect(
-      state.status === "error" && state.fieldErrors.confirmation,
-    ).toBeTruthy();
     expect(mocks.signOutCurrentSession).not.toHaveBeenCalled();
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
@@ -325,6 +328,8 @@ describe("deleteAccountAction", () => {
       status: "error",
       code: "owner-blocked",
       organizationNames: ["Alpha Support", "Zulu Tickets"],
+      notice:
+        "Ownership cannot be transferred in this version, so this account cannot be deleted.",
     });
     expect(mocks.deleteOwnAccount).toHaveBeenCalledWith(
       { sub: user.id, claims: { sub: user.id } },
@@ -409,6 +414,8 @@ describe("deleteAccountAction", () => {
     expect(state).toMatchObject({
       status: "error",
       code: "deletion-incomplete",
+      notice:
+        "Your profile and memberships were deleted, but your sign-in still exists. Try again to finish deleting the account.",
     });
     expect(state.status === "error" && state.notice).toMatch(/sign-in/i);
     expect(state.status === "error" && state.notice).not.toContain(

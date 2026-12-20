@@ -19,6 +19,7 @@ import { nextCustomerReplyStatus } from "@/features/tickets/domain/transitions";
 import type { TicketStatus } from "@/features/tickets/schemas";
 import type { ThreadMessage } from "./queries";
 import { replyInputSchema, type ReplyInput } from "./schemas";
+import { replyValidationCode } from "./messages";
 import {
   attachmentRejectionFromFailure,
   bindAttachmentsInTransaction,
@@ -222,7 +223,7 @@ export async function insertReply(
   }
 
   if (ticket.status === "closed") {
-    throw new ConflictError("Ticket is closed");
+    throw new ConflictError({ code: "ticket_closed" });
   }
 
   // The submitted version is checked under the FOR UPDATE lock before the
@@ -354,9 +355,9 @@ export async function createReply(
 
   const parsed = replyInputSchema.safeParse(input);
   if (!parsed.success) {
-    throw new ValidationError(
-      parsed.error.issues[0]?.message ?? "Invalid reply",
-    );
+    throw new ValidationError({
+      code: replyValidationCode(parsed.error.issues),
+    });
   }
 
   try {

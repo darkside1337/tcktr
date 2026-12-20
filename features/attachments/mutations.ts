@@ -112,7 +112,7 @@ function requireClaims(verifiedClaims: VerifiedClaims | null): VerifiedClaims {
 function parseOrganizationId(organizationId: string): string {
   const parsed = organizationIdSchema.safeParse(organizationId);
   if (!parsed.success) {
-    throw new ValidationError("Invalid organisation");
+    throw new ValidationError({ code: "invalid_organization" });
   }
   return parsed.data;
 }
@@ -120,7 +120,7 @@ function parseOrganizationId(organizationId: string): string {
 function parseAttachmentId(attachmentId: string): string {
   const parsed = z.uuid().safeParse(attachmentId);
   if (!parsed.success) {
-    throw new ValidationError("Invalid attachment id");
+    throw new ValidationError({ code: "invalid_attachment_id" });
   }
   return parsed.data;
 }
@@ -257,7 +257,7 @@ export async function createAttachmentUpload(
 
   const parsedIntent = parseAttachmentIntent(input);
   if (parsedIntent.status === "invalid") {
-    throw new ValidationError(parsedIntent.message);
+    throw new ValidationError({ code: parsedIntent.code });
   }
   if (parsedIntent.status === "rejected") {
     throw new AttachmentRejectedError(parsedIntent.reason);
@@ -299,9 +299,7 @@ export async function createAttachmentUpload(
             row.uploaded_by !== userId ||
             row.organization_id !== orgId
           ) {
-            throw new ValidationError(
-              "Attachment is not available for this draft",
-            );
+            throw new ValidationError({ code: "not_available" });
           }
           if (row.status === "pending") {
             // A pending row past its TTL is stale even when the bounded reaper
@@ -317,9 +315,7 @@ export async function createAttachmentUpload(
             dropped.push(id);
             continue;
           }
-          throw new ValidationError(
-            "Attachment is not available for this draft",
-          );
+          throw new ValidationError({ code: "not_available" });
         }
         droppedAttachmentIds = dropped;
       }
@@ -421,7 +417,7 @@ export async function verifyAttachmentUpload(
   };
 
   if (isStale(row.created_at)) {
-    await discardAndThrow(new NotFoundError("Attachment upload expired"));
+    await discardAndThrow(new NotFoundError({ code: "not_found" }));
   }
   if (row.verified_at !== null) {
     return toAttachmentSummary(row);
@@ -551,11 +547,11 @@ export async function removeAttachmentUpload(
     }
     if (status === "available") {
       // A send bound it; never delete its object.
-      throw new ConflictError("Attachment was already sent");
+      throw new ConflictError({ code: "already_sent" });
     }
     // pending/expired are lockable, so the state changed under us; refusing is
     // safer than deleting an object a send might now reference.
-    throw new ConflictError("Attachment state changed");
+    throw new ConflictError({ code: "state_changed" });
   });
   if (!locked) {
     return;
@@ -660,10 +656,10 @@ export async function bindAttachmentsInTransaction(
   for (const attachmentId of input.attachmentIds) {
     const parsed = z.uuid().safeParse(attachmentId);
     if (!parsed.success) {
-      throw new ValidationError("Invalid attachment id");
+      throw new ValidationError({ code: "invalid_attachment_id" });
     }
     if (seen.has(parsed.data)) {
-      throw new ValidationError("Duplicate attachment id");
+      throw new ValidationError({ code: "duplicate_id" });
     }
     seen.add(parsed.data);
   }
@@ -694,10 +690,9 @@ export async function bindAttachmentsInTransaction(
         "objects",
       );
       if (updated.length === 0) {
-        throw new AttachmentRejectedError(
-          "signature",
-          "Attachment is not ready to bind",
-        );
+        throw new AttachmentRejectedError("signature", {
+          code: "not_ready_to_bind",
+        });
       }
     } catch (error) {
       if (error instanceof AttachmentRejectedError) {

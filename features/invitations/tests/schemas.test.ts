@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   acceptInvitationInputSchema,
   createInvitationInputSchema,
+  EMAIL_MAX_LENGTH,
   fieldErrorsFromIssues,
   invitationEmailSchema,
   invitationIdSchema,
@@ -9,8 +10,10 @@ import {
   invitationTokenSchema,
   organizationIdSchema,
   regenerateInvitationInputSchema,
+  resolveFieldErrors,
   revokeInvitationInputSchema,
 } from "@/features/invitations/schemas";
+import { createTestTranslator } from "@/tests/support/i18n";
 
 const ORGANIZATION_ID = "9a400000-0000-4000-8000-000000000001";
 const INVITATION_ID = "9a500000-0000-4000-8000-000000000001";
@@ -25,7 +28,9 @@ describe("invitationRoleSchema", () => {
 
     expect(parsed.success).toBe(false);
     if (!parsed.success) {
-      expect(fieldErrorsFromIssues(parsed.error.issues).role).toBeTruthy();
+      expect(fieldErrorsFromIssues(parsed.error.issues).role).toBe(
+        "roleInvalid",
+      );
     }
   });
 
@@ -143,15 +148,27 @@ describe("acceptInvitationInputSchema", () => {
 });
 
 describe("fieldErrorsFromIssues", () => {
-  it("keeps the first message per known field and ignores other paths", () => {
+  it("keeps the first stable code per known field and ignores other paths", () => {
     const errors = fieldErrorsFromIssues([
-      { path: ["email"], message: "first email" },
-      { path: ["role"], message: "first role" },
-      { path: ["email"], message: "second email" },
-      { path: ["organizationId"], message: "ignored" },
+      { path: ["email"], message: "emailInvalid" },
+      { path: ["role"], message: "roleInvalid" },
+      { path: ["email"], message: "emailTooLong" },
+      { path: ["organizationId"], message: "organizationIdInvalid" },
     ]);
 
-    expect(errors).toEqual({ email: "first email", role: "first role" });
+    expect(errors).toEqual({ email: "emailInvalid", role: "roleInvalid" });
+  });
+
+  it("ignores English text so no message can leak through", () => {
+    const errors = fieldErrorsFromIssues([
+      {
+        path: ["email"],
+        message: "Enter an email address in the form name@example.com.",
+      },
+      { path: ["role"], message: "Invalid option" },
+    ]);
+
+    expect(errors).toEqual({});
   });
 
   it("maps an invalid email and role to their fields", () => {
@@ -162,10 +179,65 @@ describe("fieldErrorsFromIssues", () => {
 
     expect(parsed.success).toBe(false);
     if (!parsed.success) {
-      expect(fieldErrorsFromIssues(parsed.error.issues)).toMatchObject({
-        email: expect.any(String),
-        role: expect.any(String),
+      expect(fieldErrorsFromIssues(parsed.error.issues)).toEqual({
+        email: "emailInvalid",
+        role: "roleInvalid",
       });
     }
+  });
+
+  it("maps an over-long email to its length code", () => {
+    const parsed = createInvitationInputSchema.safeParse({
+      email: `${"a".repeat(242)}@example.test`,
+      role: "customer",
+    });
+
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(fieldErrorsFromIssues(parsed.error.issues)).toEqual({
+        email: "emailTooLong",
+      });
+    }
+  });
+});
+
+describe("resolveFieldErrors", () => {
+  const t = createTestTranslator("en-GB");
+
+  it("renders the exact English for stable field codes", () => {
+    expect(
+      resolveFieldErrors(t, { email: "emailInvalid", role: "roleInvalid" }),
+    ).toEqual({
+      email: "Enter an email address in the form name@example.com.",
+      role: "Choose admin, agent or customer.",
+    });
+  });
+
+  it("renders the length limit from the schema constant", () => {
+    expect(resolveFieldErrors(t, { email: "emailTooLong" })).toEqual({
+      email: `Use ${EMAIL_MAX_LENGTH} characters or fewer.`,
+    });
+  });
+
+  it("returns no fields for an empty code map", () => {
+    expect(resolveFieldErrors(t, {})).toEqual({});
+  });
+});
+
+describe("stable schema codes", () => {
+  it("carries codes instead of English in the issue message slot", () => {
+    expect(
+      invitationTokenSchema.safeParse("bad").error?.issues[0]?.message,
+    ).toBe("tokenInvalid");
+    expect(invitationIdSchema.safeParse("bad").error?.issues[0]?.message).toBe(
+      "invitationIdInvalid",
+    );
+    expect(
+      invitationEmailSchema.safeParse("bad").error?.issues[0]?.message,
+    ).toBe("emailInvalid");
+  });
+
+  it("leaves the organisations-owned id parser successful on valid input", () => {
+    expect(organizationIdSchema.safeParse(ORGANIZATION_ID).success).toBe(true);
   });
 });

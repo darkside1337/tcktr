@@ -484,7 +484,7 @@ describe("createInvitation", () => {
     }).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(ConflictError);
-    expect((error as ConflictError).message).toBe("email");
+    expect((error as ConflictError).code).toBe("email_pending");
     expect(await invitationCount(ids.orgA)).toBe(before);
   });
 
@@ -611,7 +611,7 @@ describe("regenerateInvitation", () => {
       seeded.token,
     ).catch((caught: unknown) => caught);
     expect(oldLink).toBeInstanceOf(ConflictError);
-    expect((oldLink as ConflictError).message).toBe("invitation_revoked");
+    expect((oldLink as ConflictError).code).toBe("invitation_revoked");
 
     const accepted = await acceptInvitation(
       claimsFor(seeded.user.id),
@@ -652,7 +652,7 @@ describe("regenerateInvitation", () => {
       ).catch((caught: unknown) => caught);
 
       expect(error).toBeInstanceOf(ConflictError);
-      expect((error as ConflictError).message).toBe("invitation");
+      expect((error as ConflictError).code).toBe("invitation_conflict");
       expect(await auditRowsFor(seeded.invitationId)).toHaveLength(0);
     }
   });
@@ -716,7 +716,9 @@ describe("regenerateInvitation", () => {
       expect(result.status).toBe("rejected");
       if (result.status === "rejected") {
         expect(result.error).toBeInstanceOf(ConflictError);
-        expect((result.error as ConflictError).message).toBe("invitation");
+        expect((result.error as ConflictError).code).toBe(
+          "invitation_conflict",
+        );
       }
     } finally {
       await lock.end();
@@ -923,7 +925,7 @@ describe("acceptInvitation", () => {
     ).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(ConflictError);
-    expect((error as ConflictError).message).toBe("membership_role_conflict");
+    expect((error as ConflictError).code).toBe("membership_role_conflict");
     const member = await postgres.query<{ role: string; status: string }>(
       "select role, status from public.memberships where organization_id = $1 and user_id = $2",
       [seeded.organizationId, seeded.user.id],
@@ -967,7 +969,7 @@ describe("acceptInvitation", () => {
     ).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(ConflictError);
-    expect((error as ConflictError).message).toBe(
+    expect((error as ConflictError).code).toBe(
       "membership_has_assigned_tickets",
     );
     expect((await invitationRow(blocked.invitationId)).accepted_at).toBeNull();
@@ -1036,7 +1038,7 @@ describe("acceptInvitation", () => {
     ).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(ConflictError);
-    expect((error as ConflictError).message).toBe("invitation_expired");
+    expect((error as ConflictError).code).toBe("invitation_expired");
   });
 
   it("rejects a revoked invitation", async () => {
@@ -1051,7 +1053,7 @@ describe("acceptInvitation", () => {
     ).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(ConflictError);
-    expect((error as ConflictError).message).toBe("invitation_revoked");
+    expect((error as ConflictError).code).toBe("invitation_revoked");
   });
 
   it("rejects a second acceptance with the same token", async () => {
@@ -1064,9 +1066,7 @@ describe("acceptInvitation", () => {
     ).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(ConflictError);
-    expect((error as ConflictError).message).toBe(
-      "invitation_already_accepted",
-    );
+    expect((error as ConflictError).code).toBe("invitation_already_accepted");
     expect(await auditRowsFor(seeded.invitationId)).toHaveLength(1);
   });
 
@@ -1195,7 +1195,7 @@ describe("revokeInvitation", () => {
       revokeInvitation(claimsFor(ids.owner), ids.orgA, seeded.invitationId),
     ).rejects.toSatisfy((error: unknown) => {
       expect(error).toBeInstanceOf(ConflictError);
-      expect((error as ConflictError).message).toBe("invitation");
+      expect((error as ConflictError).code).toBe("invitation_conflict");
       return true;
     });
     expect(await auditRowsFor(seeded.invitationId)).toHaveLength(1);
@@ -1270,7 +1270,7 @@ describe("revokeInvitation", () => {
       revokeInvitation(claimsFor(ids.owner), ids.orgA, seeded.invitationId),
     ).rejects.toSatisfy((error: unknown) => {
       expect(error).toBeInstanceOf(ConflictError);
-      expect((error as ConflictError).message).toBe("invitation");
+      expect((error as ConflictError).code).toBe("invitation_conflict");
       return true;
     });
     expect(await auditRowsFor(seeded.invitationId)).toHaveLength(1);

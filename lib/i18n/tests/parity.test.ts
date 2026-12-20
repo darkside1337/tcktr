@@ -10,6 +10,13 @@ const PARITY_NAMESPACES = [] as const;
 // Whole-namespace exemptions only. Remove when the slice lands.
 const PARITY_EXEMPT: Record<string, string> = {
   Common: "until slice 1",
+  Organizations: "until slice 2",
+  Attachments: "until slice 3",
+  Conversations: "until slice 4",
+  Tickets: "until slice 4",
+  Account: "until slice 6",
+  Members: "until slice 9",
+  Invitations: "until slice 9",
 };
 
 type JsonValue = string | number | boolean | null | JsonObject | JsonValue[];

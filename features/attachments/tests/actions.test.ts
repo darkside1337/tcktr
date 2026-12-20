@@ -484,6 +484,26 @@ describe("removeAttachmentUploadAction", () => {
     },
   );
 
+  it("regression: coded remove conflicts still map to the already-sent notice", async () => {
+    for (const error of [
+      new ConflictError({ code: "already_sent" }),
+      new ConflictError({ code: "state_changed" }),
+    ]) {
+      mocks.removeAttachmentUpload.mockRejectedValueOnce(error);
+      expect(
+        await removeAttachmentUploadAction({
+          orgSlug: "northwind",
+          attachmentId: ATTACHMENT_ID,
+        }),
+      ).toEqual({
+        status: "error",
+        code: "conflict",
+        notice: NOTICES.removeConflict,
+      });
+    }
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
   it("parses malformed input before auth", async () => {
     for (const input of [
       null,

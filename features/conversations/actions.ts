@@ -13,28 +13,22 @@ import {
   ValidationError,
   VersionConflictError,
 } from "@/lib/observability/errors";
-import { formatRetryAfterMinutes } from "@/lib/rate-limit";
+import type { MessageTranslator } from "@/lib/i18n/error-message";
+import { getActionTranslator } from "@/lib/i18n/server";
 import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
 import { createReply } from "./mutations";
+import {
+  conversationMessage,
+  fieldErrorCodesFromIssues,
+  resolveFieldErrors,
+  type ConversationsErrorCode,
+} from "./messages";
 import {
   replyInputSchema,
   type ReplyFieldErrors,
   type ReplyVisibility,
 } from "./schemas";
 
-const VALIDATION_SUMMARY_NOTICE = "Check your reply and try again.";
-const SESSION_EXPIRED_NOTICE =
-  "Your session has expired. Sign in again and try again.";
-const PUBLIC_SEND_FAILURE_NOTICE =
-  "Your reply could not be sent. Nothing was sent. Try again.";
-const INTERNAL_SEND_FAILURE_NOTICE =
-  "Your note could not be saved. Nothing was saved. Try again.";
-const CUSTOMER_CLOSED_NOTICE = "This request is closed. Staff can reopen it.";
-const STAFF_CLOSED_NOTICE = "This ticket is closed. Reopen it to reply.";
-const STAFF_CONFLICT_BODY =
-  "A teammate updated the ticket after you opened it. Review the latest before you send your reply.";
-const CUSTOMER_CONFLICT_BODY =
-  "Staff updated your request after you opened it. Review the latest before you send your reply.";
 const TICKET_DETAIL_PATH = "/o/[orgSlug]/tickets/[ticketNumber]";
 
 export type ReplyActionState =
@@ -114,23 +108,24 @@ function stateValues(raw: RawReplyFormValues): ReplyFormValues {
 }
 
 function fieldErrorsFromIssues(
+  t: MessageTranslator,
   issues: { path: PropertyKey[]; message: string }[],
 ): ReplyFieldErrors {
-  const errors: ReplyFieldErrors = {};
-
-  for (const issue of issues) {
-    if (issue.path[0] === "body" && !errors.body) {
-      errors.body = issue.message;
-    }
-  }
-
-  return errors;
+  return resolveFieldErrors(t, fieldErrorCodesFromIssues(issues));
 }
 
-function sendFailureNotice(visibility: ReplyVisibility): string {
+function message(
+  t: MessageTranslator,
+  code: ConversationsErrorCode,
+  params?: Record<string, string | number>,
+): string {
+  return conversationMessage(t, code, params);
+}
+
+function sendFailureCode(visibility: ReplyVisibility): ConversationsErrorCode {
   return visibility === "internal"
-    ? INTERNAL_SEND_FAILURE_NOTICE
-    : PUBLIC_SEND_FAILURE_NOTICE;
+    ? "internal_send_failure"
+    : "public_send_failure";
 }
 
 function errorState(
@@ -150,6 +145,7 @@ export async function replyAction(
   _previous: ReplyActionState,
   formData: FormData,
 ): Promise<ReplyActionState> {
+  const t = await getActionTranslator();
   const raw = readRawValues(formData);
   const values = stateValues(raw);
   let isCustomer = false;
@@ -166,8 +162,8 @@ export async function replyAction(
       return errorState(
         "validation",
         values,
-        VALIDATION_SUMMARY_NOTICE,
-        parsed.success ? {} : fieldErrorsFromIssues(parsed.error.issues),
+        message(t, "validation_summary"),
+        parsed.success ? {} : fieldErrorsFromIssues(t, parsed.error.issues),
       );
     }
 
@@ -192,52 +188,66 @@ export async function replyAction(
     );
   } catch (error) {
     if (error instanceof ValidationError) {
-      return errorState("validation", values, VALIDATION_SUMMARY_NOTICE);
+      return errorState("validation", values, message(t, "validation_summary"));
     }
     if (error instanceof VersionConflictError) {
       return errorState(
         "conflict",
         values,
-        isCustomer
-          ? "This request changed while you were working"
-          : "This ticket changed while you were working",
+        message(
+          t,
+          isCustomer ? "customer_conflict_title" : "staff_conflict_title",
+        ),
         {},
-        isCustomer ? CUSTOMER_CONFLICT_BODY : STAFF_CONFLICT_BODY,
+        message(
+          t,
+          isCustomer ? "customer_conflict_body" : "staff_conflict_body",
+        ),
       );
     }
     if (error instanceof ConflictError) {
       return errorState(
         "closed",
         values,
-        isCustomer ? CUSTOMER_CLOSED_NOTICE : STAFF_CLOSED_NOTICE,
+        message(t, isCustomer ? "customer_closed" : "staff_closed"),
       );
     }
     if (error instanceof RateLimitError) {
       return errorState(
         "rate-limit",
         values,
-        `You've reached the reply limit. Try again in ${formatRetryAfterMinutes(error.retryAfterSeconds)}.`,
+        message(t, "rate_limit", {
+          minutes: Math.max(1, Math.ceil(error.retryAfterSeconds / 60)),
+        }),
       );
     }
     if (error instanceof UnauthenticatedError) {
-      return errorState("unauthenticated", values, SESSION_EXPIRED_NOTICE);
+      return errorState(
+        "unauthenticated",
+        values,
+        message(t, "session_expired"),
+      );
     }
     if (error instanceof ForbiddenError) {
       return errorState(
         "forbidden",
         values,
-        sendFailureNotice(values.visibility),
+        message(t, sendFailureCode(values.visibility)),
       );
     }
     if (error instanceof NotFoundError) {
       return errorState(
         "unknown",
         values,
-        sendFailureNotice(values.visibility),
+        message(t, sendFailureCode(values.visibility)),
       );
     }
 
-    return errorState("unknown", values, sendFailureNotice(values.visibility));
+    return errorState(
+      "unknown",
+      values,
+      message(t, sendFailureCode(values.visibility)),
+    );
   }
 
   revalidatePath(TICKET_DETAIL_PATH, "page");

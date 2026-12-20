@@ -14,7 +14,6 @@ import {
   ForbiddenError,
   NotFoundError,
   UnauthenticatedError,
-  ValidationError,
 } from "@/lib/observability/errors";
 import {
   createIntegrationAdminClient,
@@ -726,14 +725,15 @@ describe("deleteOwnAccount feature operation", () => {
     ).rejects.toBeInstanceOf(UnauthenticatedError);
   });
 
-  it("rejects an inexact confirmation with ValidationError(confirmation) before touching anything", async () => {
+  it("rejects an inexact confirmation with a coded ValidationError before touching anything", async () => {
     const caller = await seedProfile("Typed Confirm");
     const email = "typed@example.test";
     await expect(
       deleteOwnAccount(claimsFor(caller), { confirmation: "wrong" }, email),
     ).rejects.toMatchObject({
       name: "ValidationError",
-      message: "confirmation",
+      code: "confirmation_mismatch",
+      params: {},
     });
     const profile = await postgres.query<{ is_deleted: boolean }>(
       "select is_deleted from public.profiles where id = $1",
@@ -779,7 +779,11 @@ describe("deleteOwnAccount feature operation", () => {
 
     await expect(
       deleteOwnAccount(claimsFor(caller), confirmation(email), email),
-    ).rejects.toBeInstanceOf(AccountDeletionIncompleteError);
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(error).toBeInstanceOf(AccountDeletionIncompleteError);
+      expect(error).toMatchObject({ code: "deletion_incomplete", params: {} });
+      return true;
+    });
 
     // P-7 committed before the auth failure.
     const profile = await postgres.query<{
@@ -873,7 +877,11 @@ describe("deleteOwnAccount feature operation", () => {
 
     await expect(
       deleteOwnAccount(claimsFor(caller), confirmation(email), email),
-    ).rejects.toBeInstanceOf(AccountDeletionIncompleteError);
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(error).toBeInstanceOf(AccountDeletionIncompleteError);
+      expect(error).toMatchObject({ code: "deletion_incomplete", params: {} });
+      return true;
+    });
 
     const afterFirst = await postgres.query<{
       updated_at: Date;
@@ -886,7 +894,11 @@ describe("deleteOwnAccount feature operation", () => {
 
     await expect(
       deleteOwnAccount(claimsFor(caller), confirmation(email), email),
-    ).rejects.toBeInstanceOf(AccountDeletionIncompleteError);
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(error).toBeInstanceOf(AccountDeletionIncompleteError);
+      expect(error).toMatchObject({ code: "deletion_incomplete", params: {} });
+      return true;
+    });
 
     const afterSecond = await postgres.query<{
       updated_at: Date;
@@ -953,7 +965,8 @@ describe("updateOwnProfile feature operation", () => {
       updateOwnProfile(claimsFor(userId), { displayName: "   " }),
     ).rejects.toMatchObject({
       name: "ValidationError",
-      message: "displayName",
+      code: "display_name_required",
+      params: {},
     });
 
     const missing = run.uuid();
@@ -1010,19 +1023,34 @@ describe("avatar feature operation", () => {
 
   it("rejects oversize, wrong type and mismatched magic bytes before uploading", async () => {
     const userId = await seedProfile("Avatar Rejections");
-    const cases: File[] = [
-      new File([new Uint8Array(2 * 1024 * 1024 + 1)], "big.png", {
-        type: "image/png",
-      }),
-      new File([PNG_BYTES], "avatar.gif", { type: "image/gif" }),
-      new File([PNG_BYTES], "avatar.svg", { type: "image/svg+xml" }),
-      new File([JPEG_BYTES], "lying.png", { type: "image/png" }),
-      new File([new Uint8Array()], "empty.png", { type: "image/png" }),
+    const cases: Array<[File, string]> = [
+      [
+        new File([new Uint8Array(2 * 1024 * 1024 + 1)], "big.png", {
+          type: "image/png",
+        }),
+        "avatar_too_large",
+      ],
+      [
+        new File([PNG_BYTES], "avatar.gif", { type: "image/gif" }),
+        "avatar_invalid_type",
+      ],
+      [
+        new File([PNG_BYTES], "avatar.svg", { type: "image/svg+xml" }),
+        "avatar_invalid_type",
+      ],
+      [
+        new File([JPEG_BYTES], "lying.png", { type: "image/png" }),
+        "avatar_signature_mismatch",
+      ],
+      [
+        new File([new Uint8Array()], "empty.png", { type: "image/png" }),
+        "avatar_invalid_type",
+      ],
     ];
-    for (const file of cases) {
+    for (const [file, code] of cases) {
       await expect(
         uploadOwnAvatar(claimsFor(userId), file),
-      ).rejects.toBeInstanceOf(ValidationError);
+      ).rejects.toMatchObject({ name: "ValidationError", code, params: {} });
     }
     expect(storageMocks.uploadAvatarObject).not.toHaveBeenCalled();
     const row = await postgres.query<{ avatar_path: string | null }>(

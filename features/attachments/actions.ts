@@ -11,6 +11,11 @@ import {
   QuotaExceededError,
   UnauthenticatedError,
 } from "@/lib/observability/errors";
+import { getActionTranslator } from "@/lib/i18n/server";
+import {
+  resolveMessage,
+  type MessageTranslator,
+} from "@/lib/i18n/error-message";
 import { organizationSlugSchema } from "@/features/organizations/schemas";
 import {
   resolveOrganizationForClaims,
@@ -23,13 +28,10 @@ import {
   verifyAttachmentUpload,
 } from "./mutations";
 import {
-  ATTACHMENT_QUOTA_COPY,
-  ATTACHMENT_REMOVE_CONFLICT_COPY,
-  ATTACHMENT_REMOVE_FAILED_COPY,
-  ATTACHMENT_SESSION_EXPIRED_COPY,
-  ATTACHMENT_UPLOAD_FAILED_COPY,
-  attachmentRejectionNotice,
-} from "./notices";
+  ATTACHMENT_MESSAGE_KEYS,
+  attachmentRejectionCode,
+  type AttachmentErrorCode,
+} from "./messages";
 import type {
   AttachmentRemoveActionResult,
   AttachmentUploadActionResult,
@@ -41,27 +43,46 @@ function claimsForUser(user: { id: string }): VerifiedClaims {
   return { sub: user.id, claims: { sub: user.id } };
 }
 
-function uploadFailure(): AttachmentUploadActionResult {
+function notice(
+  t: MessageTranslator,
+  code: AttachmentErrorCode,
+  params?: Record<string, string | number>,
+): string {
+  return resolveMessage(t, ATTACHMENT_MESSAGE_KEYS, code, params);
+}
+
+function rejectionNotice(
+  t: MessageTranslator,
+  error: AttachmentRejectedError,
+): string {
+  const code: AttachmentErrorCode =
+    error.code === "not_ready_to_bind"
+      ? "not_ready_to_bind"
+      : attachmentRejectionCode(error.reason);
+  return notice(t, code);
+}
+
+function uploadFailure(t: MessageTranslator): AttachmentUploadActionResult {
   return {
     status: "error",
     code: "failed",
-    notice: ATTACHMENT_UPLOAD_FAILED_COPY,
+    notice: notice(t, "upload_failed"),
   };
 }
 
-function verifyFailure(): AttachmentVerifyActionResult {
+function verifyFailure(t: MessageTranslator): AttachmentVerifyActionResult {
   return {
     status: "error",
     code: "failed",
-    notice: ATTACHMENT_UPLOAD_FAILED_COPY,
+    notice: notice(t, "upload_failed"),
   };
 }
 
-function removeFailure(): AttachmentRemoveActionResult {
+function removeFailure(t: MessageTranslator): AttachmentRemoveActionResult {
   return {
     status: "error",
     code: "failed",
-    notice: ATTACHMENT_REMOVE_FAILED_COPY,
+    notice: notice(t, "remove_failed"),
   };
 }
 
@@ -81,47 +102,54 @@ type CommonActionError =
   | { code: "forbidden"; notice: string };
 
 function mapCommonError(
+  t: MessageTranslator,
   error: unknown,
-  forbiddenNotice: string,
+  forbiddenCode: AttachmentErrorCode,
 ): CommonActionError | null {
   if (error instanceof UnauthenticatedError) {
-    return { code: "unauthenticated", notice: ATTACHMENT_SESSION_EXPIRED_COPY };
+    return { code: "unauthenticated", notice: notice(t, "session_expired") };
   }
   if (error instanceof ForbiddenError) {
-    return { code: "forbidden", notice: forbiddenNotice };
+    return { code: "forbidden", notice: notice(t, forbiddenCode) };
   }
   return null;
 }
 
-function mapUploadError(error: unknown): AttachmentUploadActionResult {
+function mapUploadError(
+  t: MessageTranslator,
+  error: unknown,
+): AttachmentUploadActionResult {
   if (error instanceof AttachmentRejectedError) {
     return {
       status: "error",
       code: "rejected",
       reason: error.reason,
-      notice: attachmentRejectionNotice(error.reason),
+      notice: rejectionNotice(t, error),
     };
   }
   if (error instanceof QuotaExceededError) {
-    return { status: "error", code: "quota", notice: ATTACHMENT_QUOTA_COPY };
+    return { status: "error", code: "quota", notice: notice(t, "quota") };
   }
-  const common = mapCommonError(error, ATTACHMENT_UPLOAD_FAILED_COPY);
+  const common = mapCommonError(t, error, "upload_failed");
   if (common) {
     return { status: "error", ...common };
   }
-  return uploadFailure();
+  return uploadFailure(t);
 }
 
-function mapVerifyError(error: unknown): AttachmentVerifyActionResult {
+function mapVerifyError(
+  t: MessageTranslator,
+  error: unknown,
+): AttachmentVerifyActionResult {
   if (error instanceof AttachmentRejectedError) {
     return {
       status: "error",
       code: "rejected",
       reason: error.reason,
-      notice: attachmentRejectionNotice(error.reason),
+      notice: rejectionNotice(t, error),
     };
   }
-  const common = mapCommonError(error, ATTACHMENT_UPLOAD_FAILED_COPY);
+  const common = mapCommonError(t, error, "upload_failed");
   if (common) {
     return { status: "error", ...common };
   }
@@ -129,14 +157,17 @@ function mapVerifyError(error: unknown): AttachmentVerifyActionResult {
     return {
       status: "error",
       code: "not-found",
-      notice: ATTACHMENT_UPLOAD_FAILED_COPY,
+      notice: notice(t, "upload_failed"),
     };
   }
-  return verifyFailure();
+  return verifyFailure(t);
 }
 
-function mapRemoveError(error: unknown): AttachmentRemoveActionResult {
-  const common = mapCommonError(error, ATTACHMENT_REMOVE_FAILED_COPY);
+function mapRemoveError(
+  t: MessageTranslator,
+  error: unknown,
+): AttachmentRemoveActionResult {
+  const common = mapCommonError(t, error, "remove_failed");
   if (common) {
     return { status: "error", ...common };
   }
@@ -144,17 +175,17 @@ function mapRemoveError(error: unknown): AttachmentRemoveActionResult {
     return {
       status: "error",
       code: "not-found",
-      notice: ATTACHMENT_REMOVE_FAILED_COPY,
+      notice: notice(t, "remove_failed"),
     };
   }
   if (error instanceof ConflictError) {
     return {
       status: "error",
       code: "conflict",
-      notice: ATTACHMENT_REMOVE_CONFLICT_COPY,
+      notice: notice(t, "remove_conflict"),
     };
   }
-  return removeFailure();
+  return removeFailure(t);
 }
 
 async function resolveAttachmentCaller(input: unknown): Promise<{
@@ -186,25 +217,26 @@ export async function requestAttachmentUploadAction(input: {
   orgSlug: string;
   file: AttachmentUploadIntentInput;
 }): Promise<AttachmentUploadActionResult> {
+  const t = await getActionTranslator();
   try {
     if (!input || typeof input !== "object") {
-      return uploadFailure();
+      return uploadFailure(t);
     }
     const raw = input as unknown as Record<string, unknown>;
     const parsedSlug = organizationSlugSchema.safeParse(raw.orgSlug);
     if (!parsedSlug.success) {
-      return uploadFailure();
+      return uploadFailure(t);
     }
     const parsedIntent = parseAttachmentIntent(raw.file);
     if (parsedIntent.status === "invalid") {
-      return uploadFailure();
+      return uploadFailure(t);
     }
     if (parsedIntent.status === "rejected") {
       return {
         status: "error",
         code: "rejected",
         reason: parsedIntent.reason,
-        notice: attachmentRejectionNotice(parsedIntent.reason),
+        notice: notice(t, attachmentRejectionCode(parsedIntent.reason)),
       };
     }
 
@@ -227,7 +259,7 @@ export async function requestAttachmentUploadAction(input: {
       droppedAttachmentIds: created.droppedAttachmentIds,
     };
   } catch (error) {
-    return mapUploadError(error);
+    return mapUploadError(t, error);
   }
 }
 
@@ -235,10 +267,11 @@ export async function verifyAttachmentUploadAction(input: {
   orgSlug: string;
   attachmentId: string;
 }): Promise<AttachmentVerifyActionResult> {
+  const t = await getActionTranslator();
   try {
     const resolved = await resolveAttachmentCaller(input);
     if (!resolved) {
-      return verifyFailure();
+      return verifyFailure(t);
     }
     const summary = await verifyAttachmentUpload(
       resolved.claims,
@@ -247,7 +280,7 @@ export async function verifyAttachmentUploadAction(input: {
     );
     return { status: "uploaded", attachment: summary };
   } catch (error) {
-    return mapVerifyError(error);
+    return mapVerifyError(t, error);
   }
 }
 
@@ -255,10 +288,11 @@ export async function removeAttachmentUploadAction(input: {
   orgSlug: string;
   attachmentId: string;
 }): Promise<AttachmentRemoveActionResult> {
+  const t = await getActionTranslator();
   try {
     const resolved = await resolveAttachmentCaller(input);
     if (!resolved) {
-      return removeFailure();
+      return removeFailure(t);
     }
     await removeAttachmentUpload(
       resolved.claims,
@@ -267,6 +301,6 @@ export async function removeAttachmentUploadAction(input: {
     );
     return { status: "removed" };
   } catch (error) {
-    return mapRemoveError(error);
+    return mapRemoveError(t, error);
   }
 }

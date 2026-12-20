@@ -292,7 +292,7 @@ describe("updateMemberRole", () => {
       }),
     ).rejects.toSatisfy((error: unknown) => {
       expect(error).toBeInstanceOf(ConflictError);
-      expect((error as ConflictError).message).toBe("member_changed");
+      expect((error as ConflictError).code).toBe("member_changed");
       return true;
     });
     expect(await membershipRow(ws.membershipIds.agent)).toEqual({
@@ -386,7 +386,11 @@ describe("updateMemberRole", () => {
           role: "agent",
           expectedRole: "admin",
         }),
-      ).rejects.toBeInstanceOf(ValidationError);
+      ).rejects.toSatisfy((error: unknown) => {
+        expect(error).toBeInstanceOf(ValidationError);
+        expect((error as ValidationError).code).toBe("role_change_not_allowed");
+        return true;
+      });
       expect(await membershipAudit(membershipId)).toHaveLength(0);
     }
   });
@@ -410,7 +414,11 @@ describe("updateMemberRole", () => {
         role: "admin",
         expectedRole: "agent",
       }),
-    ).rejects.toBeInstanceOf(ValidationError);
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(error).toBeInstanceOf(ValidationError);
+      expect((error as ValidationError).code).toBe("invalid_member_change");
+      return true;
+    });
     expect(await membershipAudit(ws.membershipIds.agent)).toHaveLength(0);
   });
 });
@@ -751,7 +759,7 @@ describe("updateMemberStatus", () => {
       }),
     ).rejects.toSatisfy((error: unknown) => {
       expect(error).toBeInstanceOf(ConflictError);
-      expect((error as ConflictError).message).toBe("member_changed");
+      expect((error as ConflictError).code).toBe("member_changed");
       return true;
     });
     expect(await membershipRow(ws.membershipIds.agent)).toEqual({
@@ -799,7 +807,13 @@ describe("updateMemberStatus", () => {
           action,
           expectedStatus: "deleted_user",
         }),
-      ).rejects.toBeInstanceOf(ValidationError);
+      ).rejects.toSatisfy((error: unknown) => {
+        expect(error).toBeInstanceOf(ValidationError);
+        expect((error as ValidationError).code).toBe(
+          "status_change_not_allowed",
+        );
+        return true;
+      });
     }
     await expect(
       updateMemberStatus(claimsFor(ws.ownerId), {
@@ -808,7 +822,11 @@ describe("updateMemberStatus", () => {
         action: "reactivate",
         expectedStatus: "active",
       }),
-    ).rejects.toBeInstanceOf(ValidationError);
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(error).toBeInstanceOf(ValidationError);
+      expect((error as ValidationError).code).toBe("status_change_not_allowed");
+      return true;
+    });
 
     const otherOrgId = await seedOrganization(`Status Other Org ${run.id}`);
     const otherOwnerId = await seedProfile("Status Other Owner");

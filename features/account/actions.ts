@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser, signOutCurrentSession } from "@/lib/auth/server";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
+import { errorCodeOrFallback } from "@/lib/i18n/error-message";
+import { getActionTranslator } from "@/lib/i18n/server";
 import {
   ForbiddenError,
   NotFoundError,
@@ -15,30 +17,22 @@ import {
   AccountDeletionIncompleteError,
 } from "./domain";
 import {
+  ACCOUNT_MESSAGE_KEYS,
+  deleteAccountFieldErrorCodes,
+  profileFieldErrorCodes,
+  resolveAccountMessage,
+} from "./messages";
+import {
   deleteOwnAccount,
   removeOwnAvatar,
   updateOwnProfile,
   uploadOwnAvatar,
 } from "./mutations";
-import { deleteAccountInputSchema, updateProfileInputSchema } from "./schemas";
-
-const SESSION_EXPIRED_NOTICE =
-  "Your session has expired. Sign in again and try again.";
-const PROFILE_VALIDATION_NOTICE = "Check the highlighted fields and try again.";
-const PROFILE_UNKNOWN_NOTICE =
-  "The profile could not be saved. Nothing was changed. Try again.";
-const AVATAR_VALIDATION_NOTICE = "Choose a PNG, JPEG or WebP image up to 2 MB.";
-const AVATAR_UNKNOWN_NOTICE =
-  "Avatar could not be uploaded. Nothing has changed. Your current avatar is still in use.";
-const DELETE_VALIDATION_NOTICE = "Type your email address to confirm.";
-const DELETE_MISMATCH_NOTICE =
-  "The address must match exactly. Delete account stays held until it does.";
-const DELETE_OWNER_BLOCK_NOTICE =
-  "Ownership cannot be transferred in this version, so this account cannot be deleted.";
-const DELETE_UNKNOWN_NOTICE =
-  "The result could not be confirmed, so reload the page to check your account before trying again.";
-const DELETE_INCOMPLETE_NOTICE =
-  "Your profile and memberships were deleted, but your sign-in still exists. Try again to finish deleting the account.";
+import {
+  DISPLAY_NAME_MAX_LENGTH,
+  deleteAccountInputSchema,
+  updateProfileInputSchema,
+} from "./schemas";
 
 export type UpdateProfileActionState =
   | { status: "idle" }
@@ -77,16 +71,22 @@ export async function updateProfileAction(
   _prevState: UpdateProfileActionState,
   formData: FormData,
 ): Promise<UpdateProfileActionState> {
+  const t = await getActionTranslator();
   const values = { displayName: stringField(formData, "displayName") };
   const parsed = updateProfileInputSchema.safeParse(values);
   if (!parsed.success) {
+    const { displayName } = profileFieldErrorCodes(parsed.error.issues);
     return {
       status: "error",
       code: "validation",
       fieldErrors: {
-        displayName: parsed.error.issues[0]?.message ?? "Enter a display name",
+        displayName: resolveAccountMessage(
+          t,
+          displayName ?? "display_name_required",
+          { max: DISPLAY_NAME_MAX_LENGTH },
+        ),
       },
-      notice: PROFILE_VALIDATION_NOTICE,
+      notice: resolveAccountMessage(t, "profile_validation"),
       values,
     };
   }
@@ -102,21 +102,21 @@ export async function updateProfileAction(
         status: "error",
         code: "unauthenticated",
         fieldErrors: {},
-        notice: SESSION_EXPIRED_NOTICE,
+        notice: resolveAccountMessage(t, "session_expired"),
         values,
       };
     }
     if (error instanceof ValidationError) {
+      const code = errorCodeOrFallback(
+        error,
+        ACCOUNT_MESSAGE_KEYS,
+        "display_name_invalid",
+      );
       return {
         status: "error",
         code: "validation",
-        fieldErrors: {
-          displayName:
-            error.message === "displayName"
-              ? "Enter a display name"
-              : error.message,
-        },
-        notice: PROFILE_VALIDATION_NOTICE,
+        fieldErrors: { displayName: resolveAccountMessage(t, code) },
+        notice: resolveAccountMessage(t, "profile_validation"),
         values,
       };
     }
@@ -125,8 +125,7 @@ export async function updateProfileAction(
         status: "error",
         code: "unknown",
         fieldErrors: {},
-        notice:
-          "Your profile could not be found. Reload the page and try again.",
+        notice: resolveAccountMessage(t, "profile_not_found"),
         values,
       };
     }
@@ -135,7 +134,7 @@ export async function updateProfileAction(
         status: "error",
         code: "unknown",
         fieldErrors: {},
-        notice: "This profile can no longer be updated.",
+        notice: resolveAccountMessage(t, "profile_no_longer_updatable"),
         values,
       };
     }
@@ -143,7 +142,7 @@ export async function updateProfileAction(
       status: "error",
       code: "unknown",
       fieldErrors: {},
-      notice: PROFILE_UNKNOWN_NOTICE,
+      notice: resolveAccountMessage(t, "profile_unknown"),
       values,
     };
   }
@@ -162,12 +161,13 @@ export async function uploadAvatarAction(
   _prevState: AvatarActionState,
   formData: FormData,
 ): Promise<AvatarActionState> {
+  const t = await getActionTranslator();
   const file = avatarFile(formData);
   if (!file) {
     return {
       status: "error",
       code: "validation",
-      notice: AVATAR_VALIDATION_NOTICE,
+      notice: resolveAccountMessage(t, "avatar_validation"),
     };
   }
 
@@ -181,21 +181,31 @@ export async function uploadAvatarAction(
       return {
         status: "error",
         code: "unauthenticated",
-        notice: SESSION_EXPIRED_NOTICE,
+        notice: resolveAccountMessage(t, "session_expired"),
       };
     }
     if (error instanceof ValidationError) {
+      const code = errorCodeOrFallback(
+        error,
+        ACCOUNT_MESSAGE_KEYS,
+        "avatar_validation",
+      );
       return {
         status: "error",
         code: "validation",
-        notice: error.message,
+        notice: resolveAccountMessage(t, code),
       };
     }
-    return { status: "error", code: "unknown", notice: AVATAR_UNKNOWN_NOTICE };
+    return {
+      status: "error",
+      code: "unknown",
+      notice: resolveAccountMessage(t, "avatar_unknown"),
+    };
   }
 }
 
 export async function removeAvatarAction(): Promise<AvatarActionState> {
+  const t = await getActionTranslator();
   try {
     const user = await requireUser();
     await removeOwnAvatar(claimsForUser(user));
@@ -206,17 +216,26 @@ export async function removeAvatarAction(): Promise<AvatarActionState> {
       return {
         status: "error",
         code: "unauthenticated",
-        notice: SESSION_EXPIRED_NOTICE,
+        notice: resolveAccountMessage(t, "session_expired"),
       };
     }
     if (error instanceof ValidationError) {
+      const code = errorCodeOrFallback(
+        error,
+        ACCOUNT_MESSAGE_KEYS,
+        "avatar_validation",
+      );
       return {
         status: "error",
         code: "validation",
-        notice: error.message,
+        notice: resolveAccountMessage(t, code),
       };
     }
-    return { status: "error", code: "unknown", notice: AVATAR_UNKNOWN_NOTICE };
+    return {
+      status: "error",
+      code: "unknown",
+      notice: resolveAccountMessage(t, "avatar_unknown"),
+    };
   }
 }
 
@@ -240,18 +259,22 @@ export async function deleteAccountAction(
   _prevState: DeleteAccountActionState,
   formData: FormData,
 ): Promise<DeleteAccountActionState> {
+  const t = await getActionTranslator();
   const parsed = deleteAccountInputSchema.safeParse({
     confirmation: stringField(formData, "confirmation"),
   });
   if (!parsed.success) {
+    const { confirmation } = deleteAccountFieldErrorCodes(parsed.error.issues);
     return {
       status: "error",
       code: "validation",
       fieldErrors: {
-        confirmation:
-          parsed.error.issues[0]?.message ?? DELETE_VALIDATION_NOTICE,
+        confirmation: resolveAccountMessage(
+          t,
+          confirmation ?? "confirmation_required",
+        ),
       },
-      notice: DELETE_VALIDATION_NOTICE,
+      notice: resolveAccountMessage(t, "delete_validation"),
     };
   }
 
@@ -272,7 +295,7 @@ export async function deleteAccountAction(
         code: "owner-blocked",
         fieldErrors: {},
         organizationNames: result.organizationNames,
-        notice: DELETE_OWNER_BLOCK_NOTICE,
+        notice: resolveAccountMessage(t, "delete_owner_block"),
       };
     }
     shouldRedirect = true;
@@ -282,14 +305,16 @@ export async function deleteAccountAction(
         status: "error",
         code: "unauthenticated",
         fieldErrors: {},
-        notice: SESSION_EXPIRED_NOTICE,
+        notice: resolveAccountMessage(t, "session_expired"),
       };
     }
     if (error instanceof ValidationError) {
-      const message =
-        error.message === "confirmation"
-          ? DELETE_MISMATCH_NOTICE
-          : error.message;
+      const code = errorCodeOrFallback(
+        error,
+        ACCOUNT_MESSAGE_KEYS,
+        "delete_validation",
+      );
+      const message = resolveAccountMessage(t, code);
       return {
         status: "error",
         code: "validation",
@@ -298,18 +323,23 @@ export async function deleteAccountAction(
       };
     }
     if (error instanceof AccountDeletionIncompleteError) {
+      const code = errorCodeOrFallback(
+        error,
+        ACCOUNT_MESSAGE_KEYS,
+        "delete_incomplete",
+      );
       return {
         status: "error",
         code: "deletion-incomplete",
         fieldErrors: {},
-        notice: DELETE_INCOMPLETE_NOTICE,
+        notice: resolveAccountMessage(t, code),
       };
     }
     return {
       status: "error",
       code: "unknown",
       fieldErrors: {},
-      notice: DELETE_UNKNOWN_NOTICE,
+      notice: resolveAccountMessage(t, "delete_unknown"),
     };
   } finally {
     if (shouldRedirect) {

@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { FormErrorSummary } from "@/components/shared/form-error-summary";
 import { SettingsSection } from "@/components/shared/settings-section";
@@ -24,6 +25,7 @@ import {
 } from "@/features/organizations/actions";
 import {
   fieldErrorsFromIssues,
+  resolveFieldErrors,
   updateOrganizationInputSchema,
   type OrganizationFieldErrors,
 } from "@/features/organizations/schemas";
@@ -347,6 +349,7 @@ export function OrganizationSettingsForm({
   savedName,
   savedSlug,
 }: OrganizationSettingsFormProps) {
+  const t = useTranslations();
   const [state, formAction, pending] = useActionState(
     updateOrganizationAction,
     INITIAL_STATE,
@@ -423,13 +426,12 @@ export function OrganizationSettingsForm({
     });
     if (!parsed.success) {
       event.preventDefault();
-      const errors = fieldErrorsFromIssues(parsed.error.issues);
-      setClientErrors(errors);
-      const count = Object.keys(errors).length;
+      const codes = fieldErrorsFromIssues(parsed.error.issues);
+      setClientErrors(resolveFieldErrors(t, codes));
       setClientNotice(
-        count === 1
-          ? "Check 1 field before you save."
-          : `Check ${count} fields before you save.`,
+        t("Organizations.Validation.fieldsBeforeSave", {
+          count: Object.keys(codes).length,
+        }),
       );
       setClientSubmit((counted) => counted + 1);
       return;

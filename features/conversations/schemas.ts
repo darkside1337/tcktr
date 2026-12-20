@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ATTACHMENT_MAX_FILES_PER_MESSAGE } from "@/features/attachments/schemas";
+import { validationCode } from "./messages";
 
 export type ReplyVisibility = "public" | "internal";
 
@@ -34,14 +35,14 @@ export type LoadEarlierRepliesInput = z.infer<
   typeof loadEarlierRepliesInputSchema
 >;
 
-// P-10/P-11 input. Trimming happens before the length checks; the Copy
-// contract owns both messages.
+// P-10/P-11 input. Trimming happens before the length checks; the message
+// contract owns both issue codes.
 export const replyInputSchema: z.ZodType<ReplyInput> = z.object({
   body: z
     .string()
     .trim()
-    .min(1, "Enter a reply.")
-    .max(REPLY_BODY_MAX, "Keep the reply to 10,000 characters or fewer."),
+    .min(1, validationCode("body_required"))
+    .max(REPLY_BODY_MAX, validationCode("body_too_long")),
   visibility: z.enum(["public", "internal"]),
   idempotencyKey: z.uuid(),
   version: z.coerce.number().int().min(1),

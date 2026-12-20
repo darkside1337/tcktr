@@ -15,12 +15,10 @@ import { getPool } from "@/lib/db/client";
 import { withUserTransaction } from "@/lib/db/with-user-transaction";
 import {
   AttachmentRejectedError,
-  ConflictError,
   ForbiddenError,
   NotFoundError,
   QuotaExceededError,
   UnauthenticatedError,
-  ValidationError,
 } from "@/lib/observability/errors";
 import {
   claimsFor,
@@ -471,7 +469,9 @@ describe("createAttachmentUpload", () => {
         },
         { deleteObject: noopDeleteObject },
       ),
-    ).rejects.toBeInstanceOf(ValidationError);
+    ).rejects.toMatchObject({
+      code: "invalid_input",
+    });
     expect(await quotaOf(postgres, ws.orgId)).toBe(0);
   });
 
@@ -490,7 +490,7 @@ describe("createAttachmentUpload", () => {
         },
         { deleteObject: noopDeleteObject },
       ),
-    ).rejects.toBeInstanceOf(ValidationError);
+    ).rejects.toMatchObject({ code: "not_available" });
 
     const available = await seedAvailable(
       ws,
@@ -509,7 +509,7 @@ describe("createAttachmentUpload", () => {
         },
         { deleteObject: noopDeleteObject },
       ),
-    ).rejects.toBeInstanceOf(ValidationError);
+    ).rejects.toMatchObject({ code: "not_available" });
 
     await expect(
       createAttachmentUpload(
@@ -523,7 +523,7 @@ describe("createAttachmentUpload", () => {
         },
         { deleteObject: noopDeleteObject },
       ),
-    ).rejects.toBeInstanceOf(ValidationError);
+    ).rejects.toMatchObject({ code: "not_available" });
   });
 
   it("drops stale pending and expired existing ids instead of failing the intent", async () => {
@@ -1017,7 +1017,10 @@ describe("verifyAttachmentUpload", () => {
     ).rejects.toBeInstanceOf(UnauthenticatedError);
     await expect(
       verifyAttachmentUpload(claimsFor(ws.customerAId), ws.orgId, "not-a-uuid"),
-    ).rejects.toBeInstanceOf(ValidationError);
+    ).rejects.toMatchObject({
+      name: "ValidationError",
+      code: "invalid_attachment_id",
+    });
   });
 });
 
@@ -1130,7 +1133,10 @@ describe("removeAttachmentUpload", () => {
         created.attachmentId,
         { deleteObject },
       ),
-    ).rejects.toBeInstanceOf(ConflictError);
+    ).rejects.toMatchObject({
+      name: "ConflictError",
+      code: "already_sent",
+    });
     expect(deleteObject).not.toHaveBeenCalled();
     expect((await attachmentRow(created.attachmentId))?.status).toBe(
       "available",
@@ -1204,7 +1210,10 @@ describe("removeAttachmentUpload", () => {
       await waitUntilBlockedBy(postgres, binderPid);
       releaseBind();
       await bindTransaction;
-      await expect(removePromise).rejects.toBeInstanceOf(ConflictError);
+      await expect(removePromise).rejects.toMatchObject({
+        name: "ConflictError",
+        code: "already_sent",
+      });
       expect(deleteObject).not.toHaveBeenCalled();
     } finally {
       releaseBind();
@@ -1260,7 +1269,11 @@ describe("removeAttachmentUpload", () => {
           attachmentIds: [attachmentId],
         }),
       ),
-    ).rejects.toBeInstanceOf(AttachmentRejectedError);
+    ).rejects.toMatchObject({
+      name: "AttachmentRejectedError",
+      code: "not_ready_to_bind",
+      params: { reason: "signature" },
+    });
     expect((await attachmentRow(attachmentId))?.message_id).toBeNull();
 
     releaseDelete();
@@ -1329,7 +1342,10 @@ describe("removeAttachmentUpload", () => {
           version: ticketVersion,
           attachmentIds: [attachmentId],
         }),
-      ).rejects.toBeInstanceOf(AttachmentRejectedError);
+      ).rejects.toMatchObject({
+        name: "AttachmentRejectedError",
+        code: "not_ready_to_bind",
+      });
     } finally {
       releaseDelete();
       await removePromise;
@@ -1498,7 +1514,10 @@ describe("bindAttachmentsInTransaction", () => {
           attachmentIds: ["not-a-uuid"],
         }),
       ),
-    ).rejects.toBeInstanceOf(ValidationError);
+    ).rejects.toMatchObject({
+      name: "ValidationError",
+      code: "invalid_attachment_id",
+    });
 
     const id = run.uuid();
     await expect(
@@ -1509,7 +1528,10 @@ describe("bindAttachmentsInTransaction", () => {
           attachmentIds: [id, id],
         }),
       ),
-    ).rejects.toBeInstanceOf(ValidationError);
+    ).rejects.toMatchObject({
+      name: "ValidationError",
+      code: "duplicate_id",
+    });
 
     await expect(
       withUserTransaction(claimsFor(ws.customerAId), (tx) =>
@@ -1519,7 +1541,11 @@ describe("bindAttachmentsInTransaction", () => {
           attachmentIds: Array.from({ length: 6 }, () => run.uuid()),
         }),
       ),
-    ).rejects.toMatchObject({ reason: "too-many" });
+    ).rejects.toMatchObject({
+      reason: "too-many",
+      code: "attachment_rejected",
+      params: { reason: "too-many" },
+    });
   });
 
   it("binds a verified attachment and rejects unverified, missing and another user's attachment", async () => {
@@ -1557,7 +1583,11 @@ describe("bindAttachmentsInTransaction", () => {
           attachmentIds: [unverified],
         }),
       ),
-    ).rejects.toBeInstanceOf(AttachmentRejectedError);
+    ).rejects.toMatchObject({
+      name: "AttachmentRejectedError",
+      code: "not_ready_to_bind",
+      params: { reason: "signature" },
+    });
     expect((await attachmentRow(unverified))?.status).toBe("pending");
 
     const mine = await seedVerifiedPending(ws, ws.customerAId);
@@ -1569,7 +1599,10 @@ describe("bindAttachmentsInTransaction", () => {
           attachmentIds: [mine],
         }),
       ),
-    ).rejects.toBeInstanceOf(AttachmentRejectedError);
+    ).rejects.toMatchObject({
+      name: "AttachmentRejectedError",
+      code: "not_ready_to_bind",
+    });
     expect((await attachmentRow(mine))?.status).toBe("pending");
 
     await expect(
@@ -1580,7 +1613,10 @@ describe("bindAttachmentsInTransaction", () => {
           attachmentIds: [run.uuid()],
         }),
       ),
-    ).rejects.toBeInstanceOf(AttachmentRejectedError);
+    ).rejects.toMatchObject({
+      name: "AttachmentRejectedError",
+      code: "not_ready_to_bind",
+    });
   });
 
   it("enforces count and total-size limits with distinct reasons", async () => {

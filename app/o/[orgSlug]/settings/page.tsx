@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages } from "next-intl/server";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { PageHeader } from "@/components/shared/page-header";
 import { RoleDenied } from "@/components/shared/role-denied";
@@ -47,6 +49,7 @@ export default async function SettingsPage({
   }
 
   const roleLabel = ROLE_LABELS[role];
+  const messages = await getMessages();
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 p-4 md:gap-8 md:p-8">
@@ -59,11 +62,17 @@ export default async function SettingsPage({
           </InlineNotice>
         ) : null}
 
-        <OrganizationSettingsForm
-          organizationId={organization.id}
-          savedName={organization.name}
-          savedSlug={organization.slug}
-        />
+        <NextIntlClientProvider
+          messages={{
+            Organizations: { Validation: messages.Organizations.Validation },
+          }}
+        >
+          <OrganizationSettingsForm
+            organizationId={organization.id}
+            savedName={organization.name}
+            savedSlug={organization.slug}
+          />
+        </NextIntlClientProvider>
 
         <SettingsSection title="Your role">
           <p className="text-base leading-[1.65] text-muted-foreground">

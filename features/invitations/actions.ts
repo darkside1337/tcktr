@@ -14,11 +14,16 @@ import {
   UnauthenticatedError,
   ValidationError,
 } from "@/lib/observability/errors";
-import { formatRetryAfterMinutes } from "@/lib/rate-limit";
+import { errorCodeOrFallback } from "@/lib/i18n/error-message";
+import type { MessageTranslator } from "@/lib/i18n/error-message";
+import { getActionTranslator } from "@/lib/i18n/server";
 import {
-  ACCEPTANCE_OUTCOMES,
-  type AcceptanceOutcomeCode,
-} from "./domain/invitation";
+  INVITATIONS_MESSAGE_KEYS,
+  isAcceptanceConflictCode,
+  resolveInvitationsMessage,
+  type AcceptanceConflictCode,
+  type InvitationsErrorCode,
+} from "./messages";
 import {
   acceptInvitation,
   createInvitation,
@@ -31,31 +36,13 @@ import {
   fieldErrorsFromIssues,
   organizationIdSchema,
   regenerateInvitationInputSchema,
+  resolveFieldErrors,
   revokeInvitationInputSchema,
+  type InvitationFieldErrorCodes,
   type InvitationFieldErrors,
   type InvitationRole,
 } from "./schemas";
 
-const APP_URL_MISSING_NOTICE =
-  "The invitation could not be prepared. Nothing was changed. Try again.";
-const CREATE_UNKNOWN_NOTICE =
-  "The invitation could not be created. Nothing was changed. Try again.";
-const REGENERATE_UNKNOWN_NOTICE =
-  "The invitation could not be resent. Nothing was changed. Try again.";
-const SESSION_EXPIRED_NOTICE =
-  "Your session has expired. Sign in again and try again.";
-const EMAIL_PENDING_NOTICE =
-  "That address already has a pending invitation. Resend it instead.";
-const INVITATION_RESEND_CONFLICT_NOTICE =
-  "That invitation can no longer be resent. Reload the page and try again.";
-const INVITATION_ADMIN_NOTICE =
-  "Only owners and admins can manage invitations.";
-const ACCEPT_UNKNOWN_NOTICE =
-  "The invitation could not be accepted. Nothing was changed. Try again.";
-const REVOKE_UNKNOWN_NOTICE =
-  "The invitation could not be revoked. Nothing was changed. Try again.";
-const REVOKE_CONFLICT_NOTICE =
-  "That invitation can no longer be revoked. Reload the page and try again.";
 const SIGN_IN_HREF = "/login?reason=session-expired";
 const INVITATIONS_PATH = "/o/[orgSlug]/invitations";
 
@@ -192,57 +179,93 @@ function invitationLink(origin: string, token: string): string {
 
 type InvitationErrorMapping<Code extends string> = {
   code: Code;
-  notice: string;
-  fieldErrors?: InvitationFieldErrors;
+  notice: InvitationsErrorCode;
+  fieldErrorCodes?: InvitationFieldErrorCodes;
 };
 
 type InvitationErrorCopy<ConflictCode extends string> = {
-  unauthenticated: string;
+  unauthenticated: InvitationsErrorCode;
   conflict: (error: ConflictError) => InvitationErrorMapping<ConflictCode>;
-  forbidden: string;
-  notFound: string;
-  unknown: string;
+  forbidden: InvitationsErrorCode;
+  notFound: InvitationsErrorCode;
+  unknown: InvitationsErrorCode;
 };
 
 // One bridge from a thrown application error to a returned state. The
 // instanceof precedence is the same for every invitation action; only the
-// copy differs.
+// message codes differ. Copy is always resolved through the catalog map.
 function mapInvitationError<ConflictCode extends string>(
+  t: MessageTranslator,
   error: unknown,
   copy: InvitationErrorCopy<ConflictCode>,
-): InvitationErrorMapping<
-  | ConflictCode
-  | "validation"
-  | "forbidden"
-  | "not-found"
-  | "unauthenticated"
-  | "unknown"
-> {
+): {
+  code:
+    | ConflictCode
+    | "validation"
+    | "forbidden"
+    | "not-found"
+    | "unauthenticated"
+    | "unknown";
+  notice: string;
+  fieldErrors?: InvitationFieldErrors;
+} {
   if (error instanceof UnauthenticatedError) {
-    return { code: "unauthenticated", notice: copy.unauthenticated };
+    return {
+      code: "unauthenticated",
+      notice: resolveInvitationsMessage(t, copy.unauthenticated),
+    };
   }
 
   if (error instanceof ConflictError) {
-    return copy.conflict(error);
+    const mapped = copy.conflict(error);
+    return {
+      code: mapped.code,
+      notice: resolveInvitationsMessage(t, mapped.notice),
+      ...(mapped.fieldErrorCodes
+        ? { fieldErrors: resolveFieldErrors(t, mapped.fieldErrorCodes) }
+        : {}),
+    };
   }
 
   if (error instanceof ForbiddenError) {
-    return { code: "forbidden", notice: copy.forbidden };
+    return {
+      code: "forbidden",
+      notice: resolveInvitationsMessage(t, copy.forbidden),
+    };
   }
 
   if (error instanceof NotFoundError) {
-    return { code: "not-found", notice: copy.notFound };
+    return {
+      code: "not-found",
+      notice: resolveInvitationsMessage(t, copy.notFound),
+    };
   }
 
   if (error instanceof ValidationError) {
-    return { code: "validation", notice: error.message };
+    const code = errorCodeOrFallback(
+      error,
+      INVITATIONS_MESSAGE_KEYS,
+      "invalidInvitation",
+    );
+    return {
+      code: "validation",
+      notice: resolveInvitationsMessage(t, code),
+    };
   }
 
-  return { code: "unknown", notice: copy.unknown };
+  return {
+    code: "unknown",
+    notice: resolveInvitationsMessage(t, copy.unknown),
+  };
 }
 
-function invitationRateLimitNotice(error: RateLimitError): string {
-  return `You've reached the invitation limit. Try again in ${formatRetryAfterMinutes(error.retryAfterSeconds)}.`;
+function invitationRateLimitNotice(
+  t: MessageTranslator,
+  error: RateLimitError,
+): string {
+  return resolveInvitationsMessage(t, "rateLimit", {
+    minutes: Math.max(1, Math.ceil(error.retryAfterSeconds / 60)),
+  });
 }
 
 function readCreateValues(formData: FormData): InvitationFormValues {
@@ -270,6 +293,7 @@ export async function createInvitationAction(
   _prevState: CreateInvitationActionState,
   formData: FormData,
 ): Promise<CreateInvitationActionState> {
+  const t = await getActionTranslator();
   const values = readCreateValues(formData);
   let created: Awaited<ReturnType<typeof createInvitation>>;
   let origin: string | null;
@@ -282,15 +306,15 @@ export async function createInvitationAction(
     });
 
     if (!target.success || !parsed.success) {
-      const fieldErrors = parsed.success
+      const fieldErrorCodes = parsed.success
         ? {}
         : fieldErrorsFromIssues(parsed.error.issues);
 
       return createErrorState(
         "validation",
         values,
-        "Check the highlighted fields and try again.",
-        fieldErrors,
+        resolveInvitationsMessage(t, "summary"),
+        resolveFieldErrors(t, fieldErrorCodes),
       );
     }
 
@@ -298,7 +322,11 @@ export async function createInvitationAction(
 
     origin = appOrigin();
     if (origin === null) {
-      return createErrorState("unknown", values, APP_URL_MISSING_NOTICE);
+      return createErrorState(
+        "unknown",
+        values,
+        resolveInvitationsMessage(t, "appUrlMissing"),
+      );
     }
 
     created = await createInvitation(claimsForUser(user), target.data, {
@@ -310,27 +338,26 @@ export async function createInvitationAction(
       return createErrorState(
         "rate-limit",
         values,
-        invitationRateLimitNotice(error),
+        invitationRateLimitNotice(t, error),
       );
     }
 
-    const mapped = mapInvitationError(error, {
-      unauthenticated: SESSION_EXPIRED_NOTICE,
-      conflict: (conflict) =>
-        conflict.message === "email"
+    const mapped = mapInvitationError(t, error, {
+      unauthenticated: "sessionExpired",
+      conflict: (conflict): InvitationErrorMapping<"conflict"> =>
+        conflict.code === "email_pending"
           ? {
               code: "conflict",
-              notice: EMAIL_PENDING_NOTICE,
-              fieldErrors: { email: EMAIL_PENDING_NOTICE },
+              notice: "emailPending",
+              fieldErrorCodes: { email: "emailPending" },
             }
           : {
               code: "conflict",
-              notice: INVITATION_RESEND_CONFLICT_NOTICE,
+              notice: "resendConflict",
             },
-      forbidden: INVITATION_ADMIN_NOTICE,
-      notFound:
-        "That organisation could not be identified. Reload the page and try again.",
-      unknown: CREATE_UNKNOWN_NOTICE,
+      forbidden: "adminOnly",
+      notFound: "organizationNotFound",
+      unknown: "createUnknown",
     });
 
     return createErrorState(
@@ -379,6 +406,7 @@ export async function regenerateInvitationAction(
   _prevState: RegenerateInvitationActionState,
   formData: FormData,
 ): Promise<RegenerateInvitationActionState> {
+  const t = await getActionTranslator();
   const values = readRegenerateValues(formData);
   let regenerated: Awaited<ReturnType<typeof regenerateInvitation>>;
   let origin: string | null;
@@ -389,7 +417,7 @@ export async function regenerateInvitationAction(
       return regenerateErrorState(
         "validation",
         values,
-        "That invitation could not be identified. Reload the page and try again.",
+        resolveInvitationsMessage(t, "invitationNotFound"),
       );
     }
 
@@ -397,7 +425,11 @@ export async function regenerateInvitationAction(
 
     origin = appOrigin();
     if (origin === null) {
-      return regenerateErrorState("unknown", values, APP_URL_MISSING_NOTICE);
+      return regenerateErrorState(
+        "unknown",
+        values,
+        resolveInvitationsMessage(t, "appUrlMissing"),
+      );
     }
 
     regenerated = await regenerateInvitation(
@@ -410,23 +442,20 @@ export async function regenerateInvitationAction(
       return regenerateErrorState(
         "rate-limit",
         values,
-        invitationRateLimitNotice(error),
+        invitationRateLimitNotice(t, error),
       );
     }
 
-    const mapped = mapInvitationError(error, {
-      unauthenticated: SESSION_EXPIRED_NOTICE,
-      conflict: (conflict) => ({
+    const mapped = mapInvitationError(t, error, {
+      unauthenticated: "sessionExpired",
+      conflict: (conflict): InvitationErrorMapping<"conflict"> => ({
         code: "conflict",
         notice:
-          conflict.message === "email"
-            ? EMAIL_PENDING_NOTICE
-            : INVITATION_RESEND_CONFLICT_NOTICE,
+          conflict.code === "email_pending" ? "emailPending" : "resendConflict",
       }),
-      forbidden: INVITATION_ADMIN_NOTICE,
-      notFound:
-        "That invitation no longer exists. Reload the page and try again.",
-      unknown: REGENERATE_UNKNOWN_NOTICE,
+      forbidden: "adminOnly",
+      notFound: "invitationGone",
+      unknown: "regenerateUnknown",
     });
 
     return regenerateErrorState(mapped.code, values, mapped.notice);
@@ -478,6 +507,7 @@ export async function revokeInvitationAction(
   _prevState: RevokeInvitationActionState,
   formData: FormData,
 ): Promise<RevokeInvitationActionState> {
+  const t = await getActionTranslator();
   const values = readRevokeValues(formData);
   let revoked: Awaited<ReturnType<typeof revokeInvitation>>;
 
@@ -487,7 +517,7 @@ export async function revokeInvitationAction(
       return revokeErrorState(
         "validation",
         values,
-        "That invitation could not be identified. Reload the page and try again.",
+        resolveInvitationsMessage(t, "invitationNotFound"),
       );
     }
 
@@ -498,16 +528,15 @@ export async function revokeInvitationAction(
       parsed.data.invitationId,
     );
   } catch (error) {
-    const mapped = mapInvitationError(error, {
-      unauthenticated: SESSION_EXPIRED_NOTICE,
-      conflict: () => ({
+    const mapped = mapInvitationError(t, error, {
+      unauthenticated: "sessionExpired",
+      conflict: (): InvitationErrorMapping<"conflict"> => ({
         code: "conflict",
-        notice: REVOKE_CONFLICT_NOTICE,
+        notice: "revokeConflict",
       }),
-      forbidden: INVITATION_ADMIN_NOTICE,
-      notFound:
-        "That invitation no longer exists. Reload the page and try again.",
-      unknown: REVOKE_UNKNOWN_NOTICE,
+      forbidden: "adminOnly",
+      notFound: "invitationGone",
+      unknown: "revokeUnknown",
     });
     return revokeErrorState(mapped.code, values, mapped.notice);
   }
@@ -516,18 +545,36 @@ export async function revokeInvitationAction(
   return { status: "success", email: revoked.email };
 }
 
-const ACCEPTANCE_CONFLICT_STATES: Record<
-  string,
-  { code: AcceptInvitationActionErrorCode; notice: string }
-> = Object.fromEntries(
-  Object.entries(ACCEPTANCE_OUTCOMES).map(([code, outcome]) => [
-    outcome.conflict,
-    {
-      code: code as AcceptanceOutcomeCode,
-      notice: outcome.body,
-    },
-  ]),
-);
+// P-3 conflict tokens are typed codes now; each maps to the action's existing
+// outcome code and the catalog body it already rendered.
+const ACCEPTANCE_CONFLICT_COPY: Record<
+  AcceptanceConflictCode,
+  { code: AcceptInvitationActionErrorCode; notice: InvitationsErrorCode }
+> = {
+  invitation_expired: { code: "expired", notice: "acceptanceExpiredBody" },
+  invitation_revoked: { code: "revoked", notice: "acceptanceRevokedBody" },
+  invitation_already_accepted: {
+    code: "already-accepted",
+    notice: "acceptanceAlreadyAcceptedBody",
+  },
+  membership_role_conflict: {
+    code: "role-conflict",
+    notice: "acceptanceRoleConflictBody",
+  },
+  membership_has_assigned_tickets: {
+    code: "assigned-tickets",
+    notice: "acceptanceAssignedTicketsBody",
+  },
+};
+
+function acceptanceConflictCopy(code: string): {
+  code: AcceptInvitationActionErrorCode;
+  notice: InvitationsErrorCode;
+} {
+  return isAcceptanceConflictCode(code)
+    ? ACCEPTANCE_CONFLICT_COPY[code]
+    : { code: "unknown", notice: "acceptUnknown" };
+}
 
 function acceptErrorState(
   code: AcceptInvitationActionErrorCode,
@@ -541,6 +588,7 @@ export async function acceptInvitationAction(
   _prevState: AcceptInvitationActionState,
   formData: FormData,
 ): Promise<AcceptInvitationActionState> {
+  const t = await getActionTranslator();
   const tokenValue = formData.get("token");
   const token = typeof tokenValue === "string" ? tokenValue : "";
   let accepted: Awaited<ReturnType<typeof acceptInvitation>>;
@@ -551,7 +599,7 @@ export async function acceptInvitationAction(
       return acceptErrorState(
         "validation",
         token,
-        "This invitation link is not valid. Check the link and try again.",
+        resolveInvitationsMessage(t, "invalidLink"),
       );
     }
 
@@ -571,23 +619,19 @@ export async function acceptInvitationAction(
       return acceptErrorState(
         "profile-deleted",
         token,
-        "Account deletion is incomplete. Finish deleting your account before accepting an invitation.",
+        resolveInvitationsMessage(t, "profileDeleted"),
       );
     }
 
-    const mapped = mapInvitationError(error, {
-      unauthenticated: SESSION_EXPIRED_NOTICE,
-      conflict: (conflict) => {
-        const outcome = ACCEPTANCE_CONFLICT_STATES[conflict.message];
-        return outcome
-          ? { code: outcome.code, notice: outcome.notice }
-          : { code: "unknown", notice: ACCEPT_UNKNOWN_NOTICE };
-      },
-      forbidden:
-        "This invitation cannot be accepted with this account. Use the invited account.",
-      notFound:
-        "This invitation link is not valid. Check the link, or ask the person who invited you for a new one.",
-      unknown: ACCEPT_UNKNOWN_NOTICE,
+    const mapped = mapInvitationError(t, error, {
+      unauthenticated: "sessionExpired",
+      conflict: (
+        conflict,
+      ): InvitationErrorMapping<AcceptInvitationActionErrorCode> =>
+        acceptanceConflictCopy(conflict.code),
+      forbidden: "forbiddenAccept",
+      notFound: "notFoundAccept",
+      unknown: "acceptUnknown",
     });
 
     return acceptErrorState(mapped.code, token, mapped.notice);

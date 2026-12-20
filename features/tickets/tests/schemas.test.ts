@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { resolveMessage } from "@/lib/i18n/error-message";
+import { TICKETS_MESSAGE_KEYS } from "@/features/tickets/messages";
 import {
   buildQueueHref,
   createTicketInputSchema,
@@ -10,6 +12,7 @@ import {
   TICKET_NUMBER_MAX,
   TICKET_SUBJECT_MAX,
 } from "@/features/tickets/schemas";
+import { createTestTranslator } from "@/tests/support/i18n";
 
 describe("queue search params", () => {
   it("falls back to the defaults when nothing is provided", () => {
@@ -207,14 +210,14 @@ describe("create ticket input", () => {
     });
   });
 
-  it("rejects blank and whitespace-only fields with the locked messages", () => {
+  it("rejects blank and whitespace-only fields with stable validation codes", () => {
     for (const subject of ["", "   "]) {
       const parsed = parseCreateTicket({ subject });
       expect(parsed.success).toBe(false);
       if (parsed.success) {
         throw new Error("expected an invalid subject");
       }
-      expect(parsed.error.issues[0]?.message).toBe("Enter a subject.");
+      expect(parsed.error.issues[0]?.message).toBe("subject_required");
     }
 
     for (const description of ["", "   "]) {
@@ -223,7 +226,7 @@ describe("create ticket input", () => {
       if (parsed.success) {
         throw new Error("expected an invalid description");
       }
-      expect(parsed.error.issues[0]?.message).toBe("Enter a description.");
+      expect(parsed.error.issues[0]?.message).toBe("description_required");
     }
   });
 
@@ -243,9 +246,7 @@ describe("create ticket input", () => {
     if (longSubject.success) {
       throw new Error("expected an oversized subject");
     }
-    expect(longSubject.error.issues[0]?.message).toBe(
-      "Keep the subject to 200 characters or fewer.",
-    );
+    expect(longSubject.error.issues[0]?.message).toBe("subject_too_long");
 
     const longDescription = parseCreateTicket({
       description: "a".repeat(TICKET_DESCRIPTION_MAX + 1),
@@ -255,8 +256,25 @@ describe("create ticket input", () => {
       throw new Error("expected an oversized description");
     }
     expect(longDescription.error.issues[0]?.message).toBe(
-      "Keep the description to 10,000 characters or fewer.",
+      "description_too_long",
     );
+  });
+
+  it("resolves the stable validation codes to the locked English", () => {
+    const t = createTestTranslator("en-GB");
+
+    expect(resolveMessage(t, TICKETS_MESSAGE_KEYS, "subject_required")).toBe(
+      "Enter a subject.",
+    );
+    expect(resolveMessage(t, TICKETS_MESSAGE_KEYS, "subject_too_long")).toBe(
+      "Keep the subject to 200 characters or fewer.",
+    );
+    expect(
+      resolveMessage(t, TICKETS_MESSAGE_KEYS, "description_required"),
+    ).toBe("Enter a description.");
+    expect(
+      resolveMessage(t, TICKETS_MESSAGE_KEYS, "description_too_long"),
+    ).toBe("Keep the description to 10,000 characters or fewer.");
   });
 
   it("requires a UUID idempotencyKey without coercing the fields", () => {
