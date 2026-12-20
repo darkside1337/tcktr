@@ -50,7 +50,7 @@ export function CopyButton({
       className={cn("shrink-0", FOCUS_RING)}
     >
       <Icon aria-hidden="true" />
-      <span aria-live="polite" className="min-w-[3ch] text-left">
+      <span aria-live="polite" className="min-w-[3ch] text-start">
         {copied ? "Copied" : "Copy"}
       </span>
     </Button>

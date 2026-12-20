@@ -162,7 +162,7 @@ export function AuditLogToolbar({
         />
       </div>
 
-      <div className="ml-auto flex shrink-0 items-center gap-2 md:hidden">
+      <div className="ms-auto flex shrink-0 items-center gap-2 md:hidden">
         <Sheet>
           <SheetTrigger className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-control bg-card px-4 text-[13px] leading-5 font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11">
             <SlidersHorizontal aria-hidden="true" className="size-3.5" />

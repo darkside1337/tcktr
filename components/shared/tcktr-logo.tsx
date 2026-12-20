@@ -109,6 +109,7 @@ export function TcktrLogo({
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
+      direction="ltr"
       viewBox={VIEW_BOXES[arrangement]}
       width={resolvedWidth}
       height={height}

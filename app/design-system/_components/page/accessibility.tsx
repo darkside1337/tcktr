@@ -328,16 +328,14 @@ export function Accessibility() {
               <TableHeader className="bg-muted/40">
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="px-3 py-2">Pair</TableHead>
-                  <TableHead className="px-3 py-2 text-right">Slate</TableHead>
-                  <TableHead className="px-3 py-2 text-right">
+                  <TableHead className="px-3 py-2 text-end">Slate</TableHead>
+                  <TableHead className="px-3 py-2 text-end">
                     Slate Light
                   </TableHead>
                   <TableHead className="hidden px-3 py-2 sm:table-cell">
                     Used for
                   </TableHead>
-                  <TableHead className="px-3 py-2 text-right">
-                    Verdict
-                  </TableHead>
+                  <TableHead className="px-3 py-2 text-end">Verdict</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -362,16 +360,16 @@ export function Accessibility() {
                       >
                         {pair.pair}
                       </TableHead>
-                      <TableCell className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-foreground">
+                      <TableCell className="whitespace-nowrap px-3 py-2 text-end tabular-nums text-foreground">
                         {formatRatio(dark)}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-foreground">
+                      <TableCell className="whitespace-nowrap px-3 py-2 text-end tabular-nums text-foreground">
                         {formatRatio(light)}
                       </TableCell>
                       <TableCell className="hidden px-3 py-2 text-muted-foreground sm:table-cell">
                         {pair.use}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap px-3 py-2 text-right text-muted-foreground">
+                      <TableCell className="whitespace-nowrap px-3 py-2 text-end text-muted-foreground">
                         {pass}
                       </TableCell>
                     </TableRow>

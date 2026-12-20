@@ -56,6 +56,7 @@ export function CustomerHeader({
           <Link
             href="/"
             aria-label="Tcktr home"
+            dir="ltr"
             className="hidden shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:inline-flex"
           >
             <HeaderLockup />
@@ -72,7 +73,7 @@ export function CustomerHeader({
           <CustomerRequestsLink organizationSlug={organizationSlug} />
         </div>
 
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+        <div className="ms-auto flex shrink-0 items-center gap-1">
           <HeaderActions
             userEmail={userEmail}
             userName={userName}

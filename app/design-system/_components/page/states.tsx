@@ -273,7 +273,7 @@ function queueRowClass(state: StateId) {
     state === "hover" && "bg-muted/60",
     state === "focus" && cn("bg-card", pinnedFocusInset),
     (state === "active" || state === "selected") && "bg-muted",
-    state === "invalid" && "border-l-2 border-destructive",
+    state === "invalid" && "border-s-2 border-destructive",
     hasBorder && "border border-transparent",
   );
 }

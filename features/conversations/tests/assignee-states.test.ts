@@ -243,7 +243,8 @@ describe("P-10 assignee control options", () => {
       const html = render({ idPrefix });
 
       expect(html).not.toContain("pointer-events-none");
-      expect(html).not.toContain("right-3");
+      // Direction-safe: no decorative caret at the physical or logical end.
+      expect(html).not.toMatch(/\b(?:right|end)-3\b/);
       expect(html).not.toContain("<select");
       expect(html).not.toContain("<option");
     }

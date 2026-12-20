@@ -266,7 +266,7 @@ function CreateTicketFormFooter({
         </Button>
       </div>
       {pending ? (
-        <p className="text-[13px] leading-5 text-muted-foreground md:ml-2">
+        <p className="text-[13px] leading-5 text-muted-foreground md:ms-2">
           This takes a moment. Keep this page open.
         </p>
       ) : null}

@@ -27,12 +27,12 @@ export function AuthShell({
     >
       <a
         href="#auth-card"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:start-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
       >
         {skipLabel}
       </a>
       {actions ? (
-        <div className="absolute top-4 right-4 z-10 flex items-center gap-1 md:top-6 md:right-6">
+        <div className="absolute top-4 end-4 z-10 flex items-center gap-1 md:top-6 md:end-6">
           {actions}
         </div>
       ) : null}
@@ -42,7 +42,10 @@ export function AuthShell({
           width === "card" ? "max-w-[400px]" : "max-w-[560px]",
         )}
       >
-        <span className="inline-flex min-h-11 items-center justify-center self-center p-2">
+        <span
+          dir="ltr"
+          className="inline-flex min-h-11 items-center justify-center self-center p-2"
+        >
           <TcktrLogo
             arrangement="horizontal"
             treatment="reverse"

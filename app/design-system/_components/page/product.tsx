@@ -112,7 +112,7 @@ const INTERNAL_NOTE = conversation.find(
 
 function FilterChip({ label }: { label: string }) {
   return (
-    <Badge variant="secondary" className="gap-1 overflow-visible pr-1">
+    <Badge variant="secondary" className="gap-1 overflow-visible pe-1">
       {label}
       <button
         type="button"
@@ -136,13 +136,13 @@ function FilterBar() {
           <Search
             aria-hidden="true"
             strokeWidth={1.5}
-            className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
           />
           <Input
             type="search"
             placeholder="Search number or subject"
             aria-label="Search tickets"
-            className="pl-8 text-base"
+            className="ps-8 text-base"
           />
         </div>
         <Select items={STATUS_FILTER_ITEMS} defaultValue="open">
@@ -207,7 +207,7 @@ function FilterBar() {
           type="button"
           className={cn(
             CAP,
-            "ml-auto rounded-md px-1.5 py-0.5 font-medium text-ring hover:underline",
+            "ms-auto rounded-md px-1.5 py-0.5 font-medium text-ring hover:underline",
             FOCUS_RING,
           )}
         >
@@ -221,7 +221,7 @@ function FilterBar() {
 function QueueTable({ rows, caption }: { rows: Ticket[]; caption: string }) {
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card">
-      <Table className="text-left">
+      <Table className="text-start">
         <TableCaption className="sr-only">{caption}</TableCaption>
         <TableHeader className="bg-muted/40">
           <TableRow className="h-10 hover:bg-transparent">
@@ -363,7 +363,7 @@ function QueueTableStates() {
       <div>
         <QueueStateLabel>Loading</QueueStateLabel>
         <div className={cn(PANEL, "overflow-hidden")}>
-          <Table className="text-left">
+          <Table className="text-start">
             <TableCaption className="sr-only">
               Queue table loading three tickets
             </TableCaption>
@@ -393,7 +393,7 @@ function QueueTableStates() {
       <div>
         <QueueStateLabel>Error</QueueStateLabel>
         <div className={cn(PANEL, "overflow-hidden")}>
-          <Table className="text-left">
+          <Table className="text-start">
             <TableCaption className="sr-only">
               Queue table that could not load
             </TableCaption>
@@ -425,7 +425,7 @@ function QueueTableStates() {
               Showing the last known queue. New replies may be missing.
             </p>
           </div>
-          <Table className="text-left">
+          <Table className="text-start">
             <TableCaption className="sr-only">
               Queue table showing partially stale rows
             </TableCaption>
@@ -543,7 +543,7 @@ function InternalNote({ message }: { message: Message }) {
               Internal note
             </span>
             <span className={CAP}>Only staff can see this</span>
-            <time dateTime={message.atIso} className={cn(CAP, "ml-auto")}>
+            <time dateTime={message.atIso} className={cn(CAP, "ms-auto")}>
               {author.name} · {message.at}
             </time>
           </div>

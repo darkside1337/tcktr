@@ -7,6 +7,7 @@ import {
   Subhead,
 } from "@/app/design-system/_components/vocabulary";
 import { Section } from "./shared";
+import { ArabicTypography } from "./arabic-typography";
 
 const TYPE_SCALE = [
   {
@@ -94,6 +95,7 @@ export function Typography() {
           ))}
         </div>
       </div>
+      <ArabicTypography />
     </Section>
   );
 }

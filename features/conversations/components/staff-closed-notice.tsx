@@ -34,7 +34,7 @@ export function StaffClosedNotice({ children }: { children?: ReactNode }) {
           </p>
         </div>
         {children ? (
-          <div className="shrink-0 md:ml-6 [&_button]:max-md:w-full">
+          <div className="shrink-0 md:ms-6 [&_button]:max-md:w-full">
             {children}
           </div>
         ) : null}

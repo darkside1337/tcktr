@@ -131,7 +131,7 @@ typography:
     lineHeight: 20px
 ```
 
-**Arabic typography (ADR-0025, planned).** Arabic content uses **IBM Plex Sans Arabic** (400/500/600/700, `arabic` subset, `preload: false`) applied only under `:lang(ar)`; Sen remains the Latin face and the English tokens above are unchanged. Arabic line-heights are looser than English via CSS custom properties (starting values to confirm visually in Phase 1/slice 1: body ≈1.75–1.8, heading ≈36px, display ≈50–52px, lead ≈34px, caption ≈22px). Fixed-height rows (queue 56px, nav 36px, admin 64px) must not clip Arabic text; use `:lang(ar)` scoping, not `html[lang="ar"] *`, so English islands (including `/design-system`) keep English typography.
+**Arabic typography (ADR-0025).** Arabic content uses **IBM Plex Sans Arabic** (400/500/600/700, `arabic` subset, `preload: false`) applied only under `:lang(ar)`; Sen remains the Latin face and the English tokens above are unchanged. The `:lang(ar)` custom properties live in [globals.css](../app/globals.css): `--font-app-sans` (the Arabic stack), `--arabic-leading-body: 1.75`, `--arabic-leading-heading: 36px`, `--arabic-leading-display: 52px`, `--arabic-leading-lead: 34px` and `--arabic-leading-caption: 22px`. These values are provisional until slice 1 re-confirms them visually with real keys. Scoping is the nearest `:lang(ar)`, never `html[lang="ar"] *`, so English islands keep English typography: `/design-system` is an English/LTR island that carries the Arabic typography specimen. Fixed-height rows (queue 56px, nav 36px, admin 64px) must not clip Arabic text.
 
 ## Layout
 

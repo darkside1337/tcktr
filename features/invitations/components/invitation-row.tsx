@@ -44,9 +44,9 @@ export function InvitationRow({ invitation }: InvitationRowProps) {
       <div
         data-invitation-row
         style={{ gridTemplateColumns: "var(--admin-grid)" }}
-        className="relative flex flex-col gap-2 rounded-xl p-4 text-[13px] leading-5 text-muted-foreground min-[900px]:grid min-[900px]:h-16 min-[900px]:items-center min-[900px]:gap-4 min-[900px]:rounded-none min-[900px]:p-0 min-[900px]:pr-4 min-[900px]:pl-4"
+        className="relative flex flex-col gap-2 rounded-xl p-4 text-[13px] leading-5 text-muted-foreground min-[900px]:grid min-[900px]:h-16 min-[900px]:items-center min-[900px]:gap-4 min-[900px]:rounded-none min-[900px]:p-0 min-[900px]:pe-4 min-[900px]:ps-4"
       >
-        <span className="min-w-0 pr-12 font-medium break-words text-foreground min-[900px]:pr-0">
+        <span className="min-w-0 pe-12 font-medium break-words text-foreground min-[900px]:pe-0">
           <span className="sr-only">Recipient: </span>
           {invitation.email}
         </span>
@@ -85,7 +85,7 @@ export function InvitationRow({ invitation }: InvitationRowProps) {
         </div>
 
         {actionable ? (
-          <div className="absolute top-2 right-2 min-[900px]:static min-[900px]:col-start-6 min-[900px]:row-start-1 min-[900px]:justify-self-end">
+          <div className="absolute top-2 end-2 min-[900px]:static min-[900px]:col-start-6 min-[900px]:row-start-1 min-[900px]:justify-self-end">
             <RowMenu label={`Actions for ${invitation.email}`}>
               <ResendInvitationButton
                 invitation={{

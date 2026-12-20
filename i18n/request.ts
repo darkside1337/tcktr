@@ -4,6 +4,7 @@ import enMessages from "@/messages/en.json";
 import {
   DEFAULT_APP_LOCALE,
   LOCALE_COOKIE_NAME,
+  PSEUDO_RTL_LOCALE,
   type AppLocaleOrPseudo,
   intlLocaleForAppLocale,
   isAppLocale,
@@ -11,6 +12,7 @@ import {
   resolveAppLocale,
 } from "./config";
 import { formats } from "./formats";
+import { createPseudoMessages } from "./pseudo";
 import { isArabicEnabled, isPseudoRtlEnabled } from "./server-config";
 
 export { formats };
@@ -18,13 +20,17 @@ export { formats };
 async function loadMessages(locale: AppLocaleOrPseudo) {
   if (locale === "en") return enMessages;
 
-  // Phase 0 ships only English. For ar/pseudo-rtl outside production, use an
-  // explicit temporary English fallback. Production fails closed to English.
+  // Phase 0 ships only English. For ar outside production, use an explicit
+  // temporary English fallback. Production fails closed to English.
   if (process.env.NODE_ENV === "production") {
     return enMessages;
   }
 
-  if (locale === "ar" || isPseudoLocale(locale)) {
+  if (locale === PSEUDO_RTL_LOCALE) {
+    return createPseudoMessages(enMessages);
+  }
+
+  if (locale === "ar") {
     return enMessages;
   }
 

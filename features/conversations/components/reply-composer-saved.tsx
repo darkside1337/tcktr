@@ -80,7 +80,7 @@ export function ReplyComposerExpired({
       />
       <div
         data-saved-reply
-        className="mx-auto mt-6 w-full max-w-[670px] rounded-xl border border-border bg-card p-4 text-left"
+        className="mx-auto mt-6 w-full max-w-[670px] rounded-xl border border-border bg-card p-4 text-start"
       >
         <h3 className="text-[13px] leading-5 font-semibold text-foreground">
           Saved reply

@@ -62,7 +62,7 @@ export function Controls() {
         <div>
           <Subhead note="6 variants × 4 sizes, plus icon sizes">Button</Subhead>
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <Table className="min-w-[560px] text-left">
+            <Table className="min-w-[560px] text-start">
               <TableCaption className="sr-only">
                 Button variants and sizes
               </TableCaption>
@@ -196,7 +196,7 @@ export function Controls() {
                 <Lock aria-hidden="true" strokeWidth={1.5} className="size-3" />
                 Staff only
               </Badge>
-              <Badge variant="outline" className="gap-1 overflow-visible pr-1">
+              <Badge variant="outline" className="gap-1 overflow-visible pe-1">
                 Priority: Urgent
                 <button
                   type="button"

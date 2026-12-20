@@ -121,7 +121,7 @@ export function HeaderActions({
           aria-label={`Account menu for ${[initials, userName, userEmail]
             .filter(Boolean)
             .join(", ")}`}
-          className="flex min-h-14 w-full items-center gap-2 rounded-md p-2 text-left text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="flex min-h-14 w-full items-center gap-2 rounded-md p-2 text-start text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <span
             aria-hidden="true"
@@ -141,7 +141,7 @@ export function HeaderActions({
           </span>
           <ChevronDown
             aria-hidden="true"
-            className="ml-auto size-3 shrink-0 text-muted-foreground"
+            className="ms-auto size-3 shrink-0 text-muted-foreground"
           />
         </DropdownMenuTrigger>
         {menu}

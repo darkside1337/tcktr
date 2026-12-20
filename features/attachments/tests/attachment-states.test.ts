@@ -696,7 +696,7 @@ describe("AttachmentField variants", () => {
     expect(uploadingHtml).toContain(
       formatUploadProgress(Math.round(5.95 * 1024 * 1024), 10 * 1024 * 1024),
     );
-    expect(uploadingHtml).toContain("text-right");
+    expect(uploadingHtml).toContain("text-end");
     // Quiet Remove stays during upload so abort-on-remove remains reachable.
     expect(uploadingHtml).toContain('aria-label="Remove contract-scan.pdf"');
   });

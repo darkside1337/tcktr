@@ -165,7 +165,7 @@ function QueueRow({ ticket }: { ticket: Ticket }) {
           size="sm"
           nativeButton={false}
           render={<a href="#screen-ticket" />}
-          className="h-auto max-w-[340px] justify-start overflow-hidden rounded-md p-0 text-left font-normal text-foreground"
+          className="h-auto max-w-[340px] justify-start overflow-hidden rounded-md p-0 text-start font-normal text-foreground"
         >
           <span className="truncate">{ticket.subject}</span>
         </Button>
@@ -296,7 +296,7 @@ function MessageItem({ message }: { message: MessageData }) {
             {note ? "Internal note" : author.name}
           </span>
           {note ? <span className={CAP}>Only staff can see this</span> : null}
-          <time dateTime={message.atIso} className={cn("ml-auto", CAP)}>
+          <time dateTime={message.atIso} className={cn("ms-auto", CAP)}>
             {note ? `${author.name} · ` : null}
             {message.at}
           </time>
@@ -525,7 +525,7 @@ function CustomerRequests() {
                     }
                   />
                 }
-                className="h-auto w-full justify-start rounded-none px-4 py-3 text-left focus-visible:-outline-offset-2"
+                className="h-auto w-full justify-start rounded-none px-4 py-3 text-start focus-visible:-outline-offset-2"
               >
                 <span className="min-w-0">
                   <span className={cn("block tabular-nums", CAP)}>
