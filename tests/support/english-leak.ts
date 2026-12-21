@@ -1,0 +1,88 @@
+import { expect, type Page } from "@playwright/test";
+
+// M3's English-leak scan (plan §4). It collects visible text plus the
+// attributes a screen reader announces, then fails on Latin words outside a
+// reviewed allowlist. The allowlist is heuristic on purpose: each PR reviews
+// the entries it adds instead of the helper guessing brand names.
+
+export type EnglishLeakOptions = {
+  allow?: Array<string | RegExp>;
+};
+
+type Entry = { source: string; text: string };
+
+const DEFAULT_ALLOW: Array<string | RegExp> = [
+  /Tcktr/g,
+  /Google/g,
+  /TCK-\d+/g,
+  /[\w.+-]+@[\w-]+\.[\w.-]+/g,
+  /https?:\/\/[^\s]+/g,
+];
+
+// Latin words of two or more letters are the signal; a lone monogram, digit or
+// punctuation mark is not English copy.
+const LATIN_WORD = /[A-Za-z]{2,}/;
+
+async function collect(page: Page): Promise<Entry[]> {
+  return page.evaluate(() => {
+    const entries: { source: string; text: string }[] = [];
+    // Only non-copy containers and explicit user-content slots are skipped.
+    // `dir=auto`/`dir=ltr` are bidi hints, not a statement that the content is
+    // user text: translated headings and notices use them too, so skipping
+    // them would hide exactly the English leaks this scan exists to catch.
+    const isExcluded = (element: Element | null) =>
+      element?.closest("bdi, [data-user-content], script, style, noscript") !==
+      null;
+
+    const walker = document.createTreeWalker(
+      document.body,
+      NodeFilter.SHOW_TEXT,
+    );
+    let node: Node | null;
+    while ((node = walker.nextNode())) {
+      const text = node.textContent?.trim();
+      if (!text || isExcluded(node.parentElement)) continue;
+      entries.push({ source: "text", text });
+    }
+
+    for (const attribute of ["aria-label", "title", "alt", "placeholder"]) {
+      for (const element of document.querySelectorAll(`[${attribute}]`)) {
+        if (isExcluded(element)) continue;
+        const text = element.getAttribute(attribute)?.trim();
+        if (text) entries.push({ source: attribute, text });
+      }
+    }
+
+    return entries;
+  });
+}
+
+function stripAllowed(text: string, allow: Array<string | RegExp>): string {
+  let result = text;
+  for (const entry of allow) {
+    if (typeof entry === "string") {
+      result = result.split(entry).join(" ");
+      continue;
+    }
+    const flags = entry.flags.includes("g") ? entry.flags : `${entry.flags}g`;
+    result = result.replace(new RegExp(entry.source, flags), " ");
+  }
+  return result;
+}
+
+export async function expectNoEnglishLeak(
+  page: Page,
+  options: EnglishLeakOptions = {},
+): Promise<void> {
+  const allow = [...DEFAULT_ALLOW, ...(options.allow ?? [])];
+  const entries = await collect(page);
+  const leaks = entries
+    .map((entry) => ({
+      ...entry,
+      remainder: stripAllowed(entry.text, allow),
+    }))
+    .filter((entry) => LATIN_WORD.test(entry.remainder))
+    .map((entry) => `${entry.source}: ${entry.text}`);
+
+  expect(leaks, "English copy leaked into the Arabic UI").toEqual([]);
+}

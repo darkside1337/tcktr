@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Bell, CircleDot, MessageSquare, UserRound } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { cn } from "cn";
 import { formatRelativeTime } from "@/lib/time/relative-time";
 import type { NotificationDto } from "@/features/notifications/queries";
@@ -29,6 +30,7 @@ export function NotificationItem({
   onSelect,
   className,
 }: NotificationItemProps) {
+  const t = useTranslations("Notifications.item");
   const unread = notification.readAt === null;
   const knownType = hasGlyph(notification.type);
   const Glyph = knownType ? TYPE_GLYPHS[notification.type] : Bell;
@@ -79,7 +81,7 @@ export function NotificationItem({
           >
             {notification.title}
           </span>
-          {unread ? <span className="sr-only">Unread</span> : null}
+          {unread ? <span className="sr-only">{t("unread")}</span> : null}
         </span>
       </Link>
     </li>

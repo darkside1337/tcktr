@@ -1,20 +1,23 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { getTranslations } from "next-intl/server";
 import { AccountLine } from "@/components/shared/account-line";
 import { AuthCard } from "@/components/shared/auth-card";
 import { AuthShell } from "@/components/shared/auth-shell";
 import { InviteDetails } from "@/components/shared/invite-details";
 import { SwitchAccountAction } from "@/features/auth/components/switch-account-action";
 import { AcceptInvitation } from "@/features/invitations/components/accept-invitation";
+import {
+  OUTCOME_BODY_KEYS,
+  OUTCOME_TITLE_KEYS,
+} from "@/features/invitations/components/invite-acceptance-copy";
 import { NotificationBell } from "@/features/notifications/components/notification-bell";
 import { getUnreadCount } from "@/features/notifications/queries";
 import {
-  ACCEPTANCE_OUTCOMES,
-  acceptanceTitle,
   decideMembershipTransition,
   deriveInvitationStatus,
   normalizeEmail,
-  type InvitationRole,
 } from "@/features/invitations/domain/invitation";
 import {
   getInvitationPreview,
@@ -22,6 +25,8 @@ import {
 } from "@/features/invitations/queries";
 import { invitationTokenSchema } from "@/features/invitations/schemas";
 import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
+import { isolateAuto, isolateLtr } from "@/lib/i18n/bidi";
+import { getAppLocale } from "@/lib/i18n/request-locale";
 
 export const dynamic = "force-dynamic";
 
@@ -29,22 +34,14 @@ type InvitePageProps = {
   params: Promise<{ token: string }>;
 };
 
-const INVALID_TITLE = "This invitation link is not valid";
-const INVALID_LEAD =
-  "Check the link, or ask the person who invited you for a new one.";
-
-function rolePhrase(role: InvitationRole): string {
-  const article = role === "admin" || role === "agent" ? "an" : "a";
-  return `${article} ${role}`;
-}
-
 function OrganisationsAction() {
+  const t = useTranslations();
   return (
     <Link
       href="/organisations"
       className="inline-flex h-9 w-full items-center justify-center rounded-full border border-input px-4 text-[13px] leading-5 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
     >
-      Go to organisations
+      {t("InviteAcceptance.goToOrganisations")}
     </Link>
   );
 }
@@ -55,8 +52,8 @@ function InviteCard({
   actions,
   children,
 }: {
-  title: string;
-  lead: string;
+  title: React.ReactNode;
+  lead: React.ReactNode;
   actions?: React.ReactNode;
   children?: React.ReactNode;
 }) {
@@ -74,8 +71,8 @@ function StateCard({
   lead,
   actions,
 }: {
-  title: string;
-  lead: string;
+  title: React.ReactNode;
+  lead: React.ReactNode;
   actions?: React.ReactNode;
 }) {
   return (
@@ -123,18 +120,16 @@ type StatusOutcomeKey =
 
 function OutcomeStateCard({
   outcomeKey,
-  organizationName,
   actions,
 }: {
   outcomeKey: StatusOutcomeKey;
-  organizationName: string;
   actions?: React.ReactNode;
 }) {
-  const outcome = ACCEPTANCE_OUTCOMES[outcomeKey];
+  const t = useTranslations();
   return (
     <StateCard
-      title={acceptanceTitle(outcome, organizationName)}
-      lead={outcome.body}
+      title={t(OUTCOME_TITLE_KEYS[outcomeKey])}
+      lead={t(OUTCOME_BODY_KEYS[outcomeKey])}
       actions={actions}
     />
   );
@@ -147,16 +142,17 @@ function TransitionBlockedCard({
   inviteDetails,
 }: {
   transition: "role-conflict" | "suspended" | "deleted-user";
+  // Already bidi-isolated by the page when the copy runs RTL.
   organizationName: string;
   actions?: React.ReactNode;
   inviteDetails: React.ReactNode;
 }) {
+  const t = useTranslations();
   if (transition === "role-conflict") {
-    const outcome = ACCEPTANCE_OUTCOMES["role-conflict"];
     return (
       <InviteCard
-        title={acceptanceTitle(outcome, organizationName)}
-        lead={outcome.body}
+        title={t(OUTCOME_TITLE_KEYS["role-conflict"], { organizationName })}
+        lead={t(OUTCOME_BODY_KEYS["role-conflict"])}
         actions={actions}
       >
         {inviteDetails}
@@ -168,10 +164,12 @@ function TransitionBlockedCard({
     <InviteCard
       title={
         transition === "suspended"
-          ? `Your access to ${organizationName} is suspended`
-          : "This membership is no longer active"
+          ? t("InviteAcceptance.transition.suspendedTitle", {
+              organizationName,
+            })
+          : t("InviteAcceptance.transition.inactiveTitle")
       }
-      lead="Ask an owner or admin to restore access before accepting this invitation."
+      lead={t("InviteAcceptance.transition.blockedLead")}
       actions={actions}
     >
       {inviteDetails}
@@ -186,8 +184,8 @@ function AccountNoticeCard({
   actions,
   accountDetails,
 }: {
-  title: string;
-  lead: string;
+  title: React.ReactNode;
+  lead: React.ReactNode;
   actions?: React.ReactNode;
   accountDetails: React.ReactNode;
 }) {
@@ -206,8 +204,8 @@ function MembershipInviteCard({
   acceptInvitation,
   accountDetails,
 }: {
-  title: string;
-  lead: string;
+  title: React.ReactNode;
+  lead: React.ReactNode;
   actions?: React.ReactNode;
   inviteDetails: React.ReactNode;
   acceptInvitation: React.ReactNode;
@@ -224,6 +222,12 @@ function MembershipInviteCard({
 
 export default async function InvitePage({ params }: InvitePageProps) {
   const { token } = await params;
+  const t = await getTranslations("InviteAcceptance");
+  // Isolating an interpolation only matters when the sentence runs RTL;
+  // English keeps its exact output.
+  const rtl = (await getAppLocale()) === "ar";
+  const ltr = (value: string) => (rtl ? isolateLtr(value) : value);
+  const auto = (value: string) => (rtl ? isolateAuto(value) : value);
 
   // The raw token is validated before it is ever hashed or looked up. A
   // malformed token carries no invite data, but a verified session still gets
@@ -233,8 +237,8 @@ export default async function InvitePage({ params }: InvitePageProps) {
     const malformedClaims = await getVerifiedClaims();
     return (
       <StateCard
-        title={INVALID_TITLE}
-        lead={INVALID_LEAD}
+        title={t("invalid.title")}
+        lead={t("invalid.lead")}
         actions={
           malformedClaims
             ? await notificationBellFor(malformedClaims)
@@ -261,8 +265,8 @@ export default async function InvitePage({ params }: InvitePageProps) {
   if (!preview) {
     return (
       <StateCard
-        title={INVALID_TITLE}
-        lead={INVALID_LEAD}
+        title={t("invalid.title")}
+        lead={t("invalid.lead")}
         actions={notificationBell}
       />
     );
@@ -275,10 +279,11 @@ export default async function InvitePage({ params }: InvitePageProps) {
       email={preview.email}
     />
   );
+  // The form only interpolates the name into translated failure copy.
   const acceptInvitation = (
     <AcceptInvitation
       token={token}
-      organizationName={preview.organizationName}
+      organizationName={auto(preview.organizationName)}
     />
   );
 
@@ -287,7 +292,6 @@ export default async function InvitePage({ params }: InvitePageProps) {
     return (
       <OutcomeStateCard
         outcomeKey={STATUS_OUTCOME_KEYS[status]}
-        organizationName={preview.organizationName}
         actions={notificationBell}
       />
     );
@@ -310,8 +314,12 @@ export default async function InvitePage({ params }: InvitePageProps) {
   if (normalizeEmail(signedInEmail) !== normalizeEmail(preview.email)) {
     return (
       <AccountNoticeCard
-        title={`This invitation is for ${preview.email}`}
-        lead={`You are signed in as ${signedInEmail}. Use the invited account, or ask an administrator to send the invitation to your address.`}
+        title={t("accountMismatch.title", {
+          email: ltr(preview.email),
+        })}
+        lead={t("accountMismatch.lead", {
+          signedInEmail: ltr(signedInEmail),
+        })}
         actions={notificationBell}
         accountDetails={accountDetails}
       />
@@ -321,8 +329,8 @@ export default async function InvitePage({ params }: InvitePageProps) {
   if (!user.email_confirmed_at) {
     return (
       <AccountNoticeCard
-        title="Verify your email address"
-        lead={`This invitation is for ${preview.email}. Verify that address before accepting.`}
+        title={t("verifyEmail.title")}
+        lead={t("verifyEmail.lead", { email: ltr(preview.email) })}
         actions={notificationBell}
         accountDetails={accountDetails}
       />
@@ -342,20 +350,20 @@ export default async function InvitePage({ params }: InvitePageProps) {
     return (
       <TransitionBlockedCard
         transition={transition}
-        organizationName={preview.organizationName}
+        organizationName={auto(preview.organizationName)}
         actions={notificationBell}
         inviteDetails={inviteDetails}
       />
     );
   }
 
-  const role = rolePhrase(preview.role);
-
   if (transition === "same-role") {
     return (
       <MembershipInviteCard
-        title={`You are already a member of ${preview.organizationName}`}
-        lead={`You already have the ${preview.role} role. Accepting this invitation marks it as used.`}
+        title={t("sameRole.title", {
+          organizationName: auto(preview.organizationName),
+        })}
+        lead={t("sameRole.lead", { role: preview.role })}
         actions={notificationBell}
         inviteDetails={inviteDetails}
         acceptInvitation={acceptInvitation}
@@ -367,8 +375,13 @@ export default async function InvitePage({ params }: InvitePageProps) {
   if (transition === "reactivate") {
     return (
       <MembershipInviteCard
-        title={`Join ${preview.organizationName}`}
-        lead={`You were removed from ${preview.organizationName}. Accepting this invitation restores your membership as ${role}.`}
+        title={t("reactivate.title", {
+          organizationName: auto(preview.organizationName),
+        })}
+        lead={t("reactivate.lead", {
+          organizationName: auto(preview.organizationName),
+          role: preview.role,
+        })}
         actions={notificationBell}
         inviteDetails={inviteDetails}
         acceptInvitation={acceptInvitation}
@@ -379,8 +392,10 @@ export default async function InvitePage({ params }: InvitePageProps) {
 
   return (
     <MembershipInviteCard
-      title={`Join ${preview.organizationName}`}
-      lead={`You have been invited as ${role}. Accept to join the organisation.`}
+      title={t("join.title", {
+        organizationName: auto(preview.organizationName),
+      })}
+      lead={t("join.lead", { role: preview.role })}
       actions={notificationBell}
       inviteDetails={inviteDetails}
       acceptInvitation={acceptInvitation}

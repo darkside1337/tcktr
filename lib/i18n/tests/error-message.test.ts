@@ -89,6 +89,9 @@ describe("message helper", () => {
       minutes: 3,
       slug: "acme-hq",
       organizationName: "Acme",
+      email: "grace@example.test",
+      signedInEmail: "grace@example.test",
+      role: "agent",
     };
     for (const { key } of collectStrings(enMessages as JsonValue)) {
       expect(() => t(key as MessageKey, values), key).not.toThrow();

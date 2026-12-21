@@ -1,6 +1,6 @@
 import { cn } from "cn";
+import { useTranslations } from "next-intl";
 import type { InvitationRole } from "@/features/invitations/domain/invitation";
-import { ROLE_LABELS } from "@/lib/permissions/roles";
 
 type InviteDetailsProps = {
   organizationName: string;
@@ -11,15 +11,16 @@ type InviteDetailsProps = {
 
 type FactProps = {
   label: string;
-  value: string;
+  value: React.ReactNode;
+  ltr?: boolean;
 };
 
-function Fact({ label, value }: FactProps) {
+function Fact({ label, value, ltr }: FactProps) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <dt className="text-[13px] leading-5 text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-base leading-6 break-words text-foreground">
-        {value}
+        {ltr ? <bdi dir="ltr">{value}</bdi> : value}
       </dd>
     </div>
   );
@@ -33,6 +34,8 @@ export function InviteDetails({
   email,
   className,
 }: InviteDetailsProps) {
+  const t = useTranslations("InviteAcceptance.details");
+
   return (
     <dl
       className={cn(
@@ -40,9 +43,12 @@ export function InviteDetails({
         className,
       )}
     >
-      <Fact label="Organisation" value={organizationName} />
-      <Fact label="Role" value={ROLE_LABELS[role]} />
-      <Fact label="Invited address" value={email} />
+      <Fact
+        label={t("organisation")}
+        value={<bdi dir="auto">{organizationName}</bdi>}
+      />
+      <Fact label={t("role")} value={t(`roleNames.${role}`)} />
+      <Fact label={t("invitedAddress")} value={email} ltr />
     </dl>
   );
 }

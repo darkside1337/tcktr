@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { expectNoBlockingAxe } from "@/tests/support/axe";
 import { box, settle } from "@/tests/support/geometry";
 import { waitForPageHydration } from "@/tests/support/hydration";
+import { createTestTranslator } from "@/tests/support/i18n";
 import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 import {
   expectDocumentDirection,
@@ -20,6 +21,10 @@ import {
 } from "@/tests/support/rtl";
 
 const WIDTHS = [390, 1440] as const;
+
+// Forced RTL renders pseudo-expanded English, so expected copy resolves
+// through the same pseudo catalog the request config builds.
+const pseudo = createTestTranslator("pseudo-rtl");
 
 type AuditSeed = {
   organizationId: string;
@@ -142,7 +147,7 @@ test.describe("Phase 1 forced RTL", () => {
     ).toBeVisible();
   });
 
-  test("login and the organisation picker keep English copy in forced RTL without overflow", async ({
+  test("login and the organisation picker keep pseudo-expanded copy in forced RTL without overflow", async ({
     page,
     request,
     baseURL,
@@ -155,7 +160,10 @@ test.describe("Phase 1 forced RTL", () => {
       await expectDocumentDirection(page, "rtl");
       await expect(page.locator("html")).toHaveAttribute("lang", "en-GB");
       await expect(
-        page.getByRole("heading", { level: 1, name: "Sign in" }),
+        page.getByRole("heading", {
+          level: 1,
+          name: pseudo("Auth.login.title"),
+        }),
       ).toBeVisible();
       await expectNoHorizontalOverflow(page, width);
     }
@@ -404,13 +412,17 @@ test.describe("Phase 1 forced RTL", () => {
     await expect(drawer).toBeHidden();
     await expect(menu).toBeFocused();
 
-    const bell = page.getByRole("button", { name: /^Notifications/ });
+    const bell = page.getByRole("button", {
+      name: pseudo("Notifications.bell.unread", { count: 0 }),
+    });
     await bell.click();
-    const sheet = page.getByRole("dialog", { name: /^Notifications/ });
+    const sheet = page.getByRole("dialog", {
+      name: pseudo("Notifications.panel.title"),
+    });
     await expect(sheet).toBeVisible();
     const sheetBox = await box(sheet);
     const closeBox = await box(
-      sheet.getByRole("button", { name: "Close notifications" }),
+      sheet.getByRole("button", { name: pseudo("Notifications.panel.close") }),
     );
     // The close control sits at the inline end: the left half in RTL.
     expect(closeBox.x + closeBox.width / 2).toBeLessThan(

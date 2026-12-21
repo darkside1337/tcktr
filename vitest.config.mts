@@ -21,15 +21,40 @@ export default defineConfig({
   resolve: {
     // `server-only` throws unless resolved with the react-server condition;
     // Vitest has no such condition, so point it at the package's empty module.
-    alias: {
-      "@/lib/i18n/server": fileURLToPath(
-        new URL("./tests/support/server.ts", import.meta.url),
-      ),
-      "@": fileURLToPath(new URL("./", import.meta.url)),
-      "server-only": fileURLToPath(
-        new URL("./node_modules/server-only/empty.js", import.meta.url),
-      ),
-    },
+    // Exact regex entries keep subpaths such as next-intl/plugin resolving to
+    // the real package instead of the test doubles.
+    alias: [
+      {
+        find: /^next-intl\/server$/,
+        replacement: fileURLToPath(
+          new URL("./tests/support/next-intl-server.ts", import.meta.url),
+        ),
+      },
+      {
+        // The unit project renders views outside a Next request and provider;
+        // this supplies next-intl's hook from the real English catalog.
+        find: /^next-intl$/,
+        replacement: fileURLToPath(
+          new URL("./tests/support/next-intl.ts", import.meta.url),
+        ),
+      },
+      {
+        find: /^@\/lib\/i18n\/server$/,
+        replacement: fileURLToPath(
+          new URL("./tests/support/server.ts", import.meta.url),
+        ),
+      },
+      {
+        find: /^@\//,
+        replacement: fileURLToPath(new URL("./", import.meta.url)),
+      },
+      {
+        find: /^server-only$/,
+        replacement: fileURLToPath(
+          new URL("./node_modules/server-only/empty.js", import.meta.url),
+        ),
+      },
+    ],
   },
   test: {
     allowOnly: false,

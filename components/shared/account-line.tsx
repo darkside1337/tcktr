@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { useTranslations } from "next-intl";
 
 type AccountLineProps = {
   email: string;
@@ -15,6 +16,7 @@ export function AccountLine({
   action,
   className,
 }: AccountLineProps) {
+  const t = useTranslations("Common.accountLine");
   const label = name?.trim() || email;
   const monogram = label.slice(0, 1).toUpperCase() || "?";
 
@@ -34,12 +36,19 @@ export function AccountLine({
       <p className="min-w-0">
         {name ? (
           <>
-            <span className="text-foreground">{name}</span>{" "}
-            <span className="text-muted-foreground">{email}</span>
+            <bdi dir="auto" className="text-foreground">
+              {name}
+            </bdi>{" "}
+            <bdi dir="ltr" className="text-muted-foreground">
+              {email}
+            </bdi>
           </>
         ) : (
           <>
-            Signed in as <span className="text-foreground">{email}</span>
+            {t("signedInAs")}{" "}
+            <bdi dir="ltr" className="text-foreground">
+              {email}
+            </bdi>
           </>
         )}
       </p>

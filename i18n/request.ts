@@ -1,5 +1,6 @@
 import { getRequestConfig } from "next-intl/server";
 import { cookies, headers } from "next/headers";
+import arMessages from "@/messages/ar.json";
 import enMessages from "@/messages/en.json";
 import {
   DEFAULT_APP_LOCALE,
@@ -18,22 +19,14 @@ import { isArabicEnabled, isPseudoRtlEnabled } from "./server-config";
 export { formats };
 
 async function loadMessages(locale: AppLocaleOrPseudo) {
-  if (locale === "en") return enMessages;
-
-  // Phase 0 ships only English. For ar outside production, use an explicit
-  // temporary English fallback. Production fails closed to English.
-  if (process.env.NODE_ENV === "production") {
-    return enMessages;
-  }
-
+  // pseudo-rtl keeps pseudo-expanded English; the flag and production check in
+  // resolveRequestLocale decide whether it is reachable at all.
   if (locale === PSEUDO_RTL_LOCALE) {
     return createPseudoMessages(enMessages);
   }
-
   if (locale === "ar") {
-    return enMessages;
+    return arMessages;
   }
-
   return enMessages;
 }
 

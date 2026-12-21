@@ -1,0 +1,246 @@
+import { isolateAuto, isolateLtr } from "@/lib/i18n/bidi";
+import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { expectNoEnglishLeak } from "@/tests/support/english-leak";
+import { createTestTranslator } from "@/tests/support/i18n";
+import { expectNoHorizontalOverflow, setLocale } from "@/tests/support/rtl";
+import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
+
+// Arabic runs in the normal production-build project: `.env.test` sets
+// I18N_ARABIC_ENABLED=1`, so the `ar` cookie is honored. Copy is resolved
+// through the catalog helper; no Arabic prose is written in this file.
+
+const ARABIC = "ar-u-ca-gregory-nu-latn";
+const t = createTestTranslator(ARABIC);
+const WIDTHS = [390, 1440] as const;
+
+test.describe("Phase 3 slice 1 Arabic", () => {
+  let run: Run;
+  let owner: E2eUser;
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    owner = await run.createUser("ar-owner", "Rana Owner");
+  });
+
+  test("login renders Arabic copy, notices and no English leak at 390 and 1440", async ({
+    page,
+    baseURL,
+  }) => {
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/login?reason=provider-error");
+
+      await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+      await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+      await expect(
+        page.getByRole("heading", { level: 1, name: t("Auth.login.title") }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Auth.login.reasons.provider-error.title")),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Auth.login.reasons.provider-error.body")),
+      ).toBeVisible();
+      await expectNoEnglishLeak(page);
+      await expectNoHorizontalOverflow(page, width);
+    }
+
+    await expectNoBlockingAxe(page);
+  });
+
+  test("invite acceptance is Arabic, isolates the invited address and does not leak", async ({
+    page,
+    request,
+    baseURL,
+    run: fixture,
+  }) => {
+    const invitee = await fixture.createUser("ar-invitee", "Nada Invitee");
+    const organizationName = `E2E ${fixture.id} Arabic Org`;
+    const organizationId = await fixture.seedOrganization({
+      name: organizationName,
+      slug: `e2e-${fixture.id}-ar`,
+      members: [{ userId: owner.id, role: "owner" }],
+    });
+    const invitation = await fixture.seedInvitation({
+      organizationId,
+      email: invitee.email,
+      role: "agent",
+      invitedBy: owner.id,
+    });
+
+    await run.signIn(request, page.context(), invitee);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/invite/${invitation.token}`);
+
+      await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+      // The organisation name is user content inside the translated heading:
+      // the resolved copy carries it auto-isolated, so a mixed-direction name
+      // cannot reorder the Arabic sentence around it.
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: t("InviteAcceptance.join.title", {
+            organizationName: isolateAuto(organizationName),
+          }),
+        }),
+      ).toBeVisible();
+
+      // The invited address is Latin: it must be an explicit LTR isolate.
+      const address = page.locator("dd bdi[dir='ltr']", {
+        hasText: invitee.email,
+      });
+      await expect(address).toBeVisible();
+
+      // The bell is shared chrome, so its Arabic accessible name comes from
+      // the catalog instead of an English allowance.
+      const bell = page.getByRole("button", {
+        name: t("Notifications.bell.unread", { count: 0 }),
+      });
+      await expect(bell).toBeVisible();
+      await expect(bell).toHaveAccessibleName(
+        t("Notifications.bell.unread", { count: 0 }),
+      );
+
+      // Opening the bell must not reintroduce English chrome: the panel's
+      // title, meta, empty state, footer and (on the sheet) close label all
+      // come from the catalog, with no panel-specific allowance.
+      await bell.click();
+      await expect(
+        page.getByRole("heading", { name: t("Notifications.panel.title") }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Notifications.panel.meta.none")),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Notifications.panel.empty.title")),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Notifications.panel.empty.body")),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Notifications.panel.footer")),
+      ).toBeVisible();
+      const close = page.getByRole("button", {
+        name: t("Notifications.panel.close"),
+      });
+      if (width === 390) {
+        await expect(close).toBeVisible();
+      }
+
+      // The seeded organisation name is the only user content on the page;
+      // the open panel contributes no allowance of its own.
+      await expectNoEnglishLeak(page, { allow: [organizationName] });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+
+      if (width === 390) {
+        await close.click();
+      } else {
+        await page.keyboard.press("Escape");
+      }
+      await expect(
+        page.getByText(t("Notifications.panel.footer")),
+      ).toBeHidden();
+    }
+  });
+
+  test("invite account mismatch isolates both addresses", async ({
+    page,
+    request,
+    baseURL,
+    run: fixture,
+  }) => {
+    const invitee = await fixture.createUser("ar-invitee", "Nada Invitee");
+    const other = await fixture.createUser("ar-other", "Omar Other");
+    const organizationId = await fixture.seedOrganization({
+      name: `E2E ${fixture.id} Arabic Org`,
+      slug: `e2e-${fixture.id}-ar-mismatch`,
+      members: [{ userId: owner.id, role: "owner" }],
+    });
+    const invitation = await fixture.seedInvitation({
+      organizationId,
+      email: invitee.email,
+      role: "agent",
+      invitedBy: owner.id,
+    });
+
+    await run.signIn(request, page.context(), other);
+    await setLocale(page.context(), baseURL, "ar");
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(`/invite/${invitation.token}`);
+
+    // Both addresses are Latin tokens inside Arabic sentences: the invited
+    // address in the title is LTR-isolated, and so is the signed-in one.
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: t("InviteAcceptance.accountMismatch.title", {
+          email: isolateLtr(invitee.email),
+        }),
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        t("InviteAcceptance.accountMismatch.lead", {
+          signedInEmail: isolateLtr(other.email),
+        }),
+      ),
+    ).toBeVisible();
+
+    await expectNoEnglishLeak(page);
+    await expectNoHorizontalOverflow(page, 390);
+    await expectNoBlockingAxe(page);
+  });
+
+  test("the P-21 document title and surface are Arabic", async ({
+    page,
+    baseURL,
+  }) => {
+    await setLocale(page.context(), baseURL, "ar");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/this-page-does-not-exist");
+
+    await expect(page).toHaveTitle(t("Common.notFound.documentTitle.page"));
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: t("Common.notFound.title"),
+      }),
+    ).toBeVisible();
+    await expectNoEnglishLeak(page);
+    await expectNoHorizontalOverflow(page, 1440);
+    await expectNoBlockingAxe(page);
+  });
+});
+
+// The helper's own contract: dir=auto is a bidi hint, not an exclusion. Only
+// bdi and explicitly marked user-content slots are skipped.
+test.describe("English-leak scan", () => {
+  test("reads dir=auto copy but skips bdi and user-content slots", async ({
+    page,
+  }) => {
+    await page.setContent(
+      [
+        '<div dir="auto">Untranslated English</div>',
+        '<bdi dir="auto">Rana Owner</bdi>',
+        "<div data-user-content>Seeded user copy</div>",
+      ].join(""),
+    );
+    await expect(expectNoEnglishLeak(page)).rejects.toThrow(
+      /Untranslated English/,
+    );
+
+    await page.setContent(
+      [
+        '<bdi dir="auto">Rana Owner</bdi>',
+        "<div data-user-content>Seeded user copy</div>",
+      ].join(""),
+    );
+    await expectNoEnglishLeak(page);
+  });
+});

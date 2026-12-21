@@ -1,7 +1,24 @@
 import { createTranslator } from "use-intl";
+import { createPseudoMessages } from "@/i18n/pseudo";
+import arMessages from "@/messages/ar.json";
 import enMessages from "@/messages/en.json";
 
-type TestLocale = "en-GB" | "ar-u-ca-gregory-nu-latn";
+type TestLocale = "en-GB" | "ar-u-ca-gregory-nu-latn" | "pseudo-rtl";
+
+const MESSAGES: Record<TestLocale, unknown> = {
+  "en-GB": enMessages,
+  "ar-u-ca-gregory-nu-latn": arMessages,
+  // Mirrors i18n/request.ts: pseudo-rtl is pseudo-expanded English.
+  "pseudo-rtl": createPseudoMessages(enMessages),
+};
+
+// pseudo-rtl is an app locale, not an Intl one: the request config formats it
+// as en-GB while the document direction stays RTL.
+const INTL_LOCALE = {
+  "en-GB": "en-GB",
+  "ar-u-ca-gregory-nu-latn": "ar-u-ca-gregory-nu-latn",
+  "pseudo-rtl": "en-GB",
+} as const satisfies Record<TestLocale, string>;
 
 export type JsonValue =
   string | number | boolean | null | { [key: string]: JsonValue } | JsonValue[];
@@ -21,10 +38,12 @@ export function collectStrings(
   );
 }
 
+// Arabic e2e resolves every expected string through this helper, so the tests
+// never embed Arabic prose and a catalog edit cannot silently drift from them.
 export function createTestTranslator(locale: TestLocale = "en-GB") {
   return createTranslator({
-    locale,
-    messages: enMessages as typeof enMessages,
+    locale: INTL_LOCALE[locale],
+    messages: MESSAGES[locale] as typeof enMessages,
     onError(error: unknown) {
       throw error instanceof Error ? error : new Error(String(error));
     },

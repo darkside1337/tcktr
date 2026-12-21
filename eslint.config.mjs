@@ -1,4 +1,30 @@
 import nextVitals from "eslint-config-next/core-web-vitals";
+import i18next from "eslint-plugin-i18next";
+
+// Slice-1 directories only (D6: app/design-system stays excluded). Broader
+// globs avoid extglob/character-class collisions with route groups like
+// (auth) and dynamic segments like [token].
+const sliceOneFiles = [
+  "app/layout.tsx",
+  "app/error.tsx",
+  "app/not-found.tsx",
+  "app/p21-title.tsx",
+  "app/**/login/**/*.{ts,tsx}",
+  "app/invite/**/*.{ts,tsx}",
+  "features/auth/components/**/*.{ts,tsx}",
+  "features/invitations/components/accept-invitation.tsx",
+  "features/invitations/components/invite-acceptance-copy.ts",
+  "features/notifications/components/notification-bell.tsx",
+  "features/notifications/components/notification-panel.tsx",
+  "features/notifications/components/notification-item.tsx",
+  "components/shared/account-line.tsx",
+  "components/shared/auth-card.tsx",
+  "components/shared/auth-shell.tsx",
+  "components/shared/google-button.tsx",
+  "components/shared/inline-notice.tsx",
+  "components/shared/invite-details.tsx",
+  "components/shared/state-surface.tsx",
+];
 
 const config = [
   {
@@ -44,6 +70,26 @@ const config = [
                 "Do not import revalidateTag; use revalidatePath for the affected paths.",
             },
           ],
+        },
+      ],
+    },
+  },
+  {
+    // Evaluated in slice 1: eslint-plugin-i18next is flat-config compatible
+    // and, in jsx-only mode, checks JSX text plus the attributes below.
+    files: sliceOneFiles,
+    plugins: { i18next },
+    rules: {
+      "i18next/no-literal-string": [
+        "error",
+        {
+          mode: "jsx-only",
+          "jsx-attributes": {
+            include: ["title", "aria-label", "placeholder", "alt", "label"],
+          },
+          // t.rich's first argument is a message key, like t's.
+          callees: { exclude: ["t", "t.rich"] },
+          message: "User-facing copy must come from messages/en.json",
         },
       ],
     },

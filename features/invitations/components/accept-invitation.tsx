@@ -2,13 +2,12 @@
 
 import { useActionState } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import {
   ACCEPTANCE_OUTCOMES,
-  acceptanceTitle,
-  type AcceptanceOutcome,
   type AcceptanceOutcomeCode,
 } from "@/features/invitations/domain/invitation";
 import {
@@ -16,13 +15,18 @@ import {
   type AcceptInvitationActionErrorCode,
   type AcceptInvitationActionState,
 } from "@/features/invitations/actions";
+import {
+  OUTCOME_BODY_KEYS,
+  OUTCOME_TITLE_KEYS,
+} from "@/features/invitations/components/invite-acceptance-copy";
+import type { MessageKey } from "@/lib/i18n/message-key";
 
 const INITIAL_STATE: AcceptInvitationActionState = { status: "idle" };
 
 const GO_TO_ORGANISATIONS_HREF = "/organisations";
-const GO_TO_ORGANISATIONS_LABEL = "Go to organisations";
 const FINISH_DELETION_HREF = "/account/delete";
-const FINISH_DELETION_LABEL = "Finish deleting your account";
+
+type Translate = (key: MessageKey, values?: Record<string, string>) => string;
 
 type FailureCopy = {
   title: string;
@@ -37,43 +41,45 @@ type FailureCopy = {
 function failureCopy(
   code: AcceptInvitationActionErrorCode,
   organizationName: string,
+  t: Translate,
 ): FailureCopy {
   if (code === "profile-deleted") {
     return {
-      title: "Account deletion is incomplete",
-      body: "Finish deleting your account before accepting an invitation.",
+      title: t("InviteAcceptance.failure.profileDeletedTitle"),
+      body: t("InviteAcceptance.failure.profileDeletedBody"),
       terminal: true,
       terminalHref: FINISH_DELETION_HREF,
-      terminalLabel: FINISH_DELETION_LABEL,
+      terminalLabel: t("InviteAcceptance.finishDeletion"),
     };
   }
 
-  const outcome: AcceptanceOutcome | undefined =
-    ACCEPTANCE_OUTCOMES[code as AcceptanceOutcomeCode];
+  const outcome = ACCEPTANCE_OUTCOMES[code as AcceptanceOutcomeCode];
 
   if (!outcome) {
     return {
-      title: "The invitation could not be accepted",
-      body: "Nothing was changed. Try again.",
+      title: t("InviteAcceptance.failure.unknownTitle"),
+      body: t("InviteAcceptance.failure.unknownBody"),
       terminal: false,
       terminalHref: GO_TO_ORGANISATIONS_HREF,
-      terminalLabel: GO_TO_ORGANISATIONS_LABEL,
+      terminalLabel: t("InviteAcceptance.goToOrganisations"),
     };
   }
 
-  const title = acceptanceTitle(outcome, organizationName);
+  const outcomeCode = code as AcceptanceOutcomeCode;
+  const title = t(OUTCOME_TITLE_KEYS[outcomeCode], { organizationName });
+  const fullBody = t(OUTCOME_BODY_KEYS[outcomeCode], { organizationName });
   // The server notice repeats the title for assigned tickets; the heading
   // already renders it, so the body keeps only the sentence after it.
-  const body = outcome.body.startsWith(title)
-    ? outcome.body.slice(title.length).replace(/^[.\s]+/, "")
-    : outcome.body;
+  const body = fullBody.startsWith(title)
+    ? fullBody.slice(title.length).replace(/^[.\s]+/, "")
+    : fullBody;
 
   return {
     title,
     body,
     terminal: true,
     terminalHref: GO_TO_ORGANISATIONS_HREF,
-    terminalLabel: GO_TO_ORGANISATIONS_LABEL,
+    terminalLabel: t("InviteAcceptance.goToOrganisations"),
   };
 }
 
@@ -88,19 +94,22 @@ export function AcceptInvitation({
   token,
   organizationName,
 }: AcceptInvitationProps) {
+  const t = useTranslations();
   const [state, formAction, isPending] = useActionState(
     acceptInvitationAction,
     INITIAL_STATE,
   );
 
   const failure =
-    state.status === "error" ? failureCopy(state.code, organizationName) : null;
+    state.status === "error"
+      ? failureCopy(state.code, organizationName, t as Translate)
+      : null;
 
   const submitLabel = isPending
-    ? "Accepting invitation"
+    ? t("InviteAcceptance.accept.pending")
     : failure
-      ? "Try again"
-      : "Accept invitation";
+      ? t("InviteAcceptance.accept.tryAgain")
+      : t("InviteAcceptance.accept.action");
 
   return (
     <div className="flex flex-col gap-4">
@@ -139,10 +148,10 @@ export function AcceptInvitation({
           {isPending ? (
             <>
               <p className="text-center text-[13px] leading-5 text-muted-foreground">
-                This takes a moment. Keep this page open.
+                {t("InviteAcceptance.accept.keepOpen")}
               </p>
               <p role="status" className="sr-only">
-                Accepting invitation.
+                {t("InviteAcceptance.accept.pendingAnnouncement")}
               </p>
             </>
           ) : null}

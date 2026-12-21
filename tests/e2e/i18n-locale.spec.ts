@@ -1,4 +1,7 @@
+import { createTestTranslator } from "@/tests/support/i18n";
 import { expect, test } from "@/tests/support/run";
+
+const arabic = createTestTranslator("ar-u-ca-gregory-nu-latn");
 
 test.describe("Phase 0 i18n locale resolution", () => {
   test("default login page keeps English locale attributes", async ({
@@ -29,7 +32,10 @@ test.describe("Phase 0 i18n locale resolution", () => {
     await page.goto("/login");
 
     await expect(
-      page.getByRole("heading", { level: 1, name: "Sign in" }),
+      page.getByRole("heading", {
+        level: 1,
+        name: arabic("Auth.login.title"),
+      }),
     ).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", "ar");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");

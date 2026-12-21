@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { Spinner } from "@/components/ui/spinner";
 import { createBrowserSupabaseClient } from "@/lib/auth/browser";
 import { InlineNotice } from "./inline-notice";
@@ -55,10 +56,8 @@ function GoogleMark() {
   );
 }
 
-export function GoogleButton({
-  label = "Continue with Google",
-  next,
-}: GoogleButtonProps) {
+export function GoogleButton({ label, next }: GoogleButtonProps) {
+  const t = useTranslations("Auth.googleButton");
   const [state, setState] = useState<State>({ kind: "idle" });
   const redirecting = state.kind === "redirecting";
   // Re-entrancy guard set synchronously: `state` only changes on the next
@@ -89,11 +88,11 @@ export function GoogleButton({
     };
   }, [cancelNavigation]);
 
-  let actionLabel = label;
-  if (state.kind === "error") actionLabel = "Try again with Google";
-  if (redirecting) actionLabel = "Redirecting to Google…";
+  let actionLabel = label ?? t("continue");
+  if (state.kind === "error") actionLabel = t("tryAgain");
+  if (redirecting) actionLabel = t("redirecting");
 
-  const liveMessage = redirecting ? "Redirecting to Google." : "";
+  const liveMessage = redirecting ? t("redirectingAnnouncement") : "";
 
   async function signIn() {
     // Re-entrancy guard: a rapid second tap can arrive before React re-renders
@@ -175,16 +174,13 @@ export function GoogleButton({
   return (
     <div className="flex flex-col gap-4">
       {state.kind === "error" && state.reason === "provider" ? (
-        <InlineNotice
-          tone="error"
-          title="Google could not complete the sign-in."
-        >
-          Nothing was saved. Try again with Google, or use a different account.
+        <InlineNotice tone="error" title={t("providerErrorTitle")}>
+          {t("providerErrorBody")}
         </InlineNotice>
       ) : null}
       {state.kind === "error" && state.reason === "rate-limited" ? (
-        <InlineNotice tone="warning" title="Too many sign-in attempts.">
-          Wait a moment, then continue with Google.
+        <InlineNotice tone="warning" title={t("rateLimitedTitle")}>
+          {t("rateLimitedBody")}
         </InlineNotice>
       ) : null}
 
@@ -208,7 +204,7 @@ export function GoogleButton({
 
       {redirecting ? (
         <p className="text-[13px] leading-5 text-muted-foreground">
-          You will return here if you cancel at Google.
+          {t("cancelHint")}
         </p>
       ) : null}
 

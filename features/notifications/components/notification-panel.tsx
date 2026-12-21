@@ -1,4 +1,5 @@
 import { Bell } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { cn } from "cn";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { QuietAction } from "@/components/shared/quiet-action";
@@ -27,6 +28,8 @@ type NotificationPanelProps = {
 };
 
 function LoadingRows() {
+  const t = useTranslations("Notifications.panel");
+
   return (
     <>
       <div aria-hidden="true" className="flex flex-col gap-1">
@@ -41,7 +44,7 @@ function LoadingRows() {
         ))}
       </div>
       <span role="status" aria-live="polite" className="sr-only">
-        Loading notifications
+        {t("loading")}
       </span>
     </>
   );
@@ -62,7 +65,9 @@ export function NotificationPanel({
   headerAside,
   className,
 }: NotificationPanelProps) {
-  const meta = unreadCount > 0 ? `${unreadCount} unread` : "No unread alerts";
+  const t = useTranslations("Notifications.panel");
+  const meta =
+    unreadCount > 0 ? t("meta.unread", { count: unreadCount }) : t("meta.none");
   const showMarkAll = canMarkAll && unreadCount > 0;
 
   return (
@@ -80,7 +85,7 @@ export function NotificationPanel({
         <div className="flex shrink-0 items-center gap-1">
           {showMarkAll ? (
             <QuietAction onClick={onMarkAll} disabled={markingAll}>
-              Mark all as read
+              {t("markAll")}
             </QuietAction>
           ) : null}
           {headerAside}
@@ -88,7 +93,7 @@ export function NotificationPanel({
       </header>
 
       <section
-        aria-label="Alerts"
+        aria-label={t("alerts")}
         aria-busy={status === "loading" ? true : undefined}
         className="min-h-0 flex-1 overflow-y-auto px-1 py-1"
       >
@@ -96,14 +101,14 @@ export function NotificationPanel({
         {status === "error" ? (
           <InlineNotice
             className="mx-1 my-1"
-            title="Notifications could not be loaded"
+            title={t("error.title")}
             action={
               <Button variant="secondary" size="sm" onClick={onRetry}>
-                Try again
+                {t("error.retry")}
               </Button>
             }
           >
-            Your alerts are unchanged. Nothing was lost.
+            {t("error.body")}
           </InlineNotice>
         ) : null}
         {notifications.length > 0 ? (
@@ -124,17 +129,17 @@ export function NotificationPanel({
               className="mb-1 size-5 text-muted-foreground"
             />
             <p className="text-sm leading-5 font-medium text-foreground">
-              You’re up to date
+              {t("empty.title")}
             </p>
             <p className="text-[13px] leading-5 text-muted-foreground">
-              Alerts about your tickets and your access appear here.
+              {t("empty.body")}
             </p>
           </div>
         ) : null}
       </section>
 
       <p className="px-2 pb-2 text-[13px] leading-5 text-muted-foreground">
-        Alerts disappear when you leave an organisation.
+        {t("footer")}
       </p>
     </div>
   );

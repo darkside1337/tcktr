@@ -1,6 +1,7 @@
 import { expectNoBlockingAxe } from "@/tests/support/axe";
 import { box } from "@/tests/support/geometry";
 import { waitForPageHydration } from "@/tests/support/hydration";
+import { createTestTranslator } from "@/tests/support/i18n";
 import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 import {
   expectDocumentDirection,
@@ -8,6 +9,10 @@ import {
   PSEUDO_RTL,
   setLocale,
 } from "@/tests/support/rtl";
+
+// Forced RTL renders pseudo-expanded English, so expected copy resolves
+// through the same pseudo catalog the request config builds.
+const pseudo = createTestTranslator("pseudo-rtl");
 
 test.describe("Phase 1 forced RTL on a phone", () => {
   let run: Run;
@@ -71,13 +76,17 @@ test.describe("Phase 1 forced RTL on a phone", () => {
     await expect(drawer).toBeHidden();
     await expect(menu).toBeFocused();
 
-    const bell = page.getByRole("button", { name: /^Notifications/ });
+    const bell = page.getByRole("button", {
+      name: pseudo("Notifications.bell.unread", { count: 0 }),
+    });
     await bell.tap();
-    const sheet = page.getByRole("dialog", { name: /^Notifications/ });
+    const sheet = page.getByRole("dialog", {
+      name: pseudo("Notifications.panel.title"),
+    });
     await expect(sheet).toBeVisible();
     const sheetBox = await box(sheet);
     const closeBox = await box(
-      sheet.getByRole("button", { name: "Close notifications" }),
+      sheet.getByRole("button", { name: pseudo("Notifications.panel.close") }),
     );
     // inline-end in RTL is the left edge of the header.
     expect(closeBox.x + closeBox.width / 2).toBeLessThan(

@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { AuthCard } from "@/components/shared/auth-card";
 import { AuthShell } from "@/components/shared/auth-shell";
 import { GoogleButton } from "@/components/shared/google-button";
@@ -6,6 +7,7 @@ import {
   type InlineNoticeTone,
 } from "@/components/shared/inline-notice";
 import { ACCOUNT_DELETED_LOGIN_REASON } from "@/features/account/domain";
+import type { MessageKey } from "@/lib/i18n/message-key";
 
 const LOGIN_REASONS = [
   "provider-error",
@@ -19,41 +21,41 @@ export type LoginReason = (typeof LOGIN_REASONS)[number];
 
 type ReasonCopy = {
   tone: InlineNoticeTone;
-  title: string;
-  body: string;
-  action: string;
+  title: MessageKey;
+  body: MessageKey;
+  action: MessageKey;
 };
 
 const REASON_COPY: Record<LoginReason, ReasonCopy> = {
   "provider-error": {
     tone: "error",
-    title: "Google could not complete the sign-in.",
-    body: "Nothing was saved. Try again with Google, or use a different account.",
-    action: "Try again with Google",
+    title: "Auth.login.reasons.provider-error.title",
+    body: "Auth.login.reasons.provider-error.body",
+    action: "Auth.login.reasons.provider-error.action",
   },
   "session-expired": {
     tone: "warning",
-    title: "Your session expired.",
-    body: "Sign in again to continue where you left off.",
-    action: "Continue with Google",
+    title: "Auth.login.reasons.session-expired.title",
+    body: "Auth.login.reasons.session-expired.body",
+    action: "Auth.login.reasons.session-expired.action",
   },
   "rate-limited": {
     tone: "warning",
-    title: "Too many sign-in attempts.",
-    body: "Wait a moment, then continue with Google.",
-    action: "Try again with Google",
+    title: "Auth.login.reasons.rate-limited.title",
+    body: "Auth.login.reasons.rate-limited.body",
+    action: "Auth.login.reasons.rate-limited.action",
   },
   cancelled: {
     tone: "warning",
-    title: "Sign-in was cancelled.",
-    body: "Nothing was saved. Continue with Google when you are ready.",
-    action: "Continue with Google",
+    title: "Auth.login.reasons.cancelled.title",
+    body: "Auth.login.reasons.cancelled.body",
+    action: "Auth.login.reasons.cancelled.action",
   },
   [ACCOUNT_DELETED_LOGIN_REASON]: {
     tone: "success",
-    title: "Account deleted",
-    body: "You have been signed out. Your history stays with your tickets, shown as Deleted User.",
-    action: "Continue with Google",
+    title: "Auth.login.reasons.account-deleted.title",
+    body: "Auth.login.reasons.account-deleted.body",
+    action: "Auth.login.reasons.account-deleted.action",
   },
 };
 
@@ -107,26 +109,27 @@ type LoginViewProps = {
 };
 
 export function LoginView({ reason, next }: LoginViewProps) {
+  const t = useTranslations();
   const notice = reason ? REASON_COPY[reason] : undefined;
 
   return (
     <AuthShell>
       <AuthCard
-        title="Sign in"
-        lead="Continue with the Google account you use for work."
+        title={t("Auth.login.title")}
+        lead={t("Auth.login.lead")}
         footer={
           <p className="text-[13px] leading-5 text-muted-foreground">
-            Signing in creates an account if you do not have one.
+            {t("Auth.login.footer")}
           </p>
         }
       >
         {notice ? (
-          <InlineNotice tone={notice.tone} title={notice.title}>
-            {notice.body}
+          <InlineNotice tone={notice.tone} title={t(notice.title)}>
+            {t(notice.body)}
           </InlineNotice>
         ) : null}
         <GoogleButton
-          label={notice?.action ?? "Continue with Google"}
+          label={notice ? t(notice.action) : t("Auth.login.continueWithGoogle")}
           next={next}
         />
       </AuthCard>

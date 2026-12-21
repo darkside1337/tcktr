@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { useTranslations } from "next-intl";
 import { TcktrLogo } from "./tcktr-logo";
 
 type AuthShellProps = {
@@ -12,12 +13,14 @@ type AuthShellProps = {
 
 export function AuthShell({
   width = "card",
-  skipLabel = "Skip to sign-in",
+  skipLabel,
   actions,
   children,
   footer,
   className,
 }: AuthShellProps) {
+  const t = useTranslations("Common");
+
   return (
     <main
       className={cn(
@@ -29,7 +32,7 @@ export function AuthShell({
         href="#auth-card"
         className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:start-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
       >
-        {skipLabel}
+        {skipLabel ?? t("skipToSignIn")}
       </a>
       {actions ? (
         <div className="absolute top-4 end-4 z-10 flex items-center gap-1 md:top-6 md:end-6">

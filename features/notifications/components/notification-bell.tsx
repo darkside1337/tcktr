@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { Bell, X } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { trapTabKey } from "@/components/ui/focus-trap";
@@ -67,11 +68,10 @@ export function NotificationBell({
     [retry],
   );
 
+  const t = useTranslations("Notifications");
+
   // The count is part of the name, not colour or the badge alone.
-  const label =
-    unreadCount > 0
-      ? `Notifications, ${unreadCount} unread`
-      : "Notifications, no unread alerts";
+  const label = t("bell.unread", { count: unreadCount });
 
   const trigger = (
     <button
@@ -144,14 +144,14 @@ export function NotificationBell({
           >
             {panel(
               <SheetTitle className="text-base leading-6 font-semibold">
-                Notifications
+                {t("panel.title")}
               </SheetTitle>,
               <SheetClose
                 render={
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label="Close notifications"
+                    aria-label={t("panel.close")}
                   />
                 }
               >
@@ -172,7 +172,7 @@ export function NotificationBell({
           >
             {panel(
               <PopoverTitle className="text-base leading-6 font-semibold">
-                Notifications
+                {t("panel.title")}
               </PopoverTitle>,
             )}
           </PopoverContent>

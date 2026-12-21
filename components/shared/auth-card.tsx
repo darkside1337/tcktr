@@ -1,8 +1,8 @@
 import { cn } from "cn";
 
 type AuthCardProps = {
-  title: string;
-  lead: string;
+  title: React.ReactNode;
+  lead: React.ReactNode;
   children?: React.ReactNode;
   footer?: React.ReactNode;
   className?: string;
@@ -27,11 +27,14 @@ export function AuthCard({
     >
       <h1
         id="auth-card-title"
+        dir="auto"
         className="text-[22px] leading-[30px] font-semibold text-foreground"
       >
         {title}
       </h1>
-      <p className="text-base leading-[1.65] text-muted-foreground">{lead}</p>
+      <p dir="auto" className="text-base leading-[1.65] text-muted-foreground">
+        {lead}
+      </p>
       {children ? (
         <div className="mt-2 flex flex-col gap-6">{children}</div>
       ) : null}

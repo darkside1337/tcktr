@@ -1,6 +1,34 @@
 {
   "Common": {
-    "appName": "Tcktr"
+    "appName": "Tcktr",
+    "metadata": {
+      "title": "Tcktr",
+      "description": "Ticketing for small support teams."
+    },
+    "skipToSignIn": "Skip to sign-in",
+    "skipToContent": "Skip to content",
+    "error": {
+      "title": "Something went wrong",
+      "body": "The page could not be displayed. Try again to load it.",
+      "retry": "Try again"
+    },
+    "notFound": {
+      "title": "This page does not exist",
+      "body": "The link may be out of date or mistyped. Nothing has changed in your account.",
+      "exitOrganisations": "Go to organisations",
+      "exitRequests": "Go to your requests",
+      "exitQueue": "Go to the queue",
+      "signIn": "Sign in",
+      "switchAccount": "Sign in with another account",
+      "documentTitle": {
+        "page": "Page not found · Tcktr",
+        "noAccess": "No access · Tcktr",
+        "ticket": "Ticket not available · Tcktr"
+      }
+    },
+    "accountLine": {
+      "signedInAs": "Signed in as"
+    }
   },
   "Account": {
     "Errors": {
@@ -192,6 +220,164 @@
       "roleInvalid": "Choose admin, agent or customer.",
       "tokenInvalid": "That invitation link is not valid.",
       "invitationIdInvalid": "That invitation could not be identified."
+    }
+  },
+  "Auth": {
+    "login": {
+      "title": "Sign in",
+      "lead": "Continue with the Google account you use for work.",
+      "footer": "Signing in creates an account if you do not have one.",
+      "continueWithGoogle": "Continue with Google",
+      "tryAgainWithGoogle": "Try again with Google",
+      "reasons": {
+        "provider-error": {
+          "title": "Google could not complete the sign-in.",
+          "body": "Nothing was saved. Try again with Google, or use a different account.",
+          "action": "Try again with Google"
+        },
+        "session-expired": {
+          "title": "Your session expired.",
+          "body": "Sign in again to continue where you left off.",
+          "action": "Continue with Google"
+        },
+        "rate-limited": {
+          "title": "Too many sign-in attempts.",
+          "body": "Wait a moment, then continue with Google.",
+          "action": "Try again with Google"
+        },
+        "cancelled": {
+          "title": "Sign-in was cancelled.",
+          "body": "Nothing was saved. Continue with Google when you are ready.",
+          "action": "Continue with Google"
+        },
+        "account-deleted": {
+          "title": "Account deleted",
+          "body": "You have been signed out. Your history stays with your tickets, shown as Deleted User.",
+          "action": "Continue with Google"
+        }
+      }
+    },
+    "googleButton": {
+      "continue": "Continue with Google",
+      "tryAgain": "Try again with Google",
+      "providerErrorTitle": "Google could not complete the sign-in.",
+      "providerErrorBody": "Nothing was saved. Try again with Google, or use a different account.",
+      "rateLimitedTitle": "Too many sign-in attempts.",
+      "rateLimitedBody": "Wait a moment, then continue with Google.",
+      "redirecting": "Redirecting to Google…",
+      "redirectingAnnouncement": "Redirecting to Google.",
+      "cancelHint": "You will return here if you cancel at Google."
+    },
+    "switchAccount": {
+      "label": "Use a different account",
+      "pending": "Signing out…"
+    }
+  },
+  "InviteAcceptance": {
+    "invalid": {
+      "title": "This invitation link is not valid",
+      "lead": "Check the link, or ask the person who invited you for a new one."
+    },
+    "goToOrganisations": "Go to organisations",
+    "finishDeletion": "Finish deleting your account",
+    "details": {
+      "organisation": "Organisation",
+      "role": "Role",
+      "invitedAddress": "Invited address",
+      "roleNames": {
+        "admin": "Admin",
+        "agent": "Agent",
+        "customer": "Customer"
+      }
+    },
+    "outcomes": {
+      "expired": {
+        "title": "This invitation has expired",
+        "body": "Invitations last seven days. Ask an administrator to resend it."
+      },
+      "revoked": {
+        "title": "This invitation was revoked",
+        "body": "The link no longer works. Ask an administrator for a new invitation."
+      },
+      "already-accepted": {
+        "title": "This invitation was already accepted",
+        "body": "Each invitation can be used once. Sign in to open your organisation."
+      },
+      "role-conflict": {
+        "title": "You are already a member of {organizationName}",
+        "body": "Your role cannot be changed by accepting an invitation. Ask an owner or admin to update your membership."
+      },
+      "assigned-tickets": {
+        "title": "This membership still has assigned tickets",
+        "body": "This membership still has assigned tickets. Ask an admin to unassign them before accepting this invitation."
+      }
+    },
+    "transition": {
+      "suspendedTitle": "Your access to {organizationName} is suspended",
+      "inactiveTitle": "This membership is no longer active",
+      "blockedLead": "Ask an owner or admin to restore access before accepting this invitation."
+    },
+    "accountMismatch": {
+      "title": "This invitation is for {email}",
+      "lead": "You are signed in as {signedInEmail}. Use the invited account, or ask an administrator to send the invitation to your address."
+    },
+    "verifyEmail": {
+      "title": "Verify your email address",
+      "lead": "This invitation is for {email}. Verify that address before accepting."
+    },
+    "sameRole": {
+      "title": "You are already a member of {organizationName}",
+      "lead": "You already have the {role, select, admin {admin} agent {agent} customer {customer} other {member}} role. Accepting this invitation marks it as used."
+    },
+    "reactivate": {
+      "title": "Join {organizationName}",
+      "lead": "You were removed from {organizationName}. Accepting this invitation restores your membership as {role, select, admin {an admin} agent {an agent} customer {a customer} other {a member}}."
+    },
+    "join": {
+      "title": "Join {organizationName}",
+      "lead": "You have been invited as {role, select, admin {an admin} agent {an agent} customer {a customer} other {a member}}. Accept to join the organisation."
+    },
+    "accept": {
+      "action": "Accept invitation",
+      "pending": "Accepting invitation",
+      "tryAgain": "Try again",
+      "keepOpen": "This takes a moment. Keep this page open.",
+      "pendingAnnouncement": "Accepting invitation."
+    },
+    "failure": {
+      "profileDeletedTitle": "Account deletion is incomplete",
+      "profileDeletedBody": "Finish deleting your account before accepting an invitation.",
+      "unknownTitle": "The invitation could not be accepted",
+      "unknownBody": "Nothing was changed. Try again."
+    }
+  },
+  "Notifications": {
+    "bell": {
+      "unread": "{count, plural, =0 {Notifications, no unread alerts} one {Notifications, # unread} other {Notifications, # unread}}"
+    },
+    "panel": {
+      "title": "Notifications",
+      "close": "Close notifications",
+      "meta": {
+        "unread": "{count, plural, one {# unread} other {# unread}}",
+        "none": "No unread alerts"
+      },
+      "markAll": "Mark all as read",
+      "alerts": "Alerts",
+      "loading": "Loading notifications",
+      "error": {
+        "title": "Notifications could not be loaded",
+        "body": "Your alerts are unchanged. Nothing was lost.",
+        "retry": "Try again"
+      },
+      "empty": {
+        "title": "You’re up to date",
+        "body": "Alerts about your tickets and your access appear here."
+      },
+      "footer": "Alerts disappear when you leave an organisation."
+    },
+    "item": {
+      "unread": "Unread"
     }
   }
 }

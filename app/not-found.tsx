@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import Link from "next/link";
 import { headers } from "next/headers";
+import { getTranslations } from "next-intl/server";
 import { AuthShell } from "@/components/shared/auth-shell";
 import { StateSurface } from "@/components/shared/state-surface";
 import { buttonVariants } from "@/components/ui/button";
@@ -34,6 +35,7 @@ function ticketSlug(pathname: string): string | null {
 }
 
 const readContext = cache(async (): Promise<P21Context> => {
+  const t = await getTranslations("Common.notFound");
   const pathname = (await headers()).get(P21_PATH_HEADER) ?? "";
   const slug = ticketSlug(pathname);
   const claims = await getVerifiedClaims();
@@ -44,11 +46,11 @@ const readContext = cache(async (): Promise<P21Context> => {
 
     if (resolved) {
       return {
-        title: "Ticket not available · Tcktr",
+        title: t("documentTitle.ticket"),
         exitLabel:
           resolved.membership.role === "customer"
-            ? "Go to your requests"
-            : "Go to the queue",
+            ? t("exitRequests")
+            : t("exitQueue"),
         exitHref: `/o/${resolved.organization.slug}/tickets`,
         authenticated,
       };
@@ -57,16 +59,16 @@ const readContext = cache(async (): Promise<P21Context> => {
 
   if (pathname.startsWith("/o/")) {
     return {
-      title: "No access · Tcktr",
-      exitLabel: "Go to organisations",
+      title: t("documentTitle.noAccess"),
+      exitLabel: t("exitOrganisations"),
       exitHref: "/organisations",
       authenticated,
     };
   }
 
   return {
-    title: "Page not found · Tcktr",
-    exitLabel: "Go to organisations",
+    title: t("documentTitle.page"),
+    exitLabel: t("exitOrganisations"),
     exitHref: "/organisations",
     authenticated,
   };
@@ -82,18 +84,21 @@ export async function generateMetadata(): Promise<Metadata> {
 // generic surface deliberately never confirms that a resource exists. The exit
 // is chosen by context; the copy never names the resource.
 export default async function NotFound() {
-  const { title, exitHref, exitLabel, authenticated } = await readContext();
+  const [{ title, exitHref, exitLabel, authenticated }, t] = await Promise.all([
+    readContext(),
+    getTranslations("Common"),
+  ]);
 
   return (
     <>
       <P21Title title={title} />
-      <AuthShell width="state" skipLabel="Skip to content">
+      <AuthShell width="state" skipLabel={t("skipToContent")}>
         <div id="auth-card" tabIndex={-1} className="outline-none">
           <StateSurface
             size="page"
             icon="search"
-            title="This page does not exist"
-            explanation="The link may be out of date or mistyped. Nothing has changed in your account."
+            title={t("notFound.title")}
+            explanation={t("notFound.body")}
             className="md:px-8"
             actions={
               <>
@@ -107,7 +112,7 @@ export default async function NotFound() {
                 </Link>
                 {authenticated ? (
                   <SignOutAction
-                    label="Sign in with another account"
+                    label={t("notFound.switchAccount")}
                     variant="button"
                     className="pointer-coarse:h-11"
                   />
@@ -119,7 +124,7 @@ export default async function NotFound() {
                       className: "pointer-coarse:h-11",
                     })}
                   >
-                    Sign in
+                    {t("notFound.signIn")}
                   </Link>
                 )}
               </>
