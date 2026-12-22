@@ -1,6 +1,6 @@
 # Tcktr — Progress
 
-**As of:** 2026-12-22, on `feat/i18n-phase-3` from `main` at `0bfcab0` (i18n Phase A, Phase 0, Phase 1 and Phase 2 plus `fix/ci-reliability` merged; Phase 3 slices 1–11 committed on the branch). This file is rewritten wholesale whenever it drifts. It is current state only and is not authoritative for anything; the documents it points to are.
+**As of:** 2026-12-22, on `feat/i18n-phase-3` from `main` at `0bfcab0` (i18n Phase A, Phase 0, Phase 1 and Phase 2 plus `fix/ci-reliability` merged; Phase 3 slices 1–11 committed on the branch). Owner decision (2026-12-22): the per-slice Arabic-diff reviews will be done after Phase 4 is finished; they remain pending, and M3/M4 remain not met until the reviews and merges happen (deferral is not sign-off). This file is rewritten wholesale whenever it drifts. It is current state only and is not authoritative for anything; the documents it points to are.
 
 ## Current milestone / slice
 
