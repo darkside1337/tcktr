@@ -32,6 +32,7 @@ import {
   AuditLogRecord,
   type AuditLogRecordPage,
 } from "@/features/audit/components/audit-log-record";
+import { auditTargetDirection } from "@/features/audit/components/audit-row";
 import { AuditLogTable } from "@/features/audit/components/audit-log-table";
 import {
   AuditLogToolbar,
@@ -50,9 +51,12 @@ function entry(
   return {
     id: "entry-1",
     eventType: "invitation.created",
-    actorName: "Omar Owner",
-    targetKind: "invitation",
-    targetLabel: "tom.okafor@northwind.co · Agent",
+    actor: { kind: "user", name: "Omar Owner" },
+    target: {
+      kind: "invitation",
+      email: "tom.okafor@northwind.co",
+      role: "agent",
+    },
     // Far in the past so the relative label is the stable absolute date.
     createdAt: "2020-01-02T03:04:05.000Z",
     ...overrides,
@@ -64,7 +68,7 @@ function actor(
 ): OrganizationAuditLogActor {
   return {
     userId: "11111111-1111-4111-8111-111111111111",
-    displayName: "Omar Owner",
+    actor: { kind: "user", name: "Omar Owner" },
     ...overrides,
   };
 }
@@ -95,11 +99,19 @@ function eightEntries(): OrganizationAuditLogEntry[] {
       id: `entry-${index + 1}`,
       eventType:
         index % 2 === 0 ? "invitation.created" : "membership.role_changed",
-      targetKind: index % 2 === 0 ? "invitation" : "membership",
-      targetLabel:
+      target:
         index % 2 === 0
-          ? `person${index + 1}@northwind.co · Agent`
-          : `Member ${index + 1}`,
+          ? {
+              kind: "invitation",
+              email: `person${index + 1}@northwind.co`,
+              role: "agent",
+            }
+          : {
+              kind: "membership",
+              name: `Member ${index + 1}`,
+              email: null,
+              deleted: false,
+            },
     }),
   );
 }
@@ -156,7 +168,7 @@ describe("P-17 audit log states", () => {
           range: "all",
           page: 1,
         },
-        actorName: "Tom Okafor",
+        actor: { kind: "user", name: "Tom Okafor" },
         clearHref: "/o/acme/audit",
       }),
     );
@@ -173,7 +185,7 @@ describe("P-17 audit log states", () => {
     const actorOnly = renderToStaticMarkup(
       createElement(AuditLogFilteredEmpty, {
         filters: { actor: "actor-1", range: "all", page: 1 },
-        actorName: "Ada Admin",
+        actor: { kind: "user", name: "Ada Admin" },
         clearHref: "/o/acme/audit",
       }),
     );
@@ -184,7 +196,7 @@ describe("P-17 audit log states", () => {
     const typeInPeriod = renderToStaticMarkup(
       createElement(AuditLogFilteredEmpty, {
         filters: { type: "invitation.revoked", range: "7d", page: 1 },
-        actorName: undefined,
+        actor: undefined,
         clearHref: "/o/acme/audit",
       }),
     );
@@ -195,7 +207,7 @@ describe("P-17 audit log states", () => {
     const typeAllTime = renderToStaticMarkup(
       createElement(AuditLogFilteredEmpty, {
         filters: { type: "membership.account_deleted", range: "all", page: 1 },
-        actorName: undefined,
+        actor: undefined,
         clearHref: "/o/acme/audit",
       }),
     );
@@ -206,7 +218,7 @@ describe("P-17 audit log states", () => {
     const rangeOnly = renderToStaticMarkup(
       createElement(AuditLogFilteredEmpty, {
         filters: { range: "24h", page: 1 },
-        actorName: undefined,
+        actor: undefined,
         clearHref: "/o/acme/audit",
       }),
     );
@@ -219,7 +231,7 @@ describe("P-17 audit log states", () => {
     const html = renderToStaticMarkup(
       createElement(AuditLogFilteredEmpty, {
         filters: { actor: "stale-actor", range: "all", page: 1 },
-        actorName: undefined,
+        actor: undefined,
         clearHref: "/o/acme/audit",
       }),
     );
@@ -264,9 +276,13 @@ describe("P-17 audit table", () => {
         entries: [
           entry({
             eventType: "membership.role_changed",
-            actorName: "Ada Admin",
-            targetKind: "membership",
-            targetLabel: "Tom Okafor",
+            actor: { kind: "user", name: "Ada Admin" },
+            target: {
+              kind: "membership",
+              name: "Tom Okafor",
+              email: null,
+              deleted: false,
+            },
           }),
         ],
       }),
@@ -288,7 +304,9 @@ describe("P-17 audit table", () => {
     const invitation = renderToStaticMarkup(
       createElement(AuditLogTable, {
         organizationSlug: "acme",
-        entries: [entry({ targetKind: "invitation" })],
+        entries: [
+          entry({ target: { kind: "invitation", email: null, role: null } }),
+        ],
       }),
     );
     expect(invitation).toContain('href="/o/acme/invitations"');
@@ -299,7 +317,10 @@ describe("P-17 audit table", () => {
         entries: [
           // An invitation target keeps this row free of the members link so
           // the assertion isolates the actor cell.
-          entry({ actorName: "System", eventType: "invitation.accepted" }),
+          entry({
+            actor: { kind: "system" },
+            eventType: "invitation.accepted",
+          }),
         ],
       }),
     );
@@ -312,9 +333,18 @@ describe("P-17 audit table", () => {
       createElement(AuditLogTable, {
         organizationSlug: "acme",
         entries: [
-          entry({ id: "newest", actorName: "Newest Actor" }),
-          entry({ id: "middle", actorName: "Middle Actor" }),
-          entry({ id: "oldest", actorName: "Oldest Actor" }),
+          entry({
+            id: "newest",
+            actor: { kind: "user", name: "Newest Actor" },
+          }),
+          entry({
+            id: "middle",
+            actor: { kind: "user", name: "Middle Actor" },
+          }),
+          entry({
+            id: "oldest",
+            actor: { kind: "user", name: "Oldest Actor" },
+          }),
         ],
       }),
     );
@@ -455,7 +485,9 @@ describe("P-17 audit record", () => {
           range: "all",
           page: 1,
         },
-        page: logPage({ actors: [actor({ displayName: "Tom Okafor" })] }),
+        page: logPage({
+          actors: [actor({ actor: { kind: "user", name: "Tom Okafor" } })],
+        }),
       }),
     );
 
@@ -471,8 +503,14 @@ describe("P-17 audit toolbar", () => {
   function toolbar(
     filters: AuditLogFilters = DEFAULTS,
     actors: OrganizationAuditLogActor[] = [
-      actor({ userId: "actor-1", displayName: "Ada Admin" }),
-      actor({ userId: "actor-2", displayName: "Tom Okafor" }),
+      actor({
+        userId: "actor-1",
+        actor: { kind: "user", name: "Ada Admin" },
+      }),
+      actor({
+        userId: "actor-2",
+        actor: { kind: "user", name: "Tom Okafor" },
+      }),
     ],
   ): string {
     return renderToStaticMarkup(
@@ -537,7 +575,7 @@ describe("P-17 audit toolbar", () => {
         range: "7d",
         page: 2,
       },
-      [actor({ userId: "stale-actor", displayName: "Unknown actor" })],
+      [actor({ userId: "stale-actor", actor: { kind: "unknown" } })],
     );
 
     expect(select(html, "type")).toMatch(
@@ -607,6 +645,28 @@ describe("P-17 audit toolbar", () => {
       range: "all",
       page: 1,
     });
+  });
+});
+
+describe("P-17 audit row direction", () => {
+  it("keeps a composed invitation target in the RTL base direction", () => {
+    expect(
+      auditTargetDirection(
+        { kind: "invitation", email: "ada@example.test", role: "agent" },
+        true,
+      ),
+    ).toBeUndefined();
+  });
+
+  it("lets a plain membership name or email pick its own direction", () => {
+    const membership = {
+      kind: "membership" as const,
+      name: "Ada",
+      email: null,
+      deleted: false,
+    };
+    expect(auditTargetDirection(membership, true)).toBe("auto");
+    expect(auditTargetDirection(membership, false)).toBeUndefined();
   });
 });
 

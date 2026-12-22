@@ -1,17 +1,30 @@
 import { describe, expect, it } from "vitest";
 import {
+  auditEventActionKey,
+  auditEventEmptyKey,
   auditLogTargetKind,
   CUSTOMER_VISIBLE_TICKET_EVENTS,
   describeAuditLogAction,
   describeAuditLogEmptyReason,
   describeAuditLogTarget,
-  describeTicketEvent,
+  describeTicketEvent as describeTicketEventWithTranslator,
   isCustomerVisibleTicketEvent,
   mergeThreadTimeline,
+  resolveAuditLogTarget,
   ticketEventActorLabel,
   type TicketHistoryEvent,
 } from "@/features/audit/domain";
 import type { AuditLogFilters } from "@/features/audit/schemas";
+import { createTestTranslator } from "@/tests/support/i18n";
+
+const t = createTestTranslator("en-GB");
+
+function describeTicketEvent(
+  event: TicketHistoryEvent,
+  viewer: "staff" | "customer",
+): string {
+  return describeTicketEventWithTranslator(event, viewer, t);
+}
 
 function event(
   overrides: Partial<TicketHistoryEvent> = {},
@@ -19,8 +32,7 @@ function event(
   return {
     id: "event-1",
     eventType: "ticket.created",
-    actorType: "user",
-    actorName: "Ada Lovelace",
+    actor: { kind: "user", name: "Ada Lovelace" },
     fromStatus: null,
     toStatus: null,
     fromPriority: null,
@@ -285,7 +297,10 @@ describe("describeTicketEvent", () => {
       describeTicketEvent(
         event({
           eventType: "ticket.assigned",
-          assigneeNames: { from: null, to: "Grace Hopper" },
+          assigneeNames: {
+            from: null,
+            to: { kind: "user", name: "Grace Hopper" },
+          },
         }),
         "staff",
       ),
@@ -297,7 +312,10 @@ describe("describeTicketEvent", () => {
       describeTicketEvent(
         event({
           eventType: "ticket.unassigned",
-          assigneeNames: { from: "Grace Hopper", to: null },
+          assigneeNames: {
+            from: { kind: "user", name: "Grace Hopper" },
+            to: null,
+          },
         }),
         "staff",
       ),
@@ -317,7 +335,10 @@ describe("describeTicketEvent", () => {
       const phrase = describeTicketEvent(
         event({
           eventType,
-          assigneeNames: { from: "Grace Hopper", to: "Alan Turing" },
+          assigneeNames: {
+            from: { kind: "user", name: "Grace Hopper" },
+            to: { kind: "user", name: "Alan Turing" },
+          },
         }),
         "customer",
       );
@@ -356,20 +377,23 @@ describe("describeTicketEvent", () => {
 
 describe("ticketEventActorLabel", () => {
   it("maps system and missing actors to System", () => {
-    expect(
-      ticketEventActorLabel({ actorType: "system", actorName: null }),
-    ).toBe("System");
-    expect(ticketEventActorLabel({ actorType: "user", actorName: null })).toBe(
+    expect(ticketEventActorLabel({ actor: { kind: "system" } }, t)).toBe(
       "System",
+    );
+    expect(ticketEventActorLabel({ actor: { kind: "unknown" } }, t)).toBe(
+      "Unknown actor",
     );
   });
 
   it("keeps the resolved deleted label and the display name", () => {
+    expect(ticketEventActorLabel({ actor: { kind: "deleted" } }, t)).toBe(
+      "Deleted User",
+    );
     expect(
-      ticketEventActorLabel({ actorType: "user", actorName: "Deleted User" }),
-    ).toBe("Deleted User");
-    expect(
-      ticketEventActorLabel({ actorType: "user", actorName: "Ada Lovelace" }),
+      ticketEventActorLabel(
+        { actor: { kind: "user", name: "Ada Lovelace" } },
+        t,
+      ),
     ).toBe("Ada Lovelace");
   });
 });
@@ -386,15 +410,52 @@ describe("describeAuditLogAction", () => {
     ["membership.role_changed", "Changed a member's role"],
     ["membership.account_deleted", "Deleted their account"],
   ])("labels %s as %s", (eventType, label) => {
-    expect(describeAuditLogAction(eventType)).toBe(label);
+    expect(describeAuditLogAction(eventType, t)).toBe(label);
+    expect(auditEventActionKey(eventType)).toBe(
+      `Audit.Events.${eventType
+        .split(".")
+        .map((part, index) =>
+          index === 0
+            ? part
+            : part.replace(/(^|_)(\w)/g, (_, __, char: string) =>
+                char.toUpperCase(),
+              ),
+        )
+        .join("")}.action`,
+    );
   });
 
   it("falls back for unknown membership and other event types", () => {
-    expect(describeAuditLogAction("membership.transferred")).toBe(
+    expect(describeAuditLogAction("membership.transferred", t)).toBe(
       "Changed a membership",
     );
-    expect(describeAuditLogAction("organization.created")).toBe(
+    expect(describeAuditLogAction("organization.created", t)).toBe(
       "Changed the organisation",
+    );
+    expect(auditEventActionKey("membership.transferred")).toBe(
+      "Audit.Events.unknownMembership.action",
+    );
+    expect(auditEventActionKey("organization.created")).toBe(
+      "Audit.Events.unknownOther.action",
+    );
+    // A historical code is never rendered as itself.
+    expect(describeAuditLogAction("membership.transferred", t)).not.toContain(
+      "membership.transferred",
+    );
+  });
+
+  it("maps every known event to an explicit empty phrase", () => {
+    expect(auditEventEmptyKey("invitation.created")).toBe(
+      "Audit.Events.invitationCreated.empty",
+    );
+    expect(auditEventEmptyKey("membership.account_deleted")).toBe(
+      "Audit.Events.membershipAccountDeleted.empty",
+    );
+    expect(auditEventEmptyKey("membership.transferred")).toBe(
+      "Audit.Events.unknownMembership.empty",
+    );
+    expect(auditEventEmptyKey("organization.created")).toBe(
+      "Audit.Events.unknownOther.empty",
     );
   });
 });
@@ -408,45 +469,70 @@ describe("auditLogTargetKind", () => {
 });
 
 describe("describeAuditLogTarget", () => {
+  function targetLabel(
+    eventType: string,
+    payload: Record<string, unknown> | null | undefined,
+    resolvedTarget?: { name: string | null; deleted: boolean } | null,
+  ): string {
+    return describeAuditLogTarget(
+      resolveAuditLogTarget(eventType, payload, resolvedTarget),
+      t,
+    );
+  }
+
+  it("returns structured fields with no pre-rendered English", () => {
+    expect(resolveAuditLogTarget("invitation.created", {})).toEqual({
+      kind: "invitation",
+      email: null,
+      role: null,
+    });
+    expect(
+      resolveAuditLogTarget("membership.removed", { displayName: "Ada" }),
+    ).toEqual({
+      kind: "membership",
+      name: "Ada",
+      email: null,
+      deleted: false,
+    });
+  });
+
   it("renders an invitation email with its role label", () => {
     expect(
-      describeAuditLogTarget("invitation.created", {
+      targetLabel("invitation.created", {
         email: "ada@example.test",
         role: "agent",
       }),
     ).toBe("ada@example.test · Agent");
     expect(
-      describeAuditLogTarget("invitation.revoked", {
+      targetLabel("invitation.revoked", {
         email: "ada@example.test",
         role: "customer",
       }),
     ).toBe("ada@example.test · Customer");
   });
 
-  it("falls back to the email, then the role, then Invitation", () => {
+  it("falls back to the email, then the role, then the invitation label", () => {
     expect(
-      describeAuditLogTarget("invitation.created", {
+      targetLabel("invitation.created", {
         email: "ada@example.test",
       }),
     ).toBe("ada@example.test");
-    expect(
-      describeAuditLogTarget("invitation.created", { role: "admin" }),
-    ).toBe("Admin");
-    expect(describeAuditLogTarget("invitation.created", {})).toBe("Invitation");
+    expect(targetLabel("invitation.created", { role: "admin" })).toBe("Admin");
+    expect(targetLabel("invitation.created", {})).toBe("Invitation");
   });
 
-  it("renders a membership display name, then email, then Member", () => {
+  it("renders a membership display name, then email, then the member label", () => {
+    expect(targetLabel("membership.removed", { displayName: "Ada" })).toBe(
+      "Ada",
+    );
     expect(
-      describeAuditLogTarget("membership.removed", { displayName: "Ada" }),
-    ).toBe("Ada");
-    expect(
-      describeAuditLogTarget("membership.suspended", {
+      targetLabel("membership.suspended", {
         email: "ada@example.test",
       }),
     ).toBe("ada@example.test");
-    expect(describeAuditLogTarget("membership.reactivated", {})).toBe("Member");
+    expect(targetLabel("membership.reactivated", {})).toBe("Member");
     expect(
-      describeAuditLogTarget("membership.account_deleted", {
+      targetLabel("membership.account_deleted", {
         displayName: "Deleted User",
       }),
     ).toBe("Deleted User");
@@ -454,31 +540,31 @@ describe("describeAuditLogTarget", () => {
 
   it("prefers a resolved membership target name over the payload snapshot", () => {
     expect(
-      describeAuditLogTarget(
+      targetLabel(
         "membership.removed",
         { displayName: "Old Snapshot" },
-        "Ada Lovelace",
+        { name: "Ada Lovelace", deleted: false },
       ),
     ).toBe("Ada Lovelace");
     expect(
-      describeAuditLogTarget(
+      targetLabel(
         "membership.removed",
         { displayName: "Old Snapshot" },
-        "Deleted User",
+        { name: null, deleted: true },
       ),
     ).toBe("Deleted User");
   });
 
   it("falls back to the payload when no membership target resolves", () => {
     expect(
-      describeAuditLogTarget(
+      targetLabel(
         "membership.suspended",
         { displayName: "Old Snapshot" },
         null,
       ),
     ).toBe("Old Snapshot");
     expect(
-      describeAuditLogTarget(
+      targetLabel(
         "membership.suspended",
         { email: "ada@example.test" },
         undefined,
@@ -488,10 +574,10 @@ describe("describeAuditLogTarget", () => {
 
   it("keeps invitation labels payload-derived even with a resolved name", () => {
     expect(
-      describeAuditLogTarget(
+      targetLabel(
         "invitation.created",
         { email: "ada@example.test", role: "agent" },
-        "Ada Lovelace",
+        { name: "Ada Lovelace", deleted: false },
       ),
     ).toBe("ada@example.test · Agent");
   });
@@ -506,21 +592,19 @@ describe("describeAuditLogTarget", () => {
     ] as unknown as Record<string, unknown>[];
 
     for (const payload of malformed) {
-      const target = describeAuditLogTarget("invitation.created", payload);
+      const target = targetLabel("invitation.created", payload);
       expect(target).toBe("Invitation");
       expect(target).not.toContain("undefined");
       expect(target).not.toContain("[object");
     }
     for (const payload of malformed) {
-      expect(describeAuditLogTarget("membership.removed", payload)).toBe(
-        "Member",
-      );
+      expect(targetLabel("membership.removed", payload)).toBe("Member");
     }
   });
 
   it("uses a raw unknown role string as its own label", () => {
     expect(
-      describeAuditLogTarget("invitation.created", {
+      targetLabel("invitation.created", {
         email: "ada@example.test",
         role: "wizard",
       }),
@@ -529,9 +613,17 @@ describe("describeAuditLogTarget", () => {
 });
 
 describe("describeAuditLogEmptyReason", () => {
+  function emptyReason(filters: AuditLogFilters, actorName?: string): string {
+    return describeAuditLogEmptyReason(
+      filters,
+      actorName === undefined ? undefined : { kind: "user", name: actorName },
+      t,
+    );
+  }
+
   it("matches the FLOWS actor+type example exactly", () => {
     expect(
-      describeAuditLogEmptyReason(
+      emptyReason(
         { ...DEFAULTS, type: "membership.removed", actor: "actor-id" },
         "Tom Okafor",
       ),
@@ -542,7 +634,7 @@ describe("describeAuditLogEmptyReason", () => {
 
   it("falls back to Unknown actor when the option is missing", () => {
     expect(
-      describeAuditLogEmptyReason(
+      emptyReason(
         { ...DEFAULTS, type: "membership.removed", actor: "actor-id" },
         undefined,
       ),
@@ -551,12 +643,21 @@ describe("describeAuditLogEmptyReason", () => {
     );
   });
 
-  it("uses the actor-only sentence", () => {
+  it("uses the deleted actor label without comparing a stored name", () => {
     expect(
       describeAuditLogEmptyReason(
-        { ...DEFAULTS, actor: "actor-id", page: 3 },
-        "Tom Okafor",
+        { ...DEFAULTS, actor: "actor-id" },
+        { kind: "deleted" },
+        t,
       ),
+    ).toBe(
+      "Deleted User has no matching events. Clear the filters to see every event.",
+    );
+  });
+
+  it("uses the actor-only sentence", () => {
+    expect(
+      emptyReason({ ...DEFAULTS, actor: "actor-id", page: 3 }, "Tom Okafor"),
     ).toBe(
       "Tom Okafor has no matching events. Clear the filters to see every event.",
     );
@@ -565,7 +666,7 @@ describe("describeAuditLogEmptyReason", () => {
   it("uses the type-only sentences with and without a period", () => {
     for (const range of ["24h", "7d", "30d"] as const) {
       expect(
-        describeAuditLogEmptyReason(
+        emptyReason(
           { ...DEFAULTS, type: "membership.removed", range },
           undefined,
         ),
@@ -574,7 +675,7 @@ describe("describeAuditLogEmptyReason", () => {
       );
     }
     expect(
-      describeAuditLogEmptyReason(
+      emptyReason(
         { ...DEFAULTS, type: "membership.removed", range: "all" },
         undefined,
       ),
@@ -584,12 +685,10 @@ describe("describeAuditLogEmptyReason", () => {
   });
 
   it("uses the generic sentence with no type or actor", () => {
-    expect(describeAuditLogEmptyReason(DEFAULTS, undefined)).toBe(
+    expect(emptyReason(DEFAULTS, undefined)).toBe(
       "No events match these filters. Clear the filters to see every event.",
     );
-    expect(
-      describeAuditLogEmptyReason({ ...DEFAULTS, range: "7d", page: 2 }, "Ada"),
-    ).toBe(
+    expect(emptyReason({ ...DEFAULTS, range: "7d", page: 2 }, "Ada")).toBe(
       "No events match these filters. Clear the filters to see every event.",
     );
   });
@@ -608,7 +707,7 @@ describe("describeAuditLogEmptyReason", () => {
     };
     for (const [type, phrase] of Object.entries(phrases)) {
       expect(
-        describeAuditLogEmptyReason(
+        emptyReason(
           { ...DEFAULTS, type: type as AuditLogFilters["type"] },
           undefined,
         ),
@@ -618,7 +717,7 @@ describe("describeAuditLogEmptyReason", () => {
 
   it("uses the generic phrases for unknown membership and other types", () => {
     expect(
-      describeAuditLogEmptyReason(
+      emptyReason(
         {
           ...DEFAULTS,
           type: "membership.transferred" as AuditLogFilters["type"],
@@ -629,7 +728,7 @@ describe("describeAuditLogEmptyReason", () => {
       "No one has changed a membership. Clear the filters to see every event.",
     );
     expect(
-      describeAuditLogEmptyReason(
+      emptyReason(
         {
           ...DEFAULTS,
           type: "organization.created" as AuditLogFilters["type"],
@@ -638,6 +737,24 @@ describe("describeAuditLogEmptyReason", () => {
       ),
     ).toBe(
       "No one has changed the organisation. Clear the filters to see every event.",
+    );
+  });
+
+  it("resolves the Arabic sentence from the catalog and isolates the actor", () => {
+    const ar = createTestTranslator("ar-u-ca-gregory-nu-latn");
+    expect(
+      describeAuditLogEmptyReason(
+        { ...DEFAULTS, type: "membership.removed", actor: "actor-id" },
+        { kind: "user", name: "Tom Okafor" },
+        ar,
+        true,
+      ),
+    ).toBe(
+      ar("Audit.emptyReason.actorAndType", {
+        actor: `\u2068Tom Okafor\u2069`,
+        event: ar("Audit.Events.membershipRemoved.empty"),
+        suffix: ar("Audit.emptyReason.suffix"),
+      }),
     );
   });
 });

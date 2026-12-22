@@ -1074,5 +1074,159 @@
       "refresh": "Refresh counts",
       "refreshed": "Counts refreshed"
     }
+  },
+  "Audit": {
+    "title": "Audit log",
+    "entriesHeading": "Audit log entries",
+    "newerEvents": "New events available, refresh",
+    "footnote": "Membership and invitation changes only. Settings changes and sign-ins never appear here.",
+    "loading": "Loading events",
+    "failure": {
+      "title": "Audit log could not be loaded",
+      "explanation": "Nothing has changed. Your filters are still applied."
+    },
+    "empty": {
+      "title": "No organisation events yet",
+      "description": "Membership changes and invitations appear here as they happen."
+    },
+    "filteredEmpty": {
+      "title": "No events match"
+    },
+    "emptyReason": {
+      "actorAndType": "{actor} has not {event}. {suffix}",
+      "actorOnly": "{actor} has no matching events. {suffix}",
+      "typeInPeriod": "No one has {event} in this period. {suffix}",
+      "typeAllTime": "No one has {event}. {suffix}",
+      "generic": "No events match these filters. {suffix}",
+      "suffix": "Clear the filters to see every event."
+    },
+    "actor": {
+      "system": "System",
+      "unknown": "Unknown actor"
+    },
+    "target": {
+      "invitation": "Invitation",
+      "member": "Member",
+      "invitationWithRole": "{email} · {role}"
+    },
+    "table": {
+      "caption": "Membership and invitation changes, newest first.",
+      "columns": {
+        "actor": "Actor",
+        "action": "Action",
+        "target": "Target",
+        "time": "Time"
+      },
+      "cellLabels": {
+        "actor": "Actor: ",
+        "action": "Action: ",
+        "target": "Target: ",
+        "time": "Time: "
+      }
+    },
+    "toolbar": {
+      "eventTypeLabel": "Filter by event type",
+      "actorLabel": "Filter by actor",
+      "dateLabel": "Filter by date",
+      "anyone": "Anyone",
+      "allEventTypes": "All event types",
+      "filters": "Filters",
+      "eventTypeLegend": "Event type",
+      "actorLegend": "Actor",
+      "dateLegend": "Date"
+    },
+    "filters": {
+      "range": {
+        "last24Hours": "Last 24 hours",
+        "sevenDays": "7 days",
+        "thirtyDays": "30 days",
+        "allTime": "All time"
+      }
+    },
+    "denied": {
+      "agentTitle": "Only owners and admins can read the audit log",
+      "agentExplanation": "You are an agent in {organizationName}. The audit log belongs to owners and admins. You can still work the queue.",
+      "agentAction": "Back to queue",
+      "agentNote": "Ask an owner or admin to check the log."
+    },
+    "Events": {
+      "invitationCreated": {
+        "label": "Invitation created",
+        "action": "Invited a member",
+        "empty": "invited a member"
+      },
+      "invitationRegenerated": {
+        "label": "Invitation resent",
+        "action": "Resent an invitation",
+        "empty": "resent an invitation"
+      },
+      "invitationAccepted": {
+        "label": "Invitation accepted",
+        "action": "Accepted an invitation",
+        "empty": "accepted an invitation"
+      },
+      "invitationRevoked": {
+        "label": "Invitation revoked",
+        "action": "Revoked an invitation",
+        "empty": "revoked an invitation"
+      },
+      "membershipRemoved": {
+        "label": "Member removed",
+        "action": "Removed a member",
+        "empty": "removed a member"
+      },
+      "membershipSuspended": {
+        "label": "Member suspended",
+        "action": "Suspended a member",
+        "empty": "suspended a member"
+      },
+      "membershipReactivated": {
+        "label": "Member reactivated",
+        "action": "Reactivated a member",
+        "empty": "reactivated a member"
+      },
+      "membershipRoleChanged": {
+        "label": "Member role changed",
+        "action": "Changed a member's role",
+        "empty": "changed a member's role"
+      },
+      "membershipAccountDeleted": {
+        "label": "Deleted their account",
+        "action": "Deleted their account",
+        "empty": "deleted their account"
+      },
+      "unknownMembership": {
+        "action": "Changed a membership",
+        "empty": "changed a membership"
+      },
+      "unknownOther": {
+        "action": "Changed the organisation",
+        "empty": "changed the organisation"
+      }
+    },
+    "TicketEvents": {
+      "created": {
+        "staff": "created the ticket",
+        "customer": "created the request"
+      },
+      "statusChanged": {
+        "fromTo": "changed the status from {from} to {to}",
+        "to": "changed the status to {to}",
+        "bare": "changed the status"
+      },
+      "priorityChanged": {
+        "fromTo": "changed the priority from {from} to {to}",
+        "bare": "changed the priority"
+      },
+      "assigned": {
+        "to": "assigned the ticket to {name}",
+        "bare": "assigned the ticket"
+      },
+      "unassigned": {
+        "from": "unassigned the ticket from {name}",
+        "bare": "unassigned the ticket"
+      },
+      "updated": "updated the ticket"
+    }
   }
 }

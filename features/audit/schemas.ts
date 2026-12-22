@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { MessageKey } from "@/lib/i18n/message-key";
 
 export const AUDIT_LOG_PAGE_SIZE = 8;
 
@@ -50,11 +51,11 @@ export function parseAuditLogAsOf(
 
 export const AUDIT_DATE_RANGES = ["24h", "7d", "30d", "all"] as const;
 export type AuditDateRange = (typeof AUDIT_DATE_RANGES)[number];
-export const AUDIT_DATE_RANGE_LABELS: Record<AuditDateRange, string> = {
-  "24h": "Last 24 hours",
-  "7d": "7 days",
-  "30d": "30 days",
-  all: "All time",
+export const AUDIT_DATE_RANGE_KEYS: Record<AuditDateRange, MessageKey> = {
+  "24h": "Audit.filters.range.last24Hours",
+  "7d": "Audit.filters.range.sevenDays",
+  "30d": "Audit.filters.range.thirtyDays",
+  all: "Audit.filters.range.allTime",
 };
 
 export const AUDIT_LOG_EVENT_TYPES = [
@@ -69,16 +70,16 @@ export const AUDIT_LOG_EVENT_TYPES = [
   "membership.account_deleted",
 ] as const;
 export type AuditLogEventType = (typeof AUDIT_LOG_EVENT_TYPES)[number];
-export const AUDIT_EVENT_TYPE_LABELS: Record<AuditLogEventType, string> = {
-  "invitation.created": "Invitation created",
-  "invitation.regenerated": "Invitation resent",
-  "invitation.accepted": "Invitation accepted",
-  "invitation.revoked": "Invitation revoked",
-  "membership.removed": "Member removed",
-  "membership.suspended": "Member suspended",
-  "membership.reactivated": "Member reactivated",
-  "membership.role_changed": "Member role changed",
-  "membership.account_deleted": "Deleted their account",
+export const AUDIT_EVENT_TYPE_KEYS: Record<AuditLogEventType, MessageKey> = {
+  "invitation.created": "Audit.Events.invitationCreated.label",
+  "invitation.regenerated": "Audit.Events.invitationRegenerated.label",
+  "invitation.accepted": "Audit.Events.invitationAccepted.label",
+  "invitation.revoked": "Audit.Events.invitationRevoked.label",
+  "membership.removed": "Audit.Events.membershipRemoved.label",
+  "membership.suspended": "Audit.Events.membershipSuspended.label",
+  "membership.reactivated": "Audit.Events.membershipReactivated.label",
+  "membership.role_changed": "Audit.Events.membershipRoleChanged.label",
+  "membership.account_deleted": "Audit.Events.membershipAccountDeleted.label",
 };
 
 export const auditLogSearchParamsSchema = z.object({

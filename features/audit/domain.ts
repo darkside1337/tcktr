@@ -1,16 +1,19 @@
-import { ROLE_LABELS, isOrganizationRole } from "@/lib/permissions/roles";
+import { ROLE_LABEL_KEYS, isOrganizationRole } from "@/lib/permissions/roles";
 import {
-  QUEUE_PRIORITY,
-  QUEUE_STATUS,
+  QUEUE_PRIORITY_KEYS,
+  QUEUE_STATUS_KEYS,
 } from "@/features/tickets/components/queue-labels";
-import { REQUEST_STATUS_LABELS } from "@/features/tickets/components/request-status";
+import { REQUEST_STATUS_KEYS } from "@/features/tickets/components/request-status";
 import {
   TICKET_PRIORITIES,
   TICKET_STATUSES,
   type TicketPriority,
   type TicketStatus,
 } from "@/features/tickets/schemas";
-import type { AuditLogFilters } from "./schemas";
+import { isolateAuto, isolateLtr } from "@/lib/i18n/bidi";
+import type { MessageTranslator } from "@/lib/i18n/error-message";
+import type { MessageKey } from "@/lib/i18n/message-key";
+import type { AuditLogEventType, AuditLogFilters } from "./schemas";
 
 export const CUSTOMER_VISIBLE_TICKET_EVENTS = [
   "ticket.created",
@@ -29,17 +32,23 @@ export function isCustomerVisibleTicketEvent(
 
 export type TicketEventViewer = "staff" | "customer";
 
+// A person the log can name, with no pre-rendered English: the label is
+// resolved through the catalog at the render site. "deleted" means the profile
+// is gone or anonymised; the stored display-name sentinel is never compared.
+export type AuditPerson = { kind: "deleted" } | { kind: "user"; name: string };
+
+export type AuditActor = { kind: "system" } | { kind: "unknown" } | AuditPerson;
+
 // Narrow render shape only; raw and unknown payload keys never cross the query boundary.
 export type TicketHistoryEvent = {
   id: string;
   eventType: string;
-  actorType: "user" | "system";
-  actorName: string | null; // resolved display name; null for system
+  actor: AuditActor;
   fromStatus: string | null;
   toStatus: string | null;
   fromPriority: string | null;
   toPriority: string | null;
-  assigneeNames: { from: string | null; to: string | null };
+  assigneeNames: { from: AuditPerson | null; to: AuditPerson | null };
   createdAt: string;
 };
 
@@ -105,15 +114,39 @@ function isTicketPriority(value: string | null): value is TicketPriority {
 function statusLabel(
   value: string | null,
   viewer: TicketEventViewer,
+  t: MessageTranslator,
 ): string | null {
   if (!isTicketStatus(value)) return null;
   return viewer === "staff"
-    ? QUEUE_STATUS[value].label
-    : REQUEST_STATUS_LABELS[value];
+    ? t(QUEUE_STATUS_KEYS[value])
+    : t(REQUEST_STATUS_KEYS[value]);
 }
 
-function priorityLabel(value: string | null): string | null {
-  return isTicketPriority(value) ? QUEUE_PRIORITY[value].label : null;
+function priorityLabel(
+  value: string | null,
+  t: MessageTranslator,
+): string | null {
+  return isTicketPriority(value) ? t(QUEUE_PRIORITY_KEYS[value]) : null;
+}
+
+export function auditActorLabel(
+  actor: AuditActor,
+  t: MessageTranslator,
+): string {
+  switch (actor.kind) {
+    case "system":
+      return t("Audit.actor.system");
+    case "unknown":
+      return t("Audit.actor.unknown");
+    case "deleted":
+      return t("Common.deletedUser");
+    case "user":
+      return actor.name;
+  }
+}
+
+function auditPersonLabel(person: AuditPerson, t: MessageTranslator): string {
+  return auditActorLabel(person, t);
 }
 
 // Action phrase without the actor, e.g. "changed the status from Open to Resolved".
@@ -121,94 +154,96 @@ function priorityLabel(value: string | null): string | null {
 export function describeTicketEvent(
   event: TicketHistoryEvent,
   viewer: TicketEventViewer,
+  t: MessageTranslator,
+  rtl = false,
 ): string {
   if (viewer === "customer" && !isCustomerVisibleTicketEvent(event.eventType)) {
-    return "updated the ticket";
+    return t("Audit.TicketEvents.updated");
   }
 
   switch (event.eventType) {
     case "ticket.created":
       return viewer === "customer"
-        ? "created the request"
-        : "created the ticket";
+        ? t("Audit.TicketEvents.created.customer")
+        : t("Audit.TicketEvents.created.staff");
     case "ticket.status_changed": {
-      const from = statusLabel(event.fromStatus, viewer);
-      const to = statusLabel(event.toStatus, viewer);
-      if (from && to) return `changed the status from ${from} to ${to}`;
-      if (to) return `changed the status to ${to}`;
-      return "changed the status";
+      const from = statusLabel(event.fromStatus, viewer, t);
+      const to = statusLabel(event.toStatus, viewer, t);
+      if (from && to) {
+        return t("Audit.TicketEvents.statusChanged.fromTo", { from, to });
+      }
+      if (to) return t("Audit.TicketEvents.statusChanged.to", { to });
+      return t("Audit.TicketEvents.statusChanged.bare");
     }
     case "ticket.priority_changed": {
-      const from = priorityLabel(event.fromPriority);
-      const to = priorityLabel(event.toPriority);
-      if (from && to) return `changed the priority from ${from} to ${to}`;
-      return "changed the priority";
+      const from = priorityLabel(event.fromPriority, t);
+      const to = priorityLabel(event.toPriority, t);
+      if (from && to) {
+        return t("Audit.TicketEvents.priorityChanged.fromTo", { from, to });
+      }
+      return t("Audit.TicketEvents.priorityChanged.bare");
     }
     case "ticket.assigned": {
       const to = event.assigneeNames.to;
-      return to ? `assigned the ticket to ${to}` : "assigned the ticket";
+      return to
+        ? t("Audit.TicketEvents.assigned.to", {
+            name: rtl
+              ? isolateAuto(auditPersonLabel(to, t))
+              : auditPersonLabel(to, t),
+          })
+        : t("Audit.TicketEvents.assigned.bare");
     }
     case "ticket.unassigned": {
       const from = event.assigneeNames.from;
       return from
-        ? `unassigned the ticket from ${from}`
-        : "unassigned the ticket";
+        ? t("Audit.TicketEvents.unassigned.from", {
+            name: rtl
+              ? isolateAuto(auditPersonLabel(from, t))
+              : auditPersonLabel(from, t),
+          })
+        : t("Audit.TicketEvents.unassigned.bare");
     }
     default:
-      return "updated the ticket";
+      return t("Audit.TicketEvents.updated");
   }
 }
 
 export function ticketEventActorLabel(
-  event: Pick<TicketHistoryEvent, "actorType" | "actorName">,
+  event: Pick<TicketHistoryEvent, "actor">,
+  t: MessageTranslator,
 ): string {
-  if (event.actorType === "system" || event.actorName === null) return "System";
-  return event.actorName;
+  return auditActorLabel(event.actor, t);
 }
 
+// One structured row of the organisation log: the action is derived from the
+// stored event type and the target from the narrow payload fields plus the
+// live membership resolution. No English display string is ever stored here.
 export type OrganizationAuditLogEntry = {
   id: string;
   eventType: string;
-  actorName: string;
-  targetKind: "invitation" | "membership";
-  targetLabel: string;
+  actor: AuditActor;
+  target: AuditTarget;
   createdAt: string;
 };
 
+export type AuditTarget =
+  | { kind: "invitation"; email: string | null; role: string | null }
+  | {
+      kind: "membership";
+      name: string | null;
+      email: string | null;
+      deleted: boolean;
+    };
+
 export type OrganizationAuditLogActor = {
   userId: string;
-  displayName: string;
+  actor: AuditActor;
 };
 
-const AUDIT_ACTION_LABELS: Record<string, string> = {
-  "invitation.created": "Invited a member",
-  "invitation.regenerated": "Resent an invitation",
-  "invitation.accepted": "Accepted an invitation",
-  "invitation.revoked": "Revoked an invitation",
-  "membership.removed": "Removed a member",
-  "membership.suspended": "Suspended a member",
-  "membership.reactivated": "Reactivated a member",
-  "membership.role_changed": "Changed a member's role",
-  "membership.account_deleted": "Deleted their account",
-};
-
-const AUDIT_EMPTY_PHRASES: Record<string, string> = {
-  "invitation.created": "invited a member",
-  "invitation.regenerated": "resent an invitation",
-  "invitation.accepted": "accepted an invitation",
-  "invitation.revoked": "revoked an invitation",
-  "membership.removed": "removed a member",
-  "membership.suspended": "suspended a member",
-  "membership.reactivated": "reactivated a member",
-  "membership.role_changed": "changed a member's role",
-  "membership.account_deleted": "deleted their account",
-};
-
-export function describeAuditLogAction(eventType: string): string {
-  const label = AUDIT_ACTION_LABELS[eventType];
-  if (label) return label;
-  if (eventType.startsWith("membership.")) return "Changed a membership";
-  return "Changed the organisation";
+export function auditLogTargetKind(
+  eventType: string,
+): "invitation" | "membership" {
+  return eventType.startsWith("invitation.") ? "invitation" : "membership";
 }
 
 function payloadFields(
@@ -229,70 +264,148 @@ function stringField(
   return typeof value === "string" && value.trim() !== "" ? value : null;
 }
 
-function roleLabel(role: string | null): string | null {
-  if (!role) return null;
-  return isOrganizationRole(role) ? ROLE_LABELS[role] : role;
+function roleLabel(role: string, t: MessageTranslator): string {
+  return isOrganizationRole(role) ? t(ROLE_LABEL_KEYS[role]) : role;
 }
 
-export function describeAuditLogTarget(
+export function resolveAuditLogTarget(
   eventType: string,
-  payload: Record<string, unknown>,
-  resolvedTargetName?: string | null,
-): string {
+  payload: Record<string, unknown> | null | undefined,
+  resolvedTarget?: { name: string | null; deleted: boolean } | null,
+): AuditTarget {
   const fields = payloadFields(payload);
 
   if (auditLogTargetKind(eventType) === "invitation") {
-    const email = stringField(fields, "email");
-    const role = roleLabel(stringField(fields, "role"));
-    if (email && role) return `${email} · ${role}`;
-    return email ?? role ?? "Invitation";
+    return {
+      kind: "invitation",
+      email: stringField(fields, "email"),
+      role: stringField(fields, "role"),
+    };
   }
 
-  // The live membership/profile name wins over the payload snapshot; a null
-  // resolution means the row is gone or unreadable, so the snapshot is all we have.
-  const resolved =
-    typeof resolvedTargetName === "string" && resolvedTargetName.trim() !== ""
-      ? resolvedTargetName
-      : null;
-  if (resolved) return resolved;
-
-  return (
-    stringField(fields, "displayName") ??
-    stringField(fields, "email") ??
-    "Member"
-  );
+  return {
+    kind: "membership",
+    name: resolvedTarget?.deleted
+      ? null
+      : (resolvedTarget?.name ?? stringField(fields, "displayName")),
+    email: stringField(fields, "email"),
+    deleted: resolvedTarget?.deleted === true,
+  };
 }
 
-export function auditLogTargetKind(
+export function describeAuditLogTarget(
+  target: AuditTarget,
+  t: MessageTranslator,
+  rtl = false,
+): string {
+  if (target.kind === "invitation") {
+    const role = target.role ? roleLabel(target.role, t) : null;
+    if (target.email && role) {
+      return t("Audit.target.invitationWithRole", {
+        email: rtl ? isolateLtr(target.email) : target.email,
+        role,
+      });
+    }
+    if (target.email) return rtl ? isolateLtr(target.email) : target.email;
+    return role ?? t("Audit.target.invitation");
+  }
+
+  if (target.deleted) return t("Common.deletedUser");
+  if (target.name) return target.name;
+  if (target.email) return rtl ? isolateLtr(target.email) : target.email;
+  return t("Audit.target.member");
+}
+
+const AUDIT_EVENT_ACTION_KEYS: Record<AuditLogEventType, MessageKey> = {
+  "invitation.created": "Audit.Events.invitationCreated.action",
+  "invitation.regenerated": "Audit.Events.invitationRegenerated.action",
+  "invitation.accepted": "Audit.Events.invitationAccepted.action",
+  "invitation.revoked": "Audit.Events.invitationRevoked.action",
+  "membership.removed": "Audit.Events.membershipRemoved.action",
+  "membership.suspended": "Audit.Events.membershipSuspended.action",
+  "membership.reactivated": "Audit.Events.membershipReactivated.action",
+  "membership.role_changed": "Audit.Events.membershipRoleChanged.action",
+  "membership.account_deleted": "Audit.Events.membershipAccountDeleted.action",
+};
+
+const AUDIT_EVENT_EMPTY_KEYS: Record<AuditLogEventType, MessageKey> = {
+  "invitation.created": "Audit.Events.invitationCreated.empty",
+  "invitation.regenerated": "Audit.Events.invitationRegenerated.empty",
+  "invitation.accepted": "Audit.Events.invitationAccepted.empty",
+  "invitation.revoked": "Audit.Events.invitationRevoked.empty",
+  "membership.removed": "Audit.Events.membershipRemoved.empty",
+  "membership.suspended": "Audit.Events.membershipSuspended.empty",
+  "membership.reactivated": "Audit.Events.membershipReactivated.empty",
+  "membership.role_changed": "Audit.Events.membershipRoleChanged.empty",
+  "membership.account_deleted": "Audit.Events.membershipAccountDeleted.empty",
+};
+
+function lookupEventKey(
+  keys: Record<AuditLogEventType, MessageKey>,
   eventType: string,
-): "invitation" | "membership" {
-  return eventType.startsWith("invitation.") ? "invitation" : "membership";
+): MessageKey | null {
+  return Object.hasOwn(keys, eventType)
+    ? keys[eventType as AuditLogEventType]
+    : null;
 }
 
-function emptyPhrase(eventType: string): string {
-  const phrase = AUDIT_EMPTY_PHRASES[eventType];
-  if (phrase) return phrase;
-  if (eventType.startsWith("membership.")) return "changed a membership";
-  return "changed the organisation";
+// The event type is data from history, not a label: a known type selects its
+// catalog key, and an unknown (older or newer) type selects a generic key. The
+// raw code is never rendered and English labels are never compared.
+export function auditEventActionKey(eventType: string): MessageKey {
+  const known = lookupEventKey(AUDIT_EVENT_ACTION_KEYS, eventType);
+  if (known) return known;
+  return eventType.startsWith("membership.")
+    ? "Audit.Events.unknownMembership.action"
+    : "Audit.Events.unknownOther.action";
+}
+
+export function auditEventEmptyKey(eventType: string): MessageKey {
+  const known = lookupEventKey(AUDIT_EVENT_EMPTY_KEYS, eventType);
+  if (known) return known;
+  return eventType.startsWith("membership.")
+    ? "Audit.Events.unknownMembership.empty"
+    : "Audit.Events.unknownOther.empty";
+}
+
+export function describeAuditLogAction(
+  eventType: string,
+  t: MessageTranslator,
+): string {
+  return t(auditEventActionKey(eventType));
 }
 
 export function describeAuditLogEmptyReason(
   filters: AuditLogFilters,
-  actorName: string | undefined,
+  actor: AuditActor | undefined,
+  t: MessageTranslator,
+  rtl = false,
 ): string {
-  const actor = actorName ?? "Unknown actor";
-  const suffix = "Clear the filters to see every event.";
+  const actorText = auditActorLabel(actor ?? { kind: "unknown" }, t);
+  const actorValue =
+    actor?.kind === "user" && rtl ? isolateAuto(actorText) : actorText;
+  const suffix = t("Audit.emptyReason.suffix");
 
   if (filters.actor && filters.type) {
-    return `${actor} has not ${emptyPhrase(filters.type)}. ${suffix}`;
+    return t("Audit.emptyReason.actorAndType", {
+      actor: actorValue,
+      event: t(auditEventEmptyKey(filters.type)),
+      suffix,
+    });
   }
   if (filters.actor) {
-    return `${actor} has no matching events. ${suffix}`;
+    return t("Audit.emptyReason.actorOnly", { actor: actorValue, suffix });
   }
   if (filters.type) {
     return filters.range === "all"
-      ? `No one has ${emptyPhrase(filters.type)}. ${suffix}`
-      : `No one has ${emptyPhrase(filters.type)} in this period. ${suffix}`;
+      ? t("Audit.emptyReason.typeAllTime", {
+          event: t(auditEventEmptyKey(filters.type)),
+          suffix,
+        })
+      : t("Audit.emptyReason.typeInPeriod", {
+          event: t(auditEventEmptyKey(filters.type)),
+          suffix,
+        });
   }
-  return `No events match these filters. ${suffix}`;
+  return t("Audit.emptyReason.generic", { suffix });
 }

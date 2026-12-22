@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 import { StateSurface } from "@/components/shared/state-surface";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -9,8 +10,13 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { describeAuditLogEmptyReason } from "@/features/audit/domain";
+import {
+  describeAuditLogEmptyReason,
+  type AuditActor,
+} from "@/features/audit/domain";
 import type { AuditLogFilters } from "@/features/audit/schemas";
+import type { MessageTranslator } from "@/lib/i18n/error-message";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
 
 const SKELETON_ROWS = 8;
 
@@ -18,6 +24,7 @@ const SKELETON_ROWS = 8;
 // and the shell around the record stay rendered while this replaces only the
 // rows.
 export function AuditLogLoading() {
+  const t = useTranslations("Audit");
   return (
     <div
       data-audit-loading
@@ -25,7 +32,7 @@ export function AuditLogLoading() {
       className="flex min-h-0 flex-1 flex-col"
     >
       <p role="status" aria-live="polite" className="sr-only">
-        Loading events
+        {t("loading")}
       </p>
       <div aria-hidden="true" className="flex flex-col gap-2 p-4 md:p-6">
         {Array.from({ length: SKELETON_ROWS }, (_, index) => (
@@ -43,16 +50,18 @@ export function AuditLogLoading() {
 }
 
 export function AuditLogFailure({ retryHref }: { retryHref: string }) {
+  const t = useTranslations("Audit.failure");
+  const actions = useTranslations("Common.actions");
   return (
     <div className="flex min-h-[336px] flex-1 items-center justify-center p-4">
       <StateSurface
         size="inline"
         icon="alert"
-        title="Audit log could not be loaded"
-        explanation="Nothing has changed. Your filters are still applied."
+        title={t("title")}
+        explanation={t("explanation")}
         actions={
           <Link href={retryHref} className={buttonVariants()}>
-            Try again
+            {actions("tryAgain")}
           </Link>
         }
       />
@@ -61,14 +70,15 @@ export function AuditLogFailure({ retryHref }: { retryHref: string }) {
 }
 
 export function AuditLogEmpty() {
+  const t = useTranslations("Audit.empty");
   return (
     <Empty className="border-0 bg-transparent px-4 py-16">
       <EmptyHeader className="max-w-md">
         <EmptyTitle className="text-[22px] leading-[30px]">
-          No organisation events yet
+          {t("title")}
         </EmptyTitle>
         <EmptyDescription className="text-[13px] leading-5">
-          Membership changes and invitations appear here as they happen.
+          {t("description")}
         </EmptyDescription>
       </EmptyHeader>
     </Empty>
@@ -77,21 +87,25 @@ export function AuditLogEmpty() {
 
 export function AuditLogFilteredEmpty({
   filters,
-  actorName,
+  actor,
   clearHref,
 }: {
   filters: AuditLogFilters;
-  actorName: string | undefined;
+  actor: AuditActor | undefined;
   clearHref: string;
 }) {
+  const t = useTranslations();
+  const translate: MessageTranslator = (key, values) => t(key, values);
+  const locale = useLocale();
+  const rtl = directionForIntlLocale(locale) === "rtl";
   return (
     <Empty className="border-0 bg-transparent px-4 py-16">
       <EmptyHeader className="max-w-md">
         <EmptyTitle className="text-[22px] leading-[30px]">
-          No events match
+          {t("Audit.filteredEmpty.title")}
         </EmptyTitle>
         <EmptyDescription className="text-[13px] leading-5">
-          {describeAuditLogEmptyReason(filters, actorName)}
+          {describeAuditLogEmptyReason(filters, actor, translate, rtl)}
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent className="max-w-md">
@@ -100,7 +114,7 @@ export function AuditLogFilteredEmpty({
           prefetch={false}
           className="inline-flex h-9 items-center justify-center rounded-full border border-transparent bg-secondary px-4 text-[13px] leading-5 font-medium text-secondary-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
         >
-          Clear filters
+          {t("Common.filters.clear")}
         </Link>
       </EmptyContent>
     </Empty>

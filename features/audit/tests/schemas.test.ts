@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   AUDIT_DATE_RANGES,
-  AUDIT_DATE_RANGE_LABELS,
-  AUDIT_EVENT_TYPE_LABELS,
+  AUDIT_DATE_RANGE_KEYS,
+  AUDIT_EVENT_TYPE_KEYS,
   AUDIT_LOG_EVENT_TYPES,
   AUDIT_LOG_PAGE_SIZE,
   buildAuditLogHref,
@@ -12,6 +12,9 @@ import {
   parseAuditLogSearchParams,
   type AuditLogFilters,
 } from "@/features/audit/schemas";
+import { createTestTranslator } from "@/tests/support/i18n";
+
+const t = createTestTranslator("en-GB");
 
 const DEFAULTS: AuditLogFilters = {
   type: undefined,
@@ -81,17 +84,24 @@ describe("audit log vocabulary", () => {
       "membership.role_changed",
       "membership.account_deleted",
     ]);
-    expect(AUDIT_EVENT_TYPE_LABELS["membership.account_deleted"]).toBe(
+    expect(t(AUDIT_EVENT_TYPE_KEYS["membership.account_deleted"])).toBe(
       "Deleted their account",
     );
-    expect(Object.keys(AUDIT_EVENT_TYPE_LABELS)).toEqual([
+    expect(Object.keys(AUDIT_EVENT_TYPE_KEYS)).toEqual([
       ...AUDIT_LOG_EVENT_TYPES,
     ]);
   });
 
   it("lists the four date ranges with their labels", () => {
     expect(AUDIT_DATE_RANGES).toEqual(["24h", "7d", "30d", "all"]);
-    expect(AUDIT_DATE_RANGE_LABELS).toEqual({
+    expect(
+      Object.fromEntries(
+        AUDIT_DATE_RANGES.map((range) => [
+          range,
+          t(AUDIT_DATE_RANGE_KEYS[range]),
+        ]),
+      ),
+    ).toEqual({
       "24h": "Last 24 hours",
       "7d": "7 days",
       "30d": "30 days",

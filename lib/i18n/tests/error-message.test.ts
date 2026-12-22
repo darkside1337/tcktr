@@ -112,6 +112,11 @@ describe("message helper", () => {
       ticket: "TCK-7",
       title: "New reply on TCK-7",
       names: "Northwind and Zulu Tickets",
+      actor: "Rana Owner",
+      event: "removed a member",
+      suffix: "Clear the filters to see every event.",
+      from: "Open",
+      to: "Resolved",
     };
     for (const { key, value } of collectStrings(enMessages as JsonValue)) {
       // Rich tags are context variables to `t`; render them through `t.rich`

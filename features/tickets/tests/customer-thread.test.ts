@@ -33,8 +33,7 @@ function event(
   return {
     id: "event-1",
     eventType: "ticket.created",
-    actorType: "user",
-    actorName: "Cara Customer",
+    actor: { kind: "user", name: "Cara Customer" },
     fromStatus: null,
     toStatus: null,
     fromPriority: null,
@@ -227,8 +226,11 @@ describe("P-11 customer thread event lines", () => {
         event({
           id: "assigned",
           eventType: "ticket.assigned",
-          actorName: "Ada Agent",
-          assigneeNames: { from: null, to: "Secret Assignee" },
+          actor: { kind: "user", name: "Ada Agent" },
+          assigneeNames: {
+            from: null,
+            to: { kind: "user", name: "Secret Assignee" },
+          },
           createdAt: "2026-12-05T10:00:01.000Z",
         }),
         event({

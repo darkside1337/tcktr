@@ -383,7 +383,7 @@ test.describe("Phase 1 forced RTL", () => {
     for (const [path, heading] of [
       ["members", pseudo("Members.title")],
       ["invitations", pseudo("Invitations.title")],
-      ["audit", "Audit log"],
+      ["audit", pseudo("Audit.title")],
     ] as const) {
       await page.goto(`/o/${orgSlug}/${path}`);
       await expectDocumentDirection(page, "rtl");

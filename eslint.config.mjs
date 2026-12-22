@@ -115,6 +115,13 @@ const sliceNineFiles = [
   "components/shared/row-menu.tsx",
 ];
 
+// Slice 10: the audit log page and every audit view, including the ticket
+// event line the customer and staff threads render.
+const sliceTenFiles = [
+  "app/o/**/audit/**/*.{ts,tsx}",
+  "features/audit/components/**/*.{ts,tsx}",
+];
+
 const config = [
   {
     ignores: [
@@ -176,6 +183,7 @@ const config = [
       ...sliceSevenFiles,
       ...sliceEightFiles,
       ...sliceNineFiles,
+      ...sliceTenFiles,
     ],
     plugins: { i18next },
     rules: {

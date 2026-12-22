@@ -12,7 +12,7 @@ export const REQUEST_STATUS_LABELS: Record<TicketStatus, string> = {
 };
 
 // The translated customer surfaces read these keys. The English map above
-// stays for non-UI callers (audit event lines) that the audit slice owns.
+// stays for the remaining non-UI vocabulary the slice-11 sweep owns.
 export const REQUEST_STATUS_KEYS: Record<TicketStatus, MessageKey> = {
   open: "Tickets.requestStatus.open",
   in_progress: "Tickets.requestStatus.in_progress",

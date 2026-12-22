@@ -3,7 +3,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "@/lib/db/client";
 import { requiredEnv } from "@/tests/support/env";
 import { createIntegrationRun } from "@/tests/support/integration-run";
-import type { OrganizationAuditLogActor } from "@/features/audit/domain";
+import type {
+  AuditActor,
+  OrganizationAuditLogActor,
+} from "@/features/audit/domain";
 import {
   listOrganizationAuditLog,
   listTicketEvents,
@@ -80,13 +83,6 @@ const profileNames: Record<string, string> = {
 
 const deletedProfiles = new Set([ids.deletedUser, ids.targetDeleted]);
 const invisibleProfiles = new Set([ids.outsider]);
-
-function actorDisplayName(userId: string): string {
-  if (deletedProfiles.has(userId) || invisibleProfiles.has(userId)) {
-    return "Deleted User";
-  }
-  return profileNames[userId];
-}
 
 type TicketEventSeed = {
   id: string;
@@ -668,6 +664,25 @@ function expectedLogRows(filters: {
     });
 }
 
+function expectedActorFor(userId: string): AuditActor {
+  return deletedProfiles.has(userId) || invisibleProfiles.has(userId)
+    ? { kind: "deleted" }
+    : { kind: "user", name: profileNames[userId] };
+}
+
+function actorRank(actor: AuditActor): number {
+  switch (actor.kind) {
+    case "user":
+      return 0;
+    case "deleted":
+      return 1;
+    case "system":
+      return 2;
+    case "unknown":
+      return 3;
+  }
+}
+
 function expectedActors(staleActor?: string): OrganizationAuditLogActor[] {
   const userIds = new Set(
     logSeeds
@@ -676,15 +691,17 @@ function expectedActors(staleActor?: string): OrganizationAuditLogActor[] {
   );
   const actors = [...userIds].map((userId) => ({
     userId,
-    displayName: actorDisplayName(userId),
+    actor: expectedActorFor(userId),
   }));
   if (staleActor && !userIds.has(staleActor)) {
-    actors.push({ userId: staleActor, displayName: "Unknown actor" });
+    actors.push({ userId: staleActor, actor: { kind: "unknown" } });
   }
   return actors.sort((a, b) => {
-    if (a.displayName !== b.displayName) {
-      return a.displayName < b.displayName ? -1 : 1;
-    }
+    const rank = actorRank(a.actor) - actorRank(b.actor);
+    if (rank !== 0) return rank;
+    const nameA = a.actor.kind === "user" ? a.actor.name : "";
+    const nameB = b.actor.kind === "user" ? b.actor.name : "";
+    if (nameA !== nameB) return nameA < nameB ? -1 : 1;
     return a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0;
   });
 }
@@ -925,8 +942,7 @@ describe("listTicketEvents", () => {
     for (const event of events) {
       expect(Object.keys(event).sort()).toEqual(
         [
-          "actorName",
-          "actorType",
+          "actor",
           "assigneeNames",
           "createdAt",
           "eventType",
@@ -960,8 +976,7 @@ describe("listTicketEvents", () => {
     expect(
       seed((s) => s.eventType === "ticket.created" && s.payload !== null),
     ).toMatchObject({
-      actorType: "user",
-      actorName: "Audit Customer A",
+      actor: { kind: "user", name: "Audit Customer A" },
     });
     expect(
       seed(
@@ -980,7 +995,7 @@ describe("listTicketEvents", () => {
     ).toMatchObject({
       fromPriority: "normal",
       toPriority: "high",
-      actorName: "Audit Admin",
+      actor: { kind: "user", name: "Audit Admin" },
     });
     expect(
       seed(
@@ -991,25 +1006,30 @@ describe("listTicketEvents", () => {
           (s.payload as { to_assignee_user_id?: unknown })
             .to_assignee_user_id === ids.agent,
       ),
-    ).toMatchObject({ assigneeNames: { from: null, to: "Audit Agent" } });
+    ).toMatchObject({
+      assigneeNames: {
+        from: null,
+        to: { kind: "user", name: "Audit Agent" },
+      },
+    });
     expect(
       seed(
         (s) => s.eventType === "ticket.unassigned" && s.actorType !== "system",
       ),
     ).toMatchObject({
-      assigneeNames: { from: "Audit Agent", to: null },
+      assigneeNames: {
+        from: { kind: "user", name: "Audit Agent" },
+        to: null,
+      },
     });
     expect(seed((s) => s.actorType === "system")).toMatchObject({
-      actorType: "system",
-      actorName: null,
+      actor: { kind: "system" },
     });
     expect(seed((s) => s.actorUserId === ids.deletedUser)).toMatchObject({
-      actorType: "user",
-      actorName: "Deleted User",
+      actor: { kind: "deleted" },
     });
     expect(seed((s) => s.actorUserId === ids.outsider)).toMatchObject({
-      actorType: "user",
-      actorName: "Deleted User",
+      actor: { kind: "deleted" },
     });
     expect(
       seed(
@@ -1018,7 +1038,12 @@ describe("listTicketEvents", () => {
           (s.payload as { to_assignee_user_id?: unknown })
             .to_assignee_user_id === ids.deletedUser,
       ),
-    ).toMatchObject({ assigneeNames: { from: null, to: "Deleted User" } });
+    ).toMatchObject({
+      assigneeNames: {
+        from: null,
+        to: { kind: "deleted" },
+      },
+    });
   });
 
   it("nulls a malformed or unresolvable assignee uuid without failing", async () => {
@@ -1200,7 +1225,7 @@ describe("listOrganizationAuditLog", () => {
     expect(pageB.total).toBe(1);
     expect(pageB.entries.map((entry) => entry.id)).toEqual([orgBLogSeed.id]);
     expect(pageB.actors).toEqual([
-      { userId: ids.ownerB, displayName: "Audit Owner B" },
+      { userId: ids.ownerB, actor: { kind: "user", name: "Audit Owner B" } },
     ]);
   });
 
@@ -1271,7 +1296,7 @@ describe("listOrganizationAuditLog", () => {
     expect(stale.actors).toEqual(expectedActors(staleActor));
     expect(stale.actors.at(-1)).toEqual({
       userId: staleActor,
-      displayName: "Unknown actor",
+      actor: { kind: "unknown" },
     });
   });
 
@@ -1282,11 +1307,9 @@ describe("listOrganizationAuditLog", () => {
       DEFAULTS,
     );
     expect(page.actors).toEqual(expectedActors());
-    expect(page.actors.map((actor) => actor.displayName)).toContain(
-      "Deleted User",
-    );
-    expect(page.actors.map((actor) => actor.displayName)).not.toContain(
-      "System",
+    expect(page.actors.map((actor) => actor.actor.kind)).toContain("deleted");
+    expect(page.actors.map((actor) => actor.actor.kind)).not.toContain(
+      "system",
     );
     expect(page.actors).toHaveLength(4);
   });
@@ -1358,35 +1381,66 @@ describe("listOrganizationAuditLog", () => {
 
     expect(seed("inside24h")).toMatchObject({
       eventType: "membership.removed",
-      actorName: "Audit Owner",
-      targetKind: "membership",
-      targetLabel: "Inside 24h",
+      actor: { kind: "user", name: "Audit Owner" },
+      target: {
+        kind: "membership",
+        name: "Inside 24h",
+        email: null,
+        deleted: false,
+      },
     });
     expect(seed("accountDeleted")).toMatchObject({
       eventType: "membership.account_deleted",
-      actorName: "Audit Owner",
-      targetKind: "membership",
-      targetLabel: "Deleted User",
+      actor: { kind: "user", name: "Audit Owner" },
+      target: {
+        kind: "membership",
+        name: "Deleted User",
+        email: null,
+        deleted: false,
+      },
     });
     expect(seed("systemActor")).toMatchObject({
-      actorName: "System",
-      targetLabel: "System Actor",
+      actor: { kind: "system" },
+      target: {
+        kind: "membership",
+        name: "System Actor",
+        email: null,
+        deleted: false,
+      },
     });
     expect(seed("deletedActor")).toMatchObject({
-      actorName: "Deleted User",
-      targetLabel: "Deleted Actor",
+      actor: { kind: "deleted" },
+      target: {
+        kind: "membership",
+        name: "Deleted Actor",
+        email: null,
+        deleted: false,
+      },
     });
     expect(seed("missingActor")).toMatchObject({
-      actorName: "Deleted User",
-      targetLabel: "Missing Actor",
+      actor: { kind: "deleted" },
+      target: {
+        kind: "membership",
+        name: "Missing Actor",
+        email: null,
+        deleted: false,
+      },
     });
     expect(seed("resolvedDeletedMember")).toMatchObject({
-      targetKind: "membership",
-      targetLabel: "Deleted User",
+      target: {
+        kind: "membership",
+        name: null,
+        email: null,
+        deleted: true,
+      },
     });
     expect(seed("resolvedActiveMember")).toMatchObject({
-      targetKind: "membership",
-      targetLabel: "Audit Target Active",
+      target: {
+        kind: "membership",
+        name: "Audit Target Active",
+        email: null,
+        deleted: false,
+      },
     });
 
     const invite = await listOrganizationAuditLog(
@@ -1396,9 +1450,12 @@ describe("listOrganizationAuditLog", () => {
     );
     expect(invite.entries).toHaveLength(1);
     expect(invite.entries[0]).toMatchObject({
-      actorName: "Audit Admin",
-      targetKind: "invitation",
-      targetLabel: "invite@example.test · Agent",
+      actor: { kind: "user", name: "Audit Admin" },
+      target: {
+        kind: "invitation",
+        email: "invite@example.test",
+        role: "agent",
+      },
       createdAt: at(-25 * HOUR).toISOString(),
     });
     expect(invite.entries[0].id).toBe(

@@ -11,8 +11,7 @@ export type EnglishLeakOptions = {
   // translated yet (a slice's own surface inside a later-slice screen).
   root?: Locator;
   // Selectors whose content belongs to a later slice and is still English.
-  // Used sparingly and reviewed in the PR: the customer thread renders audit
-  // event lines that the audit slice owns.
+  // Used sparingly and reviewed in the PR.
   exclude?: string[];
 };
 

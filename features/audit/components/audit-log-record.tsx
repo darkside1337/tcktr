@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import {
   AUDIT_LOG_PAGE_SIZE,
   buildAuditLogHref,
@@ -7,6 +8,7 @@ import {
   type AuditLogFilters,
 } from "@/features/audit/schemas";
 import type {
+  AuditActor,
   OrganizationAuditLogActor,
   OrganizationAuditLogEntry,
 } from "@/features/audit/domain";
@@ -26,9 +28,6 @@ export type AuditLogRecordPage = {
   hasNewer: boolean;
 };
 
-const FOOTNOTE =
-  "Membership and invitation changes only. Settings changes and sign-ins never appear here.";
-
 const REFRESH_LINK =
   "rounded-sm font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
@@ -41,6 +40,7 @@ function NewerEvents({
   organizationSlug: string;
   filters: AuditLogFilters;
 }) {
+  const t = useTranslations("Audit");
   return (
     <div
       data-audit-newer
@@ -55,7 +55,7 @@ function NewerEvents({
         prefetch={false}
         className={REFRESH_LINK}
       >
-        New events available, refresh
+        {t("newerEvents")}
       </Link>
     </div>
   );
@@ -72,6 +72,7 @@ export function AuditLogRecord({
   filters: AuditLogFilters;
   page: AuditLogRecordPage;
 }) {
+  const t = useTranslations("Audit");
   const newer = page.hasNewer ? (
     <NewerEvents organizationSlug={organizationSlug} filters={filters} />
   ) : null;
@@ -85,15 +86,15 @@ export function AuditLogRecord({
         </>
       );
     }
-    const actorName = page.actors.find(
-      (actor) => actor.userId === filters.actor,
-    )?.displayName;
+    const actor: AuditActor | undefined = page.actors.find(
+      (option) => option.userId === filters.actor,
+    )?.actor;
     return (
       <>
         {newer}
         <AuditLogFilteredEmpty
           filters={filters}
-          actorName={actorName}
+          actor={actor}
           clearHref={buildAuditLogHref(
             organizationSlug,
             parseAuditLogSearchParams(undefined),
@@ -122,7 +123,7 @@ export function AuditLogRecord({
         }
       />
       <p className="px-4 pt-3 text-[13px] leading-5 text-muted-foreground">
-        {FOOTNOTE}
+        {t("footnote")}
       </p>
     </div>
   );

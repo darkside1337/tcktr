@@ -1,4 +1,7 @@
-import { formatRelativeTime } from "@/lib/time/relative-time";
+import { useLocale, useTranslations } from "next-intl";
+import { formatRelativeTimeLabel } from "@/lib/i18n/format";
+import type { MessageTranslator } from "@/lib/i18n/error-message";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
 import {
   describeTicketEvent,
   isCustomerVisibleTicketEvent,
@@ -17,9 +20,22 @@ export function TicketEventLine({
   event: TicketHistoryEvent;
   viewer: TicketEventViewer;
 }) {
+  const t = useTranslations();
+  const translate: MessageTranslator = (key, values) => t(key, values);
+  const locale = useLocale();
+  const rtl = directionForIntlLocale(locale) === "rtl";
+
   if (viewer === "customer" && !isCustomerVisibleTicketEvent(event.eventType)) {
     return null;
   }
+
+  const actor = ticketEventActorLabel(event, translate);
+  const description = describeTicketEvent(event, viewer, translate, rtl);
+  const time = formatRelativeTimeLabel(
+    event.createdAt,
+    t("Common.relativeTime.justNow"),
+    locale,
+  );
 
   return (
     <li
@@ -28,15 +44,18 @@ export function TicketEventLine({
       className="outline-none"
     >
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13px] leading-5 text-muted-foreground">
-        <span className="font-medium text-foreground">
-          {ticketEventActorLabel(event)}
+        <span
+          dir={rtl && event.actor.kind === "user" ? "auto" : undefined}
+          className="font-medium text-foreground [unicode-bidi:isolate]"
+        >
+          {actor}
         </span>
-        <span>{describeTicketEvent(event, viewer)}</span>
+        <span>{description}</span>
         <time
           dateTime={event.createdAt}
           className="ms-auto tabular-nums text-muted-foreground"
         >
-          {formatRelativeTime(event.createdAt)}
+          {time}
         </time>
       </div>
     </li>

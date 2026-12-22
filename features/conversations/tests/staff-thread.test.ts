@@ -33,8 +33,7 @@ function event(
   return {
     id: "event-1",
     eventType: "ticket.created",
-    actorType: "user",
-    actorName: "Cara Customer",
+    actor: { kind: "user", name: "Cara Customer" },
     fromStatus: null,
     toStatus: null,
     fromPriority: null,
@@ -125,19 +124,25 @@ describe("staff thread event lines", () => {
         event({
           id: "created",
           eventType: "ticket.created",
-          actorName: "Cara Customer",
+          actor: { kind: "user", name: "Cara Customer" },
         }),
         event({
           id: "assigned",
           eventType: "ticket.assigned",
-          actorName: "Omar Owner",
-          assigneeNames: { from: null, to: "Ada Agent" },
+          actor: { kind: "user", name: "Omar Owner" },
+          assigneeNames: {
+            from: null,
+            to: { kind: "user", name: "Ada Agent" },
+          },
         }),
         event({
           id: "unassigned",
           eventType: "ticket.unassigned",
-          actorName: "Omar Owner",
-          assigneeNames: { from: "Ada Agent", to: null },
+          actor: { kind: "user", name: "Omar Owner" },
+          assigneeNames: {
+            from: { kind: "user", name: "Ada Agent" },
+            to: null,
+          },
         }),
         event({
           id: "priority",

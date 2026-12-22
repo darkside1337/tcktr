@@ -1074,5 +1074,159 @@
       "agentAction": "العودة إلى قائمة الانتظار",
       "agentNote": "اطلب من المالك أو المشرف دعوة أحد."
     }
+  },
+  "Audit": {
+    "title": "سجل التدقيق",
+    "entriesHeading": "مدخلات سجل التدقيق",
+    "newerEvents": "تتوفر أحداث جديدة، أعد التحميل",
+    "footnote": "تغييرات العضوية والدعوات فقط. لا تظهر هنا تغييرات الإعدادات ولا عمليات تسجيل الدخول.",
+    "loading": "جارٍ تحميل الأحداث",
+    "failure": {
+      "title": "تعذّر تحميل سجل التدقيق",
+      "explanation": "لم يتغيّر شيء. ما زالت عوامل التصفية مطبّقة."
+    },
+    "empty": {
+      "title": "لا توجد أحداث للمؤسسة بعد",
+      "description": "تظهر هنا تغييرات العضوية والدعوات فور حدوثها."
+    },
+    "filteredEmpty": {
+      "title": "لا توجد أحداث مطابقة"
+    },
+    "emptyReason": {
+      "actorAndType": "لم ينفّذ {actor} هذا الإجراء: {event}. {suffix}",
+      "actorOnly": "لا توجد أحداث مطابقة لدى {actor}. {suffix}",
+      "typeInPeriod": "لم ينفّذ أحد هذا الإجراء في هذه الفترة: {event}. {suffix}",
+      "typeAllTime": "لم ينفّذ أحد هذا الإجراء: {event}. {suffix}",
+      "generic": "لا توجد أحداث مطابقة لعوامل التصفية هذه. {suffix}",
+      "suffix": "امسح عوامل التصفية لعرض كل الأحداث."
+    },
+    "actor": {
+      "system": "النظام",
+      "unknown": "منفّذ غير معروف"
+    },
+    "target": {
+      "invitation": "دعوة",
+      "member": "عضو",
+      "invitationWithRole": "{email} · {role}"
+    },
+    "table": {
+      "caption": "تغييرات العضوية والدعوات، الأحدث أولًا.",
+      "columns": {
+        "actor": "المنفّذ",
+        "action": "الإجراء",
+        "target": "الهدف",
+        "time": "الوقت"
+      },
+      "cellLabels": {
+        "actor": "المنفّذ: ",
+        "action": "الإجراء: ",
+        "target": "الهدف: ",
+        "time": "الوقت: "
+      }
+    },
+    "toolbar": {
+      "eventTypeLabel": "التصفية حسب نوع الحدث",
+      "actorLabel": "التصفية حسب المنفّذ",
+      "dateLabel": "التصفية حسب التاريخ",
+      "anyone": "أي شخص",
+      "allEventTypes": "كل أنواع الأحداث",
+      "filters": "عوامل التصفية",
+      "eventTypeLegend": "نوع الحدث",
+      "actorLegend": "المنفّذ",
+      "dateLegend": "التاريخ"
+    },
+    "filters": {
+      "range": {
+        "last24Hours": "آخر 24 ساعة",
+        "sevenDays": "7 أيام",
+        "thirtyDays": "30 يومًا",
+        "allTime": "كل الأوقات"
+      }
+    },
+    "denied": {
+      "agentTitle": "يمكن للمالكين والمشرفين فقط قراءة سجل التدقيق",
+      "agentExplanation": "أنت موظف دعم في {organizationName}. سجل التدقيق مخصص للمالكين والمشرفين. يمكنك متابعة العمل في قائمة الانتظار.",
+      "agentAction": "العودة إلى قائمة الانتظار",
+      "agentNote": "اطلب من المالك أو المشرف مراجعة السجل."
+    },
+    "Events": {
+      "invitationCreated": {
+        "label": "إنشاء دعوة",
+        "action": "دعا عضوًا",
+        "empty": "دعوة عضو"
+      },
+      "invitationRegenerated": {
+        "label": "إعادة إرسال دعوة",
+        "action": "أعاد إرسال الدعوة",
+        "empty": "إعادة إرسال دعوة"
+      },
+      "invitationAccepted": {
+        "label": "قبول دعوة",
+        "action": "قبل الدعوة",
+        "empty": "قبول دعوة"
+      },
+      "invitationRevoked": {
+        "label": "إلغاء دعوة",
+        "action": "ألغى الدعوة",
+        "empty": "إلغاء دعوة"
+      },
+      "membershipRemoved": {
+        "label": "إزالة عضو",
+        "action": "أزال عضوًا",
+        "empty": "إزالة عضو"
+      },
+      "membershipSuspended": {
+        "label": "تعليق عضو",
+        "action": "علّق عضوًا",
+        "empty": "تعليق عضو"
+      },
+      "membershipReactivated": {
+        "label": "إعادة تفعيل عضو",
+        "action": "أعاد تفعيل عضو",
+        "empty": "إعادة تفعيل عضو"
+      },
+      "membershipRoleChanged": {
+        "label": "تغيير دور عضو",
+        "action": "غيّر دور عضو",
+        "empty": "تغيير دور عضو"
+      },
+      "membershipAccountDeleted": {
+        "label": "حذف الحساب",
+        "action": "حذف حسابه",
+        "empty": "حذف حسابه"
+      },
+      "unknownMembership": {
+        "action": "غيّر عضوية",
+        "empty": "تغيير عضوية"
+      },
+      "unknownOther": {
+        "action": "غيّر المؤسسة",
+        "empty": "تغيير المؤسسة"
+      }
+    },
+    "TicketEvents": {
+      "created": {
+        "staff": "أنشأ التذكرة",
+        "customer": "أنشأ الطلب"
+      },
+      "statusChanged": {
+        "fromTo": "غيّر الحالة من {from} إلى {to}",
+        "to": "غيّر الحالة إلى {to}",
+        "bare": "غيّر الحالة"
+      },
+      "priorityChanged": {
+        "fromTo": "غيّر الأولوية من {from} إلى {to}",
+        "bare": "غيّر الأولوية"
+      },
+      "assigned": {
+        "to": "أسند التذكرة إلى {name}",
+        "bare": "أسند التذكرة"
+      },
+      "unassigned": {
+        "from": "ألغى إسناد التذكرة عن {name}",
+        "bare": "ألغى إسناد التذكرة"
+      },
+      "updated": "حدّث التذكرة"
+    }
   }
 }

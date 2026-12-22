@@ -21,6 +21,7 @@ describe("pickClientMessages", () => {
       Members: { panel: { title: "Members" } },
       Invitations: { panel: { title: "Invitations" } },
       Audit: { title: "Audit log" },
+      FutureFeature: { title: "Not shipped yet" },
     };
 
     expect(Object.keys(pickClientMessages(messages))).toEqual([
@@ -30,7 +31,8 @@ describe("pickClientMessages", () => {
     expect(pickClientMessages(messages)).toHaveProperty("Dashboard");
     expect(pickClientMessages(messages)).toHaveProperty("Members");
     expect(pickClientMessages(messages)).toHaveProperty("Invitations");
-    expect(pickClientMessages(messages)).not.toHaveProperty("Audit");
+    expect(pickClientMessages(messages)).toHaveProperty("Audit");
+    expect(pickClientMessages(messages)).not.toHaveProperty("FutureFeature");
   });
 
   it("tolerates a namespace that is not in the active catalog yet", () => {

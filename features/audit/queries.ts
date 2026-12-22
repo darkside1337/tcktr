@@ -7,8 +7,9 @@ import {
 } from "@/lib/db/with-user-transaction";
 import {
   CUSTOMER_VISIBLE_TICKET_EVENTS,
-  auditLogTargetKind,
-  describeAuditLogTarget,
+  resolveAuditLogTarget,
+  type AuditActor,
+  type AuditPerson,
   type OrganizationAuditLogActor,
   type OrganizationAuditLogEntry,
   type TicketHistoryEvent,
@@ -26,8 +27,6 @@ export type { OrganizationAuditLogActor, OrganizationAuditLogEntry };
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DELETED_ACTOR = "Deleted User";
-const SYSTEM_ACTOR = "System";
 
 type TicketEventRow = {
   id: string;
@@ -70,22 +69,23 @@ function textOrNull(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-// A missing or anonymised profile is the same person to the reader.
-function resolvedProfileName(
+// A missing or anonymised profile is the same person to the reader; the
+// catalog decides how that person is labelled in each locale.
+function resolvedAuditPerson(
   displayName: string | null,
   isDeleted: boolean | null,
-): string {
+): AuditPerson {
   return isDeleted === true || displayName === null
-    ? DELETED_ACTOR
-    : displayName;
+    ? { kind: "deleted" }
+    : { kind: "user", name: displayName };
 }
 
 function resolveAssignee(
   value: string | null,
-  namesById: Map<string, string>,
-): string | null {
+  peopleById: Map<string, AuditPerson>,
+): AuditPerson | null {
   if (value === null || !UUID_PATTERN.test(value)) return null;
-  return namesById.get(value) ?? null;
+  return peopleById.get(value) ?? null;
 }
 
 function payloadObject(value: unknown): Record<string, unknown> {
@@ -111,13 +111,32 @@ function rangeClause(range: AuditDateRange, asOf: AuditLogSnapshot | null) {
   }
 }
 
+function actorKindRank(actor: AuditActor): number {
+  switch (actor.kind) {
+    case "user":
+      return 0;
+    case "deleted":
+      return 1;
+    case "system":
+      return 2;
+    case "unknown":
+      return 3;
+  }
+}
+
+function actorName(actor: AuditActor): string {
+  return actor.kind === "user" ? actor.name : "";
+}
+
 function compareActors(
   a: OrganizationAuditLogActor,
   b: OrganizationAuditLogActor,
 ): number {
-  if (a.displayName !== b.displayName) {
-    return a.displayName < b.displayName ? -1 : 1;
-  }
+  const rank = actorKindRank(a.actor) - actorKindRank(b.actor);
+  if (rank !== 0) return rank;
+  const nameA = actorName(a.actor);
+  const nameB = actorName(b.actor);
+  if (nameA !== nameB) return nameA < nameB ? -1 : 1;
   return a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0;
 }
 
@@ -192,7 +211,7 @@ export async function listTicketEvents(
           ),
         ]
       : [];
-    const namesById = new Map<string, string>();
+    const peopleById = new Map<string, AuditPerson>();
     if (assigneeIds.length > 0) {
       const profiles = await tx.execute<{
         id: string;
@@ -208,34 +227,30 @@ export async function listTicketEvents(
         "objects",
       );
       for (const profile of profiles) {
-        namesById.set(
+        peopleById.set(
           profile.id,
-          resolvedProfileName(profile.display_name, profile.is_deleted),
+          resolvedAuditPerson(profile.display_name, profile.is_deleted),
         );
       }
     }
 
-    return rows.map((row): TicketHistoryEvent => {
-      const actorType = row.actor_type === "system" ? "system" : "user";
-      return {
-        id: row.id,
-        eventType: row.event_type,
-        actorType,
-        actorName:
-          actorType === "system"
-            ? null
-            : resolvedProfileName(row.actor_display_name, row.actor_is_deleted),
-        fromStatus: textOrNull(row.from_status),
-        toStatus: textOrNull(row.to_status),
-        fromPriority: textOrNull(row.from_priority),
-        toPriority: textOrNull(row.to_priority),
-        assigneeNames: {
-          from: resolveAssignee(row.from_assignee_user_id, namesById),
-          to: resolveAssignee(row.to_assignee_user_id, namesById),
-        },
-        createdAt: iso(row.created_at),
-      };
-    });
+    return rows.map((row): TicketHistoryEvent => ({
+      id: row.id,
+      eventType: row.event_type,
+      actor:
+        row.actor_type === "system"
+          ? { kind: "system" }
+          : resolvedAuditPerson(row.actor_display_name, row.actor_is_deleted),
+      fromStatus: textOrNull(row.from_status),
+      toStatus: textOrNull(row.to_status),
+      fromPriority: textOrNull(row.from_priority),
+      toPriority: textOrNull(row.to_priority),
+      assigneeNames: {
+        from: resolveAssignee(row.from_assignee_user_id, peopleById),
+        to: resolveAssignee(row.to_assignee_user_id, peopleById),
+      },
+      createdAt: iso(row.created_at),
+    }));
   });
 }
 
@@ -348,11 +363,11 @@ async function loadActors(
   );
   const actors: OrganizationAuditLogActor[] = actorRows.map((row) => ({
     userId: row.actor_user_id,
-    displayName: resolvedProfileName(row.display_name, row.is_deleted),
+    actor: resolvedAuditPerson(row.display_name, row.is_deleted),
   }));
   actors.sort(compareActors);
   if (staleActor && !actors.some((actor) => actor.userId === staleActor)) {
-    actors.push({ userId: staleActor, displayName: "Unknown actor" });
+    actors.push({ userId: staleActor, actor: { kind: "unknown" } });
   }
   return actors;
 }
@@ -459,23 +474,23 @@ export async function listOrganizationAuditLog(
 
     const entries = rows.map((row): OrganizationAuditLogEntry => {
       const payload = payloadObject(row.payload);
-      const resolvedTargetName =
-        row.target_display_name === null && row.target_is_deleted === null
-          ? null
-          : resolvedProfileName(row.target_display_name, row.target_is_deleted);
+      const hasTargetProfile =
+        row.target_display_name !== null || row.target_is_deleted !== null;
+      const targetDeleted =
+        hasTargetProfile &&
+        (row.target_is_deleted === true || row.target_display_name === null);
       return {
         id: row.id,
         eventType: row.event_type,
-        actorName:
+        actor:
           row.actor_type === "system"
-            ? SYSTEM_ACTOR
-            : resolvedProfileName(row.actor_display_name, row.actor_is_deleted),
-        targetKind: auditLogTargetKind(row.event_type),
-        targetLabel: describeAuditLogTarget(
-          row.event_type,
-          payload,
-          resolvedTargetName,
-        ),
+            ? { kind: "system" }
+            : resolvedAuditPerson(row.actor_display_name, row.actor_is_deleted),
+        target: resolveAuditLogTarget(row.event_type, payload, {
+          name:
+            hasTargetProfile && !targetDeleted ? row.target_display_name : null,
+          deleted: targetDeleted,
+        }),
         createdAt: iso(row.created_at),
       };
     });

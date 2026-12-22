@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/shared/page-header";
 import { AuditLogAccessDenied } from "@/features/audit/components/audit-log-access-denied";
 import { AuditLogRecord } from "@/features/audit/components/audit-log-record";
@@ -83,6 +84,7 @@ export default async function AuditLogPage({
   params,
   searchParams,
 }: AuditLogPageProps) {
+  const t = await getTranslations("Audit");
   const [{ orgSlug }, rawSearchParams] = await Promise.all([
     params,
     searchParams,
@@ -140,14 +142,14 @@ export default async function AuditLogPage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 p-4 md:gap-8 md:p-8">
-      <PageHeader title="Audit log" />
+      <PageHeader title={t("title")} />
 
       <section
         aria-labelledby="audit-heading"
         className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card max-md:-mx-4 max-md:rounded-none max-md:border-x-0 max-md:border-b-0"
       >
         <h2 id="audit-heading" className="sr-only">
-          Audit log entries
+          {t("entriesHeading")}
         </h2>
 
         <AuditLogToolbar

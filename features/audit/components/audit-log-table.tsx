@@ -1,7 +1,6 @@
+import { useTranslations } from "next-intl";
 import type { OrganizationAuditLogEntry } from "@/features/audit/domain";
 import { AuditRow } from "./audit-row";
-
-const COLUMNS = ["Actor", "Action", "Target", "Time"] as const;
 
 // The record is a real table carrying the explicit ARIA roles the contract
 // names: one table, a hidden caption, header and body rowgroups, rows,
@@ -13,24 +12,30 @@ export function AuditLogTable({
   entries: readonly OrganizationAuditLogEntry[];
   organizationSlug: string;
 }) {
+  const t = useTranslations("Audit");
+  const columns = [
+    ["actor", t("table.columns.actor")],
+    ["action", t("table.columns.action")],
+    ["target", t("table.columns.target")],
+    ["time", t("table.columns.time")],
+  ] as const;
+
   return (
     <table
       role="table"
-      aria-label="Audit log"
+      aria-label={t("title")}
       data-audit-table
       className="w-full border-collapse text-[13px] leading-5"
     >
-      <caption className="sr-only">
-        Membership and invitation changes, newest first.
-      </caption>
+      <caption className="sr-only">{t("table.caption")}</caption>
       <thead role="rowgroup">
         <tr
           role="row"
           className="border-b border-border bg-surface-container text-start font-semibold text-muted-foreground"
         >
-          {COLUMNS.map((column) => (
+          {columns.map(([id, column]) => (
             <th
-              key={column}
+              key={id}
               role="columnheader"
               scope="col"
               className="h-10 px-4 max-md:sr-only"

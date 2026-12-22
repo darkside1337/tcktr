@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 import { createElement, type ComponentType, type SVGProps } from "react";
+import type { MessageKey } from "@/lib/i18n/message-key";
 import type { TicketPriority, TicketStatus } from "@/features/tickets/schemas";
 
 // The staff queue's one vocabulary for status and priority: the row renders
@@ -20,8 +21,9 @@ export const QUEUE_STATUS: Record<
 };
 
 // Staff UI reads the Tickets.queueStatus / Tickets.queuePriority namespaces,
-// keyed by the TicketStatus / TicketPriority values. The English map above
-// stays for non-UI callers (audit event lines) that the audit slice owns.
+// keyed by the TicketStatus / TicketPriority values. The English maps above
+// stay for the components the slice-11 sweep still owns; the audit event
+// lines resolve these key maps instead of the English labels.
 
 // A priority glyph is any component accepting SVG props, so the Lucide
 // chevrons/dash and the custom filled urgent circle share one render shape:
@@ -48,6 +50,21 @@ function UrgentPriorityGlyph(props: PriorityIconProps) {
     createElement("circle", { cx: 8, cy: 8, r: 5 }),
   );
 }
+
+export const QUEUE_STATUS_KEYS: Record<TicketStatus, MessageKey> = {
+  open: "Tickets.queueStatus.open",
+  in_progress: "Tickets.queueStatus.in_progress",
+  waiting_for_customer: "Tickets.queueStatus.waiting_for_customer",
+  resolved: "Tickets.queueStatus.resolved",
+  closed: "Tickets.queueStatus.closed",
+};
+
+export const QUEUE_PRIORITY_KEYS: Record<TicketPriority, MessageKey> = {
+  low: "Tickets.queuePriority.low",
+  normal: "Tickets.queuePriority.normal",
+  high: "Tickets.queuePriority.high",
+  urgent: "Tickets.queuePriority.urgent",
+};
 
 export const QUEUE_PRIORITY: Record<
   TicketPriority,

@@ -799,7 +799,6 @@ test.describe("Phase 3 slice 4 Arabic customer requests", () => {
           body,
           ...ATTACHMENT_ALLOW,
         ],
-        exclude: ["[data-history-event]"],
       });
       await expectNoHorizontalOverflow(page, width);
       await expectNoBlockingAxe(page);
@@ -1697,7 +1696,6 @@ test.describe("Phase 3 slice 7 Arabic staff tickets", () => {
 
       await expectNoEnglishLeak(page, {
         allow: [orgName, STAFF_NAME, CUSTOMER_NAME, subject, body, "SS", "CC"],
-        exclude: ["[data-history-event]"],
       });
       await expectNoHorizontalOverflow(page, width);
       await expectNoBlockingAxe(page);
@@ -1838,8 +1836,6 @@ test.describe("Phase 3 slice 7 Arabic staff tickets", () => {
 
       await expectNoEnglishLeak(page, {
         allow: [orgName, STAFF_NAME, CUSTOMER_NAME, subject, "SS", "CC"],
-        // Ticket history lines are the audit slice's (10) surface.
-        exclude: ["[data-history-event]"],
       });
       await expectNoHorizontalOverflow(page, width);
       await expectNoBlockingAxe(page);
@@ -1981,9 +1977,6 @@ test.describe("Phase 3 slice 7 Arabic staff tickets", () => {
 
       await expectNoEnglishLeak(page, {
         allow: [orgName, STAFF_NAME, CUSTOMER_NAME, subject, "SS", "CC"],
-        // Reopening writes a ticket history line, which the audit slice
-        // (10) still renders in English.
-        exclude: ["[data-history-event]"],
       });
       await expectNoHorizontalOverflow(page, width);
       await expectNoBlockingAxe(page);
@@ -2848,6 +2841,504 @@ test.describe("Phase 3 slice 9 Arabic", () => {
       ).toBeVisible();
       await expectNoEnglishLeak(page, { allow });
       await expectNoHorizontalOverflow(page, state.width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+});
+
+test.describe("Phase 3 slice 10 Arabic audit", () => {
+  let run: Run;
+  let owner: E2eUser;
+  let agent: E2eUser;
+  let customer: E2eUser;
+  let orgSlug: string;
+  let orgName: string;
+  let organizationId: string;
+
+  const OWNER_NAME = "Rana Owner";
+  const AGENT_NAME = "Mona Agent";
+  const CUSTOMER_NAME = "Cara Customer";
+  const MEMBER_NAME = "Tom Okafor";
+  const INVITE_EMAIL = "tom.okafor@northwind.co";
+  const OWNER_INITIALS = "RO";
+  const AGENT_INITIALS = "MA";
+  const CUSTOMER_INITIALS = "CC";
+
+  const HOUR = 3_600_000;
+
+  function hoursAgo(hours: number): string {
+    return new Date(Date.now() - hours * HOUR).toISOString();
+  }
+
+  async function seedAuditEvent(seed: {
+    eventType: string;
+    actorUserId?: string | null;
+    actorType?: "user" | "system";
+    entityType: "membership" | "invitation" | "ticket";
+    entityId?: string;
+    ticketId?: string | null;
+    payload?: Record<string, unknown>;
+    createdAt: string;
+  }): Promise<string> {
+    const id = randomUUID();
+    await run.pg.query(
+      `insert into public.audit_events
+         (id, organization_id, ticket_id, actor_user_id, actor_type,
+          entity_type, entity_id, event_type, payload, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)`,
+      [
+        id,
+        organizationId,
+        seed.ticketId ?? null,
+        seed.actorUserId ?? null,
+        seed.actorType ?? "user",
+        seed.entityType,
+        seed.entityId ?? randomUUID(),
+        seed.eventType,
+        JSON.stringify(seed.payload ?? {}),
+        seed.createdAt,
+      ],
+    );
+    run.track("audit_events", id);
+    return id;
+  }
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    owner = await run.createUser("ar-slice10-owner", OWNER_NAME);
+    agent = await run.createUser("ar-slice10-agent", AGENT_NAME);
+    customer = await run.createUser("ar-slice10-customer", CUSTOMER_NAME);
+    orgSlug = `e2e-${run.id}-ar-slice10`;
+    orgName = `E2E ${run.id} Arabic Slice10`;
+    organizationId = await run.seedOrganization({
+      name: orgName,
+      slug: orgSlug,
+      members: [
+        { userId: owner.id, role: "owner" },
+        { userId: agent.id, role: "agent" },
+        { userId: customer.id, role: "customer" },
+      ],
+    });
+  });
+
+  test("the audit page, table and filters are Arabic at 390 and 1440", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await seedAuditEvent({
+      eventType: "invitation.created",
+      entityType: "invitation",
+      actorUserId: owner.id,
+      payload: { email: INVITE_EMAIL, role: "agent" },
+      createdAt: hoursAgo(2),
+    });
+    await seedAuditEvent({
+      eventType: "membership.role_changed",
+      entityType: "membership",
+      actorUserId: agent.id,
+      payload: { displayName: MEMBER_NAME },
+      createdAt: hoursAgo(3),
+    });
+
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+    const leakAllow = [
+      orgName,
+      OWNER_NAME,
+      AGENT_NAME,
+      MEMBER_NAME,
+      INVITE_EMAIL,
+      OWNER_INITIALS,
+    ];
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/audit`);
+      await page.waitForURL((url) => url.searchParams.has("asOf"));
+
+      await expect(
+        page.getByRole("heading", { level: 1, name: t("Audit.title") }),
+      ).toBeVisible();
+      const table = page.getByRole("table", { name: t("Audit.title") });
+      await expect(table).toBeVisible();
+      for (const column of [
+        t("Audit.table.columns.actor"),
+        t("Audit.table.columns.action"),
+        t("Audit.table.columns.target"),
+        t("Audit.table.columns.time"),
+      ]) {
+        await expect(table).toContainText(column);
+      }
+
+      const rows = page.locator("[data-audit-row]");
+      await expect(rows).toHaveCount(2);
+      const newest = rows.first();
+      await expect(newest).toContainText(
+        t("Audit.Events.invitationCreated.action"),
+      );
+      await expect(
+        newest.getByRole("link", {
+          name: t("Audit.target.invitationWithRole", {
+            email: isolateLtr(INVITE_EMAIL),
+            role: t("Common.roles.agent"),
+          }),
+        }),
+      ).toHaveAttribute("href", `/o/${orgSlug}/invitations`);
+      await expect(
+        newest.getByRole("link", { name: OWNER_NAME }),
+      ).toHaveAttribute("href", `/o/${orgSlug}/members`);
+      await expect(newest.locator("time")).toHaveAttribute(
+        "datetime",
+        /\d{4}-/,
+      );
+
+      await expect(
+        page.getByText(t("Audit.footnote"), { exact: true }),
+      ).toBeVisible();
+
+      await expectNoEnglishLeak(page, { allow: leakAllow });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+
+      // Filters live in the URL at both layouts: selects on desktop, the
+      // filters sheet on the phone.
+      if (width === 1440) {
+        await page
+          .getByRole("combobox", { name: t("Audit.toolbar.eventTypeLabel") })
+          .selectOption("membership.role_changed");
+        await page.waitForURL(
+          (url) => url.searchParams.get("type") === "membership.role_changed",
+        );
+        await expect(rows).toHaveCount(1);
+        await page
+          .getByRole("combobox", { name: t("Audit.toolbar.dateLabel") })
+          .selectOption("7d");
+        await page.waitForURL((url) => url.searchParams.get("range") === "7d");
+      } else {
+        await page
+          .getByRole("button", { name: t("Audit.toolbar.filters") })
+          .click();
+        const sheet = page.getByRole("dialog", {
+          name: t("Audit.toolbar.filters"),
+        });
+        await expect(sheet).toBeVisible();
+        await expect(
+          sheet.getByRole("group", {
+            name: t("Audit.toolbar.eventTypeLegend"),
+          }),
+        ).toBeVisible();
+        await expect(
+          sheet.getByRole("button", { name: t("Common.actions.close") }),
+        ).toBeVisible();
+        await expectNoEnglishLeak(page, { allow: leakAllow });
+        await expectNoHorizontalOverflow(page, width);
+        await expectNoBlockingAxe(page);
+        await sheet
+          .getByRole("link", {
+            name: t("Audit.Events.membershipRoleChanged.label"),
+            exact: true,
+          })
+          .click();
+        await page.waitForURL(
+          (url) => url.searchParams.get("type") === "membership.role_changed",
+        );
+        await expect(rows).toHaveCount(1);
+        await expect(sheet).toBeHidden();
+      }
+    }
+  });
+
+  test("a filtered empty log states its Arabic reason and clears", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await seedAuditEvent({
+      eventType: "invitation.created",
+      entityType: "invitation",
+      actorUserId: owner.id,
+      payload: { email: INVITE_EMAIL, role: "agent" },
+      createdAt: hoursAgo(2),
+    });
+
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(
+        `/o/${orgSlug}/audit?type=invitation.revoked&actor=${owner.id}`,
+      );
+
+      await expect(
+        page.getByText(t("Audit.filteredEmpty.title")),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          t("Audit.emptyReason.actorAndType", {
+            actor: isolateAuto(OWNER_NAME),
+            event: t("Audit.Events.invitationRevoked.empty"),
+            suffix: t("Audit.emptyReason.suffix"),
+          }),
+        ),
+      ).toBeVisible();
+      await expect(page.locator("[data-audit-row]")).toHaveCount(0);
+
+      await expectNoEnglishLeak(page, {
+        allow: [orgName, OWNER_NAME, OWNER_INITIALS],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+
+      await page.getByRole("link", { name: t("Common.filters.clear") }).click();
+      await page.waitForURL((url) => url.pathname === `/o/${orgSlug}/audit`);
+      await expect(page.locator("[data-audit-row]")).toHaveCount(1);
+    }
+  });
+
+  test("structured rows resolve catalog labels and unknown history falls back", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await seedAuditEvent({
+      eventType: "membership.suspended",
+      entityType: "membership",
+      actorType: "system",
+      payload: { displayName: MEMBER_NAME },
+      createdAt: hoursAgo(2),
+    });
+    await seedAuditEvent({
+      eventType: "membership.transferred",
+      entityType: "membership",
+      actorUserId: owner.id,
+      payload: { displayName: "Legacy Member" },
+      createdAt: hoursAgo(3),
+    });
+    await seedAuditEvent({
+      eventType: "invitation.created",
+      entityType: "invitation",
+      actorUserId: owner.id,
+      payload: { email: INVITE_EMAIL, role: "agent" },
+      createdAt: hoursAgo(4),
+    });
+
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/audit`);
+
+      const rows = page.locator("[data-audit-row]");
+      await expect(rows).toHaveCount(3);
+
+      const systemRow = rows.filter({
+        hasText: t("Audit.actor.system"),
+      });
+      await expect(systemRow).toHaveCount(1);
+      // The system actor is not a link to the members screen.
+      await expect(
+        systemRow.getByRole("link", { name: t("Audit.actor.system") }),
+      ).toHaveCount(0);
+
+      const legacyRow = rows.filter({ hasText: "Legacy Member" });
+      await expect(legacyRow).toHaveCount(1);
+      await expect(legacyRow).toContainText(
+        t("Audit.Events.unknownMembership.action"),
+      );
+      await expect(legacyRow).not.toContainText("membership.transferred");
+
+      await expectNoEnglishLeak(page, {
+        allow: [
+          orgName,
+          OWNER_NAME,
+          MEMBER_NAME,
+          INVITE_EMAIL,
+          "Legacy Member",
+          OWNER_INITIALS,
+        ],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+
+  test("agent and customer access-denied states are Arabic", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await run.signIn(request, page.context(), agent);
+    await setLocale(page.context(), baseURL, "ar");
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/audit`);
+
+      await expect(
+        page.getByRole("heading", {
+          level: 2,
+          name: t("Audit.denied.agentTitle"),
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          t("Audit.denied.agentExplanation", {
+            organizationName: isolateAuto(orgName),
+          }),
+        ),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: t("Audit.denied.agentAction") }),
+      ).toHaveAttribute("href", `/o/${orgSlug}/tickets`);
+      await expect(page.getByText(t("Audit.denied.agentNote"))).toBeVisible();
+      await expectNoEnglishLeak(page, {
+        allow: [orgName, AGENT_NAME, AGENT_INITIALS],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+
+    await run.signIn(request, page.context(), customer);
+    await setLocale(page.context(), baseURL, "ar");
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/audit`);
+
+      await expect(
+        page.getByRole("heading", {
+          level: 2,
+          name: t("Common.roleDenied.customerTitle"),
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          t("Common.roleDenied.customerExplanation", {
+            organizationName: isolateAuto(orgName),
+          }),
+        ),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", {
+          name: t("Common.roleDenied.customerAction"),
+        }),
+      ).toHaveAttribute("href", `/o/${orgSlug}/tickets`);
+      await expect(
+        page.getByText(t("Common.roleDenied.customerNote")),
+      ).toBeVisible();
+      await expectNoEnglishLeak(page, {
+        allow: [orgName, CUSTOMER_NAME, CUSTOMER_INITIALS],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+
+  test("the customer-visible ticket event allowlist is preserved in Arabic", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const subject = "Where is my refund?";
+    const ticketId = await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject,
+      status: "open",
+    });
+    await run.seedMessage({
+      ticketId,
+      authorUserId: customer.id,
+      visibility: "public",
+      body: "Here is the public story.",
+    });
+
+    const base = Date.parse(hoursAgo(3));
+    const at = (seconds: number) =>
+      new Date(base + seconds * 1000).toISOString();
+    for (const seed of [
+      {
+        eventType: "ticket.created",
+        actorUserId: customer.id,
+        payload: { number: 1, status: "open" },
+      },
+      {
+        eventType: "ticket.status_changed",
+        actorUserId: owner.id,
+        payload: { from_status: "open", to_status: "resolved" },
+      },
+      {
+        eventType: "ticket.assigned",
+        actorUserId: owner.id,
+        payload: {
+          from_assignee_user_id: null,
+          to_assignee_user_id: agent.id,
+        },
+      },
+      {
+        eventType: "ticket.priority_changed",
+        actorUserId: owner.id,
+        payload: { from_priority: "low", to_priority: "urgent" },
+      },
+    ]) {
+      await seedAuditEvent({
+        ...seed,
+        entityType: "ticket",
+        entityId: ticketId,
+        ticketId,
+        createdAt: at(1),
+      });
+    }
+
+    await run.signIn(request, page.context(), customer);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/tickets/1`);
+
+      await expect(page.locator("[data-history-event]")).toHaveCount(2);
+      const created = page.locator('[data-history-event="ticket.created"]');
+      await expect(created).toContainText(CUSTOMER_NAME);
+      await expect(created).toContainText(
+        t("Audit.TicketEvents.created.customer"),
+      );
+
+      const status = page.locator(
+        '[data-history-event="ticket.status_changed"]',
+      );
+      await expect(status).toContainText(OWNER_NAME);
+      await expect(status).toContainText(
+        t("Audit.TicketEvents.statusChanged.fromTo", {
+          from: t("Tickets.requestStatus.open"),
+          to: t("Tickets.requestStatus.resolved"),
+        }),
+      );
+
+      // The allowlist is not widened by the translation: assignment and
+      // priority stay hidden from a customer, and no assignee name renders.
+      await expect(page.getByText(AGENT_NAME)).toHaveCount(0);
+      await expect(
+        page.getByText(t("Audit.TicketEvents.assigned.bare")),
+      ).toHaveCount(0);
+      await expect(
+        page.getByText(t("Audit.TicketEvents.priorityChanged.bare")),
+      ).toHaveCount(0);
+
+      await expectNoEnglishLeak(page, {
+        allow: [
+          orgName,
+          CUSTOMER_NAME,
+          OWNER_NAME,
+          subject,
+          CUSTOMER_INITIALS,
+          "Here is the public story.",
+          /[\d.]+\s?(B|KB|MB)/g,
+        ],
+      });
+      await expectNoHorizontalOverflow(page, width);
       await expectNoBlockingAxe(page);
     }
   });

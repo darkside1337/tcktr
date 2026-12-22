@@ -14,8 +14,7 @@ function event(
   return {
     id: "event-1",
     eventType: "ticket.status_changed",
-    actorType: "user",
-    actorName: "Ada Lovelace",
+    actor: { kind: "user", name: "Ada Lovelace" },
     fromStatus: "open",
     toStatus: "resolved",
     fromPriority: null,
