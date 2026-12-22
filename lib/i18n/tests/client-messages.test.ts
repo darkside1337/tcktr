@@ -14,13 +14,15 @@ describe("pickClientMessages", () => {
       Notifications: { bell: { unread: "Notifications" } },
       Organizations: { picker: { title: "Choose an organisation" } },
       Attachments: { field: { remove: "Remove" } },
-      Tickets: { secret: "not for the client" },
+      Tickets: { list: { title: "Your requests" } },
+      Conversations: { composer: { send: "Send reply" } },
+      Account: { secret: "not for the client" },
     };
 
     expect(Object.keys(pickClientMessages(messages))).toEqual([
       ...CLIENT_MESSAGE_NAMESPACES,
     ]);
-    expect(pickClientMessages(messages)).not.toHaveProperty("Tickets");
+    expect(pickClientMessages(messages)).not.toHaveProperty("Account");
   });
 
   it("tolerates a namespace that is not in the active catalog yet", () => {

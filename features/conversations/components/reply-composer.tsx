@@ -11,6 +11,7 @@ import {
 } from "@/features/attachments/components/attachment-field";
 import type { AttachmentFileState } from "@/features/attachments/components/attachment-state";
 import type { ReplyVisibility } from "@/features/conversations/schemas";
+import type { MessageKey } from "@/lib/i18n/message-key";
 
 const HELD_HELPER_ID = "reply-held-helper";
 
@@ -37,9 +38,9 @@ export type ReplyComposerProps = {
   textareaRefs?: Partial<Record<ReplyVisibility, Ref<HTMLTextAreaElement>>>;
 };
 
-const TABS: { value: ReplyVisibility; label: string }[] = [
-  { value: "public", label: "Reply" },
-  { value: "internal", label: "Internal note" },
+const TABS: { value: ReplyVisibility; labelKey: MessageKey }[] = [
+  { value: "public", labelKey: "Conversations.composer.tabs.public" },
+  { value: "internal", labelKey: "Conversations.composer.tabs.internal" },
 ];
 
 // Arrow keys follow the reading direction: in RTL the tab row runs right to
@@ -110,13 +111,13 @@ export function ReplyComposer({
   return (
     <section
       data-reply-composer
-      aria-label="Reply"
+      aria-label={t("Conversations.composer.sectionLabel")}
       className="border-t border-border p-4 md:p-6"
     >
       {notice ? <div className="mb-3">{notice}</div> : null}
       <div
         role="tablist"
-        aria-label="Reply"
+        aria-label={t("Conversations.composer.tablistLabel")}
         className="flex items-center gap-6"
       >
         {TABS.map((tab) => {
@@ -139,7 +140,7 @@ export function ReplyComposer({
                   : "border-transparent text-muted-foreground hover:text-foreground",
               )}
             >
-              {tab.label}
+              {t(tab.labelKey)}
             </button>
           );
         })}
@@ -160,7 +161,7 @@ export function ReplyComposer({
               htmlFor={`reply-body-${tab.value}`}
               className="mb-2 flex items-center gap-2 text-[13px] leading-5 font-medium text-foreground select-none"
             >
-              Message
+              {t("Conversations.composer.messageLabel")}
             </label>
             <Textarea
               ref={textareaRefs?.[tab.value]}
@@ -175,7 +176,7 @@ export function ReplyComposer({
               aria-describedby={
                 bodyError ? `reply-body-error-${tab.value}` : undefined
               }
-              placeholder="Write your message"
+              placeholder={t("Conversations.composer.placeholder")}
               className={cn(
                 "min-h-24 text-base",
                 tab.value === "internal" && "bg-muted",
@@ -228,7 +229,9 @@ export function ReplyComposer({
           aria-describedby={heldByUploads ? HELD_HELPER_ID : undefined}
           className="shrink-0 [@media(pointer:coarse)]:h-11 max-sm:w-full"
         >
-          {pending && !held ? "Sending reply" : "Send reply"}
+          {pending && !held
+            ? t("Conversations.composer.sending")
+            : t("Conversations.composer.send")}
         </Button>
       </div>
     </section>

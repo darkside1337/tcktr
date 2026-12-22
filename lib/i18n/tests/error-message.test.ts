@@ -98,6 +98,12 @@ describe("message helper", () => {
       total: "3 KB",
       name: "report.pdf",
       size: "1.5 KB",
+      current: 2,
+      start: 1,
+      end: 20,
+      noun: "tickets",
+      day: "5 Dec",
+      time: "15:04",
     };
     for (const { key, value } of collectStrings(enMessages as JsonValue)) {
       // Rich tags are context variables to `t`; render them through `t.rich`

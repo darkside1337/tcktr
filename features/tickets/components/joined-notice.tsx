@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { InlineNotice } from "@/components/shared/inline-notice";
+import { isolateAuto } from "@/lib/i18n/bidi";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
 
 type JoinedNoticeProps = {
   audience: "customer" | "staff";
@@ -14,8 +17,13 @@ type JoinedNoticeProps = {
 // preserving the list's filters.
 export function JoinedNotice({
   audience,
-  organizationName,
+  organizationName: rawOrganizationName,
 }: JoinedNoticeProps) {
+  const t = useTranslations("Tickets.joined");
+  const rtl = directionForIntlLocale(useLocale()) === "rtl";
+  const organizationName = rtl
+    ? isolateAuto(rawOrganizationName)
+    : rawOrganizationName;
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [joined] = useState(() => searchParams.get("joined") === "1");
@@ -52,10 +60,8 @@ export function JoinedNotice({
   if (!joined || dismissed) return null;
 
   return (
-    <InlineNotice tone="success" title={`You've joined ${organizationName}`}>
-      {audience === "customer"
-        ? "Your requests are now available."
-        : "You can start working the queue."}
+    <InlineNotice tone="success" title={t("title", { organizationName })}>
+      {audience === "customer" ? t("customerBody") : t("staffBody")}
     </InlineNotice>
   );
 }

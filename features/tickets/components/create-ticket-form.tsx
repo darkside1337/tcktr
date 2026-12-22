@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { FormErrorSummary } from "@/components/shared/form-error-summary";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -83,18 +84,19 @@ function resolveIdempotencyKey(
 function buildSummaryEntries(
   fieldErrors: TicketFieldErrors,
   hasRejectedAttachments: boolean,
+  labels: { subject: string; description: string; attachments: string },
 ): SummaryEntry[] {
   const entries: SummaryEntry[] = [];
   if (fieldErrors.subject) {
-    entries.push({ fieldId: SUBJECT_ID, label: "Subject" });
+    entries.push({ fieldId: SUBJECT_ID, label: labels.subject });
   }
   if (fieldErrors.description) {
-    entries.push({ fieldId: DESCRIPTION_ID, label: "Description" });
+    entries.push({ fieldId: DESCRIPTION_ID, label: labels.description });
   }
   if (hasRejectedAttachments) {
     entries.push({
       fieldId: "ticket-attachments-input",
-      label: "Attachments",
+      label: labels.attachments,
     });
   }
   return entries;
@@ -120,15 +122,16 @@ function SubjectField({
   onChange: (value: string) => void;
   error?: string;
 }) {
+  const t = useTranslations("Tickets.create");
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor={SUBJECT_ID}>Subject (required)</Label>
+      <Label htmlFor={SUBJECT_ID}>{t("subjectLabel")}</Label>
       <Input
         id={SUBJECT_ID}
         name="subject"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder="A short summary of the problem"
+        placeholder={t("subjectPlaceholder")}
         maxLength={TICKET_SUBJECT_MAX}
         autoComplete="off"
         aria-invalid={error ? true : undefined}
@@ -149,15 +152,16 @@ function DescriptionField({
   onChange: (value: string) => void;
   error?: string;
 }) {
+  const t = useTranslations("Tickets.create");
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor={DESCRIPTION_ID}>Description (required)</Label>
+      <Label htmlFor={DESCRIPTION_ID}>{t("descriptionLabel")}</Label>
       <Textarea
         id={DESCRIPTION_ID}
         name="description"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder="What happened, and what you have already tried"
+        placeholder={t("descriptionPlaceholder")}
         rows={10}
         maxLength={TICKET_DESCRIPTION_MAX}
         aria-invalid={error ? true : undefined}
@@ -178,10 +182,16 @@ function TicketErrorRegion({
   fieldErrors: TicketFieldErrors;
   hasRejectedAttachments: boolean;
 }) {
+  const t = useTranslations("Tickets.create");
   const summaryRef = useRef<HTMLDivElement>(null);
   const summaryEntries = buildSummaryEntries(
     fieldErrors,
     hasRejectedAttachments,
+    {
+      subject: t("fields.subject"),
+      description: t("fields.description"),
+      attachments: t("fields.attachments"),
+    },
   );
   const showSummary = summaryEntries.length > 0 && state.status === "error";
 
@@ -197,9 +207,7 @@ function TicketErrorRegion({
         <FormErrorSummary
           id={SUMMARY_ID}
           ref={summaryRef}
-          notice={`Check ${summaryEntries.length} field${
-            summaryEntries.length === 1 ? "" : "s"
-          } before you submit.`}
+          notice={t("summary", { count: summaryEntries.length })}
           links={summaryEntries.map(({ fieldId, label }) => ({
             href: `#${fieldId}`,
             label,
@@ -234,6 +242,7 @@ function CreateTicketFormFooter({
   pending: boolean;
   uploading: boolean;
 }) {
+  const t = useTranslations("Tickets.create");
   return (
     // Frame parity: on phones the foot is a pinned bar (sticky, the bleed
     // and negative bottom margin cancel the page padding so it meets the
@@ -248,7 +257,7 @@ function CreateTicketFormFooter({
             className: "flex-1 [@media(pointer:coarse)]:h-11 md:flex-none",
           })}
         >
-          Cancel
+          {t("cancel")}
         </Link>
         {uploading ? (
           <div className="min-w-0 flex-1 text-center md:flex-none">
@@ -262,12 +271,12 @@ function CreateTicketFormFooter({
           aria-describedby={uploading ? SUBMIT_HELD_HELPER_ID : undefined}
           className="flex-1 [@media(pointer:coarse)]:h-11 md:flex-none"
         >
-          {pending ? "Submitting request" : "Submit request"}
+          {pending ? t("submitting") : t("submit")}
         </Button>
       </div>
       {pending ? (
         <p className="text-[13px] leading-5 text-muted-foreground md:ms-2">
-          This takes a moment. Keep this page open.
+          {t("pendingNote")}
         </p>
       ) : null}
     </div>

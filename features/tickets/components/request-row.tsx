@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { cn } from "cn";
-import { formatRelativeTime } from "@/lib/time/relative-time";
+import { formatRelativeTimeLabel } from "@/lib/i18n/format";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
 import type { QueueTicket } from "@/features/tickets/queries";
 import { RequestStatusBadge } from "./request-status-badge";
 
@@ -14,6 +16,16 @@ type RequestRowProps = {
 // The customer's whole row is one anchor. Never add a nested link or an
 // aria-disabled pseudo-control: opening a request is P-11 and lives here.
 export function RequestRow({ ticket, href, className }: RequestRowProps) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const rtl = directionForIntlLocale(locale) === "rtl";
+  const ticketKey = `TCK-${ticket.number}`;
+  const updated = formatRelativeTimeLabel(
+    ticket.updatedAt,
+    t("Common.relativeTime.justNow"),
+    locale,
+  );
+
   return (
     <li data-request-row className="border-b border-border bg-card">
       <Link
@@ -23,11 +35,14 @@ export function RequestRow({ ticket, href, className }: RequestRowProps) {
           className,
         )}
       >
-        <span className="col-span-3 min-w-0 truncate text-base font-medium text-foreground md:col-span-1 md:col-start-2 md:row-start-1">
+        <span
+          dir={rtl ? "auto" : undefined}
+          className="col-span-3 min-w-0 truncate text-base font-medium text-foreground [unicode-bidi:isolate] md:col-span-1 md:col-start-2 md:row-start-1"
+        >
           {ticket.subject}
         </span>
         <span className="col-start-1 row-start-2 font-variant-numeric tabular-nums whitespace-nowrap md:col-start-1 md:row-start-1">
-          TCK-{ticket.number}
+          {rtl ? <bdi dir="ltr">{ticketKey}</bdi> : ticketKey}
         </span>
         <RequestStatusBadge
           status={ticket.status}
@@ -37,7 +52,7 @@ export function RequestRow({ ticket, href, className }: RequestRowProps) {
           dateTime={ticket.updatedAt}
           className="col-start-3 row-start-2 justify-self-end tabular-nums whitespace-nowrap md:col-start-4 md:row-start-1 md:justify-self-auto md:text-end"
         >
-          {formatRelativeTime(ticket.updatedAt)}
+          {updated}
         </time>
         {/* Decoration: the whole row is already one link. */}
         <ChevronRight

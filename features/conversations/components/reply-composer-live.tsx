@@ -10,6 +10,8 @@ import {
 } from "react";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { buttonVariants } from "@/components/ui/button";
+import { useTranslations } from "next-intl";
+import type { MessageTranslator } from "@/lib/i18n/error-message";
 import {
   clearDraft,
   clearPendingSend,
@@ -56,11 +58,16 @@ type ReplyComposerLiveProps = {
   initialIdempotencyKeys: Record<ReplyVisibility, string>;
 };
 
-function sendAnnouncementFor(state: ReplyActionState): string {
+function sendAnnouncementFor(
+  state: ReplyActionState,
+  t: MessageTranslator,
+): string {
   if (state.status !== "sent") {
     return "";
   }
-  return state.visibility === "internal" ? "Internal note added" : "Reply sent";
+  return state.visibility === "internal"
+    ? t("Conversations.composer.internalAdded")
+    : t("Conversations.composer.sent");
 }
 
 function bodyErrorFor(state: ReplyActionState): string | undefined {
@@ -81,6 +88,7 @@ type ReplyNoticesProps = {
   state: ReplyActionState;
   reviewHref: string;
   sessionExpired: boolean;
+  t: MessageTranslator;
 };
 
 // Conflict is a warning panel above the composer whose solid primary is
@@ -91,6 +99,7 @@ function replyNotices({
   state,
   reviewHref,
   sessionExpired,
+  t,
 }: ReplyNoticesProps) {
   const sessionNotice = sessionExpired ? (
     <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />
@@ -104,7 +113,7 @@ function replyNotices({
           title={state.notice}
           action={
             <a data-reply-review href={reviewHref} className={buttonVariants()}>
-              Review the latest
+              {t("Conversations.composer.reviewLatest")}
             </a>
           }
         >
@@ -138,6 +147,7 @@ export function ReplyComposerLive({
     replyAction,
     INITIAL_STATE,
   );
+  const t = useTranslations();
   const [active, setActive] = useState<ReplyVisibility>("public");
   const [drafts, setDrafts] = useState<Record<ReplyVisibility, string>>({
     public: "",
@@ -223,7 +233,7 @@ export function ReplyComposerLive({
 
   // The status renders straight from the action state, so it is announced as
   // soon as the action resolves.
-  const announcement = sendAnnouncementFor(state) || attachmentAnnouncement;
+  const announcement = sendAnnouncementFor(state, t) || attachmentAnnouncement;
 
   useEffect(() => {
     if (state.status !== "sent" || handledState.current === state) {
@@ -374,7 +384,7 @@ export function ReplyComposerLive({
             savedAt={savedAt ?? undefined}
             signInHref={signInHrefForCurrentUrl()}
             destinationHref={`/o/${orgSlug}/tickets`}
-            destinationLabel="Go to the queue"
+            destinationLabel={t("Conversations.saved.goToQueue")}
           />
         ) : (
           <ReplyComposer
@@ -410,6 +420,7 @@ export function ReplyComposerLive({
               state,
               reviewHref,
               sessionExpired: attachmentSessionExpired,
+              t,
             })}
           />
         )}

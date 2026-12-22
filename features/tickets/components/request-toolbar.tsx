@@ -2,6 +2,7 @@
 
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import {
   buildQueueHref,
   TICKET_STATUSES,
@@ -13,21 +14,13 @@ import {
   readRequestFilterForm,
   submitFilters,
 } from "./filter-select";
-import { REQUEST_STATUS_LABELS } from "./request-status";
+import { REQUEST_STATUS_KEYS } from "./request-status";
 import { SearchField } from "./search-field";
 
 type RequestToolbarProps = {
   organizationSlug: string;
   filters: RequestFilters;
 };
-
-const STATUS_CHOICES: { value: TicketStatus | ""; label: string }[] = [
-  { value: "", label: "All statuses" },
-  ...TICKET_STATUSES.map((status) => ({
-    value: status,
-    label: REQUEST_STATUS_LABELS[status],
-  })),
-];
 
 // The P-09 toolbar is one GET form: search plus one status filter. At 390 the
 // search takes the full width and the status control sits beneath it, matching
@@ -37,6 +30,16 @@ export function RequestToolbar({
   filters,
 }: RequestToolbarProps) {
   const router = useRouter();
+  const t = useTranslations("Tickets.list.toolbar");
+  const statusT = useTranslations();
+
+  const statusChoices: { value: TicketStatus | ""; label: string }[] = [
+    { value: "", label: t("allStatuses") },
+    ...TICKET_STATUSES.map((status) => ({
+      value: status,
+      label: statusT(REQUEST_STATUS_KEYS[status]),
+    })),
+  ];
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     submitFilters(event, organizationSlug, readRequestFilterForm, (href) =>
@@ -56,7 +59,7 @@ export function RequestToolbar({
     >
       <SearchField
         id="request-search"
-        label="Search requests"
+        label={t("searchLabel")}
         defaultValue={filters.q}
         className="w-full md:w-80 md:flex-none"
       />
@@ -64,9 +67,9 @@ export function RequestToolbar({
       <FilterSelect
         id="request-filter-status"
         name="status"
-        label="Filter by status"
+        label={t("statusLabel")}
         defaultValue={filters.status ?? ""}
-        options={STATUS_CHOICES}
+        options={statusChoices}
         className="w-[120px]"
       />
     </form>

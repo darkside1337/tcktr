@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { MessageEntry } from "@/features/conversations/components/message-entry";
 import { useThreadPagination } from "@/features/conversations/components/use-thread-pagination";
@@ -35,6 +36,7 @@ export function CustomerThread({
   hasMore: boolean;
   nextCursor: string | null;
 }) {
+  const t = useTranslations("Conversations.thread");
   const [revealed, setRevealed] = useState(false);
   const scrolledToLatest = useRef(false);
 
@@ -120,7 +122,7 @@ export function CustomerThread({
             onClick={handleLoadEarlier}
             className="inline-flex h-11 items-center rounded-md text-[13px] leading-5 font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:opacity-60"
           >
-            Load earlier replies
+            {t("loadEarlier")}
           </button>
         </div>
       ) : null}

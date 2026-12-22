@@ -9,6 +9,8 @@ import {
 } from "react";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { buttonVariants } from "@/components/ui/button";
+import { useTranslations } from "next-intl";
+import type { MessageTranslator } from "@/lib/i18n/error-message";
 import {
   clearDraft,
   clearPendingSend,
@@ -49,13 +51,16 @@ type RequestComposerLiveProps = {
   initialIdempotencyKey: string;
 };
 
-function sendAnnouncementFor(state: ReplyActionState): string {
+function sendAnnouncementFor(
+  state: ReplyActionState,
+  t: MessageTranslator,
+): string {
   if (state.status !== "sent") {
     return "";
   }
   return state.reopened
-    ? "Reply sent. Your request is open again."
-    : "Reply sent";
+    ? t("Tickets.composer.sentReopened")
+    : t("Tickets.composer.sent");
 }
 
 function bodyErrorFor(state: ReplyActionState): string | undefined {
@@ -76,6 +81,7 @@ type RequestNoticesProps = {
   state: ReplyActionState;
   reviewHref: string;
   sessionExpired: boolean;
+  t: MessageTranslator;
 };
 
 // Conflict is a warning panel above the composer whose solid primary is
@@ -85,6 +91,7 @@ function requestNotices({
   state,
   reviewHref,
   sessionExpired,
+  t,
 }: RequestNoticesProps) {
   const sessionNotice = sessionExpired ? (
     <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />
@@ -102,7 +109,7 @@ function requestNotices({
               href={reviewHref}
               className={buttonVariants()}
             >
-              Review the latest
+              {t("Tickets.composer.reviewLatest")}
             </a>
           }
         >
@@ -136,6 +143,7 @@ export function RequestComposerLive({
     replyAction,
     INITIAL_STATE,
   );
+  const t = useTranslations();
   const [draft, setDraft] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState(initialIdempotencyKey);
   const [attachmentAnnouncement, setAttachmentAnnouncement] = useState("");
@@ -190,7 +198,7 @@ export function RequestComposerLive({
 
   // The status renders straight from the action state, so it is announced as
   // soon as the action resolves.
-  const announcement = sendAnnouncementFor(state) || attachmentAnnouncement;
+  const announcement = sendAnnouncementFor(state, t) || attachmentAnnouncement;
 
   useEffect(() => {
     if (state.status !== "sent" || handledState.current === state) {
@@ -316,11 +324,12 @@ export function RequestComposerLive({
         <AttachmentHiddenInputs ids={uploads.hiddenIds} />
         {expired ? (
           <ReplyComposerExpired
+            surface="request"
             draft={state.values.body}
             savedAt={savedAt ?? undefined}
             signInHref={signInHrefForCurrentUrl()}
             destinationHref={`/o/${orgSlug}/tickets`}
-            destinationLabel="Go to your requests"
+            destinationLabel={t("Tickets.composer.goToRequests")}
           />
         ) : (
           <RequestComposer
@@ -344,6 +353,7 @@ export function RequestComposerLive({
               state,
               reviewHref,
               sessionExpired: uploads.sessionExpired,
+              t,
             })}
           />
         )}

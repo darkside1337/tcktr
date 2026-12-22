@@ -116,9 +116,16 @@ test.describe("Phase 1 forced RTL on a phone", () => {
     await expectDocumentDirection(page, "rtl");
     await expectNoHorizontalOverflow(page, width);
 
-    const tabs = page.getByRole("tablist", { name: "Reply" });
-    const reply = tabs.getByRole("tab", { name: "Reply", exact: true });
-    const internal = tabs.getByRole("tab", { name: "Internal note" });
+    const tabs = page.getByRole("tablist", {
+      name: pseudo("Conversations.composer.tablistLabel"),
+    });
+    const reply = tabs.getByRole("tab", {
+      name: pseudo("Conversations.composer.tabs.public"),
+      exact: true,
+    });
+    const internal = tabs.getByRole("tab", {
+      name: pseudo("Conversations.composer.tabs.internal"),
+    });
     await reply.focus();
     await page.keyboard.press("ArrowLeft");
     await expect(internal).toHaveAttribute("aria-selected", "true");

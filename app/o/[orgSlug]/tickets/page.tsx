@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/shared/page-header";
 import { StateSurface } from "@/components/shared/state-surface";
 import { buttonVariants } from "@/components/ui/button";
@@ -125,10 +126,6 @@ function ticketCountLabel(summary: TicketSummary | null): string {
   return `${summary.total} tickets`;
 }
 
-function requestCountLabel(total: number): string {
-  return total === 1 ? "1 request" : `${total} requests`;
-}
-
 async function readSummary(
   claims: VerifiedClaims,
   organizationId: string,
@@ -214,6 +211,8 @@ async function RequestResults({
 }) {
   const retryHref = buildQueueHref(organizationSlug, filters);
 
+  const t = await getTranslations("Tickets.list");
+
   let result;
   try {
     result = await listTickets(claims, organizationId, filters, summary);
@@ -237,7 +236,7 @@ async function RequestResults({
   return (
     <div className="min-h-0 flex-1" aria-busy="false">
       <h3 id="requests-list-heading" className="sr-only">
-        Requests
+        {t("resultsHeading")}
       </h3>
       <ul aria-labelledby="requests-list-heading" className="m-0 list-none p-0">
         {result.rows.map((ticket) => (
@@ -382,6 +381,7 @@ async function CustomerTickets({
 }) {
   const filters = parseRequestSearchParams(searchParams);
   const organization = resolved.organization;
+  const t = await getTranslations("Tickets.list");
 
   if (resolved.requestedSlug !== organization.slug) {
     redirect(buildQueueHref(organization.slug, filters));
@@ -406,8 +406,8 @@ async function CustomerTickets({
       </Suspense>
 
       <PageHeader
-        title="Your requests"
-        meta={summary ? requestCountLabel(summary.total) : undefined}
+        title={t("title")}
+        meta={summary ? t("count", { count: summary.total }) : undefined}
         actions={
           <Link
             href={`/o/${organization.slug}/tickets/new`}
@@ -415,7 +415,7 @@ async function CustomerTickets({
               className: "max-md:w-full [@media(pointer:coarse)]:h-11",
             })}
           >
-            New request
+            {t("newRequest")}
           </Link>
         }
       />
@@ -425,7 +425,7 @@ async function CustomerTickets({
         className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card max-md:-mx-4 max-md:rounded-none max-md:border-x-0 max-md:border-b-0"
       >
         <h2 id="requests-heading" className="sr-only">
-          Your requests
+          {t("sectionLabel")}
         </h2>
 
         <RequestToolbar
@@ -448,7 +448,7 @@ async function CustomerTickets({
               />
             </Suspense>
             <QueuePagination
-              noun="requests"
+              noun={t("noun")}
               compact
               total={summary.total}
               page={filters.page}

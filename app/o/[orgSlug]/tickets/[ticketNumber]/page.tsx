@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { requireTicketPage } from "@/app/o/[orgSlug]/tickets/require-ticket-page";
 import { ReplyComposerLive } from "@/features/conversations/components/reply-composer-live";
 import type { ReplyVisibility } from "@/features/conversations/schemas";
@@ -83,6 +84,7 @@ function CustomerTicketDetail({
   reviewHref: string;
   viewerId: string;
 }) {
+  const t = useTranslations("Tickets.detail");
   // Bounded-height column, scoped to this route so the shared shell keeps
   // its page scroll for every other screen. Both shells use a fixed
   // h-14 (3.5rem) header, so the column is exactly the first viewport:
@@ -99,7 +101,7 @@ function CustomerTicketDetail({
       />
 
       <section
-        aria-label="Conversation"
+        aria-label={t("conversation")}
         className="flex min-h-0 flex-1 flex-col px-4 pt-2 md:px-0 md:pt-3"
       >
         <CustomerThread

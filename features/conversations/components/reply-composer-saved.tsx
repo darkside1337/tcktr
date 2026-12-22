@@ -1,7 +1,10 @@
 import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 import { AlertGlyph } from "@/components/shared/inline-notice";
 import { StateSurface } from "@/components/shared/state-surface";
 import { buttonVariants } from "@/components/ui/button";
+import { formatSavedAtLocalParts } from "@/lib/i18n/format";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
 
 type ReplyComposerExpiredProps = {
   draft: string;
@@ -15,30 +18,13 @@ type ReplyComposerExpiredProps = {
    * the session-expired transition happens (see the wave notes).
    */
   savedAt?: string;
+  /**
+   * Which surface owns the saved reply. Staff replies speak about a ticket
+   * (تذكرة, feminine); customer request replies speak about a request (طلب,
+   * masculine). The English copy is identical for both.
+   */
+  surface?: "ticket" | "request";
 };
-
-// Client-only after expiry, so format in the browser's local timezone:
-// the saver's wall-clock time, not UTC.
-const savedAtDayFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-});
-
-const savedAtTimeFormatter = new Intl.DateTimeFormat("en-GB", {
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-
-function formatSavedAt(value: string): string | null {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-  const day = savedAtDayFormatter.format(date);
-  const time = savedAtTimeFormatter.format(date);
-  return `Saved ${day} at ${time}`;
-}
 
 // P-22 session expiry mid-reply. The composer cannot send without a session,
 // so it is replaced by the framed state: the preserved draft is shown as a
@@ -50,24 +36,33 @@ export function ReplyComposerExpired({
   destinationHref,
   destinationLabel,
   savedAt,
+  surface = "ticket",
 }: ReplyComposerExpiredProps) {
-  const savedLine = savedAt ? formatSavedAt(savedAt) : null;
+  const t = useTranslations("Conversations.saved");
+  const locale = useLocale();
+  const rtl = directionForIntlLocale(locale) === "rtl";
+  // Client-only after expiry, so format in the browser's local timezone:
+  // the saver's wall-clock time, not UTC.
+  const savedParts = savedAt ? formatSavedAtLocalParts(savedAt, locale) : null;
+  const savedLine = savedParts ? t("savedAt", savedParts) : null;
 
   return (
     <section
       data-reply-expired
-      aria-label="Reply"
+      aria-label={t("sectionLabel")}
       className="border-t border-border p-4 md:p-6"
     >
       <StateSurface
         size="inline"
         icon="lock"
-        title="Your session ended"
-        explanation="Sign in to send your reply. You will come back to this ticket."
+        title={t("title")}
+        explanation={t(
+          surface === "request" ? "requestExplanation" : "explanation",
+        )}
         actions={
           <>
             <Link href={signInHref} className={buttonVariants()}>
-              Sign in again
+              {t("signIn")}
             </Link>
             <Link
               href={destinationHref}
@@ -83,7 +78,7 @@ export function ReplyComposerExpired({
         className="mx-auto mt-6 w-full max-w-[670px] rounded-xl border border-border bg-card p-4 text-start"
       >
         <h3 className="text-[13px] leading-5 font-semibold text-foreground">
-          Saved reply
+          {t("titleLabel")}
         </h3>
         <p
           data-saved-reply-not-sent
@@ -91,11 +86,16 @@ export function ReplyComposerExpired({
         >
           <AlertGlyph className="mt-0.5 shrink-0 text-muted-foreground" />
           <span>
-            <span className="font-medium text-foreground">Not sent</span> This
-            reply was saved when your session ended.
+            <span className="font-medium text-foreground">
+              {t("notSentLabel")}
+            </span>{" "}
+            {t("notSentBody")}
           </span>
         </p>
-        <p className="mt-2 whitespace-pre-wrap text-base leading-[1.65] text-foreground">
+        <p
+          dir={rtl ? "auto" : undefined}
+          className="mt-2 whitespace-pre-wrap text-base leading-[1.65] text-foreground [unicode-bidi:isolate]"
+        >
           {draft}
         </p>
         {savedAt && savedLine ? (

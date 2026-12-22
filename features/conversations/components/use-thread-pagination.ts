@@ -9,11 +9,10 @@ import {
   useState,
   useTransition,
 } from "react";
+import { useTranslations } from "next-intl";
 import { loadEarlierRepliesAction } from "@/features/conversations/thread-actions";
 
 export type ThreadMessageLike = { id: string };
-
-const LOAD_FAILURE_NOTICE = "Earlier replies could not be loaded. Try again.";
 
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -115,6 +114,7 @@ export function useThreadPagination<T extends ThreadMessageLike>({
   initialHasMore,
   initialNextCursor,
 }: ThreadPaginationInput<T>): ThreadPagination<T> {
+  const t = useTranslations("Conversations.thread");
   const [messages, setMessages] = useState<T[]>(() => [...initialMessages]);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [nextCursor, setNextCursor] = useState(initialNextCursor);
@@ -261,9 +261,7 @@ export function useThreadPagination<T extends ThreadMessageLike>({
         setHasMore(result.hasMore);
         setNextCursor(result.nextCursor);
         setAnnouncement(
-          result.messages.length > 0
-            ? "Earlier replies loaded"
-            : "No earlier replies",
+          result.messages.length > 0 ? t("loadedEarlier") : t("noEarlier"),
         );
       } catch {
         if (requestGeneration !== generation.current) {
@@ -271,15 +269,15 @@ export function useThreadPagination<T extends ThreadMessageLike>({
         }
         scrollAnchor.current = null;
         prependPending.current = false;
-        setError(LOAD_FAILURE_NOTICE);
-        setAnnouncement(LOAD_FAILURE_NOTICE);
+        setError(t("loadFailure"));
+        setAnnouncement(t("loadFailure"));
       } finally {
         if (requestToken.current === token) {
           loadInFlight.current = false;
         }
       }
     });
-  }, [hasMore, nextCursor, orgSlug, pending, ticketId]);
+  }, [hasMore, nextCursor, orgSlug, pending, t, ticketId]);
 
   return {
     messages,

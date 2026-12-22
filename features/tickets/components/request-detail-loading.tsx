@@ -1,16 +1,19 @@
+import { useTranslations } from "next-intl";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // The shared P-10/P-11 first-load state: placeholder bands at the head and
 // message rhythm, one polite announcement, no spinner.
 export function RequestDetailLoading() {
+  const t = useTranslations("Tickets.detail.loading");
+
   return (
     <div
       aria-busy="true"
-      aria-label="Request detail"
+      aria-label={t("label")}
       className="flex min-h-0 flex-1 flex-col gap-6"
     >
       <p role="status" aria-live="polite" className="sr-only">
-        Loading the ticket
+        {t("announcement")}
       </p>
       <div aria-hidden="true" className="flex flex-col gap-3">
         <Skeleton className="h-3 w-16" />

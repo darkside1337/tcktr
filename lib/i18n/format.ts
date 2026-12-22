@@ -88,6 +88,12 @@ const UTC_LONG_DATE: Intl.DateTimeFormatOptions = {
   timeZone: "UTC",
 };
 
+const UTC_DAY_MONTH: Intl.DateTimeFormatOptions = {
+  day: "numeric",
+  month: "long",
+  timeZone: "UTC",
+};
+
 const UTC_TIME: Intl.DateTimeFormatOptions = {
   hour: "2-digit",
   minute: "2-digit",
@@ -129,6 +135,15 @@ export function formatUtcTime(
   locale: string = "en-GB",
 ): string {
   return getDateTimeFormatter(resolveIntlLocale(locale), UTC_TIME).format(
+    new Date(value),
+  );
+}
+
+export function formatUtcDayMonth(
+  value: string | Date,
+  locale: string = "en-GB",
+): string {
+  return getDateTimeFormatter(resolveIntlLocale(locale), UTC_DAY_MONTH).format(
     new Date(value),
   );
 }
@@ -197,6 +212,16 @@ export function formatList(items: string[], locale: string = "en-GB"): string {
     style: "long",
     type: "conjunction",
   }).format(items);
+}
+
+export function formatRelativeTimeLabel(
+  value: string,
+  justNow: string,
+  locale: string = "en-GB",
+  now: Date = new Date(),
+): string {
+  const relative = formatRelativeTime(value, now, locale);
+  return relative.kind === "just-now" ? justNow : relative.text;
 }
 
 function trimDecimal(value: number): string {

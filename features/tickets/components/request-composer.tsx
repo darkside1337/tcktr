@@ -58,7 +58,7 @@ export function RequestComposer({
   return (
     <section
       data-request-composer
-      aria-label="Reply"
+      aria-label={t("Tickets.composer.sectionLabel")}
       className="border-t border-border p-4 md:p-6"
     >
       {notice ? <div className="mb-3">{notice}</div> : null}
@@ -66,7 +66,7 @@ export function RequestComposer({
         htmlFor="reply-body"
         className="mb-2 flex items-center gap-2 text-[13px] leading-5 font-medium text-foreground select-none"
       >
-        Reply
+        {t("Tickets.composer.replyLabel")}
       </label>
       <Textarea
         ref={textareaRef}
@@ -77,7 +77,7 @@ export function RequestComposer({
         onKeyDown={onKeyDown}
         aria-invalid={bodyError ? true : undefined}
         aria-describedby={bodyError ? "request-reply-body-error" : undefined}
-        placeholder="Write your message"
+        placeholder={t("Tickets.composer.placeholder")}
         className="min-h-24 text-base"
       />
       {bodyError ? (
@@ -119,7 +119,9 @@ export function RequestComposer({
           aria-describedby={heldByUploads ? HELD_HELPER_ID : undefined}
           className="shrink-0 [@media(pointer:coarse)]:h-11 max-sm:w-full"
         >
-          {pending && !held ? "Sending reply" : "Send reply"}
+          {pending && !held
+            ? t("Tickets.composer.sending")
+            : t("Tickets.composer.send")}
         </Button>
       </div>
     </section>

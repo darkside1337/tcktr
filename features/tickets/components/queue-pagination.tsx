@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { cn } from "cn";
 
 type QueuePaginationProps = {
@@ -8,8 +9,8 @@ type QueuePaginationProps = {
   pageCount: number;
   hrefForPage: (page: number) => string;
   pageSize: number;
-  // P-09 reads "No requests" / "… of N requests"; the staff queue keeps its
-  // existing "No tickets" / "… of N" wording.
+  // P-09 passes the translated "requests" noun; the staff queue keeps its
+  // existing "No tickets" / "… of N" wording by omitting it.
   noun?: string;
   // P-09 shows only the arrows and the range summary; the current page stays
   // available to assistive technology as the aria-current marker.
@@ -91,13 +92,17 @@ export function QueuePagination({
   noun,
   compact = false,
 }: QueuePaginationProps) {
+  const t = useTranslations("Common.pagination");
   const current = Math.min(Math.max(page, 1), Math.max(pageCount, 1));
   const start = total === 0 ? 0 : (current - 1) * pageSize + 1;
   const end = total === 0 ? 0 : Math.min(current * pageSize, total);
+  const resolvedNoun = noun ?? t("tickets");
   const summary =
     total === 0
-      ? `No ${noun ?? "tickets"}`
-      : `Showing ${start}–${end} of ${total}${noun ? ` ${noun}` : ""}`;
+      ? t("noItems", { noun: resolvedNoun })
+      : noun
+        ? t("rangeWithNoun", { start, end, total, noun })
+        : t("range", { start, end, total });
   const pages = pageCount > 0 ? pageWindow(current, pageCount) : [];
 
   return (
@@ -105,15 +110,15 @@ export function QueuePagination({
       <p className="text-[13px] leading-5 tabular-nums text-muted-foreground">
         {summary}
       </p>
-      <nav aria-label="Pagination" className="flex items-center gap-1">
+      <nav aria-label={t("label")} className="flex items-center gap-1">
         {compact ? (
           <span aria-current="page" className="sr-only">
-            Page {current} of {Math.max(pageCount, 1)}
+            {t("page", { current, total: Math.max(pageCount, 1) })}
           </span>
         ) : null}
         <PagerItem
           href={hrefForPage(Math.max(current - 1, 1))}
-          label="Previous page"
+          label={t("previous")}
           disabled={current <= 1}
         >
           <ChevronLeft aria-hidden="true" className="size-3 rtl:rotate-180" />
@@ -143,7 +148,7 @@ export function QueuePagination({
         )}
         <PagerItem
           href={hrefForPage(Math.min(current + 1, Math.max(pageCount, 1)))}
-          label="Next page"
+          label={t("next")}
           disabled={current >= pageCount}
         >
           <ChevronRight aria-hidden="true" className="size-3 rtl:rotate-180" />

@@ -31,6 +31,26 @@
     "accountLine": {
       "signedInAs": "Signed in as"
     },
+    "relativeTime": {
+      "justNow": "just now"
+    },
+    "search": {
+      "placeholder": "Search by number or subject",
+      "ticketsLabel": "Search tickets"
+    },
+    "pagination": {
+      "label": "Pagination",
+      "previous": "Previous page",
+      "next": "Next page",
+      "page": "Page {current} of {total}",
+      "noItems": "No {noun}",
+      "range": "Showing {start}–{end} of {total}",
+      "rangeWithNoun": "Showing {start}–{end} of {total} {noun}",
+      "tickets": "tickets"
+    },
+    "filters": {
+      "clear": "Clear filters"
+    },
     "header": {
       "home": "Tcktr home",
       "openNavigation": "Open navigation",
@@ -281,6 +301,42 @@
       "bodyRequired": "Enter a reply.",
       "bodyTooLong": "Keep the reply to 10,000 characters or fewer.",
       "invalidReply": "Invalid reply"
+    },
+    "thread": {
+      "loadEarlier": "Load earlier replies",
+      "loadedEarlier": "Earlier replies loaded",
+      "noEarlier": "No earlier replies",
+      "loadFailure": "Earlier replies could not be loaded. Try again.",
+      "deletedUser": "Deleted User",
+      "staffOnly": "Only staff can see this",
+      "staffOnlyShort": "Staff only"
+    },
+    "composer": {
+      "sectionLabel": "Reply",
+      "tablistLabel": "Reply",
+      "tabs": {
+        "public": "Reply",
+        "internal": "Internal note"
+      },
+      "messageLabel": "Message",
+      "placeholder": "Write your message",
+      "send": "Send reply",
+      "sending": "Sending reply",
+      "sent": "Reply sent",
+      "internalAdded": "Internal note added",
+      "reviewLatest": "Review the latest"
+    },
+    "saved": {
+      "sectionLabel": "Reply",
+      "title": "Your session ended",
+      "explanation": "Sign in to send your reply. You will come back to this ticket.",
+      "requestExplanation": "Sign in to send your reply. You will come back to this ticket.",
+      "signIn": "Sign in again",
+      "titleLabel": "Saved reply",
+      "notSentLabel": "Not sent",
+      "notSentBody": "This reply was saved when your session ended.",
+      "savedAt": "Saved {day} at {time}",
+      "goToQueue": "Go to the queue"
     }
   },
   "Tickets": {
@@ -307,6 +363,95 @@
       "descriptionRequired": "Enter a description.",
       "descriptionTooLong": "Keep the description to 10,000 characters or fewer.",
       "invalidTicketId": "Invalid ticket id"
+    },
+    "list": {
+      "title": "Your requests",
+      "sectionLabel": "Your requests",
+      "resultsHeading": "Requests",
+      "newRequest": "New request",
+      "count": "{count, plural, one {1 request} other {# requests}}",
+      "noun": "requests",
+      "toolbar": {
+        "searchLabel": "Search requests",
+        "statusLabel": "Filter by status",
+        "allStatuses": "All statuses"
+      },
+      "empty": {
+        "noneTitle": "No requests yet",
+        "noneDescription": "When you write in, your request appears here.",
+        "start": "Start a request",
+        "noMatchesTitle": "No requests match these filters",
+        "noMatchesDescription": "Try fewer filters, or clear them to see every request.",
+        "clearFilters": "Clear filters"
+      },
+      "failure": {
+        "title": "Your requests could not be loaded",
+        "explanation": "Your requests are unchanged. Nothing was lost.",
+        "retry": "Try again"
+      },
+      "loading": {
+        "label": "Request list",
+        "announcement": "Loading your requests"
+      }
+    },
+    "requestStatus": {
+      "open": "Open",
+      "in_progress": "In progress",
+      "waiting_for_customer": "Waiting for you",
+      "resolved": "Resolved",
+      "closed": "Closed"
+    },
+    "detail": {
+      "conversation": "Conversation",
+      "requested": "Requested",
+      "failure": {
+        "title": "Your request could not be loaded",
+        "explanation": "Nothing has changed. Try again.",
+        "retry": "Try again"
+      },
+      "loading": {
+        "label": "Request detail",
+        "announcement": "Loading the ticket"
+      },
+      "closed": {
+        "notice": "This request is closed. A member of the {organizationName} team can reopen it for you if you need more help.",
+        "newRequest": "Start a new request"
+      },
+      "resolved": "Sending a reply reopens this request. {organizationName} will see it as open again."
+    },
+    "composer": {
+      "sectionLabel": "Reply",
+      "replyLabel": "Reply",
+      "placeholder": "Write your message",
+      "send": "Send reply",
+      "sending": "Sending reply",
+      "sent": "Reply sent",
+      "sentReopened": "Reply sent. Your request is open again.",
+      "reviewLatest": "Review the latest",
+      "goToRequests": "Go to your requests"
+    },
+    "create": {
+      "title": "New request",
+      "lead": "Tell us what is happening and we will reply here.",
+      "subjectLabel": "Subject (required)",
+      "subjectPlaceholder": "A short summary of the problem",
+      "descriptionLabel": "Description (required)",
+      "descriptionPlaceholder": "What happened, and what you have already tried",
+      "cancel": "Cancel",
+      "submit": "Submit request",
+      "submitting": "Submitting request",
+      "pendingNote": "This takes a moment. Keep this page open.",
+      "summary": "{count, plural, one {Check 1 field before you submit.} other {Check # fields before you submit.}}",
+      "fields": {
+        "subject": "Subject",
+        "description": "Description",
+        "attachments": "Attachments"
+      }
+    },
+    "joined": {
+      "title": "You''ve joined {organizationName}",
+      "customerBody": "Your requests are now available.",
+      "staffBody": "You can start working the queue."
     }
   },
   "Invitations": {

@@ -1,4 +1,7 @@
 import { TriangleAlert } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { isolateAuto } from "@/lib/i18n/bidi";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
 
 // The resolved-state warning pinned directly above the composer: a
 // surface-container band with the warning glyph carrying the single sentence
@@ -6,10 +9,16 @@ import { TriangleAlert } from "lucide-react";
 // framed "Northwind" so existing callers keep compiling; the page passes the
 // organisation's real name when it wires this wave.
 export function ResolvedWarning({
-  organizationName = "Northwind",
+  organizationName: rawOrganizationName = "Northwind",
 }: {
   organizationName?: string;
 }) {
+  const t = useTranslations("Tickets.detail");
+  const rtl = directionForIntlLocale(useLocale()) === "rtl";
+  const organizationName = rtl
+    ? isolateAuto(rawOrganizationName)
+    : rawOrganizationName;
+
   return (
     <div
       data-resolved-warning
@@ -21,7 +30,7 @@ export function ResolvedWarning({
         className="mt-0.5 size-4 shrink-0 text-muted-foreground"
       />
       <p className="min-w-0 text-[13px] leading-5 font-medium text-foreground">
-        {`Sending a reply reopens this request. ${organizationName} will see it as open again.`}
+        {t("resolved", { organizationName })}
       </p>
     </div>
   );

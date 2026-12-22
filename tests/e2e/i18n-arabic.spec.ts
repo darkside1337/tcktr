@@ -571,11 +571,15 @@ test.describe("Phase 3 slice 3 Arabic attachments", () => {
         t("Attachments.field.uploadedStatus"),
       );
 
-      await page.getByLabel("Subject (required)").fill("Arabic attachment");
       await page
-        .getByLabel("Description (required)")
+        .getByLabel(t("Tickets.create.subjectLabel"))
+        .fill("Arabic attachment");
+      await page
+        .getByLabel(t("Tickets.create.descriptionLabel"))
         .fill("Uploaded from the Arabic field.");
-      await page.getByRole("button", { name: "Submit request" }).click();
+      await page
+        .getByRole("button", { name: t("Tickets.create.submit") })
+        .click();
       await page.waitForURL(`**/o/${orgSlug}/tickets/${ticketNumber}`);
 
       const row = page.locator("[data-attachment-row]").first();
@@ -598,6 +602,393 @@ test.describe("Phase 3 slice 3 Arabic attachments", () => {
       await expectNoHorizontalOverflow(page, width);
       await expectNoBlockingAxe(page);
     }
+  });
+});
+
+test.describe("Phase 3 slice 4 Arabic customer requests", () => {
+  let run: Run;
+  let customer: E2eUser;
+  let orgSlug: string;
+  let orgName: string;
+  let organizationId: string;
+
+  const CUSTOMER_NAME = "Cara Customer";
+  // Latin tokens that are not English copy: byte units and MIME type names.
+  const ATTACHMENT_ALLOW = [
+    /[\d.]+\s?(B|KB|MB)/g,
+    /\b(PNG|JPEG|WebP|GIF|PDF|TXT|CSV|MD)\b/g,
+  ];
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    customer = await run.createUser("ar-request-customer", CUSTOMER_NAME);
+    orgSlug = `e2e-${run.id}-ar-requests`;
+    orgName = `E2E ${run.id} Arabic Requests`;
+    organizationId = await run.seedOrganization({
+      name: orgName,
+      slug: orgSlug,
+      members: [{ userId: customer.id, role: "customer" }],
+    });
+  });
+
+  test("the request list is Arabic with rows and an empty state at 390 and 1440", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/tickets`);
+
+      await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: t("Tickets.list.title"),
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: t("Tickets.list.newRequest") }),
+      ).toHaveAttribute("href", `/o/${orgSlug}/tickets/new`);
+      await expect(
+        page.getByRole("searchbox", {
+          name: t("Tickets.list.toolbar.searchLabel"),
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("combobox", {
+          name: t("Tickets.list.toolbar.statusLabel"),
+        }),
+      ).toBeVisible();
+
+      const pager = page.getByRole("navigation", {
+        name: t("Common.pagination.label"),
+      });
+      await expect(pager).toBeVisible();
+      await expect(
+        page.getByText(
+          t("Common.pagination.noItems", { noun: t("Tickets.list.noun") }),
+        ),
+      ).toBeVisible();
+
+      await expect(
+        page.getByText(t("Tickets.list.empty.noneTitle")),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Tickets.list.empty.noneDescription")),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: t("Tickets.list.empty.start") }),
+      ).toBeVisible();
+
+      await expectNoEnglishLeak(page, {
+        allow: [orgName, CUSTOMER_NAME, "CC", ...ATTACHMENT_ALLOW],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+
+    // One seeded request renders the Arabic count, key, status and subject.
+    const subject = "Invoice question";
+    await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject,
+      status: "waiting_for_customer",
+    });
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets`);
+
+    await expect(
+      page.getByText(t("Tickets.list.count", { count: 1 }), { exact: true }),
+    ).toBeVisible();
+    const row = page.locator("[data-request-row]").first();
+    await expect(row).toBeVisible();
+    await expect(row.getByText(subject)).toBeVisible();
+    await expect(
+      row.getByText(t("Tickets.requestStatus.waiting_for_customer")),
+    ).toBeVisible();
+    // The request key is a Latin token inside Arabic: an explicit LTR isolate.
+    await expect(
+      row.locator("bdi[dir='ltr']", { hasText: "TCK-1" }),
+    ).toBeVisible();
+    await expectNoEnglishLeak(page, {
+      allow: [orgName, CUSTOMER_NAME, "CC", subject, ...ATTACHMENT_ALLOW],
+    });
+    await expectNoHorizontalOverflow(page, 390);
+    await expectNoBlockingAxe(page);
+  });
+
+  test("the request detail, thread and composer are Arabic and keep bidi tokens isolated", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const subject = "English subject with a printer problem";
+    const body = "راسلنا على support@example.test أو https://example.test/help";
+    const ticketId = await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject,
+      status: "open",
+    });
+    await run.seedMessage({
+      ticketId,
+      authorUserId: customer.id,
+      visibility: "public",
+      body,
+    });
+
+    await run.signIn(request, page.context(), customer);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/tickets/1`);
+
+      await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+      const heading = page.getByRole("heading", { level: 1, name: subject });
+      await expect(heading).toBeVisible();
+      // User-generated subject: it picks its own direction and isolates.
+      await expect(heading).toHaveAttribute("dir", "auto");
+
+      await expect(
+        page.locator("header bdi[dir='ltr']", { hasText: "TCK-1" }),
+      ).toBeVisible();
+      await expect(page.locator("[data-request-status-badge]")).toContainText(
+        t("Tickets.requestStatus.open"),
+      );
+      await expect(
+        page.getByText(t("Tickets.detail.requested"), { exact: false }),
+      ).toBeVisible();
+
+      await expect(
+        page
+          .locator("main")
+          .getByRole("link", { name: t("Common.nav.myRequests") }),
+      ).toBeVisible();
+
+      const messageBody = page.locator("[data-message-entry] p[dir='auto']", {
+        hasText: "support@example.test",
+      });
+      await expect(messageBody).toBeVisible();
+      await expect(messageBody).toContainText("https://example.test/help");
+
+      const composer = page.getByRole("textbox", {
+        name: t("Tickets.composer.replyLabel"),
+      });
+      await expect(composer).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: t("Tickets.composer.send") }),
+      ).toBeVisible();
+
+      await expectNoEnglishLeak(page, {
+        allow: [
+          orgName,
+          CUSTOMER_NAME,
+          "CC",
+          subject,
+          body,
+          ...ATTACHMENT_ALLOW,
+        ],
+        exclude: ["[data-history-event]"],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+
+  test("sending a reply announces and renders in Arabic", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const ticketId = await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject: "Resolved question",
+      status: "resolved",
+    });
+    await run.seedMessage({
+      ticketId,
+      authorUserId: customer.id,
+      visibility: "public",
+      body: "An earlier message.",
+    });
+
+    await run.signIn(request, page.context(), customer);
+    await setLocale(page.context(), baseURL, "ar");
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+
+    await expect(
+      page.getByText(
+        t("Tickets.detail.resolved", {
+          organizationName: isolateAuto(orgName),
+        }),
+      ),
+    ).toBeVisible();
+
+    const reply = "هذا رد من العميل.";
+    await page
+      .getByRole("textbox", { name: t("Tickets.composer.replyLabel") })
+      .fill(reply);
+    await page
+      .getByRole("button", { name: t("Tickets.composer.send") })
+      .click();
+
+    await expect(
+      page
+        .locator('[role="status"][aria-live="polite"]')
+        .filter({ hasText: t("Tickets.composer.sentReopened") }),
+    ).toHaveText(t("Tickets.composer.sentReopened"));
+    await expect(
+      page.locator("[data-message-entry]", { hasText: reply }),
+    ).toHaveCount(1);
+    await expectNoHorizontalOverflow(page, 390);
+    await expectNoBlockingAxe(page);
+  });
+
+  test("the saved reply after session expiry explains the request in Arabic", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject: "Expired reply",
+      status: "open",
+    });
+
+    await run.signIn(request, page.context(), customer);
+    await setLocale(page.context(), baseURL, "ar");
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+
+    await page
+      .getByRole("textbox", { name: t("Tickets.composer.replyLabel") })
+      .fill("123");
+    await page.context().clearCookies();
+    await page
+      .getByRole("button", { name: t("Tickets.composer.send") })
+      .click();
+
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: t("Conversations.saved.title"),
+      }),
+    ).toBeVisible();
+    // The customer surface speaks about a request (masculine), not a ticket.
+    await expect(
+      page.getByText(t("Conversations.saved.requestExplanation")),
+    ).toBeVisible();
+    await expect(
+      page.getByText(t("Conversations.saved.explanation")),
+    ).toHaveCount(0);
+    await expectNoHorizontalOverflow(page, 390);
+    await expectNoBlockingAxe(page);
+  });
+
+  test("the create form validates and submits in Arabic at 390 and 1440", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/tickets/new`);
+
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: t("Tickets.create.title"),
+        }),
+      ).toBeVisible();
+      await expect(page.getByText(t("Tickets.create.lead"))).toBeVisible();
+      await expect(
+        page.getByLabel(t("Tickets.create.subjectLabel")),
+      ).toBeVisible();
+      await expect(
+        page.getByLabel(t("Tickets.create.descriptionLabel")),
+      ).toBeVisible();
+
+      // An empty submit round-trips through the action and returns the
+      // catalog's validation copy, not an English sentence.
+      await page
+        .getByRole("button", { name: t("Tickets.create.submit") })
+        .click();
+      await expect(
+        page.getByText(t("Tickets.create.summary", { count: 2 })),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Tickets.Validation.subjectRequired")),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Tickets.Validation.descriptionRequired")),
+      ).toBeVisible();
+
+      await expectNoEnglishLeak(page, {
+        allow: [orgName, CUSTOMER_NAME, "CC", ...ATTACHMENT_ALLOW],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+
+    const subject = "طلب من الاختبار";
+    await page.getByLabel(t("Tickets.create.subjectLabel")).fill(subject);
+    await page
+      .getByLabel(t("Tickets.create.descriptionLabel"))
+      .fill("وصف الطلب من الاختبار.");
+    await page
+      .getByRole("button", { name: t("Tickets.create.submit") })
+      .click();
+    await page.waitForURL(`**/o/${orgSlug}/tickets/1`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: subject }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("textbox", { name: t("Tickets.composer.replyLabel") }),
+    ).toBeVisible();
+  });
+
+  test("the customer header is Arabic", async ({ page, request, baseURL }) => {
+    await run.signIn(request, page.context(), customer);
+    await setLocale(page.context(), baseURL, "ar");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets`);
+
+    const header = page.getByRole("banner");
+    await expect(
+      header.getByRole("link", { name: t("Common.header.home") }),
+    ).toBeVisible();
+    await expect(
+      header.getByRole("link", { name: t("Common.nav.myRequests") }),
+    ).toBeVisible();
+    await expect(
+      header.getByText(t("Common.roles.customer"), { exact: true }),
+    ).toBeVisible();
+    await expect(
+      header.getByRole("button", {
+        name: t("Notifications.bell.unread", { count: 0 }),
+      }),
+    ).toBeVisible();
+    await expectNoEnglishLeak(page, {
+      allow: [orgName, CUSTOMER_NAME, "CC", ...ATTACHMENT_ALLOW],
+    });
+    await expectNoHorizontalOverflow(page, 1440);
+    await expectNoBlockingAxe(page);
   });
 });
 
@@ -636,5 +1027,24 @@ test.describe("English-leak scan", () => {
     // The root still honors the exclusion rules: a bdi is user content.
     await page.setContent('<bdi aria-label="Rana Owner"></bdi>');
     await expectNoEnglishLeak(page, { root: page.locator("bdi") });
+  });
+
+  test("excludes only the explicitly scoped later-slice selectors", async ({
+    page,
+  }) => {
+    await page.setContent(
+      [
+        '<div data-history-event="ticket.created">Cara Customer created the request</div>',
+        "<p>Leaked English</p>",
+      ].join(""),
+    );
+    await expect(
+      expectNoEnglishLeak(page, { exclude: ["[data-history-event]"] }),
+    ).rejects.toThrow(/Leaked English/);
+
+    await page.setContent(
+      '<div data-history-event="ticket.created">Cara Customer created the request</div>',
+    );
+    await expectNoEnglishLeak(page, { exclude: ["[data-history-event]"] });
   });
 });

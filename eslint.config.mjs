@@ -44,6 +44,27 @@ const sliceTwoFiles = [
 // Slice 3: the attachment field, rows, notices and upload hook.
 const sliceThreeFiles = ["features/attachments/components/**/*.{ts,tsx}"];
 
+// Slice 4: customer request surfaces plus the shared list controls and reply
+// pieces they are the first to render. Staff queue/thread files are excluded;
+// slice 7 owns them.
+const sliceFourFiles = [
+  "features/tickets/components/request-*.{ts,tsx}",
+  "features/tickets/components/back-to-requests.tsx",
+  "features/tickets/components/create-ticket-form.tsx",
+  "features/tickets/components/customer-thread.tsx",
+  "features/tickets/components/joined-notice.tsx",
+  "features/tickets/components/resolved-warning.tsx",
+  "features/tickets/components/ticket-head.tsx",
+  "features/tickets/components/queue-pagination.tsx",
+  "features/tickets/components/search-field.tsx",
+  "features/tickets/components/filter-select.tsx",
+  "features/conversations/components/message-entry.tsx",
+  "features/conversations/components/reply-composer.tsx",
+  "features/conversations/components/reply-composer-live.tsx",
+  "features/conversations/components/reply-composer-saved.tsx",
+  "features/conversations/components/use-thread-pagination.ts",
+];
+
 const config = [
   {
     ignores: [
@@ -95,7 +116,12 @@ const config = [
   {
     // Evaluated in slice 1: eslint-plugin-i18next is flat-config compatible
     // and, in jsx-only mode, checks JSX text plus the attributes below.
-    files: [...sliceOneFiles, ...sliceTwoFiles, ...sliceThreeFiles],
+    files: [
+      ...sliceOneFiles,
+      ...sliceTwoFiles,
+      ...sliceThreeFiles,
+      ...sliceFourFiles,
+    ],
     plugins: { i18next },
     rules: {
       "i18next/no-literal-string": [

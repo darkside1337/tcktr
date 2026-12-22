@@ -31,6 +31,26 @@
     "accountLine": {
       "signedInAs": "مسجّل الدخول باسم"
     },
+    "relativeTime": {
+      "justNow": "الآن"
+    },
+    "search": {
+      "placeholder": "ابحث بالرقم أو الموضوع",
+      "ticketsLabel": "بحث في التذاكر"
+    },
+    "pagination": {
+      "label": "ترقيم الصفحات",
+      "previous": "الصفحة السابقة",
+      "next": "الصفحة التالية",
+      "page": "الصفحة {current} من {total}",
+      "noItems": "لا توجد {noun}",
+      "range": "عرض {start}–{end} من {total}",
+      "rangeWithNoun": "عرض {start}–{end} من {total} {noun}",
+      "tickets": "تذاكر"
+    },
+    "filters": {
+      "clear": "مسح عوامل التصفية"
+    },
     "header": {
       "home": "الصفحة الرئيسية لـ Tcktr",
       "openNavigation": "فتح التنقل",
@@ -342,6 +362,181 @@
     },
     "session": {
       "signIn": "تسجيل الدخول"
+    }
+  },
+  "Tickets": {
+    "Errors": {
+      "validationSummary": "تحقّق من طلبك وأعد المحاولة.",
+      "sessionExpired": "انتهت صلاحية جلستك. سجّل الدخول من جديد وأعد المحاولة.",
+      "createFailure": "تعذّر إنشاء طلبك. لم يُنشأ شيء. أعد المحاولة.",
+      "rateLimit": "بلغت حد الطلبات. أعد المحاولة خلال {minutes, plural, zero {# دقيقة} one {دقيقة واحدة} two {دقيقتان} few {# دقائق} many {# دقيقة} other {# دقيقة}}.",
+      "assigneeFailedTitle": "تعذّر تغيير المُسنَد إليه",
+      "nothingChangedBody": "لم يتغيّر شيء. أعد المحاولة.",
+      "ineligibleTitle": "لم يعد هذا العضو مؤهلًا",
+      "ineligibleBody": "لم يتغيّر شيء. اختر مُسنَدًا إليه آخر.",
+      "conflictTitle": "تغيّرت هذه التذكرة أثناء عملك",
+      "conflictAssigneeBody": "راجع الأحدث قبل تغيير المُسنَد إليه.",
+      "updateFailedTitle": "تعذّر تحديث التذكرة",
+      "statusFailedTitle": "تعذّر تغيير الحالة",
+      "priorityFailedTitle": "تعذّر تغيير الأولوية",
+      "conflictUpdateBody": "حدّث زميل التذكرة بعد فتحك لها. راجع الأحدث قبل إجراء التغييرات.",
+      "versionConflict": "تعارض في إصدار التذكرة"
+    },
+    "Validation": {
+      "subjectRequired": "أدخل موضوعًا.",
+      "subjectTooLong": "اجعل الموضوع 200 حرف أو أقل.",
+      "descriptionRequired": "أدخل وصفًا.",
+      "descriptionTooLong": "اجعل الوصف 10,000 حرف أو أقل.",
+      "invalidTicketId": "معرّف تذكرة غير صالح"
+    },
+    "list": {
+      "title": "طلباتك",
+      "sectionLabel": "طلباتك",
+      "resultsHeading": "الطلبات",
+      "newRequest": "طلب جديد",
+      "count": "{count, plural, zero {لا طلبات} one {طلب واحد} two {طلبان} few {# طلبات} many {# طلبًا} other {# طلب}}",
+      "noun": "طلبات",
+      "toolbar": {
+        "searchLabel": "بحث في الطلبات",
+        "statusLabel": "التصفية حسب الحالة",
+        "allStatuses": "كل الحالات"
+      },
+      "empty": {
+        "noneTitle": "لا طلبات بعد",
+        "noneDescription": "عندما تراسلنا، يظهر طلبك هنا.",
+        "start": "بدء طلب",
+        "noMatchesTitle": "لا توجد طلبات تطابق عوامل التصفية هذه",
+        "noMatchesDescription": "جرّب عوامل تصفية أقل، أو امسحها لرؤية كل الطلبات.",
+        "clearFilters": "مسح عوامل التصفية"
+      },
+      "failure": {
+        "title": "تعذّر تحميل طلباتك",
+        "explanation": "لم تتغيّر طلباتك. لم يُفقد شيء.",
+        "retry": "إعادة المحاولة"
+      },
+      "loading": {
+        "label": "قائمة الطلبات",
+        "announcement": "جارٍ تحميل طلباتك"
+      }
+    },
+    "requestStatus": {
+      "open": "مفتوح",
+      "in_progress": "قيد المعالجة",
+      "waiting_for_customer": "بانتظار ردك",
+      "resolved": "تم الحل",
+      "closed": "مغلق"
+    },
+    "detail": {
+      "conversation": "المحادثة",
+      "requested": "طُلب في",
+      "failure": {
+        "title": "تعذّر تحميل طلبك",
+        "explanation": "لم يتغيّر شيء. أعد المحاولة.",
+        "retry": "إعادة المحاولة"
+      },
+      "loading": {
+        "label": "تفاصيل الطلب",
+        "announcement": "جارٍ تحميل الطلب"
+      },
+      "closed": {
+        "notice": "هذا الطلب مغلق. يمكن لعضو من فريق {organizationName} إعادة فتحه لك إن احتجت مساعدة إضافية.",
+        "newRequest": "بدء طلب جديد"
+      },
+      "resolved": "إرسال رد يعيد فتح هذا الطلب. سيرى {organizationName} أنه مفتوح مرة أخرى."
+    },
+    "composer": {
+      "sectionLabel": "رد",
+      "replyLabel": "رد",
+      "placeholder": "اكتب رسالتك",
+      "send": "إرسال الرد",
+      "sending": "جارٍ إرسال الرد",
+      "sent": "أُرسل الرد",
+      "sentReopened": "أُرسل الرد. طلبك مفتوح مرة أخرى.",
+      "reviewLatest": "مراجعة الأحدث",
+      "goToRequests": "الانتقال إلى طلباتك"
+    },
+    "create": {
+      "title": "طلب جديد",
+      "lead": "أخبرنا بما يحدث وسنرد هنا.",
+      "subjectLabel": "الموضوع (مطلوب)",
+      "subjectPlaceholder": "ملخص قصير للمشكلة",
+      "descriptionLabel": "الوصف (مطلوب)",
+      "descriptionPlaceholder": "ما حدث، وما جرّبته بالفعل",
+      "cancel": "إلغاء",
+      "submit": "إرسال الطلب",
+      "submitting": "جارٍ إرسال الطلب",
+      "pendingNote": "يستغرق هذا لحظة. أبقِ هذه الصفحة مفتوحة.",
+      "summary": "{count, plural, zero {تحقّق من الحقول قبل الإرسال.} one {تحقّق من حقل واحد قبل الإرسال.} two {تحقّق من حقلين قبل الإرسال.} few {تحقّق من # حقول قبل الإرسال.} many {تحقّق من # حقلًا قبل الإرسال.} other {تحقّق من # حقل قبل الإرسال.}}",
+      "fields": {
+        "subject": "الموضوع",
+        "description": "الوصف",
+        "attachments": "المرفقات"
+      }
+    },
+    "joined": {
+      "title": "انضممت إلى {organizationName}",
+      "customerBody": "طلباتك متاحة الآن.",
+      "staffBody": "يمكنك بدء العمل على قائمة الانتظار."
+    }
+  },
+  "Conversations": {
+    "Errors": {
+      "validationSummary": "تحقّق من ردك وأعد المحاولة.",
+      "sessionExpired": "انتهت صلاحية جلستك. سجّل الدخول من جديد وأعد المحاولة.",
+      "publicSendFailure": "تعذّر إرسال ردك. لم يُرسل شيء. أعد المحاولة.",
+      "internalSendFailure": "تعذّر حفظ ملاحظتك. لم يُحفظ شيء. أعد المحاولة.",
+      "customerClosed": "هذا الطلب مغلق. يمكن للموظفين إعادة فتحه.",
+      "staffClosed": "هذه التذكرة مغلقة. أعد فتحها للرد.",
+      "staffConflictBody": "حدّث زميل التذكرة بعد فتحك لها. راجع الأحدث قبل إرسال ردك.",
+      "customerConflictBody": "حدّث الموظفون طلبك بعد فتحك له. راجع الأحدث قبل إرسال ردك.",
+      "customerConflictTitle": "تغيّر هذا الطلب أثناء عملك",
+      "staffConflictTitle": "تغيّرت هذه التذكرة أثناء عملك",
+      "rateLimit": "بلغت حد الردود. أعد المحاولة خلال {minutes, plural, zero {# دقيقة} one {دقيقة واحدة} two {دقيقتان} few {# دقائق} many {# دقيقة} other {# دقيقة}}.",
+      "ticketClosed": "التذكرة مغلقة",
+      "threadValidation": "تعذّر تحميل الردود السابقة. أعد تحميل المحادثة وأعد المحاولة.",
+      "threadForbidden": "ليس لديك وصول إلى هذه المحادثة.",
+      "threadFailure": "تعذّر تحميل الردود السابقة. أعد المحاولة."
+    },
+    "Validation": {
+      "bodyRequired": "أدخل ردًا.",
+      "bodyTooLong": "اجعل الرد 10,000 حرف أو أقل.",
+      "invalidReply": "رد غير صالح"
+    },
+    "thread": {
+      "loadEarlier": "تحميل الردود السابقة",
+      "loadedEarlier": "تم تحميل الردود السابقة",
+      "noEarlier": "لا توجد ردود سابقة",
+      "loadFailure": "تعذّر تحميل الردود السابقة. أعد المحاولة.",
+      "deletedUser": "مستخدم محذوف",
+      "staffOnly": "لا يراها إلا الموظفون",
+      "staffOnlyShort": "للموظفين فقط"
+    },
+    "composer": {
+      "sectionLabel": "رد",
+      "tablistLabel": "رد",
+      "tabs": {
+        "public": "رد",
+        "internal": "ملاحظة داخلية"
+      },
+      "messageLabel": "الرسالة",
+      "placeholder": "اكتب رسالتك",
+      "send": "إرسال الرد",
+      "sending": "جارٍ إرسال الرد",
+      "sent": "أُرسل الرد",
+      "internalAdded": "أُضيفت الملاحظة الداخلية",
+      "reviewLatest": "مراجعة الأحدث"
+    },
+    "saved": {
+      "sectionLabel": "رد",
+      "title": "انتهت جلستك",
+      "explanation": "سجّل الدخول لإرسال ردك. ستعود إلى هذه التذكرة.",
+      "requestExplanation": "سجّل الدخول لإرسال ردك. ستعود إلى هذا الطلب.",
+      "signIn": "تسجيل الدخول من جديد",
+      "titleLabel": "رد محفوظ",
+      "notSentLabel": "لم يُرسل",
+      "notSentBody": "حُفظ هذا الرد عند انتهاء جلستك.",
+      "savedAt": "حُفظ في {day} الساعة {time}",
+      "goToQueue": "الانتقال إلى قائمة الانتظار"
     }
   },
   "Notifications": {

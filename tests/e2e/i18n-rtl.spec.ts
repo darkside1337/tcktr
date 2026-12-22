@@ -208,7 +208,9 @@ test.describe("Phase 1 forced RTL", () => {
     ).toBeVisible();
     await expectNoHorizontalOverflow(page, 1440);
 
-    const pager = page.getByRole("navigation", { name: "Pagination" });
+    const pager = page.getByRole("navigation", {
+      name: pseudo("Common.pagination.label"),
+    });
     await expect(pager).toBeVisible();
     // Mirror list (Findings §4): pager chevrons flip with direction. The
     // implementation may use Tailwind v4's individual `rotate` property, so
@@ -304,9 +306,16 @@ test.describe("Phase 1 forced RTL", () => {
 
     // In RTL the visual left arrow is "next": ArrowLeft moves Reply ->
     // Internal note, ArrowRight moves back.
-    const tabs = page.getByRole("tablist", { name: "Reply" });
-    const reply = tabs.getByRole("tab", { name: "Reply", exact: true });
-    const internal = tabs.getByRole("tab", { name: "Internal note" });
+    const tabs = page.getByRole("tablist", {
+      name: pseudo("Conversations.composer.tablistLabel"),
+    });
+    const reply = tabs.getByRole("tab", {
+      name: pseudo("Conversations.composer.tabs.public"),
+      exact: true,
+    });
+    const internal = tabs.getByRole("tab", {
+      name: pseudo("Conversations.composer.tabs.internal"),
+    });
     await reply.focus();
     await page.keyboard.press("ArrowLeft");
     await expect(internal).toHaveAttribute("aria-selected", "true");

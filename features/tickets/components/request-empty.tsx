@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Inbox, Search } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { ListEmpty } from "./list-empty";
 
 type RequestEmptyProps = {
@@ -15,6 +16,7 @@ export function RequestEmpty({
   startHref,
   clearFiltersHref,
 }: RequestEmptyProps) {
+  const t = useTranslations("Tickets.list.empty");
   const noMatches = variant === "no-matches";
 
   let action = null;
@@ -25,7 +27,7 @@ export function RequestEmpty({
           href={clearFiltersHref}
           className="inline-flex h-9 items-center justify-center rounded-full border border-transparent bg-secondary px-4 text-[13px] leading-5 font-medium text-secondary-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
         >
-          Clear filters
+          {t("clearFilters")}
         </a>
       );
     }
@@ -35,7 +37,7 @@ export function RequestEmpty({
         href={startHref}
         className="inline-flex h-9 w-full items-center justify-center rounded-full border border-primary bg-primary px-4 text-[13px] leading-5 font-medium text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11 md:w-auto"
       >
-        Start a request
+        {t("start")}
       </Link>
     );
   }
@@ -49,12 +51,8 @@ export function RequestEmpty({
           <Inbox aria-hidden="true" className="size-5" />
         )
       }
-      title={noMatches ? "No requests match these filters" : "No requests yet"}
-      description={
-        noMatches
-          ? "Try fewer filters, or clear them to see every request."
-          : "When you write in, your request appears here."
-      }
+      title={noMatches ? t("noMatchesTitle") : t("noneTitle")}
+      description={noMatches ? t("noMatchesDescription") : t("noneDescription")}
     >
       {action}
     </ListEmpty>

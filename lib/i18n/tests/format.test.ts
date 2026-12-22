@@ -8,7 +8,9 @@ import {
   formatList,
   formatNumber,
   formatRelativeTime,
+  formatRelativeTimeLabel,
   formatSavedAtLocalParts,
+  formatUtcDayMonth,
   formatUtcLongDate,
   formatUtcShortDate,
 } from "@/lib/i18n/format";
@@ -111,6 +113,22 @@ describe("formatting English parity", () => {
       "1,234.5",
     );
   });
+
+  it("formats the request-head day and month in UTC", () => {
+    expect(formatUtcDayMonth("2026-12-01T09:05:00Z", "en-GB")).toBe(
+      "1 December",
+    );
+  });
+
+  it("resolves the just-now label and reuses Intl for the rest", () => {
+    const now = new Date("2026-12-19T12:00:00Z");
+    expect(
+      formatRelativeTimeLabel("2026-12-19T11:59:30Z", "just now", "en-GB", now),
+    ).toBe("just now");
+    expect(
+      formatRelativeTimeLabel("2026-12-19T11:00:00Z", "just now", "en-GB", now),
+    ).toBe(existingRelativeTime("2026-12-19T11:00:00Z", now));
+  });
 });
 
 describe("formatting locale safety (ar-u-ca-gregory-nu-latn)", () => {
@@ -150,5 +168,14 @@ describe("formatting locale safety (ar-u-ca-gregory-nu-latn)", () => {
     expect(formatUtcShortDate("2026-12-05T15:04:05Z", ar)).toContain("2026");
     expect(formatUtcShortDate("2026-12-05T15:04:05Z", ar)).not.toMatch(/[٠-٩]/);
     expect(formatCount(1234, ar)).not.toMatch(/[٠-٩]/);
+  });
+
+  it("formats the request-head day and month and the just-now label", () => {
+    const now = new Date("2026-12-19T12:00:00Z");
+    expect(formatUtcDayMonth("2026-12-01T09:05:00Z", ar)).toContain("ديسمبر");
+    expect(formatUtcDayMonth("2026-12-01T09:05:00Z", ar)).not.toMatch(/[٠-٩]/);
+    expect(
+      formatRelativeTimeLabel("2026-12-19T11:59:30Z", "الآن", ar, now),
+    ).toBe("الآن");
   });
 });

@@ -16,6 +16,62 @@ import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 const ARABIC = "ar-u-ca-gregory-nu-latn";
 const t = createTestTranslator(ARABIC);
 
+test.describe("Phase 3 slice 4 Arabic customer requests on mobile", () => {
+  let run: Run;
+  let customer: E2eUser;
+  let orgSlug: string;
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    customer = await run.createUser("ar-mobile-request", "Cara Customer");
+    orgSlug = `e2e-${run.id}-ar-mobile-requests`;
+    await run.seedOrganization({
+      name: `E2E ${run.id} Arabic Mobile Requests`,
+      slug: orgSlug,
+      members: [{ userId: customer.id, role: "customer" }],
+    });
+  });
+
+  test("the create form is Arabic with 44px targets", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await setLocale(page.context(), baseURL, "ar");
+    const width = page.viewportSize()?.width ?? 390;
+    await page.goto(`/o/${orgSlug}/tickets/new`);
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: t("Tickets.create.title") }),
+    ).toBeVisible();
+
+    const targets = [
+      page.getByLabel(t("Tickets.create.subjectLabel")),
+      page.getByLabel(t("Tickets.create.descriptionLabel")),
+      page.locator("[data-attachment-dropzone]"),
+      page.getByRole("link", { name: t("Tickets.create.cancel") }),
+      page.getByRole("button", { name: t("Tickets.create.submit") }),
+    ];
+    for (const target of targets) {
+      await expect(target).toBeVisible();
+      const measured = await target.boundingBox();
+      expect(measured?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+
+    await expectNoEnglishLeak(page, {
+      root: page.locator("main"),
+      allow: [
+        "CC",
+        /[\d.]+\s?(B|KB|MB)/g,
+        /\b(PNG|JPEG|WebP|GIF|PDF|TXT|CSV|MD)\b/g,
+      ],
+    });
+    await expectNoHorizontalOverflow(page, width);
+    await expectNoBlockingAxe(page);
+  });
+});
+
 test.describe("Phase 3 slice 3 Arabic attachments on mobile", () => {
   let run: Run;
   let customer: E2eUser;

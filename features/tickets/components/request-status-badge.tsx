@@ -1,10 +1,8 @@
+import { useTranslations } from "next-intl";
 import { cn } from "cn";
 import { badgeVariants } from "@/components/ui/badge";
 import type { TicketStatus } from "@/features/tickets/schemas";
-import {
-  REQUEST_STATUS_CLASSES,
-  REQUEST_STATUS_LABELS,
-} from "./request-status";
+import { REQUEST_STATUS_CLASSES, REQUEST_STATUS_KEYS } from "./request-status";
 
 // The customer-facing status dot+word pill. One owner for the vocabulary,
 // colour and shape so the request row and the request head cannot drift
@@ -17,6 +15,8 @@ export function RequestStatusBadge({
   status: TicketStatus;
   className?: string;
 }) {
+  const t = useTranslations();
+
   return (
     <span
       data-request-status-badge
@@ -30,7 +30,7 @@ export function RequestStatusBadge({
         aria-hidden="true"
         className="size-1.5 shrink-0 rounded-full bg-current"
       />
-      {REQUEST_STATUS_LABELS[status]}
+      {t(REQUEST_STATUS_KEYS[status])}
     </span>
   );
 }

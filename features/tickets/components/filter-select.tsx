@@ -3,6 +3,7 @@
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { cn } from "cn";
 import {
   buildQueueHref,
@@ -146,13 +147,14 @@ export function FilterOption({
 // The sheet's escape hatch: one link back to the unfiltered list, shared by
 // every toolbar that has a filter sheet.
 export function ClearFiltersLink({ href }: { href: string }) {
+  const t = useTranslations("Common.filters");
   return (
     <Link
       href={href}
       prefetch={false}
       className="inline-flex h-11 items-center justify-center rounded-md border border-control px-2 text-[13px] leading-5 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
-      Clear filters
+      {t("clear")}
     </Link>
   );
 }

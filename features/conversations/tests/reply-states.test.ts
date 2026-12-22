@@ -791,6 +791,21 @@ describe("P-22 session expiry", () => {
     expect(bare).toContain("Your session ended");
     expect(bare).toContain("Go to your requests");
     expect(bare).not.toContain(expectedSavedLine);
+
+    // The customer request surface keeps the same English sentence as the
+    // staff ticket surface; only the Arabic noun (request vs ticket) differs.
+    const requestSurface = renderToStaticMarkup(
+      createElement(ReplyComposerExpired, {
+        surface: "request",
+        draft: "Draft",
+        signInHref: "/login",
+        destinationHref: "/o/acme/tickets",
+        destinationLabel: "Go to your requests",
+      }),
+    );
+    expect(requestSurface).toContain(
+      "Sign in to send your reply. You will come back to this ticket.",
+    );
   });
 });
 

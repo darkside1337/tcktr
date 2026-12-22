@@ -1,6 +1,8 @@
 import { Lock } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { cn } from "cn";
-import { formatRelativeTime } from "@/lib/time/relative-time";
+import { formatRelativeTimeLabel } from "@/lib/i18n/format";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
 import { AttachmentRow } from "@/features/attachments/components/attachment-row";
 import type {
   PublicMessage,
@@ -33,10 +35,18 @@ function initials(name: string): string {
 // long on wider viewports and short on phone. The stream container owns the
 // gap between entries.
 export function MessageEntry({ message }: MessageEntryProps) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const rtl = directionForIntlLocale(locale) === "rtl";
   const internal = isInternal(message);
   const author = message.author.isDeleted
-    ? "Deleted User"
+    ? t("Conversations.thread.deletedUser")
     : message.author.displayName;
+  const createdAt = formatRelativeTimeLabel(
+    message.createdAt,
+    t("Common.relativeTime.justNow"),
+    locale,
+  );
 
   return (
     <li
@@ -66,22 +76,28 @@ export function MessageEntry({ message }: MessageEntryProps) {
                   strokeWidth={1.5}
                   className="size-3.5 shrink-0 text-muted-foreground"
                 />
-                <span className="text-[13px] leading-5 font-medium text-foreground">
+                <span
+                  dir={rtl ? "auto" : undefined}
+                  className="text-[13px] leading-5 font-medium text-foreground [unicode-bidi:isolate]"
+                >
                   {author}
                 </span>
               </span>
             ) : (
-              <span className="text-[13px] leading-5 font-medium text-foreground">
+              <span
+                dir={rtl ? "auto" : undefined}
+                className="text-[13px] leading-5 font-medium text-foreground [unicode-bidi:isolate]"
+              >
                 {author}
               </span>
             )}
             {internal ? (
               <>
                 <span className="text-[13px] leading-5 text-muted-foreground max-md:hidden">
-                  Only staff can see this
+                  {t("Conversations.thread.staffOnly")}
                 </span>
                 <span className="text-[13px] leading-5 text-muted-foreground md:hidden">
-                  Staff only
+                  {t("Conversations.thread.staffOnlyShort")}
                 </span>
               </>
             ) : null}
@@ -89,10 +105,13 @@ export function MessageEntry({ message }: MessageEntryProps) {
               dateTime={message.createdAt}
               className="ms-auto text-[13px] leading-5 tabular-nums text-muted-foreground"
             >
-              {formatRelativeTime(message.createdAt)}
+              {createdAt}
             </time>
           </div>
-          <p className="mt-2 max-w-[660px] text-base leading-[1.65] whitespace-pre-wrap text-foreground">
+          <p
+            dir={rtl ? "auto" : undefined}
+            className="mt-2 max-w-[660px] text-base leading-[1.65] whitespace-pre-wrap text-foreground [unicode-bidi:isolate]"
+          >
             {message.body}
           </p>
           {message.attachments.length > 0 ? (
