@@ -651,7 +651,33 @@
       "footer": "Alerts disappear when you leave an organisation."
     },
     "item": {
-      "unread": "Unread"
+      "unread": "Unread",
+      "title": {
+        "assigned": {
+          "ticket": "You were assigned {ticket}",
+          "noTicket": "You were assigned a ticket"
+        },
+        "reply": {
+          "ticket": "New reply on {ticket}",
+          "noTicket": "New reply"
+        },
+        "statusChanged": {
+          "ticket": "Status changed on {ticket}",
+          "noTicket": "Ticket status changed"
+        },
+        "generic": {
+          "ticket": "Update on {ticket}",
+          "noTicket": "You have a new alert"
+        }
+      }
+    },
+    "live": {
+      "newAlert": "New alert: {title}",
+      "newAlertWithStop": "New alert: {title}.",
+      "markAllFailed": "Could not mark alerts as read."
+    },
+    "Errors": {
+      "sessionExpired": "Your session has expired. Sign in again and try again."
     }
   }
 }

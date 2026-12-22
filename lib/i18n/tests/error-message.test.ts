@@ -104,6 +104,8 @@ describe("message helper", () => {
       noun: "tickets",
       day: "5 Dec",
       time: "15:04",
+      ticket: "TCK-7",
+      title: "New reply on TCK-7",
     };
     for (const { key, value } of collectStrings(enMessages as JsonValue)) {
       // Rich tags are context variables to `t`; render them through `t.rich`

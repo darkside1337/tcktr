@@ -5,7 +5,8 @@
 
 export type AnnounceableNotification = {
   id: string;
-  title: string;
+  type: string;
+  ticketNumber: number | null;
   readAt: string | null;
 };
 
@@ -16,17 +17,30 @@ export type NotificationRefreshState = {
   previousUnread: number;
 };
 
+// The live region's sentence as data: the bell resolves the key through the
+// Notifications catalog. Two keys keep the terminal stop in the catalog
+// instead of appending English punctuation in code.
+export type AnnouncementKey = "live.newAlert" | "live.newAlertWithStop";
+
+export type Announcement = {
+  key: AnnouncementKey;
+  title: string;
+};
+
 export type NotificationRefreshDecision = {
   // null means say nothing.
-  announcement: string | null;
+  announcement: Announcement | null;
   knownIds: Set<string>;
   previousUnread: number;
 };
 
 // A one-line sentence for the live region. The scheduler clears the region
 // before writing, so an identical repeat is still a new insertion.
-export function announcementFor(title: string): string {
-  return `New alert: ${/[.!?]$/.test(title) ? title : `${title}.`}`;
+export function announcementFor(title: string): Announcement {
+  return {
+    key: /[.!?؟]$/.test(title) ? "live.newAlert" : "live.newAlertWithStop",
+    title,
+  };
 }
 
 // Decides what a completed refresh announces and what it remembers. With no
@@ -34,25 +48,27 @@ export function announcementFor(title: string): string {
 // seen before is fresh, whether or not the total grew (a capped page can swap
 // rows one for one). Ids are accumulated, never replaced: a row that drops out
 // of the capped page must not be announced again when it scrolls back in.
+// `titleOf` resolves the localized title; the decision never holds English.
 export function decideNotificationRefresh(
   state: NotificationRefreshState,
   rows: readonly AnnounceableNotification[],
   unreadTotal: number,
+  titleOf: (notification: AnnounceableNotification) => string,
   announce = true,
 ): NotificationRefreshDecision {
-  let announcement: string | null = null;
+  let announcement: Announcement | null = null;
 
   if (announce) {
     if (state.knownIds === null) {
       const grew = unreadTotal > state.previousUnread;
       const newestUnread = rows.find((row) => row.readAt === null);
       if (grew && newestUnread) {
-        announcement = announcementFor(newestUnread.title);
+        announcement = announcementFor(titleOf(newestUnread));
       }
     } else {
       const fresh = rows.filter((row) => !state.knownIds?.has(row.id));
       if (fresh.length > 0) {
-        announcement = announcementFor(fresh[0].title);
+        announcement = announcementFor(titleOf(fresh[0]));
       }
     }
   }

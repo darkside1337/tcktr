@@ -6,18 +6,24 @@ import {
   isCurrentNotificationRequest,
   organizationCountAfterMarkOne,
   unreadCountsFromPage,
+  type AnnounceableNotification,
   type NotificationRefreshState,
 } from "@/features/notifications/components/notification-refresh-state";
 
 const row = (
   id: string,
-  title = `Alert ${id}`,
   readAt: string | null = null,
-) => ({
+): AnnounceableNotification => ({
   id,
-  title,
+  type: "ticket.reply_public_staff",
+  ticketNumber: 1,
   readAt,
 });
+
+// The title is resolved by the caller (the bell resolves it through the
+// catalog); the decision only cares about the sentence it announces.
+const titleOf = (notification: AnnounceableNotification) =>
+  `Alert ${notification.id}`;
 
 const BASELINE: NotificationRefreshState = {
   knownIds: new Set(["old"]),
@@ -25,18 +31,18 @@ const BASELINE: NotificationRefreshState = {
 };
 
 describe("announcementFor", () => {
-  it("prefixes the alert and appends a missing full stop", () => {
-    expect(announcementFor("Printer is offline")).toBe(
-      "New alert: Printer is offline.",
-    );
+  it("selects the punctuated sentence when the title has no stop", () => {
+    expect(announcementFor("Printer is offline")).toEqual({
+      key: "live.newAlertWithStop",
+      title: "Printer is offline",
+    });
   });
 
-  it("keeps existing terminal punctuation", () => {
-    expect(announcementFor("Printer is offline.")).toBe(
-      "New alert: Printer is offline.",
-    );
-    expect(announcementFor("Down?")).toBe("New alert: Down?");
-    expect(announcementFor("Urgent!")).toBe("New alert: Urgent!");
+  it("keeps existing terminal punctuation, including the Arabic question mark", () => {
+    expect(announcementFor("Printer is offline.").key).toBe("live.newAlert");
+    expect(announcementFor("Down?").key).toBe("live.newAlert");
+    expect(announcementFor("Urgent!").key).toBe("live.newAlert");
+    expect(announcementFor("هل انتهى؟").key).toBe("live.newAlert");
   });
 });
 
@@ -46,6 +52,7 @@ describe("decideNotificationRefresh", () => {
       { knownIds: null, previousUnread: 0 },
       [row("a"), row("b")],
       2,
+      titleOf,
       false,
     );
 
@@ -57,14 +64,16 @@ describe("decideNotificationRefresh", () => {
   it("announces the newest unread row when the baseline count grew", () => {
     const decision = decideNotificationRefresh(
       { knownIds: null, previousUnread: 2 },
-      [
-        row("read", "Already read", "2026-12-18T09:00:00.000Z"),
-        row("new", "New reply"),
-      ],
+      [row("read", "2026-12-18T09:00:00.000Z"), row("new")],
       3,
+      (notification) =>
+        notification.id === "new" ? "New reply" : "Already read",
     );
 
-    expect(decision.announcement).toBe("New alert: New reply.");
+    expect(decision.announcement).toEqual({
+      key: "live.newAlertWithStop",
+      title: "New reply",
+    });
   });
 
   it("stays silent at baseline when the count did not grow", () => {
@@ -72,6 +81,7 @@ describe("decideNotificationRefresh", () => {
       { knownIds: null, previousUnread: 2 },
       [row("a"), row("b")],
       2,
+      titleOf,
     );
 
     expect(decision.announcement).toBeNull();
@@ -80,8 +90,9 @@ describe("decideNotificationRefresh", () => {
   it("stays silent at baseline when the count grew but no row is unread", () => {
     const decision = decideNotificationRefresh(
       { knownIds: null, previousUnread: 2 },
-      [row("a", "A", "2026-12-18T09:00:00.000Z")],
+      [row("a", "2026-12-18T09:00:00.000Z")],
       3,
+      titleOf,
     );
 
     expect(decision.announcement).toBeNull();
@@ -92,6 +103,7 @@ describe("decideNotificationRefresh", () => {
       { knownIds: null, previousUnread: 0 },
       [row("a")],
       1,
+      titleOf,
       false,
     );
 
@@ -103,59 +115,76 @@ describe("decideNotificationRefresh", () => {
   it("announces the first row that was not known after the baseline", () => {
     const decision = decideNotificationRefresh(
       BASELINE,
-      [row("old", "Old"), row("fresh-1", "First"), row("fresh-2", "Second")],
+      [row("old"), row("fresh-1"), row("fresh-2")],
       3,
+      titleOf,
     );
 
-    expect(decision.announcement).toBe("New alert: First.");
+    expect(decision.announcement).toEqual({
+      key: "live.newAlertWithStop",
+      title: "Alert fresh-1",
+    });
   });
 
   it("announces a fresh row even when the unread total did not grow", () => {
     const decision = decideNotificationRefresh(
       BASELINE,
-      [row("fresh", "Replaced")],
+      [row("fresh")],
       1,
+      titleOf,
     );
 
-    expect(decision.announcement).toBe("New alert: Replaced.");
+    expect(decision.announcement).toEqual({
+      key: "live.newAlertWithStop",
+      title: "Alert fresh",
+    });
   });
 
   it("stays silent when every row is already known", () => {
     const decision = decideNotificationRefresh(
       BASELINE,
-      [row("old", "Old")],
+      [row("old")],
       5,
+      titleOf,
     );
 
     expect(decision.announcement).toBeNull();
   });
 
   it("re-announces a repeated title through the same sentence", () => {
+    const repeated = () => "Printer is offline";
     const first = decideNotificationRefresh(
       BASELINE,
-      [row("fresh-1", "Printer is offline")],
+      [row("fresh-1")],
       2,
+      repeated,
     );
     const second = decideNotificationRefresh(
       first,
-      [
-        row("fresh-1", "Printer is offline"),
-        row("fresh-2", "Printer is offline"),
-      ],
+      [row("fresh-1"), row("fresh-2")],
       3,
+      repeated,
     );
 
-    expect(first.announcement).toBe("New alert: Printer is offline.");
+    expect(first.announcement).toEqual({
+      key: "live.newAlertWithStop",
+      title: "Printer is offline",
+    });
     // The identical sentence is still returned; the scheduler clears the live
     // region first so assistive technology sees a new insertion.
-    expect(second.announcement).toBe(first.announcement);
+    expect(second.announcement).toEqual(first.announcement);
   });
 
   it("keeps ids that dropped out of the capped page known", () => {
-    const first = decideNotificationRefresh(BASELINE, [row("fresh")], 2);
+    const first = decideNotificationRefresh(
+      BASELINE,
+      [row("fresh")],
+      2,
+      titleOf,
+    );
     // The next page no longer contains "fresh", but it must not re-announce.
-    const second = decideNotificationRefresh(first, [row("old")], 1);
-    const third = decideNotificationRefresh(second, [row("fresh")], 2);
+    const second = decideNotificationRefresh(first, [row("old")], 1, titleOf);
+    const third = decideNotificationRefresh(second, [row("fresh")], 2, titleOf);
 
     expect(second.announcement).toBeNull();
     expect(third.announcement).toBeNull();
@@ -166,11 +195,15 @@ describe("decideNotificationRefresh", () => {
       { knownIds: null, previousUnread: 0 },
       [],
       0,
+      titleOf,
     );
-    const next = decideNotificationRefresh(baseline, [row("a")], 0);
+    const next = decideNotificationRefresh(baseline, [row("a")], 0, titleOf);
 
     expect([...baseline.knownIds]).toEqual([]);
-    expect(next.announcement).toBe("New alert: Alert a.");
+    expect(next.announcement).toEqual({
+      key: "live.newAlertWithStop",
+      title: "Alert a",
+    });
   });
 });
 

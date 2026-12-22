@@ -23,9 +23,9 @@
       "signIn": "تسجيل الدخول",
       "switchAccount": "تسجيل الدخول بحساب آخر",
       "documentTitle": {
-        "page": "الصفحة غير موجودة · \u2066Tcktr\u2069",
-        "noAccess": "لا يمكن الوصول · \u2066Tcktr\u2069",
-        "ticket": "التذكرة غير متاحة · \u2066Tcktr\u2069"
+        "page": "الصفحة غير موجودة · ⁦Tcktr⁩",
+        "noAccess": "لا يمكن الوصول · ⁦Tcktr⁩",
+        "ticket": "التذكرة غير متاحة · ⁦Tcktr⁩"
       }
     },
     "accountLine": {
@@ -565,7 +565,33 @@
       "footer": "تختفي الإشعارات عند مغادرتك المؤسسة."
     },
     "item": {
-      "unread": "غير مقروء"
+      "unread": "غير مقروء",
+      "title": {
+        "assigned": {
+          "ticket": "تم إسناد التذكرة {ticket} إليك",
+          "noTicket": "تم إسناد تذكرة إليك"
+        },
+        "reply": {
+          "ticket": "رد جديد على {ticket}",
+          "noTicket": "رد جديد"
+        },
+        "statusChanged": {
+          "ticket": "تغيّرت حالة {ticket}",
+          "noTicket": "تغيّرت حالة التذكرة"
+        },
+        "generic": {
+          "ticket": "تحديث على {ticket}",
+          "noTicket": "لديك تنبيه جديد"
+        }
+      }
+    },
+    "live": {
+      "newAlert": "تنبيه جديد: {title}",
+      "newAlertWithStop": "تنبيه جديد: {title}.",
+      "markAllFailed": "تعذّر تعليم الإشعارات كمقروءة."
+    },
+    "Errors": {
+      "sessionExpired": "انتهت صلاحية جلستك. سجّل الدخول من جديد ثم أعد المحاولة."
     }
   }
 }

@@ -21,7 +21,6 @@ const NOTIFICATION_ID = "b1200000-0000-4000-8000-000000000001";
 const dto = {
   id: NOTIFICATION_ID,
   type: "ticket.assigned",
-  title: "You were assigned TCK-7",
   organizationId: ORGANIZATION_ID,
   organizationName: "Northwind",
   ticketNumber: 7,

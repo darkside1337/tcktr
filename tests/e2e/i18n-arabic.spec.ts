@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import type { Page } from "@playwright/test";
 import { isolateAuto, isolateLtr } from "@/lib/i18n/bidi";
 import { expectNoBlockingAxe } from "@/tests/support/axe";
 import {
@@ -7,6 +9,7 @@ import {
   textPayload,
 } from "@/tests/support/attachment-ui";
 import { expectNoEnglishLeak } from "@/tests/support/english-leak";
+import { waitForPageHydration } from "@/tests/support/hydration";
 import { createTestTranslator } from "@/tests/support/i18n";
 import { expectNoHorizontalOverflow, setLocale } from "@/tests/support/rtl";
 import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
@@ -989,6 +992,190 @@ test.describe("Phase 3 slice 4 Arabic customer requests", () => {
     });
     await expectNoHorizontalOverflow(page, 1440);
     await expectNoBlockingAxe(page);
+  });
+});
+
+test.describe("Phase 3 slice 5 Arabic notifications", () => {
+  let run: Run;
+  let customer: E2eUser;
+  let orgSlug: string;
+  let organizationId: string;
+  let ticketId: string;
+
+  const TICKET_NUMBER = 7;
+  const ticketReference = isolateLtr(`TCK-${TICKET_NUMBER}`);
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    customer = await run.createUser("ar-notify-customer", "Cara Customer");
+    orgSlug = `e2e-${run.id}-ar-notify`;
+    organizationId = await run.seedOrganization({
+      name: `E2E ${run.id} Arabic Notify`,
+      slug: orgSlug,
+      members: [{ userId: customer.id, role: "customer" }],
+    });
+    ticketId = await run.seedTicket({
+      organizationId,
+      number: TICKET_NUMBER,
+      customerUserId: customer.id,
+      subject: "Printer is offline",
+    });
+  });
+
+  async function seedNotification(type: string): Promise<string> {
+    const id = randomUUID();
+    run.track("notifications", id);
+    await run.pg.query(
+      `insert into public.notifications
+         (id, recipient_user_id, organization_id, ticket_id, type, payload, read_at)
+       values ($1, $2, $3, $4, $5, $6::jsonb, null)`,
+      [
+        id,
+        customer.id,
+        organizationId,
+        ticketId,
+        type,
+        JSON.stringify({ ticketId, eventId: randomUUID() }),
+      ],
+    );
+    return id;
+  }
+
+  function bell(page: Page, count: number) {
+    return page.getByRole("button", {
+      name: t("Notifications.bell.unread", { count }),
+    });
+  }
+
+  test("the panel resolves Arabic titles for every type and an unknown fallback at 390 and 1440", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await setLocale(page.context(), baseURL, "ar");
+    const ids = {
+      assigned: await seedNotification("ticket.assigned"),
+      replyCustomer: await seedNotification("ticket.reply_public_customer"),
+      replyStaff: await seedNotification("ticket.reply_public_staff"),
+      status: await seedNotification("ticket.status_changed"),
+      unknown: await seedNotification("ticket.legacy_mystery"),
+    };
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/tickets`);
+      await waitForPageHydration(page);
+
+      await bell(page, 5).click();
+      const panel = page.getByRole("dialog", {
+        name: t("Notifications.panel.title"),
+      });
+      await expect(panel).toBeVisible();
+
+      const title = (id: string) =>
+        panel.locator(
+          `a[data-notification-id="${id}"] [data-notification-title]`,
+        );
+      await expect(title(ids.assigned)).toHaveText(
+        t("Notifications.item.title.assigned.ticket", {
+          ticket: ticketReference,
+        }),
+      );
+      await expect(title(ids.replyCustomer)).toHaveText(
+        t("Notifications.item.title.reply.ticket", { ticket: ticketReference }),
+      );
+      await expect(title(ids.replyStaff)).toHaveText(
+        t("Notifications.item.title.reply.ticket", { ticket: ticketReference }),
+      );
+      await expect(title(ids.status)).toHaveText(
+        t("Notifications.item.title.statusChanged.ticket", {
+          ticket: ticketReference,
+        }),
+      );
+      // Unknown historical types get the generic title; the raw column is
+      // never rendered or translated.
+      await expect(title(ids.unknown)).toHaveText(
+        t("Notifications.item.title.generic.ticket", {
+          ticket: ticketReference,
+        }),
+      );
+      await expect(panel.getByText("ticket.legacy_mystery")).toHaveCount(0);
+      await expect(
+        panel.getByText(t("Notifications.panel.meta.unread", { count: 5 })),
+      ).toBeVisible();
+
+      await expectNoEnglishLeak(page, { root: panel });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+
+      await page.keyboard.press("Escape");
+      await expect(panel).toBeHidden();
+    }
+  });
+
+  test("marking one alert read and mark-all update the Arabic bell", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await setLocale(page.context(), baseURL, "ar");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const first = await seedNotification("ticket.assigned");
+    await seedNotification("ticket.reply_public_staff");
+
+    await page.goto(`/o/${orgSlug}/tickets`);
+    await waitForPageHydration(page);
+    await expect(bell(page, 2)).toBeVisible();
+
+    await bell(page, 2).click();
+    const panel = page.getByRole("dialog", {
+      name: t("Notifications.panel.title"),
+    });
+    await panel.locator(`a[data-notification-id="${first}"]`).click();
+    await expect(panel).toBeHidden();
+    await expect(bell(page, 1)).toBeVisible();
+
+    await page.goto(`/o/${orgSlug}/tickets`);
+    await waitForPageHydration(page);
+    await bell(page, 1).click();
+    await expect(panel).toBeVisible();
+    await panel
+      .getByRole("button", { name: t("Notifications.panel.markAll") })
+      .click();
+
+    await expect(
+      panel.getByText(t("Notifications.panel.meta.none")),
+    ).toBeVisible();
+    await expect(bell(page, 0)).toBeVisible();
+  });
+
+  test("a live arrival announces in Arabic through the catalog", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    test.setTimeout(60_000);
+    await run.signIn(request, page.context(), customer);
+    await setLocale(page.context(), baseURL, "ar");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets`);
+    await waitForPageHydration(page);
+
+    await seedNotification("ticket.assigned");
+
+    const live = page.locator("[data-notification-live]");
+    const title = t("Notifications.item.title.assigned.ticket", {
+      ticket: ticketReference,
+    });
+    // The title has no terminal stop, so the catalog's punctuated sentence is
+    // selected and the whole sentence is Arabic.
+    await expect(live).toHaveText(
+      t("Notifications.live.newAlertWithStop", { title }),
+      { timeout: 30_000 },
+    );
+    await expect(bell(page, 1)).toBeVisible();
   });
 });
 

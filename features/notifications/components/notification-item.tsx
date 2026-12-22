@@ -1,20 +1,22 @@
 import Link from "next/link";
 import { Bell, CircleDot, MessageSquare, UserRound } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { cn } from "cn";
-import { formatRelativeTime } from "@/lib/time/relative-time";
+import { formatRelativeTimeLabel } from "@/lib/i18n/format";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
+import {
+  notificationTitleKind,
+  notificationTitleText,
+  type NotificationKind,
+} from "@/features/notifications/domain";
 import type { NotificationDto } from "@/features/notifications/queries";
 
-const TYPE_GLYPHS: Record<string, typeof Bell> = {
+const TYPE_GLYPHS: Record<NotificationKind, typeof Bell> = {
   "ticket.assigned": UserRound,
   "ticket.reply_public_customer": MessageSquare,
   "ticket.reply_public_staff": MessageSquare,
   "ticket.status_changed": CircleDot,
 };
-
-function hasGlyph(type: string): boolean {
-  return Object.hasOwn(TYPE_GLYPHS, type);
-}
 
 type NotificationItemProps = {
   notification: NotificationDto;
@@ -22,25 +24,34 @@ type NotificationItemProps = {
   className?: string;
 };
 
-// One P-18 alert: the whole 64px row is the anchor. The type only chooses a
-// glyph; an unknown historical value falls back to the bell, and the server
-// title is always plain text, never HTML.
+// One P-18 alert: the whole 64px row is the anchor. The structured type only
+// chooses a glyph and a catalog title; an unknown historical value falls back
+// to the bell and the generic title, and the raw stored type is never shown.
 export function NotificationItem({
   notification,
   onSelect,
   className,
 }: NotificationItemProps) {
-  const t = useTranslations("Notifications.item");
+  const t = useTranslations("Notifications");
+  const common = useTranslations("Common");
+  const locale = useLocale();
+  const rtl = directionForIntlLocale(locale) === "rtl";
   const unread = notification.readAt === null;
-  const knownType = hasGlyph(notification.type);
-  const Glyph = knownType ? TYPE_GLYPHS[notification.type] : Bell;
+  const kind = notificationTitleKind(notification.type);
+  const Glyph = kind === "generic" ? Bell : TYPE_GLYPHS[kind];
+  const title = notificationTitleText(t, notification, rtl);
+  const createdAt = formatRelativeTimeLabel(
+    notification.createdAt,
+    common("relativeTime.justNow"),
+    locale,
+  );
 
   return (
     <li>
       <Link
         href={notification.href}
         data-notification-id={notification.id}
-        data-notification-kind={knownType ? notification.type : "generic"}
+        data-notification-kind={kind}
         data-unread={unread ? "true" : "false"}
         onClick={onSelect ? () => onSelect(notification.id) : undefined}
         className={cn(
@@ -56,13 +67,19 @@ export function NotificationItem({
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5 text-[13px] leading-5 text-muted-foreground">
-            <span className="truncate">{notification.organizationName}</span>
+            <span className="truncate">
+              {rtl ? (
+                <bdi dir="auto">{notification.organizationName}</bdi>
+              ) : (
+                notification.organizationName
+              )}
+            </span>
             <span aria-hidden="true">·</span>
             <time
               dateTime={notification.createdAt}
               className="shrink-0 tabular-nums whitespace-nowrap"
             >
-              {formatRelativeTime(notification.createdAt)}
+              {createdAt}
             </time>
             {unread ? (
               <span
@@ -79,9 +96,9 @@ export function NotificationItem({
               unread ? "font-medium text-foreground" : "text-muted-foreground",
             )}
           >
-            {notification.title}
+            {title}
           </span>
-          {unread ? <span className="sr-only">{t("unread")}</span> : null}
+          {unread ? <span className="sr-only">{t("item.unread")}</span> : null}
         </span>
       </Link>
     </li>

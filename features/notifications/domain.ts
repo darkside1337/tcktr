@@ -1,6 +1,8 @@
 // Browser-safe: no server-only, database or Node imports. The P-4 SQL case
 // list mirrors MATRIX and a parity test asserts every row (SPEC §13).
 
+import { isolateLtr } from "@/lib/i18n/bidi";
+
 export const NOTIFICATION_KINDS = [
   "ticket.assigned",
   "ticket.reply_public_customer",
@@ -85,30 +87,76 @@ export function resolveRecipients(
   return [...recipients].sort();
 }
 
-// Visible copy is derived server-side from the row's type and ticket number;
-// FLOWS P-18 owns the rendered wording. An unknown historical type falls back
-// to a generic line instead of leaking the raw column.
-export function notificationTitle(
+// The kind a stored type resolves to. New rows use NotificationKind; an
+// unknown historical value falls back to the generic title instead of leaking
+// the raw column or being translated by string comparison.
+export function notificationTitleKind(
   type: string,
-  ticketNumber: number | null,
-): string {
-  const reference = ticketNumber === null ? null : `TCK-${ticketNumber}`;
+): NotificationKind | "generic" {
+  return (NOTIFICATION_KINDS as readonly string[]).includes(type)
+    ? (type as NotificationKind)
+    : "generic";
+}
 
-  switch (type) {
-    case "ticket.assigned":
-      return reference
-        ? `You were assigned ${reference}`
-        : "You were assigned a ticket";
-    case "ticket.reply_public_customer":
-    case "ticket.reply_public_staff":
-      return reference ? `New reply on ${reference}` : "New reply";
-    case "ticket.status_changed":
-      return reference
-        ? `Status changed on ${reference}`
-        : "Ticket status changed";
-    default:
-      return reference ? `Update on ${reference}` : "You have a new alert";
+// The catalog keys a title can resolve to, per kind. Two whole sentences per
+// kind instead of concatenated fragments: "a ticket" and the Arabic wording
+// are not the ticket reference with a piece attached.
+const TITLE_KEYS = {
+  "ticket.assigned": {
+    ticket: "item.title.assigned.ticket",
+    noTicket: "item.title.assigned.noTicket",
+  },
+  "ticket.reply_public_customer": {
+    ticket: "item.title.reply.ticket",
+    noTicket: "item.title.reply.noTicket",
+  },
+  "ticket.reply_public_staff": {
+    ticket: "item.title.reply.ticket",
+    noTicket: "item.title.reply.noTicket",
+  },
+  "ticket.status_changed": {
+    ticket: "item.title.statusChanged.ticket",
+    noTicket: "item.title.statusChanged.noTicket",
+  },
+  generic: {
+    ticket: "item.title.generic.ticket",
+    noTicket: "item.title.generic.noTicket",
+  },
+} as const satisfies Record<
+  NotificationKind | "generic",
+  { ticket: string; noTicket: string }
+>;
+
+export type NotificationTitleKey = (typeof TITLE_KEYS)[keyof typeof TITLE_KEYS][
+  "ticket" | "noTicket"];
+
+// The next-intl translator scoped to the Notifications namespace.
+export type NotificationTitleTranslator = (
+  key: NotificationTitleKey,
+  values?: { ticket: string },
+) => string;
+
+export type NotificationTitleInput = {
+  type: string;
+  ticketNumber: number | null;
+};
+
+// The visible title is resolved from the structured fields on the client.
+// The ticket key is LTR-isolated only when the copy runs RTL, so English
+// output stays byte-identical.
+export function notificationTitleText(
+  t: NotificationTitleTranslator,
+  input: NotificationTitleInput,
+  rtl: boolean,
+): string {
+  const keys = TITLE_KEYS[notificationTitleKind(input.type)];
+  if (input.ticketNumber === null) {
+    return t(keys.noTicket);
   }
+  const reference = `TCK-${input.ticketNumber}`;
+  return t(keys.ticket, {
+    ticket: rtl ? isolateLtr(reference) : reference,
+  });
 }
 
 // One canonical ticket route; the page chooses the staff or customer view by

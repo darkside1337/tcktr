@@ -417,7 +417,6 @@ describe("notification operations under RLS", () => {
     expect(firstPage[0]).toEqual({
       id: ids.notificationNullTicket,
       type: "ticket.status_changed",
-      title: "Ticket status changed",
       organizationId: ids.orgA,
       organizationName: "Rls Org A",
       ticketNumber: null,
@@ -433,7 +432,7 @@ describe("notification operations under RLS", () => {
     });
     expect(secondPage.map((row) => row.id)).toEqual([ids.notificationStaff1]);
     expect(secondPage[0]).toMatchObject({
-      title: "You were assigned TCK-1",
+      type: "ticket.assigned",
       ticketNumber: 1,
       href: `/o/${orgASlug}/tickets/1`,
     });

@@ -22,7 +22,6 @@ function notification(
   return {
     id: "11111111-1111-4111-8111-111111111111",
     type: "ticket.reply_public_staff",
-    title: "New reply on TCK-7",
     organizationId: "22222222-2222-4222-8222-222222222222",
     organizationName: "Northwind",
     ticketNumber: 7,
@@ -157,13 +156,48 @@ describe("P-18 notification panel states", () => {
     expect(html).not.toContain("Mark all as read");
   });
 
-  it("falls back for an unknown type and never renders the title as HTML", () => {
-    const html = renderItem({
-      type: "ticket.mystery",
-      title: "<script>alert(1)</script>",
-    });
+  it("resolves every known type through the catalog with its ticket", () => {
+    expect(renderItem({ type: "ticket.assigned", ticketNumber: 7 })).toContain(
+      "You were assigned TCK-7",
+    );
+    expect(
+      renderItem({ type: "ticket.reply_public_customer", ticketNumber: 3 }),
+    ).toContain("New reply on TCK-3");
+    expect(
+      renderItem({ type: "ticket.reply_public_staff", ticketNumber: 3 }),
+    ).toContain("New reply on TCK-3");
+    expect(
+      renderItem({ type: "ticket.status_changed", ticketNumber: 9 }),
+    ).toContain("Status changed on TCK-9");
+  });
+
+  it("falls back to the generic title for an unknown type", () => {
+    const html = renderItem({ type: "ticket.mystery", ticketNumber: 42 });
 
     expect(html).toContain('data-notification-kind="generic"');
+    expect(html).toContain("Update on TCK-42");
+    // The stored type is never rendered, translated or compared as English.
+    expect(html).not.toContain("ticket.mystery");
+  });
+
+  it("keeps a ticket-less alert readable for known and unknown types", () => {
+    expect(
+      renderItem({ type: "ticket.assigned", ticketNumber: null }),
+    ).toContain("You were assigned a ticket");
+    expect(
+      renderItem({ type: "ticket.reply_public_staff", ticketNumber: null }),
+    ).toContain("New reply");
+    expect(
+      renderItem({ type: "ticket.status_changed", ticketNumber: null }),
+    ).toContain("Ticket status changed");
+    expect(
+      renderItem({ type: "ticket.mystery", ticketNumber: null }),
+    ).toContain("You have a new alert");
+  });
+
+  it("renders the organisation name as text, never HTML", () => {
+    const html = renderItem({ organizationName: "<script>alert(1)</script>" });
+
     expect(html).not.toContain("<script>alert(1)</script>");
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   });
@@ -183,11 +217,18 @@ describe("P-18 notification panel states", () => {
     expect(html).toContain("just now");
   });
 
-  it("truncates a long title rather than growing the row", () => {
-    const longTitle = "A very long alert title ".repeat(20);
-    const html = renderItem({ title: longTitle });
+  it("formats the timestamp through the shared relative-time layer", () => {
+    const html = renderItem({
+      createdAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+    });
 
-    expect(html).toContain(longTitle);
+    expect(html).toContain("5 minutes ago");
+  });
+
+  it("truncates the title rather than growing the row", () => {
+    const html = renderItem();
+
     expect(titleTag(html)).toContain("truncate");
+    expect(html).toContain("New reply on TCK-7");
   });
 });

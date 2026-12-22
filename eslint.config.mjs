@@ -65,6 +65,10 @@ const sliceFourFiles = [
   "features/conversations/components/use-thread-pagination.ts",
 ];
 
+// Slice 5: the whole notification client surface, including the title, live
+// announcement and refresh state the bell owns.
+const sliceFiveFiles = ["features/notifications/components/**/*.{ts,tsx}"];
+
 const config = [
   {
     ignores: [
@@ -121,6 +125,7 @@ const config = [
       ...sliceTwoFiles,
       ...sliceThreeFiles,
       ...sliceFourFiles,
+      ...sliceFiveFiles,
     ],
     plugins: { i18next },
     rules: {

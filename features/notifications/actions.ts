@@ -2,12 +2,10 @@
 
 import { requireUser } from "@/lib/auth/server";
 import { UnauthenticatedError } from "@/lib/observability/errors";
+import { getActionTranslator } from "@/lib/i18n/server";
 import { organizationIdSchema } from "@/features/organizations/schemas";
 import { markAllNotificationsRead, markNotificationRead } from "./mutations";
 import { notificationIdSchema } from "./schemas";
-
-const SESSION_EXPIRED_NOTICE =
-  "Your session has expired. Sign in again and try again.";
 
 // Input is parsed before any session lookup. The action signatures carry the
 // plain value, so a missing session surfaces as the standard notice error.
@@ -16,7 +14,9 @@ async function requireSession(): Promise<void> {
     await requireUser();
   } catch (error) {
     if (error instanceof UnauthenticatedError) {
-      throw new UnauthenticatedError(SESSION_EXPIRED_NOTICE);
+      // The sanctioned seam: actions never call getTranslations directly.
+      const t = await getActionTranslator();
+      throw new UnauthenticatedError(t("Notifications.Errors.sessionExpired"));
     }
     throw error;
   }

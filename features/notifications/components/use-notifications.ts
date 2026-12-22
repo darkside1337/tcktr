@@ -10,7 +10,9 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { useLocale, useTranslations } from "next-intl";
 import { createBrowserSupabaseClient } from "@/lib/auth/browser";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
 import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
@@ -19,6 +21,7 @@ import {
   fetchNotifications,
   fetchUnreadCounts,
 } from "@/features/notifications/client-reads";
+import { notificationTitleText } from "@/features/notifications/domain";
 import type { NotificationDto } from "@/features/notifications/queries";
 import {
   NOTIFICATIONS_REALTIME_TABLE,
@@ -80,6 +83,9 @@ export function useNotifications({
 }: UseNotificationsOptions): UseNotificationsResult {
   const [notifications, setNotifications] = useState<NotificationDto[]>([]);
   const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
+  const t = useTranslations("Notifications");
+  const locale = useLocale();
+  const rtl = directionForIntlLocale(locale) === "rtl";
   // The current organisation's share of the count. Mark-all only clears that
   // organisation, so it may not be offered from the user-global total.
   const [organizationUnreadCount, setOrganizationUnreadCount] = useState(0);
@@ -151,10 +157,15 @@ export function useNotifications({
           },
           rows,
           counts.total,
+          (notification) => notificationTitleText(t, notification, rtl),
           announce,
         );
         if (decision.announcement) {
-          announcements.announce(decision.announcement);
+          announcements.announce(
+            t(decision.announcement.key, {
+              title: decision.announcement.title,
+            }),
+          );
         }
         knownIds.current = decision.knownIds;
         previousUnread.current = decision.previousUnread;
@@ -174,7 +185,7 @@ export function useNotifications({
         }
       }
     },
-    [announcements, organizationId, pageSize],
+    [announcements, organizationId, pageSize, rtl, t],
   );
 
   // Leaving the screen stops the read it started.
@@ -235,12 +246,12 @@ export function useNotifications({
         setOrganizationUnreadCount((count) => countAfterMarkAll(count, marked));
       }
     } catch {
-      announcements.announce("Could not mark alerts as read.");
+      announcements.announce(t("live.markAllFailed"));
     } finally {
       setMarkingAll(false);
       void refresh({ announce: false });
     }
-  }, [announcements, markingAll, organizationId, refresh]);
+  }, [announcements, markingAll, organizationId, refresh, t]);
 
   // One channel per mounted bell. HeaderActions can mount more than once in a
   // page (bar and phone drawer), so the topic carries a unique instance id

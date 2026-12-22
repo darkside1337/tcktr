@@ -3,15 +3,16 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getVerifiedClaims } from "@/lib/auth/server";
 import { withUserTransaction } from "@/lib/db/with-user-transaction";
-import { notificationHref, notificationTitle } from "./domain";
+import { notificationHref } from "./domain";
 import type { ListNotificationsInput } from "./schemas";
 
 // One alert as P-18 renders it. `type` is the row column: new rows use
-// NotificationKind, and an unknown historical value falls back in the UI.
+// NotificationKind, and an unknown historical value falls back in the UI. The
+// title is not sent: the client resolves it from `type` and `ticketNumber`
+// through the Notifications catalog.
 export type NotificationDto = {
   id: string;
   type: string;
-  title: string;
   organizationId: string;
   organizationName: string;
   ticketNumber: number | null;
@@ -71,7 +72,6 @@ export async function listNotifications(
   return rows.map((row) => ({
     id: row.id,
     type: row.type,
-    title: notificationTitle(row.type, row.ticket_number),
     organizationId: row.organization_id,
     organizationName: row.organization_name,
     ticketNumber: row.ticket_number,

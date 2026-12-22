@@ -3,8 +3,10 @@ import {
   MATRIX,
   NOTIFICATION_KINDS,
   notificationHref,
-  notificationTitle,
+  notificationTitleKind,
+  notificationTitleText,
   resolveRecipients,
+  type NotificationTitleKey,
   type NotificationAudience,
 } from "@/features/notifications/domain";
 
@@ -119,27 +121,74 @@ describe("resolveRecipients", () => {
   });
 });
 
-describe("notification copy", () => {
-  it("derives a title from the type and ticket number", () => {
-    expect(notificationTitle("ticket.reply_public_staff", 1048)).toBe(
-      "New reply on TCK-1048",
+describe("notification title kind", () => {
+  it("classifies every known type as itself", () => {
+    expect(notificationTitleKind("ticket.reply_public_staff")).toBe(
+      "ticket.reply_public_staff",
+    );
+    expect(notificationTitleKind("ticket.reply_public_customer")).toBe(
+      "ticket.reply_public_customer",
+    );
+    expect(notificationTitleKind("ticket.assigned")).toBe("ticket.assigned");
+    expect(notificationTitleKind("ticket.status_changed")).toBe(
+      "ticket.status_changed",
     );
   });
 
-  it("covers every known type and falls back for an unknown one", () => {
-    expect(notificationTitle("ticket.reply_public_customer", 3)).toBe(
-      "New reply on TCK-3",
-    );
-    expect(notificationTitle("ticket.assigned", 7)).toBe(
-      "You were assigned TCK-7",
-    );
-    expect(notificationTitle("ticket.status_changed", 9)).toBe(
-      "Status changed on TCK-9",
-    );
-    expect(notificationTitle("ticket.priority_changed", 9)).toBe(
-      "Update on TCK-9",
-    );
-    expect(notificationTitle("future.type", null)).toBe("You have a new alert");
+  it("falls back to the generic kind for an unknown historical type", () => {
+    // The stored type is never rendered and never translated by string
+    // comparison: an unrecognised value only selects the generic title.
+    expect(notificationTitleKind("ticket.priority_changed")).toBe("generic");
+    expect(notificationTitleKind("future.type")).toBe("generic");
+    expect(notificationTitleKind("")).toBe("generic");
+  });
+});
+
+describe("notification title text", () => {
+  // Structure only: the real catalog copy is covered by the parity test and
+  // the rendered views, so this test can focus on key choice and bidi.
+  const translate = (key: NotificationTitleKey, values?: { ticket: string }) =>
+    values ? `${key}:${values.ticket}` : key;
+
+  it("keeps the ticket key plain in English", () => {
+    expect(
+      notificationTitleText(
+        translate,
+        { type: "ticket.assigned", ticketNumber: 7 },
+        false,
+      ),
+    ).toBe("item.title.assigned.ticket:TCK-7");
+  });
+
+  it("LTR-isolates the ticket key when the copy runs RTL", () => {
+    expect(
+      notificationTitleText(
+        translate,
+        { type: "ticket.assigned", ticketNumber: 7 },
+        true,
+      ),
+    ).toBe("item.title.assigned.ticket:\u2066TCK-7\u2069");
+  });
+
+  it("shares the reply title between the two reply types", () => {
+    for (const type of [
+      "ticket.reply_public_customer",
+      "ticket.reply_public_staff",
+    ]) {
+      expect(
+        notificationTitleText(translate, { type, ticketNumber: 3 }, false),
+      ).toBe("item.title.reply.ticket:TCK-3");
+    }
+  });
+
+  it("uses the generic no-ticket title for an unknown type", () => {
+    expect(
+      notificationTitleText(
+        translate,
+        { type: "future.type", ticketNumber: null },
+        false,
+      ),
+    ).toBe("item.title.generic.noTicket");
   });
 });
 

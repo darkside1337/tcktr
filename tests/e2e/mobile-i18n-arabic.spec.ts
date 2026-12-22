@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { isolateLtr } from "@/lib/i18n/bidi";
 import { expectNoBlockingAxe } from "@/tests/support/axe";
 import {
@@ -6,6 +7,7 @@ import {
   textPayload,
 } from "@/tests/support/attachment-ui";
 import { expectNoEnglishLeak } from "@/tests/support/english-leak";
+import { waitForPageHydration } from "@/tests/support/hydration";
 import { createTestTranslator } from "@/tests/support/i18n";
 import { expectNoHorizontalOverflow, setLocale } from "@/tests/support/rtl";
 import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
@@ -133,6 +135,87 @@ test.describe("Phase 3 slice 3 Arabic attachments on mobile", () => {
       ],
     });
     await expectNoHorizontalOverflow(page, width);
+    await expectNoBlockingAxe(page);
+  });
+});
+
+test.describe("Phase 3 slice 5 Arabic notifications on mobile", () => {
+  let run: Run;
+  let customer: E2eUser;
+  let orgSlug: string;
+  let organizationId: string;
+  let ticketId: string;
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    customer = await run.createUser("ar-mobile-notify", "Cara Customer");
+    orgSlug = `e2e-${run.id}-ar-mobile-notify`;
+    organizationId = await run.seedOrganization({
+      name: `E2E ${run.id} Arabic Mobile Notify`,
+      slug: orgSlug,
+      members: [{ userId: customer.id, role: "customer" }],
+    });
+    ticketId = await run.seedTicket({
+      organizationId,
+      number: 7,
+      customerUserId: customer.id,
+      subject: "Printer is offline",
+    });
+  });
+
+  test("the notification sheet is Arabic with 44px targets and no leak", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await setLocale(page.context(), baseURL, "ar");
+    const id = randomUUID();
+    run.track("notifications", id);
+    await run.pg.query(
+      `insert into public.notifications
+         (id, recipient_user_id, organization_id, ticket_id, type, payload, read_at)
+       values ($1, $2, $3, $4, $5, $6::jsonb, null)`,
+      [
+        id,
+        customer.id,
+        organizationId,
+        ticketId,
+        "ticket.status_changed",
+        JSON.stringify({ ticketId, eventId: randomUUID() }),
+      ],
+    );
+
+    await page.goto(`/o/${orgSlug}/tickets`);
+    await waitForPageHydration(page);
+
+    const bell = page.getByRole("button", {
+      name: t("Notifications.bell.unread", { count: 1 }),
+    });
+    const box = await bell.boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+    await bell.tap();
+    const panel = page.getByRole("dialog", {
+      name: t("Notifications.panel.title"),
+    });
+    await expect(panel).toBeVisible();
+    await expect(
+      panel.getByRole("button", { name: t("Notifications.panel.close") }),
+    ).toBeVisible();
+    await expect(
+      panel.locator(
+        `a[data-notification-id="${id}"] [data-notification-title]`,
+      ),
+    ).toHaveText(
+      t("Notifications.item.title.statusChanged.ticket", {
+        ticket: isolateLtr("TCK-7"),
+      }),
+    );
+
+    await expectNoEnglishLeak(page, { root: panel });
+    await expectNoHorizontalOverflow(page, page.viewportSize()?.width ?? 390);
     await expectNoBlockingAxe(page);
   });
 });
