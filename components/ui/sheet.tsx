@@ -41,10 +41,14 @@ function SheetContent({
   children,
   side = "inline-end",
   showCloseButton = true,
+  closeLabel = "Close",
   ...props
 }: SheetPrimitive.Popup.Props & {
   side?: "top" | "bottom" | "inline-start" | "inline-end";
   showCloseButton?: boolean;
+  // The caller owns the copy: a translated consumer passes its catalog value,
+  // while the English default keeps unconverted screens unchanged.
+  closeLabel?: string;
 }) {
   return (
     <SheetPortal>
@@ -71,7 +75,7 @@ function SheetContent({
             }
           >
             <XIcon />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{closeLabel}</span>
           </SheetPrimitive.Close>
         )}
       </SheetPrimitive.Popup>

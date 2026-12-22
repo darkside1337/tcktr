@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import {
   Inbox,
   LayoutDashboard,
@@ -105,6 +106,7 @@ export function SidebarNav({
   account,
   className,
 }: SidebarNavProps) {
+  const t = useTranslations("Common.nav");
   const pathname = usePathname() ?? "";
   const queueHref = `/o/${organizationSlug}/tickets`;
   const membersHref = `/o/${organizationSlug}/members`;
@@ -115,14 +117,14 @@ export function SidebarNav({
   const workspace: NavEntry[] = [
     {
       key: "dashboard",
-      label: "Dashboard",
+      label: t("dashboard"),
       icon: LayoutDashboard,
       href: `/o/${organizationSlug}`,
       exact: true,
     },
     {
       key: "queue",
-      label: "Queue",
+      label: t("queue"),
       icon: Inbox,
       href: queueHref,
     },
@@ -130,41 +132,41 @@ export function SidebarNav({
 
   const invitations: NavEntry = {
     key: "invitations",
-    label: "Invitations",
+    label: t("invitations"),
     icon: Mail,
     ...(canManageOrganization
       ? { href: invitationsHref }
-      : { disabledReason: "Only owners and admins can manage invitations." }),
+      : { disabledReason: t("invitationsDenied") }),
   };
 
   const organisation: NavEntry[] = [
     {
       key: "members",
-      label: "Members",
+      label: t("members"),
       icon: Users,
       href: membersHref,
     },
     invitations,
     {
       key: "audit",
-      label: "Audit log",
+      label: t("auditLog"),
       icon: ScrollText,
       ...(canManageOrganization
         ? { href: auditHref }
-        : { disabledReason: "Only owners and admins can read the audit log." }),
+        : { disabledReason: t("auditDenied") }),
     },
   ];
 
   const settings: NavEntry = {
     key: "settings",
-    label: "Settings",
+    label: t("settings"),
     icon: Settings,
     href: settingsHref,
   };
 
   return (
     <nav
-      aria-label="Staff navigation"
+      aria-label={t("staffNavigation")}
       className={cn(
         "flex h-full flex-col gap-4",
         variant === "drawer" ? "p-4" : "p-2",
@@ -173,7 +175,7 @@ export function SidebarNav({
     >
       <div className="flex flex-col gap-1">
         <p className="px-2 text-[13px] leading-5 font-medium text-muted-foreground">
-          Workspace
+          {t("workspace")}
         </p>
         {workspace.map((entry) => (
           <SidebarNavItem
@@ -186,7 +188,7 @@ export function SidebarNav({
       </div>
       <div className="flex flex-col gap-1">
         <p className="px-2 text-[13px] leading-5 font-medium text-muted-foreground">
-          Organisation
+          {t("organisation")}
         </p>
         {organisation.map((entry) => (
           <SidebarNavItem

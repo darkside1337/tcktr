@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { CustomerRequestsLink } from "./customer-requests-link";
 import { HeaderActions, OrganisationSwitchLink } from "./header-actions";
 import { TcktrLogo } from "./tcktr-logo";
@@ -49,13 +50,15 @@ export function CustomerHeader({
   userName,
   notificationBell,
 }: CustomerHeaderProps) {
+  const t = useTranslations("Common");
+
   return (
     <header className="flex h-14 w-full shrink-0 items-center border-b border-border bg-card px-4 md:px-0">
       <div className="mx-auto flex h-14 w-full min-w-0 max-w-[880px] items-center gap-2 md:gap-4">
         <div className="flex h-full min-w-0 items-center gap-2 md:gap-4">
           <Link
             href="/"
-            aria-label="Tcktr home"
+            aria-label={t("header.home")}
             dir="ltr"
             className="hidden shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:inline-flex"
           >

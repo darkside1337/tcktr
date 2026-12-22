@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { AppHeader } from "@/components/shared/app-header";
 import { CustomerHeader } from "@/components/shared/customer-header";
 import { HeaderActions } from "@/components/shared/header-actions";
@@ -9,7 +10,7 @@ import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
 import {
   isAdministratorRole,
   isStaffRole,
-  ROLE_LABELS,
+  ROLE_LABEL_KEYS,
 } from "@/lib/permissions/roles";
 import { resolveOrganization } from "@/lib/tenant/resolve-organization";
 
@@ -59,7 +60,9 @@ export default async function OrganizationLayout({
   const fullName = user?.user_metadata?.full_name;
   const userName = typeof fullName === "string" ? fullName : undefined;
   const organizationSlug = resolved.organization.slug;
-  const roleLabel = ROLE_LABELS[resolved.membership.role];
+  const t = await getTranslations("Common");
+  const tAll = await getTranslations();
+  const roleLabel = tAll(ROLE_LABEL_KEYS[resolved.membership.role]);
   // Mark-all is organisation-scoped, so the bell carries this organisation
   // only inside its route; the count and the list stay user-global.
   const notificationBell = (
@@ -77,7 +80,7 @@ export default async function OrganizationLayout({
           href="#main-content"
           className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:start-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
         >
-          Skip to requests
+          {t("skipToRequests")}
         </a>
         <CustomerHeader
           organizationName={resolved.organization.name}
@@ -106,7 +109,7 @@ export default async function OrganizationLayout({
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:start-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
       >
-        Skip to main content
+        {t("skipToMain")}
       </a>
       <AppHeader
         organizationName={resolved.organization.name}

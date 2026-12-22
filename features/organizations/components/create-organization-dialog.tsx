@@ -2,6 +2,7 @@
 
 import { useActionState, useRef, useState } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,6 +44,7 @@ export function CreateOrganizationDialog({
   triggerVariant = "secondary",
   defaultOpen = false,
 }: CreateOrganizationDialogProps) {
+  const t = useTranslations("Organizations.create");
   const [state, formAction, pending] = useActionState(
     createOrganizationAction,
     INITIAL_STATE,
@@ -75,7 +77,7 @@ export function CreateOrganizationDialog({
           <Button variant={triggerVariant} className="pointer-coarse:h-11" />
         }
       >
-        Create organisation
+        {t("trigger")}
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}
@@ -83,23 +85,24 @@ export function CreateOrganizationDialog({
         aria-describedby="create-org-description"
       >
         <DialogHeader>
-          <DialogTitle>Create organisation</DialogTitle>
+          <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription id="create-org-description">
-            This is how your team and customers will find you. The address is
-            created from the name and can be edited.
+            {t("description")}
           </DialogDescription>
         </DialogHeader>
         <form action={formAction} className="flex flex-col gap-4">
           {sessionExpired ? (
-            <InlineNotice tone="warning" title="Your session expired.">
-              Your organisation name and web address are still here.{" "}
-              <Link
-                href={SIGN_IN_HREF}
-                className="font-medium text-foreground underline underline-offset-2"
-              >
-                Sign in again
-              </Link>{" "}
-              to finish creating it.
+            <InlineNotice tone="warning" title={t("sessionExpiredTitle")}>
+              {t.rich("sessionExpiredBody", {
+                signIn: (chunks) => (
+                  <Link
+                    href={SIGN_IN_HREF}
+                    className="font-medium text-foreground underline underline-offset-2"
+                  >
+                    {chunks}
+                  </Link>
+                ),
+              })}
             </InlineNotice>
           ) : null}
           {state.status === "error" &&
@@ -111,13 +114,13 @@ export function CreateOrganizationDialog({
           ) : null}
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor={NAME_ID}>Organisation name</Label>
+            <Label htmlFor={NAME_ID}>{t("nameLabel")}</Label>
             <Input
               id={NAME_ID}
               name="name"
               value={name}
               onChange={handleNameChange}
-              placeholder="Northwind"
+              placeholder={t("namePlaceholder")}
               autoComplete="organization"
               readOnly={sessionExpired}
               autoFocus
@@ -133,13 +136,13 @@ export function CreateOrganizationDialog({
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor={SLUG_ID}>Web address</Label>
+            <Label htmlFor={SLUG_ID}>{t("slugLabel")}</Label>
             <Input
               id={SLUG_ID}
               name="slug"
               value={slug}
               onChange={handleSlugChange}
-              placeholder="northwind"
+              placeholder={t("slugPlaceholder")}
               readOnly={sessionExpired}
               autoCapitalize="none"
               autoCorrect="off"
@@ -156,7 +159,7 @@ export function CreateOrganizationDialog({
               id={SLUG_HINT_ID}
               className="text-[13px] leading-5 text-muted-foreground"
             >
-              Use lowercase letters, numbers and hyphens only.
+              {t("slugHint")}
             </p>
             {fieldErrors.slug ? (
               <p
@@ -179,14 +182,14 @@ export function CreateOrganizationDialog({
                 />
               }
             >
-              Cancel
+              {t("cancel")}
             </DialogClose>
             <Button
               type="submit"
               disabled={pending || sessionExpired}
               className="pointer-coarse:h-11"
             >
-              {pending ? "Creating organisation…" : "Create organisation"}
+              {pending ? t("pending") : t("submit")}
             </Button>
           </DialogFooter>
         </form>

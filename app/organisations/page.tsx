@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { AccountLine } from "@/components/shared/account-line";
 import { AuthCard } from "@/components/shared/auth-card";
 import { AuthShell } from "@/components/shared/auth-shell";
@@ -57,9 +58,12 @@ export default async function OrganisationsPage({
   // The bell ships on every authenticated screen; this picker has no header.
   const unreadCount = await getUnreadCount();
 
+  const t = await getTranslations("Organizations.picker");
+  const tCommon = await getTranslations("Common");
+
   return (
     <AuthShell
-      skipLabel="Skip to content"
+      skipLabel={tCommon("skipToContent")}
       actions={
         <NotificationBell
           userId={claims.sub}
@@ -75,12 +79,8 @@ export default async function OrganisationsPage({
       }
     >
       <AuthCard
-        title="Choose an organisation"
-        lead={
-          hasOrganizations
-            ? "Open the organisation you want to work in."
-            : "You are not a member of an organisation yet."
-        }
+        title={t("title")}
+        lead={hasOrganizations ? t("lead") : t("empty")}
       >
         {hasOrganizations ? (
           <ul className="flex flex-col gap-2">
@@ -100,8 +100,7 @@ export default async function OrganisationsPage({
           </ul>
         ) : (
           <p className="text-base leading-[1.65] text-muted-foreground">
-            Create one to carry your team’s tickets. You will be its owner, and
-            you can invite agents and customers afterwards.
+            {t("emptyLead")}
           </p>
         )}
         <CreateOrganizationDialog

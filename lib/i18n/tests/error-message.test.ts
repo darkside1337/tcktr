@@ -92,9 +92,30 @@ describe("message helper", () => {
       email: "grace@example.test",
       signedInEmail: "grace@example.test",
       role: "agent",
+      target: "RO",
+      savedSlug: "acme-hq",
     };
-    for (const { key } of collectStrings(enMessages as JsonValue)) {
-      expect(() => t(key as MessageKey, values), key).not.toThrow();
+    for (const { key, value } of collectStrings(enMessages as JsonValue)) {
+      // Rich tags are context variables to `t`; render them through `t.rich`
+      // with each tag returning its children unchanged, as the product does.
+      const tags = [
+        ...new Set(
+          [...value.matchAll(/<\/?([A-Za-z][\w-]*)>/g)].map((tag) => tag[1]),
+        ),
+      ].filter(Boolean);
+      const render = () =>
+        tags.length > 0
+          ? t.rich(
+              key as MessageKey,
+              {
+                ...values,
+                ...Object.fromEntries(
+                  tags.map((tag) => [tag, (chunks: string) => chunks]),
+                ),
+              } as never,
+            )
+          : t(key as MessageKey, values);
+      expect(render, key).not.toThrow();
     }
   });
 });

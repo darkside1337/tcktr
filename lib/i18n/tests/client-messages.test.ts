@@ -12,6 +12,7 @@ describe("pickClientMessages", () => {
       Auth: { login: { title: "Sign in" } },
       InviteAcceptance: { goToOrganisations: "Go" },
       Notifications: { bell: { unread: "Notifications" } },
+      Organizations: { picker: { title: "Choose an organisation" } },
       Tickets: { secret: "not for the client" },
     };
 

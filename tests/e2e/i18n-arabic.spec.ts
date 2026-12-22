@@ -218,6 +218,221 @@ test.describe("Phase 3 slice 1 Arabic", () => {
   });
 });
 
+test.describe("Phase 3 slice 2 Arabic organisations", () => {
+  let run: Run;
+  let owner: E2eUser;
+  let agent: E2eUser;
+  let orgSlug: string;
+  let orgName: string;
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    owner = await run.createUser("ar-org-owner", "Rana Owner");
+    agent = await run.createUser("ar-org-agent", "Amina Agent");
+    orgSlug = `e2e-${run.id}-ar-org`;
+    orgName = `E2E ${run.id} Arabic Org`;
+    await run.seedOrganization({
+      name: orgName,
+      slug: orgSlug,
+      members: [
+        { userId: owner.id, role: "owner" },
+        { userId: agent.id, role: "agent" },
+      ],
+    });
+    // A second membership keeps the picker from redirecting straight through.
+    await run.seedOrganization({
+      name: `E2E ${run.id} Arabic Org Two`,
+      slug: `e2e-${run.id}-ar-org-two`,
+      members: [{ userId: owner.id, role: "customer" }],
+    });
+  });
+
+  test("the organisation picker and create dialog are Arabic at 390 and 1440", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/organisations");
+
+      await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+      await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: t("Organizations.picker.title"),
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Organizations.picker.lead")),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: new RegExp(orgName) }).first(),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Common.roles.owner"), { exact: true }),
+      ).toBeVisible();
+
+      await page
+        .getByRole("button", { name: t("Organizations.create.trigger") })
+        .click();
+      const dialog = page.getByRole("dialog", {
+        name: t("Organizations.create.title"),
+      });
+      await expect(dialog).toBeVisible();
+      await expect(
+        dialog.getByText(t("Organizations.create.description")),
+      ).toBeVisible();
+      await expect(
+        dialog.getByLabel(t("Organizations.create.nameLabel")),
+      ).toBeVisible();
+      await expect(
+        dialog.getByLabel(t("Organizations.create.slugLabel")),
+      ).toBeVisible();
+      await expect(
+        dialog.getByText(t("Organizations.create.slugHint")),
+      ).toBeVisible();
+
+      // The slug example is Latin by nature; the name placeholder is Arabic.
+      await expectNoEnglishLeak(page, { allow: ["northwind"] });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+
+      await dialog
+        .getByRole("button", { name: t("Organizations.create.cancel") })
+        .click();
+      await expect(dialog).toBeHidden();
+    }
+  });
+
+  test("organisation settings render Arabic chrome and form at 390 and 1440", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+    const initials = "RO";
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/settings`);
+
+      await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: t("Organizations.settings.title"),
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("heading", {
+          level: 2,
+          name: t("Organizations.settings.form.sectionTitle"),
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("heading", {
+          level: 2,
+          name: t("Organizations.settings.yourRole"),
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Common.roles.owner"), { exact: true }).first(),
+      ).toBeVisible();
+
+      if (width === 1440) {
+        const nav = page.getByRole("navigation", {
+          name: t("Common.nav.staffNavigation"),
+        });
+        await expect(nav).toBeVisible();
+        await expect(
+          nav.getByRole("link", {
+            name: t("Common.nav.settings"),
+            exact: true,
+          }),
+        ).toBeVisible();
+      }
+
+      // The seeded organisation name and the account initials are user
+      // content; everything else on the page resolves through the catalog.
+      await expectNoEnglishLeak(page, { allow: [orgName, initials] });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+
+    // Changing the address names the consequence in a dialog whose addresses
+    // are explicit LTR isolates.
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/settings`);
+      await page
+        .getByLabel(t("Organizations.settings.form.slugLabel"))
+        .fill(`${orgSlug}-ar`);
+      await page
+        .getByRole("button", { name: t("Organizations.settings.form.save") })
+        .click();
+      const dialog = page.getByRole("alertdialog", {
+        name: t("Organizations.settings.form.addressDialogTitle"),
+      });
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toContainText(`${orgSlug}-ar`);
+      await expect(
+        dialog.getByRole("button", {
+          name: t("Organizations.settings.form.changeAddress"),
+        }),
+      ).toBeVisible();
+      await expectNoEnglishLeak(page, { allow: [orgName, initials] });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+      await dialog
+        .getByRole("button", { name: t("Organizations.settings.form.cancel") })
+        .click();
+    }
+  });
+
+  test("the settings refusal is Arabic for an agent", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await run.signIn(request, page.context(), agent);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/settings`);
+
+      await expect(
+        page.getByRole("heading", {
+          level: 2,
+          name: t("Organizations.settings.forbidden.staffTitle"),
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          t("Organizations.settings.forbidden.staffExplanation", {
+            organizationName: isolateAuto(orgName),
+          }),
+        ),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", {
+          name: t("Organizations.settings.forbidden.staffAction"),
+        }),
+      ).toHaveAttribute("href", `/o/${orgSlug}/tickets`);
+
+      await expectNoEnglishLeak(page, { allow: [orgName, "AA"] });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+});
+
 // The helper's own contract: dir=auto is a bidi hint, not an exclusion. Only
 // bdi and explicitly marked user-content slots are skipped.
 test.describe("English-leak scan", () => {

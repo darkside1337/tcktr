@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { AutoIsolate, isolateAuto, isolateLtr } from "@/lib/i18n/bidi";
+import { useAppLocale } from "@/lib/i18n/use-app-locale";
 import { useSignOut } from "@/lib/auth/use-sign-out";
 import {
   DropdownMenu,
@@ -32,11 +35,13 @@ export function OrganisationSwitchLink({
   roleLabel: string;
   className: string;
 }) {
+  const t = useTranslations("Common");
+
   return (
     <Link href="/organisations" className={className}>
-      <span className="truncate text-base font-semibold">
+      <AutoIsolate className="truncate text-base font-semibold">
         {organizationName}
-      </span>
+      </AutoIsolate>
       <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-border px-2 text-[13px] leading-5 font-medium text-muted-foreground max-md:px-1.5">
         {roleLabel}
       </span>
@@ -44,7 +49,7 @@ export function OrganisationSwitchLink({
         aria-hidden="true"
         className="size-3 shrink-0 text-muted-foreground"
       />
-      <span className="sr-only">Switch organisation</span>
+      <span className="sr-only">{t("header.switchOrganisation")}</span>
     </Link>
   );
 }
@@ -70,8 +75,21 @@ export function HeaderActions({
   // second Realtime channel while the sheet is open.
   notificationBell?: React.ReactNode;
 }) {
+  const t = useTranslations("Common");
   const { pending: signingOut, signOut } = useSignOut();
   const initials = initialsFor(userName, userEmail);
+  // Isolating an interpolation only matters when the sentence runs RTL;
+  // English keeps its exact output.
+  const rtl = useAppLocale() === "ar";
+  const auto = (value: string) => (rtl ? isolateAuto(value) : value);
+  const ltr = (value: string) => (rtl ? isolateLtr(value) : value);
+  const drawerTarget = [
+    auto(initials),
+    userName ? auto(userName) : null,
+    ltr(userEmail),
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   const menu = (
     <DropdownMenuContent
@@ -81,11 +99,11 @@ export function HeaderActions({
       <DropdownMenuGroup>
         <DropdownMenuLabel className="flex flex-col gap-0.5">
           {userName ? (
-            <span className="text-foreground">{userName}</span>
+            <AutoIsolate className="text-foreground">{userName}</AutoIsolate>
           ) : null}
-          <span className="truncate font-normal text-muted-foreground">
+          <bdi className="truncate font-normal text-muted-foreground">
             {userEmail}
-          </span>
+          </bdi>
         </DropdownMenuLabel>
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
@@ -93,20 +111,20 @@ export function HeaderActions({
         render={<Link href="/account" />}
         className="pointer-coarse:h-11"
       >
-        Profile and account
+        {t("accountMenu.profile")}
       </DropdownMenuItem>
       <DropdownMenuItem
         render={<Link href="/organisations?create=1" />}
         className="pointer-coarse:h-11"
       >
-        Create organisation
+        {t("accountMenu.createOrganisation")}
       </DropdownMenuItem>
       <DropdownMenuItem
         onClick={signOut}
         disabled={signingOut}
         className="pointer-coarse:h-11"
       >
-        {signingOut ? "Signing out…" : "Sign out"}
+        {signingOut ? t("actions.signingOut") : t("actions.signOut")}
       </DropdownMenuItem>
     </DropdownMenuContent>
   );
@@ -118,9 +136,7 @@ export function HeaderActions({
           // The drawer row shows the initials, name and address, so the
           // accessible name must contain every visible part
           // (label-content-name-mismatch).
-          aria-label={`Account menu for ${[initials, userName, userEmail]
-            .filter(Boolean)
-            .join(", ")}`}
+          aria-label={t("accountMenu.label", { target: drawerTarget })}
           className="flex min-h-14 w-full items-center gap-2 rounded-md p-2 text-start text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <span
@@ -131,13 +147,13 @@ export function HeaderActions({
           </span>{" "}
           <span className="flex min-w-0 flex-col">
             {userName ? (
-              <span className="truncate text-[13px] leading-5 font-medium text-foreground">
+              <AutoIsolate className="truncate text-[13px] leading-5 font-medium text-foreground">
                 {userName}
-              </span>
+              </AutoIsolate>
             ) : null}{" "}
-            <span className="truncate text-[13px] leading-5 text-muted-foreground">
+            <bdi className="truncate text-[13px] leading-5 text-muted-foreground">
               {userEmail}
-            </span>
+            </bdi>
           </span>
           <ChevronDown
             aria-hidden="true"
@@ -155,7 +171,7 @@ export function HeaderActions({
 
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label={`Account menu for ${initials}`}
+          aria-label={t("accountMenu.label", { target: auto(initials) })}
           className={
             avatarOnly
               ? "inline-flex h-9 w-8 items-center justify-center rounded-full p-0 text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-md:h-11 max-md:w-11"

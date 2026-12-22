@@ -29,6 +29,8 @@ import {
   updateOrganizationInputSchema,
   type OrganizationFieldErrors,
 } from "@/features/organizations/schemas";
+import { isolateAuto } from "@/lib/i18n/bidi";
+import { useAppLocale } from "@/lib/i18n/use-app-locale";
 
 const INITIAL_STATE: UpdateOrganizationActionState = { status: "idle" };
 
@@ -84,17 +86,6 @@ function resolveViewState(
   };
 }
 
-function summaryLinksFor(fieldErrors: OrganizationFieldErrors) {
-  return [
-    ...(fieldErrors.name
-      ? [{ href: `#${NAME_ID}`, label: "Organisation name" }]
-      : []),
-    ...(fieldErrors.slug
-      ? [{ href: `#${SLUG_ID}`, label: "Organisation address" }]
-      : []),
-  ];
-}
-
 function signInHrefFor(savedSlug: string) {
   return `/login?${new URLSearchParams({
     reason: "session-expired",
@@ -103,16 +94,20 @@ function signInHrefFor(savedSlug: string) {
 }
 
 function SessionExpiredNotice({ savedSlug }: { savedSlug: string }) {
+  const t = useTranslations("Organizations.settings.form");
+
   return (
-    <InlineNotice tone="warning" title="Your session expired.">
-      Your edits are still here.{" "}
-      <Link
-        href={signInHrefFor(savedSlug)}
-        className="font-medium text-foreground underline underline-offset-2"
-      >
-        Sign in again
-      </Link>{" "}
-      to finish saving them.
+    <InlineNotice tone="warning" title={t("sessionExpiredTitle")}>
+      {t.rich("sessionExpiredBody", {
+        signIn: (chunks) => (
+          <Link
+            href={signInHrefFor(savedSlug)}
+            className="font-medium text-foreground underline underline-offset-2"
+          >
+            {chunks}
+          </Link>
+        ),
+      })}
     </InlineNotice>
   );
 }
@@ -126,13 +121,17 @@ function SettingsErrorSummary({
   notice: string;
   fieldErrors: OrganizationFieldErrors;
 }) {
-  return (
-    <FormErrorSummary
-      ref={summaryRef}
-      notice={notice}
-      links={summaryLinksFor(fieldErrors)}
-    />
-  );
+  const t = useTranslations("Organizations.settings.form");
+  const links = [
+    ...(fieldErrors.name
+      ? [{ href: `#${NAME_ID}`, label: t("nameLabel") }]
+      : []),
+    ...(fieldErrors.slug
+      ? [{ href: `#${SLUG_ID}`, label: t("slugLabel") }]
+      : []),
+  ];
+
+  return <FormErrorSummary ref={summaryRef} notice={notice} links={links} />;
 }
 
 function SettingsFailure({
@@ -144,19 +143,15 @@ function SettingsFailure({
   pending: boolean;
   savedSlug: string;
 }) {
+  const t = useTranslations("Organizations.settings.form");
+
   return (
     <div className="flex flex-col items-start gap-2">
       <InlineNotice
         tone="error"
-        title={
-          state.code === "stale"
-            ? "Settings are out of date"
-            : "Settings could not be saved"
-        }
+        title={state.code === "stale" ? t("staleTitle") : t("failureTitle")}
       >
-        {state.code === "unknown"
-          ? "Nothing was changed. Your edits are still here."
-          : state.notice}
+        {state.code === "unknown" ? t("failureBody") : state.notice}
       </InlineNotice>
       {state.code === "unknown" ? (
         <Button
@@ -166,7 +161,7 @@ function SettingsFailure({
           size="sm"
           disabled={pending}
         >
-          Try again
+          {t("tryAgain")}
         </Button>
       ) : null}
       {state.code === "stale" ? (
@@ -174,7 +169,7 @@ function SettingsFailure({
           href={`/o/${savedSlug}/settings`}
           className={buttonVariants({ variant: "outline", size: "sm" })}
         >
-          Reload latest
+          {t("reloadLatest")}
         </Link>
       ) : null}
     </div>
@@ -200,10 +195,12 @@ function NameField({
   readOnly: boolean;
   onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
 }) {
+  const t = useTranslations("Organizations.settings.form");
+
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-col gap-2 max-md:gap-1">
-        <Label htmlFor={NAME_ID}>Organisation name</Label>
+        <Label htmlFor={NAME_ID}>{t("nameLabel")}</Label>
         <Input
           id={NAME_ID}
           name="name"
@@ -234,10 +231,12 @@ function SlugField({
   readOnly: boolean;
   onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
 }) {
+  const t = useTranslations("Organizations.settings.form");
+
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-col gap-2 max-md:gap-1">
-        <Label htmlFor={SLUG_ID}>Organisation address</Label>
+        <Label htmlFor={SLUG_ID}>{t("slugLabel")}</Label>
         <Input
           id={SLUG_ID}
           name="slug"
@@ -259,14 +258,13 @@ function SlugField({
           id={SLUG_HINT_ID}
           className="text-[13px] leading-5 text-muted-foreground"
         >
-          app.tcktr.com/{value.trim() || savedSlug}
+          <bdi dir="ltr">{`app.tcktr.com/${value.trim() || savedSlug}`}</bdi>
         </p>
         <p
           id={SLUG_HELP_ID}
           className="text-[13px] leading-5 text-muted-foreground"
         >
-          Lowercase letters, numbers and hyphens. Changing it changes the
-          address people use.
+          {t("slugHelp")}
         </p>
       </div>
       {error ? <FieldError id={SLUG_ERROR_ID} message={error} /> : null}
@@ -285,6 +283,8 @@ function SettingsActions({
   pending: boolean;
   onDiscard: () => void;
 }) {
+  const t = useTranslations("Organizations.settings.form");
+
   return (
     <>
       <Button
@@ -294,7 +294,7 @@ function SettingsActions({
         disabled={disabled}
         className="w-full sm:w-auto [@media(pointer:coarse)]:h-11"
       >
-        Discard
+        {t("discard")}
       </Button>
       <Button
         ref={saveRef}
@@ -303,7 +303,7 @@ function SettingsActions({
         disabled={disabled}
         className="w-full sm:w-auto [@media(pointer:coarse)]:h-11"
       >
-        {pending ? "Saving…" : "Save changes"}
+        {pending ? t("saving") : t("save")}
       </Button>
     </>
   );
@@ -322,21 +322,36 @@ function AddressChangeDialog({
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
 }) {
+  const t = useTranslations("Organizations.settings.form");
+
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Change the organisation address?</AlertDialogTitle>
+          <AlertDialogTitle>{t("addressDialogTitle")}</AlertDialogTitle>
           <AlertDialogDescription>
-            The address changes from app.tcktr.com/{savedSlug} to app.tcktr.com/
-            {slug.trim()}. Links to the old address keep working. Nothing is
-            deleted.
+            {t.rich("addressDialogBody", {
+              savedSlug,
+              slug: slug.trim(),
+              from: (chunks) => (
+                <bdi dir="ltr">
+                  {"app.tcktr.com/"}
+                  {chunks}
+                </bdi>
+              ),
+              to: (chunks) => (
+                <bdi dir="ltr">
+                  {"app.tcktr.com/"}
+                  {chunks}
+                </bdi>
+              ),
+            })}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
           <AlertDialogAction type="button" onClick={onConfirm}>
-            Change address
+            {t("changeAddress")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -350,6 +365,9 @@ export function OrganizationSettingsForm({
   savedSlug,
 }: OrganizationSettingsFormProps) {
   const t = useTranslations();
+  const locale = useAppLocale();
+  const auto = (value: string) =>
+    locale === "ar" ? isolateAuto(value) : value;
   const [state, formAction, pending] = useActionState(
     updateOrganizationAction,
     INITIAL_STATE,
@@ -480,8 +498,10 @@ export function OrganizationSettingsForm({
       ) : null}
 
       <SettingsSection
-        title="Organisation identity"
-        description={`The name people see, and the address they use to reach ${savedName}.`}
+        title={t("Organizations.settings.form.sectionTitle")}
+        description={t("Organizations.settings.form.sectionDescription", {
+          organizationName: auto(savedName),
+        })}
         footer={
           <SettingsActions
             saveRef={saveRef}

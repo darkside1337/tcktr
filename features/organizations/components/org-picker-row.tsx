@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { cn } from "cn";
-import { ROLE_LABELS } from "@/lib/permissions/roles";
+import { AutoIsolate } from "@/lib/i18n/bidi";
+import { ROLE_LABEL_KEYS } from "@/lib/permissions/roles";
 import type { OrganizationListEntry } from "@/features/organizations/queries";
 
 type OrgPickerRowProps = {
@@ -19,6 +21,8 @@ export function OrgPickerRow({
   href,
   className,
 }: OrgPickerRowProps) {
+  const t = useTranslations();
+
   return (
     <Link
       href={href}
@@ -34,11 +38,11 @@ export function OrgPickerRow({
         {monogram}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-base font-medium">
+        <AutoIsolate className="truncate text-base font-medium">
           {organization.name}
-        </span>
+        </AutoIsolate>
         <span className="text-[13px] leading-5 text-muted-foreground">
-          {ROLE_LABELS[organization.role]}
+          {t(ROLE_LABEL_KEYS[organization.role])}
         </span>
       </span>
       <ChevronRight

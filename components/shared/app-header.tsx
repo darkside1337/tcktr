@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { Menu } from "lucide-react";
 import {
   Sheet,
@@ -57,25 +58,30 @@ export function AppHeader({
   navigation,
   notificationBell,
 }: AppHeaderProps) {
+  const t = useTranslations("Common");
+
   return (
     <header className="flex h-14 w-full shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-4 max-md:gap-1.5">
       <div className="flex min-w-0 items-center gap-4 max-md:gap-1.5">
         <Sheet>
           <SheetTrigger
-            aria-label="Open navigation"
+            aria-label={t("header.openNavigation")}
             className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full text-foreground after:absolute after:-inset-1 after:rounded-full after:content-[''] hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:hidden"
           >
             <Menu aria-hidden="true" className="size-5" />
           </SheetTrigger>
           <SheetContent
             side="inline-start"
+            closeLabel={t("actions.close")}
             className="w-[300px] gap-0 rounded-none border-y-0 border-s border-e-0 border-border p-0 data-[side=inline-start]:w-[300px]"
           >
             <SheetHeader className="gap-6 border-b border-border px-4 pt-6 pb-6">
-              <SheetTitle className="sr-only">Navigation</SheetTitle>
+              <SheetTitle className="sr-only">
+                {t("header.navigation")}
+              </SheetTitle>
               <Link
                 href="/"
-                aria-label="Tcktr home"
+                aria-label={t("header.home")}
                 dir="ltr"
                 className="inline-flex w-max items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
@@ -93,7 +99,7 @@ export function AppHeader({
 
         <Link
           href="/"
-          aria-label="Tcktr home"
+          aria-label={t("header.home")}
           dir="ltr"
           className="hidden shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:inline-flex"
         >

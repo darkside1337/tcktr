@@ -181,7 +181,10 @@ test.describe("Phase 1 forced RTL", () => {
     await page.goto("/organisations");
     await expectDocumentDirection(page, "rtl");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Choose an organisation" }),
+      page.getByRole("heading", {
+        level: 1,
+        name: pseudo("Organizations.picker.title"),
+      }),
     ).toBeVisible();
     await expectNoHorizontalOverflow(page, 1440);
 
@@ -231,16 +234,19 @@ test.describe("Phase 1 forced RTL", () => {
       ).toBe(true);
     }
 
-    // The wordmark is Latin art: an explicit LTR wrapper, never mirrored.
-    const wordmark = page
-      .locator('header a[aria-label="Tcktr home"] svg:visible')
+    // The wordmark is Latin art: the home link that carries it is an explicit
+    // LTR wrapper, and the art itself is never mirrored.
+    const homeLink = page
+      .getByRole("link", { name: pseudo("Common.header.home") })
       .first();
-    await expect(wordmark).toBeVisible();
+    await expect(homeLink).toBeVisible();
     expect(
-      await wordmark.evaluate(
+      await homeLink.evaluate(
         (element) => element.closest("[dir]")?.getAttribute("dir") ?? null,
       ),
     ).toBe("ltr");
+    const wordmark = homeLink.locator("svg:visible").first();
+    await expect(wordmark).toBeVisible();
     const wordmarkOrientation = await iconOrientation(wordmark);
     expect(
       isUnmirrored(wordmarkOrientation),
@@ -399,9 +405,13 @@ test.describe("Phase 1 forced RTL", () => {
     await waitForPageHydration(page);
     await expectDocumentDirection(page, "rtl");
 
-    const menu = page.getByRole("button", { name: "Open navigation" });
+    const menu = page.getByRole("button", {
+      name: pseudo("Common.header.openNavigation"),
+    });
     await menu.click();
-    const drawer = page.getByRole("dialog", { name: "Navigation" });
+    const drawer = page.getByRole("dialog", {
+      name: pseudo("Common.header.navigation"),
+    });
     await expect(drawer).toBeVisible();
     const drawerBox = await box(drawer);
     // inline-start in RTL is the right edge.

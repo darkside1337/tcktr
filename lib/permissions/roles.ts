@@ -2,6 +2,8 @@
 // SPEC §7.2.1 and lands with the slice that consumes it; these helpers only
 // name the role groupings every consumer shares.
 
+import type { MessageKey } from "@/lib/i18n/message-key";
+
 export const ORGANIZATION_ROLES = [
   "owner",
   "admin",
@@ -18,6 +20,15 @@ export const ROLE_LABELS: Record<OrganizationRole, string> = {
   admin: "Admin",
   agent: "Agent",
   customer: "Customer",
+};
+
+// Catalog keys for the same vocabulary, for screens that render translated
+// roles. ROLE_LABELS stays for screens whose slice has not landed yet.
+export const ROLE_LABEL_KEYS: Record<OrganizationRole, MessageKey> = {
+  owner: "Common.roles.owner",
+  admin: "Common.roles.admin",
+  agent: "Common.roles.agent",
+  customer: "Common.roles.customer",
 };
 
 export const STAFF_ROLES = ["owner", "admin", "agent"] as const;

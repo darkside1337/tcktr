@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { QuietAction } from "@/components/shared/quiet-action";
 import { useSignOut } from "@/lib/auth/use-sign-out";
@@ -11,12 +12,13 @@ type SignOutActionProps = {
 };
 
 export function SignOutAction({
-  label = "Sign out",
+  label,
   variant = "quiet",
   className,
 }: SignOutActionProps = {}) {
+  const t = useTranslations("Common.actions");
   const { pending, signOut } = useSignOut();
-  const text = pending ? "Signing out…" : label;
+  const text = pending ? t("signingOut") : (label ?? t("signOut"));
 
   if (variant === "button") {
     return (

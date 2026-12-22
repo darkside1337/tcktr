@@ -26,6 +26,21 @@ const sliceOneFiles = [
   "components/shared/state-surface.tsx",
 ];
 
+// Slice 2: organisations screens plus the shared chrome and vocabulary they
+// are the first to render. Broader globs keep bracket segments matchable.
+const sliceTwoFiles = [
+  "app/organisations/**/*.{ts,tsx}",
+  "app/o/**/settings/**/*.{ts,tsx}",
+  "app/o/**/layout.tsx",
+  "features/organizations/components/**/*.{ts,tsx}",
+  "components/shared/app-header.tsx",
+  "components/shared/sidebar-nav.tsx",
+  "components/shared/header-actions.tsx",
+  "components/shared/customer-header.tsx",
+  "components/shared/customer-requests-link.tsx",
+  "components/ui/sheet.tsx",
+];
+
 const config = [
   {
     ignores: [
@@ -77,7 +92,7 @@ const config = [
   {
     // Evaluated in slice 1: eslint-plugin-i18next is flat-config compatible
     // and, in jsx-only mode, checks JSX text plus the attributes below.
-    files: sliceOneFiles,
+    files: [...sliceOneFiles, ...sliceTwoFiles],
     plugins: { i18next },
     rules: {
       "i18next/no-literal-string": [

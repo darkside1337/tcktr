@@ -11,11 +11,11 @@ const PARITY_NAMESPACES = [
   "Auth",
   "InviteAcceptance",
   "Notifications",
+  "Organizations",
 ] as const;
 
 // Whole-namespace exemptions only. Remove when the slice lands.
 const PARITY_EXEMPT: Record<string, string> = {
-  Organizations: "until slice 2",
   Attachments: "until slice 3",
   Conversations: "until slice 4",
   Tickets: "until slice 4",
@@ -123,6 +123,11 @@ type IcuScan = {
 // branch conditions it lives under, so it is only checked against a render
 // that actually selects that branch. `#` inside a plural branch is a number
 // placeholder, not a literal, so it splits the surrounding text.
+// next-intl rich tags (`<signIn>…</signIn>`) are markup, not copy: `t` renders
+// their children without the tag, so the literal check compares the text
+// between them. A tag that is never closed still fails at render time.
+const richTag = () => /<\/?([A-Za-z][\w-]*)>/g;
+
 function scanIcu(
   text: string,
   conditions: IcuCondition[] = [],
@@ -131,8 +136,9 @@ function scanIcu(
 ): IcuScan {
   let current = "";
   const flush = () => {
-    if (current.trim()) {
-      scan.literals.push({ text: current, conditions: [...conditions] });
+    const literal = current.replace(richTag(), "");
+    if (literal.trim()) {
+      scan.literals.push({ text: literal, conditions: [...conditions] });
     }
     current = "";
   };
@@ -321,10 +327,22 @@ function renderWith(
   const t = createTranslator({
     locale,
     messages: { value: message },
-  } as never) as unknown as (
-    key: string,
-    values: Record<string, unknown>,
-  ) => string;
+  } as never) as unknown as {
+    (key: string, values: Record<string, unknown>): string;
+    rich(key: string, values: Record<string, unknown>): string;
+  };
+
+  // Rich tags are context variables to `t`; render them the way the product
+  // does, with each tag returning its children unchanged.
+  const tags = [
+    ...new Set([...message.matchAll(richTag())].map((tag) => tag[1])),
+  ].filter(Boolean);
+  if (tags.length > 0) {
+    const handlers = Object.fromEntries(
+      tags.map((tag) => [tag, (chunks: string) => chunks]),
+    );
+    return t.rich("value", { ...values, ...handlers });
+  }
   return t("value", values);
 }
 
@@ -366,11 +384,15 @@ function literalSurvivalFailures(
       continue;
     }
 
+    // `t` keeps rich tags; the product renders them through `t.rich`. Compare
+    // the text between the markup, which is what both paths display.
+    const renderedText = rendered.replace(richTag(), "");
+
     for (const literal of scan.literals) {
       const applies = literal.conditions.every(
         (condition) => selected[condition.name] === condition.branch,
       );
-      if (!applies || rendered.includes(literal.text)) continue;
+      if (!applies || renderedText.includes(literal.text)) continue;
       failures.add(
         `${key}: ${label} literal ${JSON.stringify(literal.text)} was lost in rendering`,
       );

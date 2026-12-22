@@ -64,9 +64,13 @@ test.describe("Phase 1 forced RTL on a phone", () => {
     const headerBox = await box(page.locator("header"));
     expect(Math.round(headerBox.height)).toBe(56);
 
-    const menu = page.getByRole("button", { name: "Open navigation" });
+    const menu = page.getByRole("button", {
+      name: pseudo("Common.header.openNavigation"),
+    });
     await menu.tap();
-    const drawer = page.getByRole("dialog", { name: "Navigation" });
+    const drawer = page.getByRole("dialog", {
+      name: pseudo("Common.header.navigation"),
+    });
     await expect(drawer).toBeVisible();
     const drawerBox = await box(drawer);
     expect(Math.round(drawerBox.x + drawerBox.width)).toBeGreaterThanOrEqual(

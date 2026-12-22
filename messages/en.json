@@ -7,6 +7,8 @@
     },
     "skipToSignIn": "Skip to sign-in",
     "skipToContent": "Skip to content",
+    "skipToMain": "Skip to main content",
+    "skipToRequests": "Skip to requests",
     "error": {
       "title": "Something went wrong",
       "body": "The page could not be displayed. Try again to load it.",
@@ -28,6 +30,42 @@
     },
     "accountLine": {
       "signedInAs": "Signed in as"
+    },
+    "header": {
+      "home": "Tcktr home",
+      "openNavigation": "Open navigation",
+      "navigation": "Navigation",
+      "switchOrganisation": "Switch organisation"
+    },
+    "nav": {
+      "staffNavigation": "Staff navigation",
+      "workspace": "Workspace",
+      "organisation": "Organisation",
+      "dashboard": "Dashboard",
+      "queue": "Queue",
+      "members": "Members",
+      "invitations": "Invitations",
+      "auditLog": "Audit log",
+      "settings": "Settings",
+      "myRequests": "My requests",
+      "invitationsDenied": "Only owners and admins can manage invitations.",
+      "auditDenied": "Only owners and admins can read the audit log."
+    },
+    "roles": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "agent": "Agent",
+      "customer": "Customer"
+    },
+    "accountMenu": {
+      "label": "Account menu for {target}",
+      "profile": "Profile and account",
+      "createOrganisation": "Create organisation"
+    },
+    "actions": {
+      "close": "Close",
+      "signOut": "Sign out",
+      "signingOut": "Signing out…"
     }
   },
   "Account": {
@@ -101,6 +139,65 @@
       "slugInvalid": "Use lowercase letters, numbers and hyphens only.",
       "slugReserved": "That address is reserved. Choose another.",
       "organizationIdInvalid": "That organisation could not be identified."
+    },
+    "picker": {
+      "title": "Choose an organisation",
+      "lead": "Open the organisation you want to work in.",
+      "empty": "You are not a member of an organisation yet.",
+      "emptyLead": "Create one to carry your team’s tickets. You will be its owner, and you can invite agents and customers afterwards."
+    },
+    "create": {
+      "trigger": "Create organisation",
+      "title": "Create organisation",
+      "description": "This is how your team and customers will find you. The address is created from the name and can be edited.",
+      "sessionExpiredTitle": "Your session expired.",
+      "sessionExpiredBody": "Your organisation name and web address are still here. <signIn>Sign in again</signIn> to finish creating it.",
+      "nameLabel": "Organisation name",
+      "namePlaceholder": "Northwind",
+      "slugLabel": "Web address",
+      "slugPlaceholder": "northwind",
+      "slugHint": "Use lowercase letters, numbers and hyphens only.",
+      "cancel": "Cancel",
+      "pending": "Creating organisation…",
+      "submit": "Create organisation"
+    },
+    "settings": {
+      "title": "Organisation settings",
+      "savedTitle": "Settings saved",
+      "savedBody": "The organisation name and address are up to date.",
+      "yourRole": "Your role",
+      "roleExplanation": "You can change every setting in {organizationName}.",
+      "forbidden": {
+        "staffTitle": "Only owners and admins can change settings",
+        "staffExplanation": "You are an agent in {organizationName}. Organisation settings belong to owners and admins. You can still work the queue.",
+        "staffAction": "Back to queue",
+        "staffNote": "Ask an owner or admin if something needs changing.",
+        "customerTitle": "Only staff can use this screen",
+        "customerExplanation": "You are a customer in {organizationName}. This screen belongs to owners, admins and agents. Your requests are still available.",
+        "customerAction": "Back to your requests",
+        "customerNote": "Ask an owner or admin if you need something changed."
+      },
+      "form": {
+        "nameLabel": "Organisation name",
+        "slugLabel": "Organisation address",
+        "sessionExpiredTitle": "Your session expired.",
+        "sessionExpiredBody": "Your edits are still here. <signIn>Sign in again</signIn> to finish saving them.",
+        "staleTitle": "Settings are out of date",
+        "failureTitle": "Settings could not be saved",
+        "failureBody": "Nothing was changed. Your edits are still here.",
+        "tryAgain": "Try again",
+        "reloadLatest": "Reload latest",
+        "slugHelp": "Lowercase letters, numbers and hyphens. Changing it changes the address people use.",
+        "discard": "Discard",
+        "save": "Save changes",
+        "saving": "Saving…",
+        "sectionTitle": "Organisation identity",
+        "sectionDescription": "The name people see, and the address they use to reach {organizationName}.",
+        "addressDialogTitle": "Change the organisation address?",
+        "addressDialogBody": "The address changes from <from>{savedSlug}</from> to <to>{slug}</to>. Links to the old address keep working. Nothing is deleted.",
+        "changeAddress": "Change address",
+        "cancel": "Cancel"
+      }
     }
   },
   "Attachments": {

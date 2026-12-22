@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 
 // The list is a section root with no current subpage: a request detail or the
 // create form must not claim "My requests" is the page. The pathname alone
@@ -21,6 +22,7 @@ export function CustomerRequestsLink({
 }: {
   organizationSlug: string;
 }) {
+  const t = useTranslations("Common.nav");
   const pathname = usePathname();
   const current = isRequestsCurrent(pathname, organizationSlug);
 
@@ -34,7 +36,7 @@ export function CustomerRequestsLink({
           : "border-transparent text-muted-foreground"
       }`}
     >
-      My requests
+      {t("myRequests")}
     </Link>
   );
 }
