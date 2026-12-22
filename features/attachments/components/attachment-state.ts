@@ -1,7 +1,6 @@
+import type { MessageTranslator } from "@/lib/i18n/error-message";
 import type { AttachmentSummary } from "@/features/attachments/schemas";
 import {
-  ATTACHMENT_REMOVE_FAILED_COPY,
-  ATTACHMENT_UPLOAD_FAILED_COPY,
   attachmentRejectionNotice,
   type AttachmentFailureReason,
 } from "./attachment-copy";
@@ -24,10 +23,15 @@ export type AttachmentFileState = {
 
 // Deterministic rejections keep no server id and only offer Remove.
 export function rejectedRow(
+  t: MessageTranslator,
   row: AttachmentFileState,
   reason: AttachmentFailureReason,
 ): AttachmentFileState {
-  return rejectedRowWithNotice(row, attachmentRejectionNotice(reason), reason);
+  return rejectedRowWithNotice(
+    row,
+    attachmentRejectionNotice(t, reason),
+    reason,
+  );
 }
 
 export function rejectedRowWithNotice(
@@ -51,6 +55,7 @@ export function rejectedRowWithNotice(
 // Transient failures keep a pending server id so Remove or Try again can
 // clean it up before re-uploading.
 export function transientFailureRow(
+  t: MessageTranslator,
   row: AttachmentFileState,
   attachmentId: string | undefined = row.attachmentId,
 ): AttachmentFileState {
@@ -60,7 +65,7 @@ export function transientFailureRow(
     progress: 0,
     loadedBytes: 0,
     reason: undefined,
-    notice: ATTACHMENT_UPLOAD_FAILED_COPY,
+    notice: t("Attachments.Errors.uploadFailed"),
     retryable: true,
     busy: false,
     attachmentId,
@@ -87,11 +92,14 @@ export function uploadedRow(
 }
 
 // A failed removal leaves the row's status, size and server id untouched.
-export function removeFailedRow(row: AttachmentFileState): AttachmentFileState {
+export function removeFailedRow(
+  t: MessageTranslator,
+  row: AttachmentFileState,
+): AttachmentFileState {
   return {
     ...row,
     reason: undefined,
-    notice: ATTACHMENT_REMOVE_FAILED_COPY,
+    notice: t("Attachments.Errors.removeFailed"),
     busy: false,
   };
 }
@@ -99,6 +107,7 @@ export function removeFailedRow(row: AttachmentFileState): AttachmentFileState {
 // Removing an in-flight upload aborts its XHR, so a failed removal cannot stay
 // uploading; it becomes a retryable failure keeping any pending server id.
 export function removeFailedUploadingRow(
+  t: MessageTranslator,
   row: AttachmentFileState,
 ): AttachmentFileState {
   return {
@@ -107,7 +116,7 @@ export function removeFailedUploadingRow(
     progress: 0,
     loadedBytes: 0,
     reason: undefined,
-    notice: ATTACHMENT_REMOVE_FAILED_COPY,
+    notice: t("Attachments.Errors.removeFailed"),
     retryable: true,
     busy: false,
   };

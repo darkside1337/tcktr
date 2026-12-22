@@ -285,6 +285,65 @@
       }
     }
   },
+  "Attachments": {
+    "Errors": {
+      "sessionExpired": "انتهت صلاحية جلستك. سجّل الدخول من جديد وأعد المحاولة.",
+      "fileType": "نوع هذا الملف غير مدعوم. استخدم PNG أو JPEG أو WebP أو GIF أو PDF أو TXT أو CSV أو MD.",
+      "fileSize": "يجب ألا يتجاوز كل ملف 10 MB.",
+      "tooMany": "يمكنك إضافة حتى 5 ملفات لكل رسالة.",
+      "totalSize": "يمكن أن يبلغ مجموع ملفات الرسالة الواحدة 25 MB كحد أقصى.",
+      "signatureMismatch": "محتوى هذا الملف لا يطابق نوعه.",
+      "quota": "بلغت المؤسسة حد التخزين 500 MB. يمكنك الإرسال دون هذا الملف.",
+      "uploadFailed": "تعذّر رفع الملف. أعد المحاولة.",
+      "removeFailed": "تعذّرت إزالة الملف. أعد المحاولة.",
+      "removeConflict": "أُرسل هذا الملف بالفعل ولم يعد ممكنًا إزالته.",
+      "dropped": "{count, plural, zero {انتهت صلاحية المرفقات وأُزيلت، يرجى إعادة إضافتها.} one {انتهت صلاحية مرفق واحد وأُزيل، يرجى إعادة إضافته.} two {انتهت صلاحية مرفقين وأُزيلا، يرجى إعادة إضافتهما.} few {انتهت صلاحية # مرفقات وأُزيلت، يرجى إعادة إضافتها.} many {انتهت صلاحية # مرفقًا وأُزيل، يرجى إعادة إضافته.} other {انتهت صلاحية # مرفق وأُزيل، يرجى إعادة إضافته.}}",
+      "invalidOrganization": "مؤسسة غير صالحة",
+      "invalidAttachmentId": "معرّف مرفق غير صالح",
+      "notAvailable": "المرفق غير متاح لهذه المسودة",
+      "alreadySent": "أُرسل المرفق بالفعل",
+      "stateChanged": "تغيّرت حالة المرفق",
+      "duplicateId": "معرّف مرفق مكرر",
+      "notReadyToBind": "المرفق غير جاهز للربط",
+      "uploadedFileNotFound": "تعذّر العثور على الملف المرفوع",
+      "removalFailed": "تعذّرت إزالة المرفق"
+    },
+    "Validation": {
+      "invalidInput": "مدخل مرفق غير صالح"
+    },
+    "field": {
+      "addFiles": "إضافة ملفات",
+      "chooseFiles": "اختيار ملفات",
+      "attachFile": "إرفاق ملف",
+      "addAttachment": "إضافة مرفق",
+      "dropzoneLabel": "المرفقات (اختياري)",
+      "dropzoneHint": "أفلت الملفات هنا أو اختر ملفات",
+      "limits": "حتى 5 ملفات، 10 MB لكل ملف، و25 MB إجمالًا.",
+      "types": "PNG أو JPEG أو WebP أو GIF أو PDF أو TXT أو CSV أو MD.",
+      "limitsWithTypes": "حتى 5 ملفات، 10 MB لكل ملف، و25 MB إجمالًا. PNG أو JPEG أو WebP أو GIF أو PDF أو TXT أو CSV أو MD.",
+      "tooLargeTag": "كبير جدًا",
+      "remove": "إزالة",
+      "retry": "إعادة المحاولة",
+      "uploaded": "تم الرفع",
+      "uploadedStatus": "✓ تم الرفع",
+      "heldHelper": "انتظر حتى تنتهي عمليات الرفع.",
+      "uploading": "{count, plural, zero {لا يجري رفع أي ملف} one {جارٍ رفع ملف واحد} two {جارٍ رفع ملفين} few {جارٍ رفع # ملفات} many {جارٍ رفع # ملفًا} other {جارٍ رفع # ملف}}",
+      "progress": "{loaded} من {total}",
+      "uploadingLabel": "جارٍ رفع {name}",
+      "removeLabel": "إزالة {name}",
+      "retryLabel": "إعادة المحاولة لـ {name}",
+      "sizeRejection": "{name} بحجم {size}. يجب ألا يتجاوز كل ملف 10 MB."
+    },
+    "download": {
+      "label": "تنزيل {name} {size}"
+    },
+    "announce": {
+      "uploaded": "تم رفع {name}"
+    },
+    "session": {
+      "signIn": "تسجيل الدخول"
+    }
+  },
   "Notifications": {
     "bell": {
       "unread": "{count, plural, zero {الإشعارات، لا إشعارات غير مقروءة} one {الإشعارات، إشعار واحد غير مقروء} two {الإشعارات، إشعاران غير مقروءان} few {الإشعارات، # إشعارات غير مقروءة} many {الإشعارات، # إشعارًا غير مقروءًا} other {الإشعارات، # إشعار غير مقروء}}"

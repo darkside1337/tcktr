@@ -2,8 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { useLocale, useTranslations } from "next-intl";
 import { createBrowserSupabaseClient } from "@/lib/auth/browser";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/auth/env";
+import { isolateLtr } from "@/lib/i18n/bidi";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
 import {
   removeAttachmentUploadAction,
   requestAttachmentUploadAction,
@@ -21,8 +24,6 @@ import {
   type AttachmentVerifyActionResult,
 } from "@/features/attachments/schemas";
 import {
-  ATTACHMENT_REMOVE_FAILED_COPY,
-  ATTACHMENT_UPLOAD_FAILED_COPY,
   attachmentDroppedNotice,
   attachmentRejectionNotice,
   attachmentUploadedAnnouncement,
@@ -93,6 +94,9 @@ export function useAttachmentUploads({
   orgSlug,
   onAnnounce,
 }: UseAttachmentUploadsOptions) {
+  const t = useTranslations();
+  const rtl = directionForIntlLocale(useLocale()) === "rtl";
+  const isolate = rtl ? isolateLtr : (value: string) => value;
   const [files, setFiles] = useState<AttachmentDraftRow[]>([]);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
@@ -215,7 +219,7 @@ export function useAttachmentUploads({
       return {
         status: "error",
         code: "failed",
-        notice: ATTACHMENT_REMOVE_FAILED_COPY,
+        notice: t("Attachments.Errors.removeFailed"),
       };
     }
   }
@@ -227,8 +231,8 @@ export function useAttachmentUploads({
   function markTransientFailure(key: string, attachmentId?: string) {
     const row = getRow(key);
     if (!row) return;
-    patchRow(key, transientFailureRow(row, attachmentId));
-    announce(ATTACHMENT_UPLOAD_FAILED_COPY);
+    patchRow(key, transientFailureRow(t, row, attachmentId));
+    announce(t("Attachments.Errors.uploadFailed"));
   }
 
   function getClient(): SupabaseClient {
@@ -345,13 +349,13 @@ export function useAttachmentUploads({
           ? result.reason
           : undefined;
     if (reason) {
-      const notice = attachmentRejectionNotice(reason);
-      patchRow(key, rejectedRow(row, reason));
+      const notice = attachmentRejectionNotice(t, reason);
+      patchRow(key, rejectedRow(t, row, reason));
       announce(notice);
       return;
     }
     if (result.code === "rejected") {
-      const notice = result.notice || ATTACHMENT_UPLOAD_FAILED_COPY;
+      const notice = result.notice || t("Attachments.Errors.uploadFailed");
       patchRow(key, rejectedRowWithNotice(row, notice));
       announce(notice);
       return;
@@ -407,7 +411,7 @@ export function useAttachmentUploads({
     pruneDropped(intent.droppedAttachmentIds);
     if (intent.droppedAttachmentIds.length > 0) {
       updateDraftNotice(
-        attachmentDroppedNotice(intent.droppedAttachmentIds.length),
+        attachmentDroppedNotice(t, intent.droppedAttachmentIds.length),
       );
     }
 
@@ -456,7 +460,11 @@ export function useAttachmentUploads({
     if (verified.status === "uploaded") {
       patchRow(key, uploadedRow(rowAfterVerify, verified.attachment));
       announce(
-        attachmentUploadedAnnouncement(verified.attachment.originalFilename),
+        attachmentUploadedAnnouncement(
+          t,
+          verified.attachment.originalFilename,
+          isolate,
+        ),
       );
       return;
     }
@@ -501,9 +509,9 @@ export function useAttachmentUploads({
         fileRejection ?? validateAttachmentBatch(existingSizes, { sizeBytes });
 
       if (rejection) {
-        const rejected = rejectedRow(base, rejection);
+        const rejected = rejectedRow(t, base, rejection);
         working.push({ ...base, ...rejected, file, contentType });
-        announce(attachmentRejectionNotice(rejection));
+        announce(attachmentRejectionNotice(t, rejection));
         continue;
       }
 
@@ -558,10 +566,10 @@ export function useAttachmentUploads({
       patchRow(
         key,
         wasUploading
-          ? removeFailedUploadingRow(current)
-          : removeFailedRow(current),
+          ? removeFailedUploadingRow(t, current)
+          : removeFailedRow(t, current),
       );
-      announce(ATTACHMENT_REMOVE_FAILED_COPY);
+      announce(t("Attachments.Errors.removeFailed"));
     } finally {
       busyOpsRef.current.delete(key);
     }
@@ -595,8 +603,8 @@ export function useAttachmentUploads({
           if (result.code !== "not-found") {
             const current = getRow(key);
             if (!current) return;
-            patchRow(key, removeFailedRow(current));
-            announce(ATTACHMENT_REMOVE_FAILED_COPY);
+            patchRow(key, removeFailedRow(t, current));
+            announce(t("Attachments.Errors.removeFailed"));
             return;
           }
         }

@@ -1,9 +1,10 @@
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { useDirection } from "@base-ui/react/direction-provider";
 import { cn } from "cn";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ATTACHMENT_ATTACH_FILE_LABEL } from "@/features/attachments/components/attachment-copy";
+import { attachmentAttachFileLabel } from "@/features/attachments/components/attachment-copy";
 import {
   AttachmentField,
   HeldHelper,
@@ -92,6 +93,7 @@ export function ReplyComposer({
   textareaRefs,
 }: ReplyComposerProps) {
   const direction = useDirection();
+  const t = useTranslations();
 
   function moveTab(
     event: KeyboardEvent<HTMLButtonElement>,
@@ -202,7 +204,7 @@ export function ReplyComposer({
               <AttachmentField
                 idPrefix={`reply-attachments-${tab.value}`}
                 variant="composer"
-                addLabel={ATTACHMENT_ATTACH_FILE_LABEL}
+                addLabel={attachmentAttachFileLabel(t)}
                 showLimits={false}
                 files={attachmentFiles[tab.value] ?? []}
                 draftNotice={attachmentNotices[tab.value]}

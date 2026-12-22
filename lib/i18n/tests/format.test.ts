@@ -12,7 +12,6 @@ import {
   formatUtcLongDate,
   formatUtcShortDate,
 } from "@/lib/i18n/format";
-import { formatAttachmentSize as existingAttachmentSize } from "@/features/attachments/components/attachment-copy";
 import { formatRelativeTime as existingRelativeTime } from "@/lib/time/relative-time";
 import { formatCountsUpdatedAt as existingCountsUpdatedAt } from "@/features/dashboard/domain";
 
@@ -87,11 +86,23 @@ describe("formatting English parity", () => {
     expect(formatList(["a", "b", "c"], "en-GB")).toBe("a, b and c");
   });
 
-  it("matches existing attachment size formatting", () => {
-    const values = [0, 1, 999, 1024, 1536, 1024 * 1024, 5 * 1024 * 1024];
-    for (const value of values) {
-      expect(formatAttachmentSize(value)).toBe(existingAttachmentSize(value));
-    }
+  it("formats attachment sizes at the 1024-based boundaries", () => {
+    expect(formatAttachmentSize(0)).toBe("0 B");
+    expect(formatAttachmentSize(512)).toBe("512 B");
+    expect(formatAttachmentSize(1024)).toBe("1 KB");
+    expect(formatAttachmentSize(1536)).toBe("1.5 KB");
+    expect(formatAttachmentSize(1024 * 1024)).toBe("1 MB");
+    expect(formatAttachmentSize(1.5 * 1024 * 1024)).toBe("1.5 MB");
+    expect(formatAttachmentSize(10 * 1024 * 1024)).toBe("10 MB");
+  });
+
+  it("rounds attachment sizes to one decimal, not just at boundaries", () => {
+    expect(formatAttachmentSize(1.24 * 1024)).toBe("1.2 KB");
+    expect(formatAttachmentSize(1.25 * 1024)).toBe("1.3 KB");
+    expect(formatAttachmentSize(1.04 * 1024)).toBe("1 KB");
+    expect(formatAttachmentSize(1.05 * 1024)).toBe("1.1 KB");
+    expect(formatAttachmentSize(1.24 * 1024 * 1024)).toBe("1.2 MB");
+    expect(formatAttachmentSize(1.25 * 1024 * 1024)).toBe("1.3 MB");
   });
 
   it("formats numbers/counts with Latin digits", () => {

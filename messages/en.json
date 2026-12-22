@@ -225,6 +225,38 @@
     },
     "Validation": {
       "invalidInput": "Invalid attachment input"
+    },
+    "field": {
+      "addFiles": "Add files",
+      "chooseFiles": "Choose files",
+      "attachFile": "Attach file",
+      "addAttachment": "Add attachment",
+      "dropzoneLabel": "Attachments (optional)",
+      "dropzoneHint": "Drop files here or choose files",
+      "limits": "Up to 5 files, 10 MB each, 25 MB in total.",
+      "types": "PNG, JPEG, WebP, GIF, PDF, TXT, CSV or MD.",
+      "limitsWithTypes": "Up to 5 files, 10 MB each, 25 MB in total. PNG, JPEG, WebP, GIF, PDF, TXT, CSV or MD.",
+      "tooLargeTag": "Too large",
+      "remove": "Remove",
+      "retry": "Try again",
+      "uploaded": "Uploaded",
+      "uploadedStatus": "✓ Uploaded",
+      "heldHelper": "Wait for the uploads to finish.",
+      "uploading": "{count, plural, one {Uploading 1 file} other {Uploading # files}}",
+      "progress": "{loaded} of {total}",
+      "uploadingLabel": "Uploading {name}",
+      "removeLabel": "Remove {name}",
+      "retryLabel": "Try again {name}",
+      "sizeRejection": "{name} is {size}. Each file must be 10 MB or less."
+    },
+    "download": {
+      "label": "Download {name} {size}"
+    },
+    "announce": {
+      "uploaded": "{name} uploaded"
+    },
+    "session": {
+      "signIn": "Sign in"
     }
   },
   "Conversations": {

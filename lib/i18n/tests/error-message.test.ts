@@ -94,6 +94,10 @@ describe("message helper", () => {
       role: "agent",
       target: "RO",
       savedSlug: "acme-hq",
+      loaded: "1.5 KB",
+      total: "3 KB",
+      name: "report.pdf",
+      size: "1.5 KB",
     };
     for (const { key, value } of collectStrings(enMessages as JsonValue)) {
       // Rich tags are context variables to `t`; render them through `t.rich`

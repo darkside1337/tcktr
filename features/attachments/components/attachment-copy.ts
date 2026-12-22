@@ -1,49 +1,28 @@
+import { formatAttachmentSize } from "@/lib/i18n/format";
+import type { MessageTranslator } from "@/lib/i18n/error-message";
+import {
+  attachmentMessage,
+  attachmentRejectionCode,
+} from "@/features/attachments/messages";
+import type { AttachmentFailureReason } from "@/features/attachments/notices";
 import {
   ATTACHMENT_CONTENT_TYPES,
   ATTACHMENT_DOWNLOAD_HREF_PREFIX,
   ATTACHMENT_EXTENSION_CONTENT_TYPES,
 } from "@/features/attachments/schemas";
 
-import {
-  attachmentRejectionNotice as rejectionNoticeFor,
-  type AttachmentFailureReason,
-} from "@/features/attachments/notices";
-
-export {
-  ATTACHMENT_QUOTA_COPY,
-  ATTACHMENT_REMOVE_CONFLICT_COPY,
-  ATTACHMENT_REMOVE_FAILED_COPY,
-  ATTACHMENT_SESSION_EXPIRED_COPY,
-  ATTACHMENT_SIGNATURE_COPY,
-  ATTACHMENT_SIZE_COPY,
-  ATTACHMENT_TOO_MANY_COPY,
-  ATTACHMENT_TOTAL_SIZE_COPY,
-  ATTACHMENT_TYPE_COPY,
-  ATTACHMENT_UPLOAD_FAILED_COPY,
-  attachmentDroppedNotice,
-  attachmentRejectionNotice,
-} from "@/features/attachments/notices";
+export { formatAttachmentSize };
 export type { AttachmentFailureReason };
 
-export const ATTACHMENT_LIMITS_COPY =
-  "Up to 5 files, 10 MB each, 25 MB in total.";
-export const ATTACHMENT_TYPES_COPY =
-  "PNG, JPEG, WebP, GIF, PDF, TXT, CSV or MD.";
-export const ATTACHMENT_LIMITS_WITH_TYPES_COPY = `${ATTACHMENT_LIMITS_COPY} ${ATTACHMENT_TYPES_COPY}`;
-// Legacy default composer label, kept so existing consumers compile and
-// render unchanged until they pass an explicit surface label.
-export const ATTACHMENT_ADD_LABEL = "Add files";
-export const ATTACHMENT_CHOOSE_FILES_LABEL = "Choose files";
-export const ATTACHMENT_ATTACH_FILE_LABEL = "Attach file";
-export const ATTACHMENT_ADD_ATTACHMENT_LABEL = "Add attachment";
-export const ATTACHMENT_DROPZONE_LABEL = "Attachments (optional)";
-export const ATTACHMENT_DROPZONE_HINT = "Drop files here or choose files";
-export const ATTACHMENT_TOO_LARGE_TAG = "Too large";
-export const ATTACHMENT_REMOVE_LABEL = "Remove";
-export const ATTACHMENT_RETRY_LABEL = "Try again";
-export const ATTACHMENT_UPLOADED_LABEL = "Uploaded";
-export const ATTACHMENT_UPLOADED_STATUS_LABEL = `✓ ${ATTACHMENT_UPLOADED_LABEL}`;
-export const ATTACHMENT_HELD_HELPER = "Wait for the uploads to finish.";
+// The two composer surfaces own their trigger wording, so each resolves its
+// label from the catalog instead of passing an English constant.
+export function attachmentAttachFileLabel(t: MessageTranslator): string {
+  return t("Attachments.field.attachFile");
+}
+
+export function attachmentAddAttachmentLabel(t: MessageTranslator): string {
+  return t("Attachments.field.addAttachment");
+}
 
 // The MIME list plus the extensions browsers sometimes leave untyped.
 export const ATTACHMENT_INPUT_ACCEPT = [
@@ -51,70 +30,98 @@ export const ATTACHMENT_INPUT_ACCEPT = [
   ...Object.keys(ATTACHMENT_EXTENSION_CONTENT_TYPES),
 ].join(",");
 
-function trimDecimal(value: number): string {
-  return (Math.round(value * 10) / 10).toFixed(1).replace(/\.0$/, "");
+export type IsolateText = (value: string) => string;
+
+const identity: IsolateText = (value) => value;
+
+export function attachmentRejectionNotice(
+  t: MessageTranslator,
+  reason: AttachmentFailureReason,
+): string {
+  if (reason === "quota") {
+    return attachmentMessage(t, "quota");
+  }
+  return attachmentMessage(t, attachmentRejectionCode(reason));
 }
 
-export function formatAttachmentSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) {
-    return "0 B";
-  }
-  if (bytes < 1024) {
-    return `${Math.round(bytes)} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${trimDecimal(bytes / 1024)} KB`;
-  }
-  return `${trimDecimal(bytes / (1024 * 1024))} MB`;
+export function attachmentDroppedNotice(
+  t: MessageTranslator,
+  count: number,
+): string {
+  return attachmentMessage(t, "dropped", { count });
 }
 
-export function formatUploadingSummary(count: number): string {
-  return count === 1 ? "Uploading 1 file" : `Uploading ${count} files`;
+export function formatUploadingSummary(
+  t: MessageTranslator,
+  count: number,
+): string {
+  return t("Attachments.field.uploading", { count });
 }
 
 export function formatUploadProgress(
+  t: MessageTranslator,
   loadedBytes: number,
   sizeBytes: number,
 ): string {
   const loaded =
     Number.isFinite(loadedBytes) && loadedBytes > 0 ? loadedBytes : 0;
-  return `${formatAttachmentSize(loaded)} of ${formatAttachmentSize(sizeBytes)}`;
+  return t("Attachments.field.progress", {
+    loaded: formatAttachmentSize(loaded),
+    total: formatAttachmentSize(sizeBytes),
+  });
 }
 
 export function attachmentSizeRejectionLine(
+  t: MessageTranslator,
   name: string,
   sizeBytes: number,
+  isolate: IsolateText = identity,
 ): string {
-  return `${name} is ${formatAttachmentSize(sizeBytes)}. Each file must be 10 MB or less.`;
+  return t("Attachments.field.sizeRejection", {
+    name: isolate(name),
+    size: formatAttachmentSize(sizeBytes),
+  });
 }
 
 export function attachmentRejectionLine(
+  t: MessageTranslator,
   reason: AttachmentFailureReason,
   name: string,
   sizeBytes: number,
+  isolate: IsolateText = identity,
 ): string {
   if (reason === "size") {
-    return attachmentSizeRejectionLine(name, sizeBytes);
+    return attachmentSizeRejectionLine(t, name, sizeBytes, isolate);
   }
-  return rejectionNoticeFor(reason);
+  return attachmentRejectionNotice(t, reason);
 }
 
 export function attachmentRejectionTag(
+  t: MessageTranslator,
   reason: AttachmentFailureReason | undefined,
 ): string | undefined {
-  return reason === "size" ? ATTACHMENT_TOO_LARGE_TAG : undefined;
+  return reason === "size" ? t("Attachments.field.tooLargeTag") : undefined;
 }
 
-export function attachmentUploadedAnnouncement(name: string): string {
-  return `${name} uploaded`;
+export function attachmentUploadedAnnouncement(
+  t: MessageTranslator,
+  name: string,
+  isolate: IsolateText = identity,
+): string {
+  return t("Attachments.announce.uploaded", { name: isolate(name) });
 }
 
 export function attachmentDownloadHref(id: string): string {
   return `${ATTACHMENT_DOWNLOAD_HREF_PREFIX}/${id}/download`;
 }
 
-export function attachmentDownloadLabel(name: string, size: string): string {
-  return `Download ${name} ${size}`;
+export function attachmentDownloadLabel(
+  t: MessageTranslator,
+  name: string,
+  size: string,
+  isolate: IsolateText = identity,
+): string {
+  return t("Attachments.download.label", { name: isolate(name), size });
 }
 
 export function clampProgress(progress: number | undefined): number {

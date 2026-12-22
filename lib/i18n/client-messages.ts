@@ -7,6 +7,7 @@ export const CLIENT_MESSAGE_NAMESPACES = [
   "InviteAcceptance",
   "Notifications",
   "Organizations",
+  "Attachments",
 ] as const;
 
 export function pickClientMessages(

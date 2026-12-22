@@ -1,8 +1,11 @@
 import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { createTestTranslator } from "@/tests/support/i18n";
 import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
-import { ATTACHMENT_LIMITS_WITH_TYPES_COPY } from "@/features/attachments/components/attachment-copy";
 
 const P21_HEADING = "This page does not exist";
+const ATTACHMENT_LIMITS_WITH_TYPES_COPY = createTestTranslator()(
+  "Attachments.field.limitsWithTypes",
+);
 
 test.describe("P-12 create and P-11 detail journey", () => {
   let run: Run;

@@ -12,11 +12,11 @@ const PARITY_NAMESPACES = [
   "InviteAcceptance",
   "Notifications",
   "Organizations",
+  "Attachments",
 ] as const;
 
 // Whole-namespace exemptions only. Remove when the slice lands.
 const PARITY_EXEMPT: Record<string, string> = {
-  Attachments: "until slice 3",
   Conversations: "until slice 4",
   Tickets: "until slice 4",
   Account: "until slice 6",

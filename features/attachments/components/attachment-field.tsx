@@ -1,25 +1,20 @@
 import type { ChangeEvent, MouseEvent, ReactNode } from "react";
 import { File as FileIcon, Paperclip, Upload } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
+import { isolateLtr } from "@/lib/i18n/bidi";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
+import type { MessageTranslator } from "@/lib/i18n/error-message";
 import {
-  ATTACHMENT_ADD_LABEL,
-  ATTACHMENT_CHOOSE_FILES_LABEL,
-  ATTACHMENT_DROPZONE_HINT,
-  ATTACHMENT_DROPZONE_LABEL,
-  ATTACHMENT_HELD_HELPER,
   ATTACHMENT_INPUT_ACCEPT,
-  ATTACHMENT_LIMITS_COPY,
-  ATTACHMENT_LIMITS_WITH_TYPES_COPY,
-  ATTACHMENT_REMOVE_LABEL,
-  ATTACHMENT_RETRY_LABEL,
-  ATTACHMENT_UPLOADED_STATUS_LABEL,
   attachmentRejectionLine,
   attachmentRejectionTag,
   clampProgress,
   formatAttachmentSize,
   formatUploadProgress,
   formatUploadingSummary,
+  type IsolateText,
 } from "./attachment-copy";
 import type { AttachmentFileState } from "./attachment-state";
 
@@ -195,10 +190,12 @@ function renderLimitsLine({
 function renderDropzone({
   inputId,
   addLabel,
+  hint,
   hasRejected,
 }: {
   inputId: string;
   addLabel: string;
+  hint: string;
   hasRejected: boolean;
 }): ReactNode {
   return (
@@ -218,7 +215,7 @@ function renderDropzone({
         focusable={false}
         className="size-5 shrink-0"
       />
-      <span className="text-[13px] leading-5">{ATTACHMENT_DROPZONE_HINT}</span>
+      <span className="text-[13px] leading-5">{hint}</span>
       <span
         className={cn(
           buttonVariants({ variant: "secondary" }),
@@ -254,7 +251,10 @@ function renderComposerTrigger({
   );
 }
 
-function renderUploadingSummary(uploadingCount: number): ReactNode {
+function renderUploadingSummary(
+  t: MessageTranslator,
+  uploadingCount: number,
+): ReactNode {
   if (uploadingCount === 0) {
     return null;
   }
@@ -264,32 +264,39 @@ function renderUploadingSummary(uploadingCount: number): ReactNode {
       tabIndex={-1}
       className="text-[13px] leading-5 font-medium text-foreground outline-none focus:outline-2 focus:outline-solid focus:outline-offset-2 focus:outline-focus"
     >
-      {formatUploadingSummary(uploadingCount)}
+      {formatUploadingSummary(t, uploadingCount)}
     </p>
   );
 }
 
 function renderRejectionRows(
+  t: MessageTranslator,
+  isolate: IsolateText,
   rejectionRows: readonly AttachmentFileState[],
 ): ReactNode {
-  return rejectionRows.map((file) => (
-    <p
-      key={file.key}
-      data-attachment-rejection
-      className="flex min-w-0 items-start gap-1.5 text-[13px] leading-5 text-error"
-    >
-      <span aria-hidden="true" className="shrink-0">
-        ⚠
-      </span>
-      <span>
-        {attachmentRejectionLine(
-          file.reason ?? "type",
-          file.name,
-          file.sizeBytes,
-        )}
-      </span>
-    </p>
-  ));
+  return rejectionRows.map((file) => {
+    if (!file.reason) return null;
+    return (
+      <p
+        key={file.key}
+        data-attachment-rejection
+        className="flex min-w-0 items-start gap-1.5 text-[13px] leading-5 text-error"
+      >
+        <span aria-hidden="true" className="shrink-0">
+          ⚠
+        </span>
+        <span>
+          {attachmentRejectionLine(
+            t,
+            file.reason,
+            file.name,
+            file.sizeBytes,
+            isolate,
+          )}
+        </span>
+      </p>
+    );
+  });
 }
 
 function renderFileGlyph(status: AttachmentFileState["status"]): ReactNode {
@@ -309,6 +316,7 @@ function renderFileGlyph(status: AttachmentFileState["status"]): ReactNode {
 }
 
 function renderFileStatusMeta(
+  t: MessageTranslator,
   file: AttachmentFileState,
   progress: number,
 ): ReactNode {
@@ -316,7 +324,7 @@ function renderFileStatusMeta(
     <>
       {file.status === "uploaded" ? (
         <span className="shrink-0 text-[13px] leading-5 font-medium text-success">
-          {ATTACHMENT_UPLOADED_STATUS_LABEL}
+          {t("Attachments.field.uploadedStatus")}
         </span>
       ) : null}
       {file.status === "uploading" ? (
@@ -328,10 +336,13 @@ function renderFileStatusMeta(
   );
 }
 
-function renderFileTag(file: AttachmentFileState): ReactNode {
+function renderFileTag(
+  t: MessageTranslator,
+  file: AttachmentFileState,
+): ReactNode {
   const tag =
     file.status === "rejected"
-      ? attachmentRejectionTag(file.reason)
+      ? attachmentRejectionTag(t, file.reason)
       : undefined;
   return tag ? (
     <span className="shrink-0 rounded border border-error px-1.5 py-0.5 text-[11px] leading-4 font-medium text-error">
@@ -340,17 +351,21 @@ function renderFileTag(file: AttachmentFileState): ReactNode {
   ) : null;
 }
 
-function renderFileRowActions({
-  file,
-  disabled,
-  onRemove,
-  onRetry,
-}: {
-  file: AttachmentFileState;
-  disabled: boolean;
-  onRemove?: (key: string) => void | Promise<void>;
-  onRetry?: (key: string) => void;
-}): ReactNode {
+function renderFileRowActions(
+  t: MessageTranslator,
+  isolate: IsolateText,
+  {
+    file,
+    disabled,
+    onRemove,
+    onRetry,
+  }: {
+    file: AttachmentFileState;
+    disabled: boolean;
+    onRemove?: (key: string) => void | Promise<void>;
+    onRetry?: (key: string) => void;
+  },
+): ReactNode {
   const rowDisabled = disabled || Boolean(file.busy);
   const showRetry = file.status === "rejected" && file.retryable;
   return (
@@ -361,11 +376,13 @@ function renderFileRowActions({
           variant="ghost"
           size="sm"
           disabled={rowDisabled}
-          aria-label={`${ATTACHMENT_RETRY_LABEL} ${file.name}`}
+          aria-label={t("Attachments.field.retryLabel", {
+            name: isolate(file.name),
+          })}
           onClick={() => onRetry?.(file.key)}
           className="[@media(pointer:coarse)]:h-11"
         >
-          {ATTACHMENT_RETRY_LABEL}
+          {t("Attachments.field.retry")}
         </Button>
       ) : null}
       {/* Quiet Remove stays while uploading: it aborts the XHR. */}
@@ -374,19 +391,23 @@ function renderFileRowActions({
         variant="ghost"
         size="sm"
         disabled={rowDisabled}
-        aria-label={`${ATTACHMENT_REMOVE_LABEL} ${file.name}`}
+        aria-label={t("Attachments.field.removeLabel", {
+          name: isolate(file.name),
+        })}
         onClick={(event) => {
           focusInputAfterRemove(event, onRemove?.(file.key));
         }}
         className="[@media(pointer:coarse)]:h-11"
       >
-        {ATTACHMENT_REMOVE_LABEL}
+        {t("Attachments.field.remove")}
       </Button>
     </div>
   );
 }
 
 function renderUploadingProgress(
+  t: MessageTranslator,
+  isolate: IsolateText,
   file: AttachmentFileState,
   progress: number,
 ): ReactNode {
@@ -400,7 +421,9 @@ function renderUploadingProgress(
       <progress
         value={progress}
         max={100}
-        aria-label={`Uploading ${file.name}`}
+        aria-label={t("Attachments.field.uploadingLabel", {
+          name: isolate(file.name),
+        })}
         aria-valuenow={progress}
         aria-valuemax={100}
         aria-valuetext={`${progress}%`}
@@ -412,7 +435,7 @@ function renderUploadingProgress(
         {progress}%
       </progress>
       <p className="text-end text-[13px] leading-5 tabular-nums text-muted-foreground">
-        {formatUploadProgress(loadedBytes, file.sizeBytes)}
+        {formatUploadProgress(t, loadedBytes, file.sizeBytes)}
       </p>
     </>
   );
@@ -447,17 +470,21 @@ function renderInlineNotice(file: AttachmentFileState): ReactNode {
   );
 }
 
-function renderAttachmentFileRow({
-  file,
-  disabled,
-  onRemove,
-  onRetry,
-}: {
-  file: AttachmentFileState;
-  disabled: boolean;
-  onRemove?: (key: string) => void | Promise<void>;
-  onRetry?: (key: string) => void;
-}): ReactNode {
+function renderAttachmentFileRow(
+  t: MessageTranslator,
+  isolate: IsolateText,
+  {
+    file,
+    disabled,
+    onRemove,
+    onRetry,
+  }: {
+    file: AttachmentFileState;
+    disabled: boolean;
+    onRemove?: (key: string) => void | Promise<void>;
+    onRetry?: (key: string) => void;
+  },
+): ReactNode {
   const progress = clampProgress(file.progress);
   return (
     <li
@@ -471,35 +498,45 @@ function renderAttachmentFileRow({
         {renderFileGlyph(file.status)}
         <p
           title={file.name}
-          className="min-w-0 flex-1 truncate text-[13px] leading-5 font-medium text-foreground"
+          dir="ltr"
+          className="min-w-0 flex-1 truncate text-[13px] leading-5 font-medium text-foreground [unicode-bidi:isolate]"
         >
           {file.name}
         </p>
         <span className="shrink-0 text-[13px] leading-5 tabular-nums text-muted-foreground">
           {formatAttachmentSize(file.sizeBytes)}
         </span>
-        {renderFileStatusMeta(file, progress)}
-        {renderFileTag(file)}
-        {renderFileRowActions({ file, disabled, onRemove, onRetry })}
+        {renderFileStatusMeta(t, file, progress)}
+        {renderFileTag(t, file)}
+        {renderFileRowActions(t, isolate, {
+          file,
+          disabled,
+          onRemove,
+          onRetry,
+        })}
       </div>
 
-      {renderUploadingProgress(file, progress)}
+      {renderUploadingProgress(t, isolate, file, progress)}
       {renderInlineNotice(file)}
     </li>
   );
 }
 
-function renderAttachmentList({
-  files,
-  disabled,
-  onRemove,
-  onRetry,
-}: {
-  files: readonly AttachmentFileState[];
-  disabled: boolean;
-  onRemove?: (key: string) => void | Promise<void>;
-  onRetry?: (key: string) => void;
-}): ReactNode {
+function renderAttachmentList(
+  t: MessageTranslator,
+  isolate: IsolateText,
+  {
+    files,
+    disabled,
+    onRemove,
+    onRetry,
+  }: {
+    files: readonly AttachmentFileState[];
+    disabled: boolean;
+    onRemove?: (key: string) => void | Promise<void>;
+    onRetry?: (key: string) => void;
+  },
+): ReactNode {
   if (files.length === 0) {
     return null;
   }
@@ -509,7 +546,12 @@ function renderAttachmentList({
       className="m-0 flex list-none flex-col divide-y divide-border border-y border-border p-0"
     >
       {files.map((file) =>
-        renderAttachmentFileRow({ file, disabled, onRemove, onRetry }),
+        renderAttachmentFileRow(t, isolate, {
+          file,
+          disabled,
+          onRemove,
+          onRetry,
+        }),
       )}
     </ul>
   );
@@ -534,18 +576,24 @@ export function AttachmentField({
   onRemove,
   onRetry,
 }: AttachmentFieldProps): ReactNode {
+  const t = useTranslations();
+  const rtl = directionForIntlLocale(useLocale()) === "rtl";
+  const isolate: IsolateText = rtl ? isolateLtr : (value) => value;
   const inputId = `${idPrefix}-input`;
   const limitsId = `${idPrefix}-limits`;
   const labelId = `${idPrefix}-label`;
   const isDropzone = variant === "dropzone";
   const resolvedAddLabel =
     addLabel ??
-    (isDropzone ? ATTACHMENT_CHOOSE_FILES_LABEL : ATTACHMENT_ADD_LABEL);
-  const resolvedLabel = label === undefined ? ATTACHMENT_DROPZONE_LABEL : label;
+    (isDropzone
+      ? t("Attachments.field.chooseFiles")
+      : t("Attachments.field.addFiles"));
+  const resolvedLabel =
+    label === undefined ? t("Attachments.field.dropzoneLabel") : label;
   const resolvedShowTypes = showTypes ?? isDropzone;
   const limitsCopy = resolvedShowTypes
-    ? ATTACHMENT_LIMITS_WITH_TYPES_COPY
-    : ATTACHMENT_LIMITS_COPY;
+    ? t("Attachments.field.limitsWithTypes")
+    : t("Attachments.field.limits");
   const uploadingCount = files.filter(
     (file) => file.status === "uploading",
   ).length;
@@ -583,6 +631,7 @@ export function AttachmentField({
         ? renderDropzone({
             inputId,
             addLabel: resolvedAddLabel,
+            hint: t("Attachments.field.dropzoneHint"),
             hasRejected,
           })
         : null}
@@ -594,19 +643,20 @@ export function AttachmentField({
           })
         : null}
 
-      {renderUploadingSummary(uploadingCount)}
+      {renderUploadingSummary(t, uploadingCount)}
       {renderDraftNotice(draftNotice)}
-      {renderRejectionRows(rejectionRows)}
-      {renderAttachmentList({ files, disabled, onRemove, onRetry })}
+      {renderRejectionRows(t, isolate, rejectionRows)}
+      {renderAttachmentList(t, isolate, { files, disabled, onRemove, onRetry })}
     </div>
   );
 }
 
 // One held-helper line shared by the live forms.
 export function HeldHelper({ id }: { id: string }): ReactNode {
+  const t = useTranslations();
   return (
     <p id={id} className="text-[13px] leading-5 text-muted-foreground">
-      {ATTACHMENT_HELD_HELPER}
+      {t("Attachments.field.heldHelper")}
     </p>
   );
 }

@@ -6,36 +6,21 @@ import {
 } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { createTestTranslator } from "@/tests/support/i18n";
 import {
-  ATTACHMENT_ADD_ATTACHMENT_LABEL,
-  ATTACHMENT_ADD_LABEL,
-  ATTACHMENT_ATTACH_FILE_LABEL,
-  ATTACHMENT_CHOOSE_FILES_LABEL,
-  ATTACHMENT_DROPZONE_HINT,
-  ATTACHMENT_DROPZONE_LABEL,
-  ATTACHMENT_HELD_HELPER,
-  ATTACHMENT_LIMITS_COPY,
-  ATTACHMENT_LIMITS_WITH_TYPES_COPY,
-  ATTACHMENT_REMOVE_CONFLICT_COPY,
-  ATTACHMENT_REMOVE_FAILED_COPY,
-  ATTACHMENT_REMOVE_LABEL,
-  ATTACHMENT_RETRY_LABEL,
-  ATTACHMENT_SESSION_EXPIRED_COPY,
-  ATTACHMENT_TOO_LARGE_TAG,
-  ATTACHMENT_TYPES_COPY,
-  ATTACHMENT_UPLOADED_LABEL,
-  ATTACHMENT_UPLOAD_FAILED_COPY,
+  attachmentAddAttachmentLabel,
+  attachmentAttachFileLabel,
   attachmentDownloadHref,
-  attachmentDownloadLabel,
-  attachmentDroppedNotice,
-  attachmentRejectionLine,
-  attachmentRejectionNotice,
-  attachmentRejectionTag,
-  attachmentSizeRejectionLine,
-  attachmentUploadedAnnouncement,
+  attachmentDownloadLabel as downloadLabel,
+  attachmentDroppedNotice as droppedNotice,
+  attachmentRejectionLine as rejectionLine,
+  attachmentRejectionNotice as rejectionNotice,
+  attachmentRejectionTag as rejectionTag,
+  attachmentSizeRejectionLine as sizeRejectionLine,
+  attachmentUploadedAnnouncement as uploadedAnnouncement,
   formatAttachmentSize,
-  formatUploadProgress,
-  formatUploadingSummary,
+  formatUploadProgress as uploadProgress,
+  formatUploadingSummary as uploadingSummary,
 } from "@/features/attachments/components/attachment-copy";
 import {
   AttachmentField,
@@ -59,6 +44,49 @@ import { ReplyComposer } from "@/features/conversations/components/reply-compose
 import { AttachmentSessionNotice } from "@/features/attachments/components/attachment-session-notice";
 import { MessageEntry } from "@/features/conversations/components/message-entry";
 import { RequestComposer } from "@/features/tickets/components/request-composer";
+
+// The English copy stays the assertion contract; it now comes from the
+// catalog the components read, never from a second hard-coded list.
+const t = createTestTranslator();
+const ATTACHMENT_ADD_LABEL = t("Attachments.field.addFiles");
+const ATTACHMENT_CHOOSE_FILES_LABEL = t("Attachments.field.chooseFiles");
+const ATTACHMENT_DROPZONE_HINT = t("Attachments.field.dropzoneHint");
+const ATTACHMENT_DROPZONE_LABEL = t("Attachments.field.dropzoneLabel");
+const ATTACHMENT_HELD_HELPER = t("Attachments.field.heldHelper");
+const ATTACHMENT_LIMITS_COPY = t("Attachments.field.limits");
+const ATTACHMENT_LIMITS_WITH_TYPES_COPY = t(
+  "Attachments.field.limitsWithTypes",
+);
+const ATTACHMENT_REMOVE_FAILED_COPY = t("Attachments.Errors.removeFailed");
+const ATTACHMENT_REMOVE_LABEL = t("Attachments.field.remove");
+const ATTACHMENT_RETRY_LABEL = t("Attachments.field.retry");
+const ATTACHMENT_SESSION_EXPIRED_COPY = t("Attachments.Errors.sessionExpired");
+const ATTACHMENT_TOO_LARGE_TAG = t("Attachments.field.tooLargeTag");
+const ATTACHMENT_TYPES_COPY = t("Attachments.field.types");
+const ATTACHMENT_UPLOADED_LABEL = t("Attachments.field.uploaded");
+const ATTACHMENT_UPLOAD_FAILED_COPY = t("Attachments.Errors.uploadFailed");
+const ATTACHMENT_REMOVE_CONFLICT_COPY = t("Attachments.Errors.removeConflict");
+
+const attachmentDownloadLabel = (name: string, size: string) =>
+  downloadLabel(t, name, size);
+const attachmentDroppedNotice = (count: number) => droppedNotice(t, count);
+const attachmentRejectionLine = (
+  reason: Parameters<typeof rejectionLine>[1],
+  name: string,
+  sizeBytes: number,
+) => rejectionLine(t, reason, name, sizeBytes);
+const attachmentRejectionNotice = (
+  reason: Parameters<typeof rejectionNotice>[1],
+) => rejectionNotice(t, reason);
+const attachmentRejectionTag = (reason: Parameters<typeof rejectionTag>[1]) =>
+  rejectionTag(t, reason);
+const attachmentSizeRejectionLine = (name: string, sizeBytes: number) =>
+  sizeRejectionLine(t, name, sizeBytes);
+const attachmentUploadedAnnouncement = (name: string) =>
+  uploadedAnnouncement(t, name);
+const formatUploadProgress = (loaded: number, size: number) =>
+  uploadProgress(t, loaded, size);
+const formatUploadingSummary = (count: number) => uploadingSummary(t, count);
 
 const FILE: File = new File(["hello"], "report.pdf", {
   type: "application/pdf",
@@ -124,8 +152,8 @@ describe("attachment copy contract", () => {
     );
     expect(ATTACHMENT_ADD_LABEL).toBe("Add files");
     expect(ATTACHMENT_CHOOSE_FILES_LABEL).toBe("Choose files");
-    expect(ATTACHMENT_ATTACH_FILE_LABEL).toBe("Attach file");
-    expect(ATTACHMENT_ADD_ATTACHMENT_LABEL).toBe("Add attachment");
+    expect(attachmentAttachFileLabel(t)).toBe("Attach file");
+    expect(attachmentAddAttachmentLabel(t)).toBe("Add attachment");
     expect(ATTACHMENT_DROPZONE_LABEL).toBe("Attachments (optional)");
     expect(ATTACHMENT_DROPZONE_HINT).toBe("Drop files here or choose files");
     expect(ATTACHMENT_TOO_LARGE_TAG).toBe("Too large");
@@ -144,6 +172,20 @@ describe("attachment copy contract", () => {
     expect(attachmentUploadedAnnouncement("report.pdf")).toBe(
       "report.pdf uploaded",
     );
+  });
+
+  it("resolves the composer attachment labels from the catalog per locale", () => {
+    const ar = createTestTranslator("ar-u-ca-gregory-nu-latn");
+    expect(attachmentAttachFileLabel(t)).toBe("Attach file");
+    expect(attachmentAddAttachmentLabel(t)).toBe("Add attachment");
+    expect(attachmentAttachFileLabel(ar)).toBe(
+      ar("Attachments.field.attachFile"),
+    );
+    expect(attachmentAddAttachmentLabel(ar)).toBe(
+      ar("Attachments.field.addAttachment"),
+    );
+    expect(attachmentAttachFileLabel(ar)).not.toBe("Attach file");
+    expect(attachmentAddAttachmentLabel(ar)).not.toBe("Add attachment");
   });
 
   it("renders the session-expired notice with a Sign in link in the notice slot", () => {
@@ -367,7 +409,7 @@ describe("AttachmentField", () => {
     ] as const;
 
     for (const reason of cases) {
-      const row = rejectedRow(previous, reason);
+      const row = rejectedRow(t, previous, reason);
       expect(row.status).toBe("rejected");
       expect(row.attachmentId).toBeUndefined();
       expect(row.retryable).toBe(false);
@@ -396,6 +438,7 @@ describe("AttachmentField", () => {
 
   it("renders transient failures with Remove and Try again and keeps the pending id for cleanup", () => {
     const failed = transientFailureRow(
+      t,
       baseRow({ key: "failed", name: "report.pdf" }),
       "22222222-2222-4222-8222-222222222222",
     );
@@ -421,7 +464,7 @@ describe("AttachmentField", () => {
       baseRow({ key: "done", name: "report.pdf" }),
       uploadedSummary(),
     );
-    const failed = removeFailedRow({ ...uploaded, busy: true });
+    const failed = removeFailedRow(t, { ...uploaded, busy: true });
 
     expect(failed.status).toBe("uploaded");
     expect(failed.attachmentId).toBe("11111111-1111-4111-8111-111111111111");
@@ -441,7 +484,7 @@ describe("AttachmentField", () => {
       attachmentId: "22222222-2222-4222-8222-222222222222",
       busy: true,
     });
-    const failed = removeFailedUploadingRow(uploading);
+    const failed = removeFailedUploadingRow(t, uploading);
 
     expect(failed.status).toBe("rejected");
     expect(failed.progress).toBe(0);
@@ -468,6 +511,7 @@ describe("AttachmentField", () => {
 
   it("maps an upload action rejection without a pending id to a retryable failure", () => {
     const failed = transientFailureRow(
+      t,
       baseRow({ key: "no-id", name: "report.pdf" }),
     );
 
@@ -487,7 +531,7 @@ describe("AttachmentField", () => {
 
   it("disables row actions while busy and the whole field while disabled", () => {
     const busyRow = {
-      ...transientFailureRow(baseRow({ name: "report.pdf" })),
+      ...transientFailureRow(t, baseRow({ name: "report.pdf" })),
       busy: true,
     };
     const busy = renderToStaticMarkup(field({ files: [busyRow] }));
@@ -537,6 +581,7 @@ describe("AttachmentField", () => {
       uploadedSummary({ originalFilename: "keep.pdf", sizeBytes: 2000 }),
     );
     const rejected = rejectedRow(
+      t,
       baseRow({ key: "bad", name: "bad.zip", sizeBytes: 9000 }),
       "type",
     );
@@ -581,6 +626,7 @@ describe("pruneDroppedAttachmentRows", () => {
       uploadedSummary({ id: droppedA, originalFilename: "dropped-a.txt" }),
     );
     const staleFailed = transientFailureRow(
+      t,
       baseRow({ key: "b", name: "dropped-b.txt" }),
       droppedB,
     );
@@ -650,6 +696,7 @@ describe("AttachmentField variants", () => {
 
   it("keeps the dropzone for files, turns it error-pink for a size rejection, and hides it while uploading", () => {
     const tooLarge = rejectedRow(
+      t,
       baseRow({
         key: "big",
         name: "contract-scan.pdf",
@@ -918,8 +965,8 @@ describe("AttachmentField variants", () => {
 
   it("renders quiet composer triggers with surface labels and keeps the trigger while uploading", () => {
     for (const label of [
-      ATTACHMENT_ATTACH_FILE_LABEL,
-      ATTACHMENT_ADD_ATTACHMENT_LABEL,
+      attachmentAttachFileLabel(t),
+      attachmentAddAttachmentLabel(t),
     ]) {
       const html = renderToStaticMarkup(
         field({ variant: "composer", addLabel: label, showLimits: true }),
@@ -935,11 +982,11 @@ describe("AttachmentField variants", () => {
     const uploading = renderToStaticMarkup(
       field({
         variant: "composer",
-        addLabel: ATTACHMENT_ATTACH_FILE_LABEL,
+        addLabel: attachmentAttachFileLabel(t),
         files: [baseRow({ name: "report.pdf", progress: 10 })],
       }),
     );
-    expect(uploading).toContain(ATTACHMENT_ATTACH_FILE_LABEL);
+    expect(uploading).toContain(attachmentAttachFileLabel(t));
     expect(uploading).toContain("Uploading 1 file");
   });
 

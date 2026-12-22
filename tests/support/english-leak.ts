@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 // M3's English-leak scan (plan §4). It collects visible text plus the
 // attributes a screen reader announces, then fails on Latin words outside a
@@ -7,6 +7,9 @@ import { expect, type Page } from "@playwright/test";
 
 export type EnglishLeakOptions = {
   allow?: Array<string | RegExp>;
+  // Scope the scan to a subtree when only part of the screen has been
+  // translated yet (a slice's own surface inside a later-slice screen).
+  root?: Locator;
 };
 
 type Entry = { source: string; text: string };
@@ -23,8 +26,8 @@ const DEFAULT_ALLOW: Array<string | RegExp> = [
 // punctuation mark is not English copy.
 const LATIN_WORD = /[A-Za-z]{2,}/;
 
-async function collect(page: Page): Promise<Entry[]> {
-  return page.evaluate(() => {
+async function collect(root: Locator): Promise<Entry[]> {
+  return root.evaluate((scope) => {
     const entries: { source: string; text: string }[] = [];
     // Only non-copy containers and explicit user-content slots are skipped.
     // `dir=auto`/`dir=ltr` are bidi hints, not a statement that the content is
@@ -34,10 +37,7 @@ async function collect(page: Page): Promise<Entry[]> {
       element?.closest("bdi, [data-user-content], script, style, noscript") !==
       null;
 
-    const walker = document.createTreeWalker(
-      document.body,
-      NodeFilter.SHOW_TEXT,
-    );
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
     let node: Node | null;
     while ((node = walker.nextNode())) {
       const text = node.textContent?.trim();
@@ -46,7 +46,13 @@ async function collect(page: Page): Promise<Entry[]> {
     }
 
     for (const attribute of ["aria-label", "title", "alt", "placeholder"]) {
-      for (const element of document.querySelectorAll(`[${attribute}]`)) {
+      // The scope element is not its own descendant, so a scoped scan would
+      // otherwise miss an English leak on the root's own attribute.
+      const elements: Element[] = [
+        ...(scope.hasAttribute(attribute) ? [scope] : []),
+        ...scope.querySelectorAll(`[${attribute}]`),
+      ];
+      for (const element of elements) {
         if (isExcluded(element)) continue;
         const text = element.getAttribute(attribute)?.trim();
         if (text) entries.push({ source: attribute, text });
@@ -75,7 +81,7 @@ export async function expectNoEnglishLeak(
   options: EnglishLeakOptions = {},
 ): Promise<void> {
   const allow = [...DEFAULT_ALLOW, ...(options.allow ?? [])];
-  const entries = await collect(page);
+  const entries = await collect(options.root ?? page.locator("body"));
   const leaks = entries
     .map((entry) => ({
       ...entry,

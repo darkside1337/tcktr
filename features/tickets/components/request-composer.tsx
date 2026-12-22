@@ -1,7 +1,8 @@
 import type { KeyboardEvent, ReactNode, Ref } from "react";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ATTACHMENT_ADD_ATTACHMENT_LABEL } from "@/features/attachments/components/attachment-copy";
+import { attachmentAddAttachmentLabel } from "@/features/attachments/components/attachment-copy";
 import {
   AttachmentField,
   HeldHelper,
@@ -53,6 +54,7 @@ export function RequestComposer({
   onKeyDown,
   textareaRef,
 }: RequestComposerProps) {
+  const t = useTranslations();
   return (
     <section
       data-request-composer
@@ -95,7 +97,7 @@ export function RequestComposer({
           <AttachmentField
             idPrefix="request-attachments"
             variant="composer"
-            addLabel={ATTACHMENT_ADD_ATTACHMENT_LABEL}
+            addLabel={attachmentAddAttachmentLabel(t)}
             showLimits
             files={attachmentFiles}
             draftNotice={attachmentNotice}

@@ -41,6 +41,9 @@ const sliceTwoFiles = [
   "components/ui/sheet.tsx",
 ];
 
+// Slice 3: the attachment field, rows, notices and upload hook.
+const sliceThreeFiles = ["features/attachments/components/**/*.{ts,tsx}"];
+
 const config = [
   {
     ignores: [
@@ -92,7 +95,7 @@ const config = [
   {
     // Evaluated in slice 1: eslint-plugin-i18next is flat-config compatible
     // and, in jsx-only mode, checks JSX text plus the attributes below.
-    files: [...sliceOneFiles, ...sliceTwoFiles],
+    files: [...sliceOneFiles, ...sliceTwoFiles, ...sliceThreeFiles],
     plugins: { i18next },
     rules: {
       "i18next/no-literal-string": [
