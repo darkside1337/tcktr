@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { checkTicketCountsRevisionAction } from "@/features/dashboard/actions";
 import { isCountsRevisionStale } from "@/features/dashboard/domain";
@@ -35,6 +36,7 @@ export function CountsFreshness({
   children,
 }: CountsFreshnessProps) {
   const router = useRouter();
+  const t = useTranslations("Dashboard.freshness");
   const [staleAt, setStaleAt] = useState<CountsStaleAt | null>(null);
   const [isPending, startTransition] = useTransition();
   const wrapper = useRef<HTMLDivElement>(null);
@@ -123,8 +125,8 @@ export function CountsFreshness({
         : null;
       (fallback ?? wrapper.current)?.focus({ preventScroll: true });
     }
-    if (announcer.current) announcer.current.textContent = "Counts refreshed";
-  }, [fallbackFocusId, isPending]);
+    if (announcer.current) announcer.current.textContent = t("refreshed");
+  }, [fallbackFocusId, isPending, t]);
 
   return (
     <div

@@ -1,5 +1,6 @@
+import { useTranslations } from "next-intl";
 import { AlertGlyph } from "@/components/shared/inline-notice";
-import { formatCountsUpdatedAt } from "@/features/dashboard/domain";
+import { formatCountsUpdatedAtUtc } from "@/lib/i18n/format";
 
 type StaleCountsNoticeProps = {
   updatedAt: string;
@@ -20,6 +21,8 @@ export function StaleCountsNotice({
   pending = false,
   onRefresh,
 }: StaleCountsNoticeProps) {
+  const t = useTranslations("Dashboard.freshness");
+
   return (
     <div
       data-stale-counts
@@ -48,13 +51,10 @@ export function StaleCountsNotice({
             <span className="min-w-0">
               <span className="block font-medium">
                 <time dateTime={updatedAt}>
-                  Updated {formatCountsUpdatedAt(updatedAt)}
+                  {t("updated", { time: formatCountsUpdatedAtUtc(updatedAt) })}
                 </time>
               </span>
-              <span>
-                A teammate changed tickets since this page loaded. These counts
-                may be out of date.
-              </span>
+              <span>{t("stale")}</span>
             </span>
           </>
         ) : null}
@@ -69,7 +69,7 @@ export function StaleCountsNotice({
           }}
           className="inline-flex h-9 shrink-0 items-center justify-center self-start rounded-full border border-border bg-card px-4 text-[13px] leading-5 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-not-allowed aria-disabled:text-disabled [@media(pointer:coarse)]:h-11"
         >
-          Refresh counts
+          {t("refresh")}
         </button>
       ) : null}
     </div>

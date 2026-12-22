@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { QueueRow } from "@/features/tickets/components/queue-row";
 import type { QueueTicket } from "@/features/tickets/queries";
 import { buildQueueHref } from "@/features/tickets/schemas";
@@ -33,6 +34,7 @@ function QueuePanel({
   organizationSlug,
   rows,
 }: QueuePanelProps) {
+  const t = useTranslations("Dashboard.queues");
   const preview = rows.slice(0, DASHBOARD_PREVIEW_LIMIT);
 
   return (
@@ -52,11 +54,11 @@ function QueuePanel({
           aria-label={viewQueueName}
           className="rounded-md text-[13px] leading-5 font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-          View queue
+          {t("viewQueue")}
         </Link>
       </div>
       {preview.length === 0 ? (
-        <p className="sr-only">No tickets in this view.</p>
+        <p className="sr-only">{t("empty")}</p>
       ) : (
         <ul className="m-0 list-none p-0">
           {preview.map((ticket, index) => (
@@ -83,13 +85,17 @@ export function DashboardQueues({
   viewerUserId,
   queues,
 }: DashboardQueuesProps) {
+  const t = useTranslations("Dashboard.queues");
+  const assigneeT = useTranslations("Common.assignee");
+  const unassignedTitle = assigneeT("unassigned");
+
   return (
-    <section aria-label="Queues" className="flex flex-col gap-4">
+    <section aria-label={t("sectionLabel")} className="flex flex-col gap-4">
       <div className="grid gap-4">
         <QueuePanel
           id="dashboard-your-work"
-          title="Your work"
-          viewQueueName="View queue, assigned to you"
+          title={t("yourWork")}
+          viewQueueName={t("viewAssigned")}
           queueHref={buildQueueHref(organizationSlug, {
             q: "",
             assignee: viewerUserId,
@@ -100,8 +106,8 @@ export function DashboardQueues({
         />
         <QueuePanel
           id="dashboard-unassigned"
-          title="Unassigned"
-          viewQueueName="View queue, unassigned"
+          title={unassignedTitle}
+          viewQueueName={t("viewUnassigned")}
           queueHref={buildQueueHref(organizationSlug, {
             q: "",
             assignee: "unassigned",

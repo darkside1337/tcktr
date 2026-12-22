@@ -1,9 +1,12 @@
+import { useTranslations } from "next-intl";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // First load: the real PageHeader sits above this boundary, so only the
 // counts and queues region is a skeleton. One polite announcement, and the
 // bands are hidden from assistive tech.
 export function DashboardLoading() {
+  const t = useTranslations("Dashboard.loading");
+
   return (
     <div
       aria-busy="true"
@@ -11,7 +14,7 @@ export function DashboardLoading() {
       data-dashboard-loading
     >
       <span role="status" aria-live="polite" className="sr-only">
-        Loading counts
+        {t("announcement")}
       </span>
       <div
         aria-hidden="true"

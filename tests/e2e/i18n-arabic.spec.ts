@@ -1559,8 +1559,6 @@ test.describe("Phase 3 slice 7 Arabic staff tickets", () => {
 
       await expectNoEnglishLeak(page, {
         allow: [orgName, STAFF_NAME, "SS"],
-        // Counts freshness is the dashboard-only dashboard slice's surface.
-        exclude: ["[data-counts-freshness]"],
       });
       await expectNoHorizontalOverflow(page, width);
       await expectNoBlockingAxe(page);
@@ -1624,7 +1622,6 @@ test.describe("Phase 3 slice 7 Arabic staff tickets", () => {
 
     await expectNoEnglishLeak(page, {
       allow: [orgName, STAFF_NAME, CUSTOMER_NAME, subject, "SS"],
-      exclude: ["[data-counts-freshness]"],
     });
     await expectNoHorizontalOverflow(page, 390);
     await expectNoBlockingAxe(page);
@@ -1988,6 +1985,328 @@ test.describe("Phase 3 slice 7 Arabic staff tickets", () => {
         // (10) still renders in English.
         exclude: ["[data-history-event]"],
       });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+});
+
+test.describe("Phase 3 slice 8 Arabic dashboard", () => {
+  let run: Run;
+  let owner: E2eUser;
+  let customer: E2eUser;
+  let orgSlug: string;
+  let orgName: string;
+  let organizationId: string;
+
+  const OWNER_NAME = "Sami Staff";
+  const CUSTOMER_NAME = "Cara Customer";
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    owner = await run.createUser("ar-dash-owner", OWNER_NAME);
+    customer = await run.createUser("ar-dash-customer", CUSTOMER_NAME);
+    orgSlug = `e2e-${run.id}-ar-dash`;
+    orgName = `E2E ${run.id} Arabic Dashboard`;
+    organizationId = await run.seedOrganization({
+      name: orgName,
+      slug: orgSlug,
+      members: [
+        { userId: owner.id, role: "owner" },
+        { userId: customer.id, role: "customer" },
+      ],
+    });
+  });
+
+  test("counts, queues and links are Arabic at 390 and 1440", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const subjects = ["Printer offline", "Login fails"];
+    await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject: subjects[0],
+      status: "open",
+      priority: "urgent",
+      assigneeUserId: owner.id,
+    });
+    await run.seedTicket({
+      organizationId,
+      number: 2,
+      customerUserId: customer.id,
+      subject: subjects[1],
+      status: "in_progress",
+      priority: "high",
+      assigneeUserId: owner.id,
+    });
+
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}`);
+
+      await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+      await expect(
+        page.getByRole("heading", { level: 1, name: t("Dashboard.title") }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Dashboard.count", { count: 2 }), { exact: true }),
+      ).toBeVisible();
+
+      const counts = page.getByRole("region", {
+        name: t("Dashboard.counts.sectionLabel"),
+      });
+      await expect(counts).toBeVisible();
+      for (const heading of [
+        t("Dashboard.counts.byStatus"),
+        t("Dashboard.counts.byPriority"),
+        t("Dashboard.counts.byAssignee"),
+      ]) {
+        await expect(
+          counts.getByRole("heading", { level: 2, name: heading }),
+        ).toBeVisible();
+      }
+
+      const card = (filter: string) =>
+        counts.locator(
+          `[data-stat-card][href="/o/${orgSlug}/tickets${filter}"]`,
+        );
+      await expect(card("?status=open")).toContainText(
+        t("Tickets.queueStatus.open"),
+      );
+      await expect(card("?priority=urgent")).toContainText(
+        t("Tickets.queuePriority.urgent"),
+      );
+      await expect(card(`?assignee=${owner.id}`)).toContainText(
+        t("Dashboard.counts.assignedToYou"),
+      );
+      await expect(card("?assignee=unassigned")).toContainText(
+        t("Common.assignee.unassigned"),
+      );
+      await expect(card("?status=open")).toContainText(
+        t("Dashboard.counts.ofTotal", { total: 2 }),
+      );
+
+      const queues = page.getByRole("region", {
+        name: t("Dashboard.queues.sectionLabel"),
+      });
+      await expect(queues).toBeVisible();
+      await expect(
+        queues.getByRole("heading", {
+          level: 2,
+          name: t("Dashboard.queues.yourWork"),
+        }),
+      ).toBeVisible();
+      await expect(
+        queues.getByRole("heading", {
+          level: 2,
+          name: t("Common.assignee.unassigned"),
+        }),
+      ).toBeVisible();
+      await expect(
+        queues.getByRole("link", { name: t("Dashboard.queues.viewAssigned") }),
+      ).toHaveAttribute("href", `/o/${orgSlug}/tickets?assignee=${owner.id}`);
+      await expect(
+        queues.getByRole("link", {
+          name: t("Dashboard.queues.viewUnassigned"),
+        }),
+      ).toHaveAttribute("href", `/o/${orgSlug}/tickets?assignee=unassigned`);
+      // The unassigned panel has no rows: its sentence is the sr-only empty state.
+      await expect(queues.getByText(t("Dashboard.queues.empty"))).toHaveCount(
+        1,
+      );
+
+      await expectNoEnglishLeak(page, {
+        allow: [orgName, OWNER_NAME, CUSTOMER_NAME, ...subjects, "SS", "CC"],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+
+  test("the stale notice keeps UTC HH:MM and the refresh announcement is Arabic", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    test.setTimeout(90_000);
+    await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject: "First request",
+      status: "open",
+      priority: "normal",
+      assigneeUserId: owner.id,
+    });
+
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+
+    const leakAllow = [
+      orgName,
+      OWNER_NAME,
+      CUSTOMER_NAME,
+      "First request",
+      "Second request",
+      "SS",
+    ];
+    for (const [index, width] of WIDTHS.entries()) {
+      const expectedCount = 2 + index;
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}`);
+
+      await expect(
+        page.locator('[data-counts-freshness][data-counts-ready="true"]'),
+      ).toBeVisible();
+      const staleLive = page.locator("[data-stale-counts-live]");
+      await expect(staleLive).toHaveText("");
+
+      // A teammate's write moves the revision the freshness probe compares.
+      await run.seedTicket({
+        organizationId,
+        number: expectedCount,
+        customerUserId: customer.id,
+        subject: "Second request",
+        status: "open",
+        priority: "normal",
+      });
+
+      const checkResponse = page.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          new URL(response.url()).pathname === `/o/${orgSlug}`,
+      );
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await checkResponse;
+
+      const time = page.locator("[data-counts-freshness] time").first();
+      await expect(time).toBeVisible();
+      const dateTime = (await time.getAttribute("datetime")) ?? "";
+      const displayed = (await time.textContent()) ?? "";
+      const clock = /(\d{2}:\d{2})/.exec(displayed)?.[1] ?? "";
+      // The sentence comes from the catalog; only the HH:MM token varies.
+      expect(displayed).toBe(t("Dashboard.freshness.updated", { time: clock }));
+      // UTC: the rendered clock equals the ISO value's UTC hours and minutes.
+      const moment = new Date(dateTime);
+      expect(clock).toBe(
+        `${String(moment.getUTCHours()).padStart(2, "0")}:${String(
+          moment.getUTCMinutes(),
+        ).padStart(2, "0")}`,
+      );
+      await expect(
+        page.getByText(t("Dashboard.freshness.stale")),
+      ).toBeVisible();
+      await expectNoEnglishLeak(page, { allow: leakAllow });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+
+      await page
+        .getByRole("button", { name: t("Dashboard.freshness.refresh") })
+        .click();
+      await expect(
+        page.getByText(t("Dashboard.count", { count: expectedCount }), {
+          exact: true,
+        }),
+      ).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByText(t("Dashboard.freshness.stale"))).toHaveCount(
+        0,
+      );
+      await expect(page.locator("[data-counts-announcer]")).toHaveText(
+        t("Dashboard.freshness.refreshed"),
+      );
+
+      await expectNoEnglishLeak(page, { allow: leakAllow });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+
+  test("zero tickets is one Arabic panel with the role's invite action", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const emptySlug = `e2e-${run.id}-ar-dash-empty`;
+    const agent = await run.createUser("ar-dash-agent", "Ada Agent");
+    await run.seedOrganization({
+      name: `${orgName} Empty`,
+      slug: emptySlug,
+      members: [
+        { userId: owner.id, role: "owner" },
+        { userId: agent.id, role: "agent" },
+      ],
+    });
+
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${emptySlug}`);
+
+      await expect(
+        page.getByText(t("Dashboard.count", { count: 0 }), { exact: true }),
+      ).toBeVisible();
+      const panel = page.getByRole("region", {
+        name: t("Dashboard.zero.sectionLabel"),
+      });
+      await expect(panel).toBeVisible();
+      await expect(panel.getByText(t("Dashboard.zero.title"))).toBeVisible();
+      await expect(
+        panel.getByText(t("Dashboard.zero.description")),
+      ).toBeVisible();
+      await expect(
+        panel.getByRole("link", { name: t("Dashboard.zero.invite") }),
+      ).toHaveAttribute("href", `/o/${emptySlug}/invitations`);
+      await expect(
+        page.getByRole("region", {
+          name: t("Dashboard.counts.sectionLabel"),
+          exact: true,
+        }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole("region", {
+          name: t("Dashboard.queues.sectionLabel"),
+          exact: true,
+        }),
+      ).toHaveCount(0);
+
+      await expectNoEnglishLeak(page, {
+        allow: [orgName, OWNER_NAME, "SS"],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+
+    // An agent gets the disabled control and its reason, never a dead link.
+    await run.signIn(request, page.context(), agent);
+    // Signing in replaces the context cookies, so the locale is set again.
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${emptySlug}`);
+
+      const panel = page.getByRole("region", {
+        name: t("Dashboard.zero.sectionLabel"),
+      });
+      await expect(
+        panel.getByRole("button", { name: t("Dashboard.zero.invite") }),
+      ).toHaveAttribute("aria-disabled", "true");
+      await expect(
+        panel.getByText(t("Dashboard.zero.inviteReason")),
+      ).toBeVisible();
+      await expect(
+        panel.getByRole("link", { name: t("Dashboard.zero.invite") }),
+      ).toHaveCount(0);
+
+      await expectNoEnglishLeak(page, { allow: [orgName, "Ada Agent", "AA"] });
       await expectNoHorizontalOverflow(page, width);
       await expectNoBlockingAxe(page);
     }

@@ -1,3 +1,4 @@
+import { formatCountsUpdatedAtUtc } from "@/lib/i18n/format";
 import {
   TICKET_PRIORITIES,
   TICKET_STATUSES,
@@ -36,11 +37,7 @@ export function isCountsRevisionStale(
 }
 
 // Formats an ISO timestamp as UTC HH:MM (e.g. "09:41") for "Updated 09:41";
-// dateTime keeps the full ISO value.
+// dateTime keeps the full ISO value. The shared formatter owns the format.
 export function formatCountsUpdatedAt(iso: string): string {
-  const date = new Date(iso);
-  const hours = String(date.getUTCHours()).padStart(2, "0");
-  const minutes = String(date.getUTCMinutes()).padStart(2, "0");
-
-  return `${hours}:${minutes}`;
+  return formatCountsUpdatedAtUtc(iso);
 }

@@ -93,6 +93,14 @@ const sliceSevenFiles = [
   "features/conversations/components/status-action-live.tsx",
 ];
 
+// Slice 8: the dashboard landing page and its count, queue, freshness and
+// state components. `app/o/*/page.tsx` is the dashboard root only; deeper
+// pages are owned by their own slices' scopes.
+const sliceEightFiles = [
+  "app/o/*/page.tsx",
+  "features/dashboard/components/**/*.{ts,tsx}",
+];
+
 const config = [
   {
     ignores: [
@@ -152,6 +160,7 @@ const config = [
       ...sliceFiveFiles,
       ...sliceSixFiles,
       ...sliceSevenFiles,
+      ...sliceEightFiles,
     ],
     plugins: { i18next },
     rules: {

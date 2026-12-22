@@ -16,6 +16,7 @@ const PARITY_NAMESPACES = [
   "Tickets",
   "Conversations",
   "Account",
+  "Dashboard",
 ] as const;
 
 // Whole-namespace exemptions only. Remove when the slice lands.

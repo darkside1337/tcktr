@@ -847,5 +847,45 @@
     "Errors": {
       "sessionExpired": "Your session has expired. Sign in again and try again."
     }
+  },
+  "Dashboard": {
+    "title": "Dashboard",
+    "count": "{count, plural, one {1 ticket} other {# tickets}}",
+    "counts": {
+      "sectionLabel": "Counts",
+      "byStatus": "By status",
+      "byPriority": "By priority",
+      "byAssignee": "By assignee",
+      "assignedToYou": "Assigned to you",
+      "ofTotal": "of {total, plural, one {1 ticket} other {# tickets}}"
+    },
+    "zero": {
+      "sectionLabel": "Ticket counts",
+      "title": "No tickets yet",
+      "description": "When a customer writes in, their request appears here and in the queue.",
+      "invite": "Invite a customer",
+      "inviteReason": "Only owners and admins can invite customers."
+    },
+    "queues": {
+      "sectionLabel": "Queues",
+      "yourWork": "Your work",
+      "viewQueue": "View queue",
+      "viewAssigned": "View queue, assigned to you",
+      "viewUnassigned": "View queue, unassigned",
+      "empty": "No tickets in this view."
+    },
+    "loading": {
+      "announcement": "Loading counts"
+    },
+    "failure": {
+      "title": "Dashboard could not be loaded",
+      "explanation": "Your counts and your work are unchanged. Nothing was lost."
+    },
+    "freshness": {
+      "updated": "Updated {time}",
+      "stale": "A teammate changed tickets since this page loaded. These counts may be out of date.",
+      "refresh": "Refresh counts",
+      "refreshed": "Counts refreshed"
+    }
   }
 }

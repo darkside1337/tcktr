@@ -211,7 +211,6 @@ test.describe("Phase 3 slice 7 Arabic staff tickets on mobile", () => {
 
     await expectNoEnglishLeak(page, {
       allow: [STAFF_NAME, "Cara Customer", "SS", "CC", "Mobile staff ticket"],
-      exclude: ["[data-counts-freshness]"],
     });
     await expectNoHorizontalOverflow(page, width);
     await expectNoBlockingAxe(page);

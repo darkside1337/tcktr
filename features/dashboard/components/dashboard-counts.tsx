@@ -1,5 +1,6 @@
 import { Inbox } from "lucide-react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Empty,
@@ -9,10 +10,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import {
-  QUEUE_PRIORITY,
-  QUEUE_STATUS,
-} from "@/features/tickets/components/queue-labels";
 import {
   buildQueueHref,
   TICKET_STATUSES,
@@ -60,12 +57,18 @@ export function DashboardCounts({
   viewerUserId,
   counts,
 }: DashboardCountsProps) {
+  const t = useTranslations("Dashboard.counts");
+  const statusT = useTranslations("Tickets.queueStatus");
+  const priorityT = useTranslations("Tickets.queuePriority");
+  const assigneeT = useTranslations("Common.assignee");
+  const unassignedLabel = assigneeT("unassigned");
+
   return (
     <section
-      aria-label="Counts"
+      aria-label={t("sectionLabel")}
       className="flex flex-col gap-6 rounded-xl border border-border bg-card p-4 md:p-6"
     >
-      <CountGroup heading="By status">
+      <CountGroup heading={t("byStatus")}>
         {TICKET_STATUSES.map((status) => (
           <StatCard
             key={status}
@@ -75,13 +78,13 @@ export function DashboardCounts({
               page: 1,
             })}
             count={counts.byStatus[status]}
-            label={QUEUE_STATUS[status].label}
+            label={statusT(status)}
             total={counts.total}
           />
         ))}
       </CountGroup>
 
-      <CountGroup heading="By priority">
+      <CountGroup heading={t("byPriority")}>
         {DASHBOARD_PRIORITY_ORDER.map((priority) => (
           <StatCard
             key={priority}
@@ -91,13 +94,13 @@ export function DashboardCounts({
               page: 1,
             })}
             count={counts.byPriority[priority]}
-            label={QUEUE_PRIORITY[priority].label}
+            label={priorityT(priority)}
             total={counts.total}
           />
         ))}
       </CountGroup>
 
-      <CountGroup heading="By assignee">
+      <CountGroup heading={t("byAssignee")}>
         <StatCard
           href={buildQueueHref(organizationSlug, {
             q: "",
@@ -105,7 +108,7 @@ export function DashboardCounts({
             page: 1,
           })}
           count={counts.assignedToViewer}
-          label="Assigned to you"
+          label={t("assignedToYou")}
           total={counts.total}
         />
         <StatCard
@@ -115,7 +118,7 @@ export function DashboardCounts({
             page: 1,
           })}
           count={counts.unassigned}
-          label="Unassigned"
+          label={unassignedLabel}
           total={counts.total}
         />
       </CountGroup>
@@ -134,9 +137,11 @@ export function DashboardZeroTickets({
   organizationSlug,
   canInvite,
 }: DashboardZeroTicketsProps) {
+  const t = useTranslations("Dashboard.zero");
+
   return (
     <section
-      aria-label="Ticket counts"
+      aria-label={t("sectionLabel")}
       className="rounded-xl border border-border bg-card p-4 md:p-6"
     >
       <Empty className="border-0 bg-transparent">
@@ -144,11 +149,8 @@ export function DashboardZeroTickets({
           <EmptyMedia variant="icon">
             <Inbox aria-hidden="true" className="size-5" />
           </EmptyMedia>
-          <EmptyTitle>No tickets yet</EmptyTitle>
-          <EmptyDescription>
-            When a customer writes in, their request appears here and in the
-            queue.
-          </EmptyDescription>
+          <EmptyTitle>{t("title")}</EmptyTitle>
+          <EmptyDescription>{t("description")}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           {canInvite ? (
@@ -158,7 +160,7 @@ export function DashboardZeroTickets({
                 className: "max-md:w-full [@media(pointer:coarse)]:h-11",
               })}
             >
-              Invite a customer
+              {t("invite")}
             </Link>
           ) : (
             <div className="flex w-full flex-col items-center gap-2">
@@ -168,13 +170,13 @@ export function DashboardZeroTickets({
                 aria-describedby="dashboard-invite-reason"
                 className="inline-flex h-9 cursor-not-allowed items-center justify-center rounded-full border border-border bg-muted px-4 text-[13px] leading-5 font-medium text-disabled [@media(pointer:coarse)]:h-11 max-md:w-full"
               >
-                Invite a customer
+                {t("invite")}
               </button>
               <p
                 id="dashboard-invite-reason"
                 className="text-center text-[13px] leading-5 text-muted-foreground"
               >
-                Only owners and admins can invite customers.
+                {t("inviteReason")}
               </p>
             </div>
           )}

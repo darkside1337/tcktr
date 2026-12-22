@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 type StatCardProps = {
   href: string;
@@ -10,7 +11,8 @@ type StatCardProps = {
 // One count: the whole card is the anchor into the matching filtered queue.
 // `data-stat-card` is the focus target the freshness refresh restores.
 export function StatCard({ href, count, label, total }: StatCardProps) {
-  const totalLine = `of ${total} ${total === 1 ? "ticket" : "tickets"}`;
+  const t = useTranslations("Dashboard.counts");
+  const totalLine = t("ofTotal", { total });
 
   return (
     <Link

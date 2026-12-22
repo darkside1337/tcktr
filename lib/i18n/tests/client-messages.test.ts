@@ -17,6 +17,7 @@ describe("pickClientMessages", () => {
       Tickets: { list: { title: "Your requests" } },
       Conversations: { composer: { send: "Send reply" } },
       Account: { profile: { title: "Profile" } },
+      Dashboard: { freshness: { refresh: "Refresh counts" } },
       Members: { panel: { title: "Members" } },
     };
 
@@ -24,6 +25,7 @@ describe("pickClientMessages", () => {
       ...CLIENT_MESSAGE_NAMESPACES,
     ]);
     expect(pickClientMessages(messages)).toHaveProperty("Account");
+    expect(pickClientMessages(messages)).toHaveProperty("Dashboard");
     expect(pickClientMessages(messages)).not.toHaveProperty("Members");
   });
 

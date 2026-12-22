@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { isAdministratorRole, isStaffRole } from "@/lib/permissions/roles";
@@ -28,8 +29,11 @@ type SnapshotLoad =
   | { status: "missing" }
   | { status: "error" };
 
-function dashboardCountLabel(total: number): string {
-  return total === 1 ? "1 ticket" : `${total} tickets`;
+function dashboardCountLabel(
+  t: (key: "count", values: { count: number }) => string,
+  total: number,
+): string {
+  return t("count", { count: total });
 }
 
 async function loadDashboardSnapshot(
@@ -52,13 +56,14 @@ async function loadDashboardSnapshot(
 // reads the rest, so the page is queried once.
 async function DashboardHeader({ load }: { load: Promise<SnapshotLoad> }) {
   const result = await load;
+  const t = await getTranslations("Dashboard");
 
   return (
     <PageHeader
-      title="Dashboard"
+      title={t("title")}
       meta={
         result.status === "ok"
-          ? dashboardCountLabel(result.snapshot.counts.total)
+          ? dashboardCountLabel(t, result.snapshot.counts.total)
           : undefined
       }
     />
@@ -137,10 +142,11 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
   }
 
   const load = loadDashboardSnapshot(claims, organization.id);
+  const t = await getTranslations("Dashboard");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-8 p-4 max-md:pb-0 md:p-8">
-      <Suspense fallback={<PageHeader title="Dashboard" />}>
+      <Suspense fallback={<PageHeader title={t("title")} />}>
         <DashboardHeader load={load} />
       </Suspense>
       <Suspense fallback={<DashboardLoading />}>
