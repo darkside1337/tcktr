@@ -10,6 +10,7 @@ export const CLIENT_MESSAGE_NAMESPACES = [
   "Attachments",
   "Tickets",
   "Conversations",
+  "Account",
 ] as const;
 
 export function pickClientMessages(

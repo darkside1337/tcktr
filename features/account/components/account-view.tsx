@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { AuthShell } from "@/components/shared/auth-shell";
 
 export function AccountView({
@@ -12,8 +13,11 @@ export function AccountView({
   organisations: ReactNode;
   account: ReactNode;
 }) {
+  const t = useTranslations("Account");
+  const common = useTranslations("Common");
+
   return (
-    <AuthShell width="state" skipLabel="Skip to content">
+    <AuthShell width="state" skipLabel={common("skipToContent")}>
       <div
         id="auth-card"
         tabIndex={-1}
@@ -22,10 +26,10 @@ export function AccountView({
       >
         <div className="flex flex-col gap-2">
           <h1 className="text-[22px] leading-[30px] font-semibold text-foreground">
-            Profile and account
+            {t("page.title")}
           </h1>
           <p className="text-base leading-[1.65] text-muted-foreground">
-            Your profile and the organisations you belong to.
+            {t("page.lead")}
           </p>
         </div>
         {profile}

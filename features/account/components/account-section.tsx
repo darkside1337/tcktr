@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { SettingsSection } from "@/components/shared/settings-section";
 import { AccountDeletionOwnerBlock } from "./owner-block";
 
@@ -10,8 +11,10 @@ export function AccountSectionView({
   ownerOrganizationNames: readonly string[];
   signOutControl: ReactNode;
 }) {
+  const t = useTranslations("Account");
+
   return (
-    <SettingsSection title="Account">
+    <SettingsSection title={t("section.title")}>
       <div className="flex flex-col gap-4">
         <div className="flex items-center">{signOutControl}</div>
         {ownerOrganizationNames.length > 0 ? (
@@ -26,10 +29,10 @@ export function AccountSectionView({
             >
               <span className="flex min-w-0 flex-col gap-1">
                 <span className="text-base leading-[1.65] font-medium">
-                  Delete account
+                  {t("section.delete")}
                 </span>
                 <span className="text-[13px] leading-5 text-muted-foreground">
-                  This cannot be undone.
+                  {t("section.deleteHint")}
                 </span>
               </span>
             </Link>

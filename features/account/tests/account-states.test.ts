@@ -22,6 +22,8 @@ import {
 import { ThemeToggleControl } from "@/features/account/components/theme-toggle";
 import { AuthShell } from "@/components/shared/auth-shell";
 import { THEME_PROVIDER_OPTIONS } from "@/components/shared/theme-provider";
+import { isolateAuto } from "@/lib/i18n/bidi";
+import { createTestTranslator } from "@/tests/support/i18n";
 
 const EMAIL = "tom.okafor@northwind.co";
 
@@ -738,11 +740,17 @@ describe("P-20 delete account route content", () => {
 });
 
 describe("owner deletion block sentence", () => {
+  const en = createTestTranslator("en-GB");
+  const ar = createTestTranslator("ar-u-ca-gregory-nu-latn");
+  const ARABIC = "ar-u-ca-gregory-nu-latn";
+
   it("names one or several active-owned organisations", () => {
-    expect(ownerDeletionSentence(["Northwind"])).toBe(
+    expect(ownerDeletionSentence(["Northwind"], en, "en-GB")).toBe(
       "You are the owner of Northwind. Ownership cannot be transferred in this version, so this account cannot be deleted.",
     );
-    expect(ownerDeletionSentence(["Northwind", "Zulu Tickets"])).toBe(
+    expect(
+      ownerDeletionSentence(["Northwind", "Zulu Tickets"], en, "en-GB"),
+    ).toBe(
       "You are the owner of Northwind and Zulu Tickets. Ownership cannot be transferred in this version, so this account cannot be deleted.",
     );
     expect(
@@ -750,5 +758,16 @@ describe("owner deletion block sentence", () => {
         organizationNames: ["Northwind"],
       }),
     ).toContain("Account deletion is unavailable");
+  });
+
+  it("formats the Arabic list through the shared locale-aware layer", () => {
+    const names = new Intl.ListFormat(ARABIC, {
+      style: "long",
+      type: "conjunction",
+    }).format([isolateAuto("Northwind"), isolateAuto("Zulu Tickets")]);
+
+    expect(
+      ownerDeletionSentence(["Northwind", "Zulu Tickets"], ar, ARABIC),
+    ).toBe(ar("Account.ownerBlock.sentence", { names }));
   });
 });

@@ -1,16 +1,24 @@
+import { useLocale, useTranslations } from "next-intl";
 import { InlineNotice } from "@/components/shared/inline-notice";
+import { isolateAuto } from "@/lib/i18n/bidi";
+import type { MessageTranslator } from "@/lib/i18n/error-message";
+import { formatList } from "@/lib/i18n/format";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
 
 export function ownerDeletionSentence(
   organizationNames: readonly string[],
+  t: MessageTranslator,
+  locale: string,
 ): string {
   if (organizationNames.length === 0) {
     return "";
   }
-  const names = new Intl.ListFormat("en-GB", {
-    style: "long",
-    type: "conjunction",
-  }).format(organizationNames);
-  return `You are the owner of ${names}. Ownership cannot be transferred in this version, so this account cannot be deleted.`;
+  const rtl = directionForIntlLocale(locale) === "rtl";
+  const names = formatList(
+    rtl ? organizationNames.map(isolateAuto) : [...organizationNames],
+    locale,
+  );
+  return t("Account.ownerBlock.sentence", { names });
 }
 
 export function AccountDeletionOwnerBlock({
@@ -18,13 +26,16 @@ export function AccountDeletionOwnerBlock({
 }: {
   organizationNames: readonly string[];
 }) {
+  const t = useTranslations();
+  const locale = useLocale();
+
   if (organizationNames.length === 0) {
     return null;
   }
 
   return (
-    <InlineNotice tone="warning" title="Account deletion is unavailable">
-      {ownerDeletionSentence(organizationNames)}
+    <InlineNotice tone="warning" title={t("Account.ownerBlock.title")}>
+      {ownerDeletionSentence(organizationNames, t, locale)}
     </InlineNotice>
   );
 }

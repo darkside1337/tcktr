@@ -85,10 +85,77 @@
     "actions": {
       "close": "Close",
       "signOut": "Sign out",
-      "signingOut": "Signing out…"
+      "signingOut": "Signing out…",
+      "signIn": "Sign in",
+      "tryAgain": "Try again"
     }
   },
   "Account": {
+    "page": {
+      "title": "Profile and account",
+      "lead": "Your profile and the organisations you belong to."
+    },
+    "profile": {
+      "title": "Profile",
+      "displayName": "Display name",
+      "displayNameHelp": "Use the name your colleagues will recognise.",
+      "verifiedEmail": "Verified email",
+      "save": "Save profile",
+      "savedTitle": "Profile saved",
+      "savedBody": "Your display name and avatar are up to date.",
+      "uploadPhoto": "Upload photo",
+      "currentPhoto": "Current profile photo",
+      "removePhoto": "Remove",
+      "avatarFailureTitle": "Avatar could not be uploaded",
+      "avatarFailureBody": "Nothing has changed. Your current avatar is still in use.",
+      "avatarUnexpected": "Avatar could not be uploaded."
+    },
+    "appearance": {
+      "title": "Appearance",
+      "description": "Remembered in this browser.",
+      "colourTheme": "Colour theme",
+      "themeHelp": "Light keeps the same layout, type and action colour. Only the background changes.",
+      "dark": "Dark",
+      "light": "Light"
+    },
+    "memberships": {
+      "title": "Organisations",
+      "listLabel": "Active organisations",
+      "organisation": "Organisation:",
+      "role": "Role:",
+      "status": "Status:",
+      "active": "Active",
+      "rolesNote": "An owner or admin changes roles in Members.",
+      "emptyTitle": "No organisations yet",
+      "emptyBody": "You are not a member of an organisation. Join one with an invitation or create your own.",
+      "goToOrganisations": "Go to organisations"
+    },
+    "section": {
+      "title": "Account",
+      "delete": "Delete account",
+      "deleteHint": "This cannot be undone."
+    },
+    "ownerBlock": {
+      "title": "Account deletion is unavailable",
+      "sentence": "You are the owner of {names}. Ownership cannot be transferred in this version, so this account cannot be deleted."
+    },
+    "delete": {
+      "title": "Delete account",
+      "recoveryTitle": "Finish deleting your account",
+      "warningBody": "Your sign-in, display name, avatar and memberships are deleted. Assigned tickets become unassigned, and invitations you sent are revoked.",
+      "recoveryWarning": "Your profile, memberships, sent invitations and ticket assignments are already cleared. Your sign-in still exists, so this account is not fully deleted yet.",
+      "historyBody": "Tickets, replies, internal notes, attachments and audit history stay, with your name shown as Deleted User.",
+      "confirmationLabel": "Type {email} to confirm",
+      "confirmationHelp": "The address must match exactly. Delete account stays held until it does.",
+      "cancel": "Cancel",
+      "deleteButton": "Delete account",
+      "deleting": "Deleting account",
+      "finishDeleting": "Finish deleting",
+      "finishingDeletion": "Finishing deletion",
+      "backToAccount": "Back to account",
+      "failureTitle": "Account could not be deleted",
+      "recoveryFailureTitle": "Deletion did not finish"
+    },
     "Errors": {
       "sessionExpired": "Your session has expired. Sign in again and try again.",
       "profileValidation": "Check the highlighted fields and try again.",

@@ -1,23 +1,25 @@
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { SettingsSection } from "@/components/shared/settings-section";
 
 export function AppearanceSectionView({ toggle }: { toggle: ReactNode }) {
+  const t = useTranslations("Account");
+
   return (
     <SettingsSection
-      title="Appearance"
-      description="Remembered in this browser."
+      title={t("appearance.title")}
+      description={t("appearance.description")}
     >
       <div className="flex flex-col gap-2">
         <p
           id="account-colour-theme-label"
           className="text-[13px] leading-5 font-medium text-foreground"
         >
-          Colour theme
+          {t("appearance.colourTheme")}
         </p>
         {toggle}
         <p className="text-[13px] leading-5 text-muted-foreground">
-          Light keeps the same layout, type and action colour. Only the
-          background changes.
+          {t("appearance.themeHelp")}
         </p>
       </div>
     </SettingsSection>

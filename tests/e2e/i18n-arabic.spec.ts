@@ -1179,6 +1179,284 @@ test.describe("Phase 3 slice 5 Arabic notifications", () => {
   });
 });
 
+test.describe("Phase 3 slice 6 Arabic account", () => {
+  let run: Run;
+  const PNG_BYTES = Buffer.from([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+  ]);
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+  });
+
+  test("account sections, memberships and theme render Arabic at 390 and 1440", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const user = await run.createUser("ar-account-member", "Rana Member");
+    const orgName = `E2E ${run.id} Arabic Account Org`;
+    await run.seedOrganization({
+      name: orgName,
+      slug: `e2e-${run.id}-ar-account`,
+      members: [{ userId: user.id, role: "agent" }],
+    });
+    await run.signIn(request, page.context(), user);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/account");
+      await waitForPageHydration(page);
+
+      await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+      await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: t("Account.page.title"),
+        }),
+      ).toBeVisible();
+      await expect(page.getByText(t("Account.page.lead"))).toBeVisible();
+      await expect(page.locator("[data-settings-section] h2")).toHaveText([
+        t("Account.profile.title"),
+        t("Account.appearance.title"),
+        t("Account.memberships.title"),
+        t("Account.section.title"),
+      ]);
+      await expect(
+        page.getByText(t("Account.appearance.colourTheme")),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Account.appearance.themeHelp")),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("radio", { name: t("Account.appearance.dark") }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("radio", { name: t("Account.appearance.light") }),
+      ).toBeVisible();
+
+      const row = page.locator("[data-membership-row]");
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText(orgName);
+      await expect(row).toContainText(t("Common.roles.agent"));
+      await expect(row).toContainText(t("Account.memberships.active"));
+      await expect(
+        page.getByText(t("Account.memberships.rolesNote")),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: t("Account.section.delete") }),
+      ).toHaveAttribute("href", "/account/delete");
+
+      await expectNoEnglishLeak(page, { allow: ["RM"] });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('[data-theme-choice="light"]').click();
+    await expect(
+      page.getByRole("radio", { name: t("Account.appearance.light") }),
+    ).toBeChecked();
+    await page.reload();
+    await expect(
+      page.getByRole("radio", { name: t("Account.appearance.light") }),
+    ).toBeChecked();
+  });
+
+  test("avatar upload and removal are Arabic", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const user = await run.createUser("ar-account-avatar", "Rana Member");
+    await run.signIn(request, page.context(), user);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/account");
+      await waitForPageHydration(page);
+
+      const upload = page.getByLabel(t("Account.profile.uploadPhoto"));
+      await expect(
+        page.getByRole("button", { name: t("Account.profile.removePhoto") }),
+      ).toHaveCount(0);
+
+      await upload.setInputFiles({
+        name: "avatar.png",
+        mimeType: "image/png",
+        buffer: PNG_BYTES,
+      });
+      const avatar = page.locator('img[src^="/api/avatars/"]');
+      await expect(avatar).toHaveAttribute(
+        "alt",
+        t("Account.profile.currentPhoto"),
+      );
+      const remove = page.getByRole("button", {
+        name: t("Account.profile.removePhoto"),
+      });
+      await expect(remove).toBeVisible();
+      await remove.click();
+      await expect(page.locator('img[src^="/api/avatars/"]')).toHaveCount(0);
+
+      await expectNoEnglishLeak(page, { allow: ["RM"] });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+
+  test("the owner block refuses deletion in Arabic on both account screens", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const owner = await run.createUser("ar-account-owner", "Rana Owner");
+    const orgName = `E2E ${run.id} Arabic Owned`;
+    await run.seedOrganization({
+      name: orgName,
+      slug: `e2e-${run.id}-ar-owned`,
+      members: [{ userId: owner.id, role: "owner" }],
+    });
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const names = new Intl.ListFormat(ARABIC, {
+      style: "long",
+      type: "conjunction",
+    }).format([isolateAuto(orgName)]);
+    const sentence = t("Account.ownerBlock.sentence", { names });
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+
+      await page.goto("/account");
+      await expect(page.getByText(t("Account.ownerBlock.title"))).toBeVisible();
+      await expect(page.getByText(sentence)).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: t("Account.section.delete") }),
+      ).toHaveCount(0);
+      await expectNoEnglishLeak(page, { allow: [orgName, "RO"] });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+
+      await page.goto("/account/delete");
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: t("Account.delete.title"),
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Account.delete.warningBody")),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Account.delete.historyBody")),
+      ).toBeVisible();
+      await expect(page.getByText(t("Account.ownerBlock.title"))).toBeVisible();
+      await expect(page.getByText(sentence)).toBeVisible();
+      await expect(page.locator('input[name="confirmation"]')).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: t("Account.delete.deleteButton") }),
+      ).toHaveCount(0);
+
+      const back = page.getByRole("link", {
+        name: t("Account.delete.backToAccount"),
+      });
+      await expect(back).toHaveAttribute("href", "/account");
+      await expectNoEnglishLeak(page, { allow: [orgName, "RO"] });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+
+      await back.click();
+      await page.waitForURL("**/account");
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: t("Account.page.title"),
+        }),
+      ).toBeVisible();
+    }
+  });
+
+  test("the delete confirmation validates on the server in Arabic, then deletes", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const user = await run.createUser("ar-account-delete", "Rana Deleted");
+    await run.signIn(request, page.context(), user);
+    await setLocale(page.context(), baseURL, "ar");
+
+    const label = t("Account.delete.confirmationLabel", {
+      email: isolateLtr(user.email),
+    });
+    const input = page.getByLabel(label);
+    const del = page.getByRole("button", {
+      name: t("Account.delete.deleteButton"),
+    });
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await page.goto("/account/delete");
+      await waitForPageHydration(page);
+
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: t("Account.delete.title"),
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Account.delete.warningBody")),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Account.delete.historyBody")),
+      ).toBeVisible();
+
+      await expect(input).toHaveAttribute("dir", "ltr");
+      await expect(
+        page.getByText(t("Account.delete.confirmationHelp")),
+      ).toBeVisible();
+      await expect(del).toBeDisabled();
+
+      await input.fill("wrong@example.test");
+      await expect(del).toBeDisabled();
+      // The disabled button normally holds the form; requestSubmit exercises the
+      // server action's own validation under Arabic.
+      await page
+        .locator("form")
+        .evaluate((form) => (form as HTMLFormElement).requestSubmit());
+      await expect(
+        page
+          .getByRole("alert")
+          .filter({ hasText: t("Account.Errors.deleteMismatch") }),
+      ).toBeVisible();
+
+      await input.fill(user.email);
+      await expect(del).toBeEnabled();
+
+      await expectNoEnglishLeak(page);
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+
+    await del.click();
+
+    await page.waitForURL(/\/login\?reason=account-deleted$/);
+    await expect(
+      page.getByText(t("Auth.login.reasons.account-deleted.title")),
+    ).toBeVisible();
+    await expect(
+      page.getByText(t("Auth.login.reasons.account-deleted.body")),
+    ).toBeVisible();
+    await expectNoEnglishLeak(page);
+    await expectNoBlockingAxe(page);
+  });
+});
+
 // The helper's own contract: dir=auto is a bidi hint, not an exclusion. Only
 // bdi and explicitly marked user-content slots are skipped.
 test.describe("English-leak scan", () => {

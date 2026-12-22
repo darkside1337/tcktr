@@ -69,6 +69,13 @@ const sliceFourFiles = [
 // announcement and refresh state the bell owns.
 const sliceFiveFiles = ["features/notifications/components/**/*.{ts,tsx}"];
 
+// Slice 6: the account screens and their sections, including the live profile,
+// theme and deletion islands.
+const sliceSixFiles = [
+  "app/account/**/*.{ts,tsx}",
+  "features/account/components/**/*.{ts,tsx}",
+];
+
 const config = [
   {
     ignores: [
@@ -126,6 +133,7 @@ const config = [
       ...sliceThreeFiles,
       ...sliceFourFiles,
       ...sliceFiveFiles,
+      ...sliceSixFiles,
     ],
     plugins: { i18next },
     rules: {

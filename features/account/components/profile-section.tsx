@@ -1,4 +1,5 @@
 import type { Ref } from "react";
+import { useTranslations } from "next-intl";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { FormErrorSummary } from "@/components/shared/form-error-summary";
 import { SettingsSection } from "@/components/shared/settings-section";
@@ -33,6 +34,8 @@ export type ProfileSectionViewProps = {
 };
 
 function SessionExpired({ next, notice }: { next: string; notice: string }) {
+  const common = useTranslations("Common");
+
   return (
     <InlineNotice
       tone="warning"
@@ -42,7 +45,7 @@ function SessionExpired({ next, notice }: { next: string; notice: string }) {
           href={`/login?reason=session-expired&next=${encodeURIComponent(next)}`}
           className="inline-flex h-8 items-center rounded-full border border-input px-3 text-[13px] leading-5 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:h-11"
         >
-          Sign in
+          {common("actions.signIn")}
         </a>
       }
     />
@@ -64,6 +67,8 @@ export function ProfileSectionView({
   onRemoveAvatar,
   summaryRef,
 }: ProfileSectionViewProps) {
+  const t = useTranslations("Account");
+  const common = useTranslations("Common");
   const validation =
     profileState.status === "error" && profileState.code === "validation"
       ? profileState
@@ -99,7 +104,7 @@ export function ProfileSectionView({
 
   return (
     <SettingsSection
-      title="Profile"
+      title={t("profile.title")}
       footer={
         <Button
           type="submit"
@@ -107,13 +112,13 @@ export function ProfileSectionView({
           disabled={profilePending || Boolean(profileSession)}
           className="pointer-coarse:h-11"
         >
-          Save profile
+          {t("profile.save")}
         </Button>
       }
     >
       {saved ? (
-        <InlineNotice tone="success" title="Profile saved">
-          Your display name and avatar are up to date.
+        <InlineNotice tone="success" title={t("profile.savedTitle")}>
+          {t("profile.savedBody")}
         </InlineNotice>
       ) : null}
 
@@ -130,7 +135,7 @@ export function ProfileSectionView({
               ? [
                   {
                     href: `#${DISPLAY_NAME_ID}`,
-                    label: "Display name",
+                    label: t("profile.displayName"),
                   },
                 ]
               : []
@@ -149,7 +154,7 @@ export function ProfileSectionView({
       {avatarFailure ? (
         <InlineNotice
           tone="error"
-          title="Avatar could not be uploaded"
+          title={t("profile.avatarFailureTitle")}
           action={
             <Button
               type="button"
@@ -157,11 +162,11 @@ export function ProfileSectionView({
               size="sm"
               onClick={onRetryAvatar}
             >
-              Try again
+              {common("actions.tryAgain")}
             </Button>
           }
         >
-          Nothing has changed. Your current avatar is still in use.
+          {t("profile.avatarFailureBody")}
         </InlineNotice>
       ) : null}
 
@@ -181,12 +186,13 @@ export function ProfileSectionView({
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
-            <Label htmlFor={DISPLAY_NAME_ID}>Display name</Label>
+            <Label htmlFor={DISPLAY_NAME_ID}>{t("profile.displayName")}</Label>
             <Input
               id={DISPLAY_NAME_ID}
               name="displayName"
               value={displayName}
               autoComplete="name"
+              dir="auto"
               aria-invalid={displayNameError ? true : undefined}
               aria-describedby={describedBy}
               onChange={(event) => onDisplayNameChange?.(event.target.value)}
@@ -195,7 +201,7 @@ export function ProfileSectionView({
               id={DISPLAY_NAME_HELP_ID}
               className="text-[13px] leading-5 text-muted-foreground"
             >
-              Use the name your colleagues will recognise.
+              {t("profile.displayNameHelp")}
             </p>
             {displayNameError ? (
               <p
@@ -209,12 +215,15 @@ export function ProfileSectionView({
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="account-verified-email">Verified email</Label>
+            <Label htmlFor="account-verified-email">
+              {t("profile.verifiedEmail")}
+            </Label>
             <Input
               id="account-verified-email"
               type="email"
               value={email}
               readOnly
+              dir="ltr"
               aria-readonly="true"
               className="read-only:bg-surface-container read-only:text-muted-foreground"
             />

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 import { AuthShell } from "@/components/shared/auth-shell";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -6,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { DeleteAccountActionState } from "@/features/account/actions";
 import { matchesDeletionConfirmation } from "@/features/account/domain";
+import { isolateLtr, LtrIsolate } from "@/lib/i18n/bidi";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
 import { AccountDeletionOwnerBlock } from "./owner-block";
 
 const CONFIRMATION_ID = "delete-account-confirmation";
@@ -33,6 +36,9 @@ export function DeleteAccountView({
   onConfirmationChange,
   formAction,
 }: DeleteAccountViewProps) {
+  const t = useTranslations("Account");
+  const common = useTranslations("Common");
+  const rtl = directionForIntlLocale(useLocale()) === "rtl";
   const ownerBlockedNames =
     state.status === "error" && state.code === "owner-blocked"
       ? (state.organizationNames ?? [])
@@ -61,30 +67,25 @@ export function DeleteAccountView({
   const warning = recovery ? (
     <div className="flex flex-col gap-3">
       <p className="text-base leading-[1.65] text-foreground">
-        Your profile, memberships, sent invitations and ticket assignments are
-        already cleared. Your sign-in still exists, so this account is not fully
-        deleted yet.
+        {t("delete.recoveryWarning")}
       </p>
       <p className="text-base leading-[1.65] text-muted-foreground">
-        Tickets, replies, internal notes, attachments and audit history stay,
-        with your name shown as Deleted User.
+        {t("delete.historyBody")}
       </p>
     </div>
   ) : (
     <div className="flex flex-col gap-3">
       <p className="text-base leading-[1.65] text-foreground">
-        Your sign-in, display name, avatar and memberships are deleted. Assigned
-        tickets become unassigned, and invitations you sent are revoked.
+        {t("delete.warningBody")}
       </p>
       <p className="text-base leading-[1.65] text-muted-foreground">
-        Tickets, replies, internal notes, attachments and audit history stay,
-        with your name shown as Deleted User.
+        {t("delete.historyBody")}
       </p>
     </div>
   );
 
   return (
-    <AuthShell width="state" skipLabel="Skip to content">
+    <AuthShell width="state" skipLabel={common("skipToContent")}>
       <div
         id="auth-card"
         tabIndex={-1}
@@ -93,7 +94,7 @@ export function DeleteAccountView({
       >
         <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-6">
           <h1 className="text-[22px] leading-[30px] font-semibold text-foreground">
-            {recovery ? "Finish deleting your account" : "Delete account"}
+            {recovery ? t("delete.recoveryTitle") : t("delete.title")}
           </h1>
 
           {warning}
@@ -111,7 +112,9 @@ export function DeleteAccountView({
                     className: "pointer-coarse:h-10",
                   })}
                 >
-                  {recovery ? "Go to organisations" : "Back to account"}
+                  {recovery
+                    ? t("memberships.goToOrganisations")
+                    : t("delete.backToAccount")}
                 </Link>
               </div>
             </>
@@ -130,7 +133,7 @@ export function DeleteAccountView({
                       href={`/login?reason=session-expired&next=${encodeURIComponent("/account/delete")}`}
                       className="inline-flex h-8 items-center rounded-full border border-input px-3 text-[13px] leading-5 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:h-11"
                     >
-                      Sign in
+                      {common("actions.signIn")}
                     </a>
                   }
                 />
@@ -141,13 +144,13 @@ export function DeleteAccountView({
                   tone="error"
                   title={
                     recovery
-                      ? "Deletion did not finish"
-                      : "Account could not be deleted"
+                      ? t("delete.recoveryFailureTitle")
+                      : t("delete.failureTitle")
                   }
                   action={
                     recovery ? undefined : (
                       <Button type="submit" variant="outline" size="sm">
-                        Try again
+                        {common("actions.tryAgain")}
                       </Button>
                     )
                   }
@@ -159,10 +162,10 @@ export function DeleteAccountView({
               {pending ? (
                 <div className="flex flex-col gap-2">
                   <p className="text-base leading-[1.65] font-medium text-foreground">
-                    {email}
+                    {rtl ? <LtrIsolate>{email}</LtrIsolate> : email}
                   </p>
                   <p className="text-[13px] leading-5 text-muted-foreground">
-                    This cannot be undone.
+                    {t("section.deleteHint")}
                   </p>
                   <div className="flex justify-end gap-2">
                     <Button
@@ -172,7 +175,9 @@ export function DeleteAccountView({
                       aria-busy="true"
                       className="pointer-coarse:h-11"
                     >
-                      {recovery ? "Finishing deletion" : "Deleting account"}
+                      {recovery
+                        ? t("delete.finishingDeletion")
+                        : t("delete.deleting")}
                     </Button>
                   </div>
                 </div>
@@ -180,7 +185,9 @@ export function DeleteAccountView({
                 <>
                   <div className="flex flex-col gap-2">
                     <Label htmlFor={CONFIRMATION_ID}>
-                      Type {email} to confirm
+                      {t("delete.confirmationLabel", {
+                        email: rtl ? isolateLtr(email) : email,
+                      })}
                     </Label>
                     <Input
                       id={CONFIRMATION_ID}
@@ -190,6 +197,7 @@ export function DeleteAccountView({
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck={false}
+                      dir="ltr"
                       aria-invalid={fieldError ? true : undefined}
                       aria-describedby={describedBy}
                       onChange={(event) =>
@@ -200,8 +208,7 @@ export function DeleteAccountView({
                       id={CONFIRMATION_HELP_ID}
                       className="text-[13px] leading-5 text-muted-foreground"
                     >
-                      The address must match exactly. Delete account stays held
-                      until it does.
+                      {t("delete.confirmationHelp")}
                     </p>
                     {fieldError ? (
                       <p
@@ -223,7 +230,7 @@ export function DeleteAccountView({
                           className: "pointer-coarse:h-10",
                         })}
                       >
-                        Cancel
+                        {t("delete.cancel")}
                       </Link>
                     )}
                     <Button
@@ -232,7 +239,9 @@ export function DeleteAccountView({
                       disabled={!canDelete}
                       className="pointer-coarse:h-10"
                     >
-                      {recovery ? "Finish deleting" : "Delete account"}
+                      {recovery
+                        ? t("delete.finishDeleting")
+                        : t("delete.deleteButton")}
                     </Button>
                   </div>
                 </>

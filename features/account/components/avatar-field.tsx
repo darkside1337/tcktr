@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 
 export function avatarInitials(displayName: string): string {
@@ -31,12 +32,14 @@ export function AvatarField({
   onFileSelected,
   onRemove,
 }: AvatarFieldProps) {
+  const t = useTranslations("Account");
+
   return (
     <div data-avatar-field className="flex flex-wrap items-center gap-4">
       {avatarUrl ? (
         <Image
           src={avatarUrl}
-          alt="Current profile photo"
+          alt={t("profile.currentPhoto")}
           width={64}
           height={64}
           unoptimized
@@ -60,7 +63,7 @@ export function AvatarField({
               : "inline-flex h-9 cursor-pointer items-center justify-center rounded-full border border-transparent bg-secondary px-4 text-[13px] leading-5 font-medium text-secondary-foreground transition-colors hover:bg-muted focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring pointer-coarse:h-11"
           }
         >
-          Upload photo
+          {t("profile.uploadPhoto")}
         </label>
         <input
           id={inputId}
@@ -68,7 +71,7 @@ export function AvatarField({
           name="avatar"
           accept="image/png,image/jpeg,image/webp"
           disabled={pending}
-          aria-label="Upload photo"
+          aria-label={t("profile.uploadPhoto")}
           className="sr-only"
           onChange={(event) => {
             const input = event.currentTarget;
@@ -87,7 +90,7 @@ export function AvatarField({
             disabled={pending}
             onClick={onRemove}
           >
-            Remove
+            {t("profile.removePhoto")}
           </Button>
         ) : null}
       </div>

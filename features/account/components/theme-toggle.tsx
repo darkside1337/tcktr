@@ -1,4 +1,7 @@
+"use client";
+
 import { Moon, Sun } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { cn } from "cn";
 
 export type ThemeChoice = "dark" | "light";
@@ -20,6 +23,8 @@ export function ThemeToggleControl({
   value = null,
   onChange,
 }: ThemeToggleControlProps) {
+  const t = useTranslations("Account");
+
   return (
     <div
       role="radiogroup"
@@ -48,7 +53,7 @@ export function ThemeToggleControl({
           strokeWidth={1.5}
           className="size-4 shrink-0"
         />
-        <span>Dark</span>
+        <span>{t("appearance.dark")}</span>
       </label>
       <label
         data-theme-choice="light"
@@ -68,7 +73,7 @@ export function ThemeToggleControl({
           className="sr-only"
         />
         <Sun aria-hidden="true" strokeWidth={1.5} className="size-4 shrink-0" />
-        <span>Light</span>
+        <span>{t("appearance.light")}</span>
       </label>
     </div>
   );

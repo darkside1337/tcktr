@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useActionState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import {
   removeAvatarAction,
   updateProfileAction,
@@ -27,6 +28,7 @@ export function ProfileSectionLive({
   initialAvatarUrl: string | null;
 }) {
   const router = useRouter();
+  const t = useTranslations("Account");
   const [state, formAction, profilePending] = useActionState(
     updateProfileAction,
     INITIAL_PROFILE_STATE,
@@ -69,7 +71,7 @@ export function ProfileSectionLive({
       setAvatarState({
         status: "error",
         code: "unknown",
-        notice: "Avatar could not be uploaded.",
+        notice: t("profile.avatarUnexpected"),
       });
     } finally {
       setAvatarPending(false);

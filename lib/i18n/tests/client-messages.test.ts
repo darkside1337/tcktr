@@ -16,13 +16,15 @@ describe("pickClientMessages", () => {
       Attachments: { field: { remove: "Remove" } },
       Tickets: { list: { title: "Your requests" } },
       Conversations: { composer: { send: "Send reply" } },
-      Account: { secret: "not for the client" },
+      Account: { profile: { title: "Profile" } },
+      Members: { panel: { title: "Members" } },
     };
 
     expect(Object.keys(pickClientMessages(messages))).toEqual([
       ...CLIENT_MESSAGE_NAMESPACES,
     ]);
-    expect(pickClientMessages(messages)).not.toHaveProperty("Account");
+    expect(pickClientMessages(messages)).toHaveProperty("Account");
+    expect(pickClientMessages(messages)).not.toHaveProperty("Members");
   });
 
   it("tolerates a namespace that is not in the active catalog yet", () => {
