@@ -36,5 +36,7 @@ docs/DESIGN-BATCHES.md
 # TypeScript incremental build artifact
 *.tsbuildinfo
 
+# Local agent handoff; living/overwritten file, never committed
+docs/HANDOFF.md
 # Local RBAC explainer working file
 docs/rbac-explainer.html

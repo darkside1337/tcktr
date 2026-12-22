@@ -6,20 +6,21 @@ Tcktr is a multi-tenant customer support ticketing app (Next.js 16 App Router, T
 
 ## Where things live
 
-| Document                             | Owns                                                                      | Read it when                                                      |
-| ------------------------------------ | ------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| [PRD](docs/PRD.md)                   | Product intent: requirements, priorities, personas, success criteria.     | You need to know what the product must do, or why.                |
-| [SPEC](docs/SPEC.md)                 | The normative technical contract: schema, policies, invariants and gates. | You are changing behaviour that a test or migration must enforce. |
-| [ARCHITECTURE](docs/ARCHITECTURE.md) | Orientation and index: where pieces live and how they fit together.       | You are new here, or tracing a request path.                      |
-| [ROADMAP](docs/ROADMAP.md)           | Delivery: milestones, slices, order, dependencies and exit criteria.      | You are picking up work, or need the slice's definition of done.  |
-| [FLOWS](docs/FLOWS.md)               | Information architecture: screens, states, routes and user journeys.      | You are designing or changing a screen, or tracing a flow.        |
-| [PROGRESS](docs/PROGRESS.md)         | Current state: what exists, what passed, what is blocked.                 | You are starting a session, or reporting status.                  |
-| [CONSTRAINTS](docs/CONSTRAINTS.md)   | The enforceable quality bar and what lowering it looks like.              | Before you skip, weaken or rewrite a test, or relax a gate.       |
-| [SEAMS](docs/SEAMS.md)               | The six canonical test seams and what each catches and misses.            | You are choosing or writing tests.                                |
-| [DESIGN](docs/DESIGN.md)             | Visual language, tokens, primitives and state vocabulary.                 | The normative visual contract and token owner.                    |
-| [UI-REFERENCE](docs/UI-REFERENCE.md) | Screen to frame index, composition, geometry and code-time limits.        | You are porting a screen or starting a slice with UI in it.       |
-| [PORTING](docs/PORTING.md)           | Translation procedure: build order, primitive rules and port-time limits. | You are turning a frame into code, or deciding where it belongs.  |
-| [docs/adr/](docs/adr/README.md)      | Decision rationale: context, options rejected and consequences.           | A decision looks wrong, or you want to reverse one.               |
+| Document                             | Owns                                                                      | Read it when                                                       |
+| ------------------------------------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| [PRD](docs/PRD.md)                   | Product intent: requirements, priorities, personas, success criteria.     | You need to know what the product must do, or why.                 |
+| [SPEC](docs/SPEC.md)                 | The normative technical contract: schema, policies, invariants and gates. | You are changing behaviour that a test or migration must enforce.  |
+| [ARCHITECTURE](docs/ARCHITECTURE.md) | Orientation and index: where pieces live and how they fit together.       | You are new here, or tracing a request path.                       |
+| [ROADMAP](docs/ROADMAP.md)           | Delivery: milestones, slices, order, dependencies and exit criteria.      | You are picking up work, or need the slice's definition of done.   |
+| [FLOWS](docs/FLOWS.md)               | Information architecture: screens, states, routes and user journeys.      | You are designing or changing a screen, or tracing a flow.         |
+| [PROGRESS](docs/PROGRESS.md)         | Current state: what exists, what passed, what is blocked.                 | You are starting a session, or reporting status.                   |
+| [HANDOFF](docs/HANDOFF.md) (local)   | Live session handoff: task, branch, decisions, evidence and next step.    | You are resuming agent work in this checkout; overwrite each time. |
+| [CONSTRAINTS](docs/CONSTRAINTS.md)   | The enforceable quality bar and what lowering it looks like.              | Before you skip, weaken or rewrite a test, or relax a gate.        |
+| [SEAMS](docs/SEAMS.md)               | The six canonical test seams and what each catches and misses.            | You are choosing or writing tests.                                 |
+| [DESIGN](docs/DESIGN.md)             | Visual language, tokens, primitives and state vocabulary.                 | The normative visual contract and token owner.                     |
+| [UI-REFERENCE](docs/UI-REFERENCE.md) | Screen to frame index, composition, geometry and code-time limits.        | You are porting a screen or starting a slice with UI in it.        |
+| [PORTING](docs/PORTING.md)           | Translation procedure: build order, primitive rules and port-time limits. | You are turning a frame into code, or deciding where it belongs.   |
+| [docs/adr/](docs/adr/README.md)      | Decision rationale: context, options rejected and consequences.           | A decision looks wrong, or you want to reverse one.                |
 
 **Test seams.** The six seams and what each catches and misses are in [SEAMS](docs/SEAMS.md).
 They are the standing pre-agreement: a slice declares which it exercises. These are test altitudes, not module boundaries.
@@ -37,6 +38,7 @@ They are the standing pre-agreement: a slice declares which it exercises. These 
 - ADRs are append-only. Supersede an accepted decision with a new record; never edit the old one.
 - One owner per fact: link to it rather than copying it. Never restate schema, RLS predicates or capability cells outside SPEC.
 - Anything durable that appears in PROGRESS must be promoted to its owning document in the same session.
+- Keep the local [HANDOFF](docs/HANDOFF.md) current while work is in progress: one gitignored living file, overwritten wholesale on every update (never appended, never committed) with the task, branch/commits, decisions, gate commands and results, and next step. It is not authoritative for product facts; link to the owning docs instead.
 - Do not reformat a document while making an unrelated change.
 
 **Supabase MCP.** `supabase-hosted` has write access and is for inspection and one-off repair only; Drizzle owns durable schema, so `apply_migration` or ad-hoc DDL is not a migration path. Studio is off, so local MCP is unavailable. MCP results are not evidence for Spike A0 or A2.
