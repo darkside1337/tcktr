@@ -4,9 +4,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   AutoIsolate,
+  BIDI_ISOLATE,
   LtrIsolate,
+  bidiIsolatorsFor,
+  identityIsolate,
   isolateAuto,
+  isolateAutoOnRtl,
   isolateLtr,
+  isolateLtrOnRtl,
+  type IsolateText,
 } from "@/lib/i18n/bidi";
 
 const LRI = "\u2066";
@@ -34,6 +40,31 @@ describe("isolateAuto", () => {
 
   it("uses the first-strong isolate, not the RTL isolate", () => {
     expect(isolateAuto("hello")).not.toContain(RLI);
+  });
+});
+
+describe("rtl-aware isolates", () => {
+  it("isolates only on RTL, leaving English byte-identical", () => {
+    expect(isolateLtrOnRtl("TCK-123", false)).toBe("TCK-123");
+    expect(isolateLtrOnRtl("TCK-123", true)).toBe(`${LRI}TCK-123${PDI}`);
+    expect(isolateAutoOnRtl("مرحبا", false)).toBe("مرحبا");
+    expect(isolateAutoOnRtl("مرحبا", true)).toBe(`${FSI}مرحبا${PDI}`);
+  });
+
+  it("builds the LTR and auto isolators for a direction", () => {
+    const ltrIsolators: { ltr: IsolateText; auto: IsolateText } =
+      bidiIsolatorsFor(false);
+    expect(ltrIsolators.ltr("TCK-1")).toBe("TCK-1");
+    expect(ltrIsolators.auto("مرحبا")).toBe("مرحبا");
+
+    const rtlIsolators = bidiIsolatorsFor(true);
+    expect(rtlIsolators.ltr("TCK-1")).toBe(`${LRI}TCK-1${PDI}`);
+    expect(rtlIsolators.auto("مرحبا")).toBe(`${FSI}مرحبا${PDI}`);
+  });
+
+  it("exposes identity isolation and the isolate marker", () => {
+    expect(identityIsolate("TCK-1")).toBe("TCK-1");
+    expect(BIDI_ISOLATE).toBe("[unicode-bidi:isolate]");
   });
 });
 

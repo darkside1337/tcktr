@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import { useTranslations } from "next-intl";
+import { AutoIsolate, LtrIsolate } from "@/lib/i18n/bidi";
 import type { InvitationRole } from "@/features/invitations/domain/invitation";
 
 type InviteDetailsProps = {
@@ -12,15 +13,14 @@ type InviteDetailsProps = {
 type FactProps = {
   label: string;
   value: React.ReactNode;
-  ltr?: boolean;
 };
 
-function Fact({ label, value, ltr }: FactProps) {
+function Fact({ label, value }: FactProps) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <dt className="text-[13px] leading-5 text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-base leading-6 break-words text-foreground">
-        {ltr ? <bdi dir="ltr">{value}</bdi> : value}
+        {value}
       </dd>
     </div>
   );
@@ -45,10 +45,13 @@ export function InviteDetails({
     >
       <Fact
         label={t("organisation")}
-        value={<bdi dir="auto">{organizationName}</bdi>}
+        value={<AutoIsolate>{organizationName}</AutoIsolate>}
       />
       <Fact label={t("role")} value={t(`roleNames.${role}`)} />
-      <Fact label={t("invitedAddress")} value={email} ltr />
+      <Fact
+        label={t("invitedAddress")}
+        value={<LtrIsolate>{email}</LtrIsolate>}
+      />
     </dl>
   );
 }

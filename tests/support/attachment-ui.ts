@@ -1,6 +1,17 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { waitForHydration } from "./hydration";
 
+// Latin tokens that are not English copy on an attachment surface: byte units
+// and MIME type names. Shared so a reviewed allowance cannot drift between
+// specs; a spec that needs more spreads the list and adds its own entries.
+export const ATTACHMENT_BYTE_UNIT_ALLOW = /[\d.]+\s?(B|KB|MB)/g;
+export const ATTACHMENT_MIME_TYPE_ALLOW =
+  /\b(PNG|JPEG|WebP|GIF|PDF|TXT|CSV|MD)\b/g;
+export const ATTACHMENT_LATIN_ALLOW = [
+  ATTACHMENT_BYTE_UNIT_ALLOW,
+  ATTACHMENT_MIME_TYPE_ALLOW,
+];
+
 export type UploadPayload = {
   name: string;
   mimeType: string;

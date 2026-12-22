@@ -12,7 +12,7 @@ import { flushSync } from "react-dom";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useLocale, useTranslations } from "next-intl";
 import { createBrowserSupabaseClient } from "@/lib/auth/browser";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
@@ -85,7 +85,7 @@ export function useNotifications({
   const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
   const t = useTranslations("Notifications");
   const locale = useLocale();
-  const rtl = directionForIntlLocale(locale) === "rtl";
+  const rtl = isRtlLocale(locale);
   // The current organisation's share of the count. Mark-all only clears that
   // organisation, so it may not be offered from the user-global total.
   const [organizationUnreadCount, setOrganizationUnreadCount] = useState(0);

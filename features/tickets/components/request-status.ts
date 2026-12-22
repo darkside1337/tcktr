@@ -11,11 +11,3 @@ export const REQUEST_STATUS_KEYS: Record<TicketStatus, MessageKey> = {
   resolved: "Tickets.requestStatus.resolved",
   closed: "Tickets.requestStatus.closed",
 };
-
-export const REQUEST_STATUS_CLASSES: Record<TicketStatus, string> = {
-  open: "text-status-open",
-  in_progress: "text-status-in-progress",
-  waiting_for_customer: "text-status-waiting-for-customer",
-  resolved: "text-status-resolved",
-  closed: "text-status-closed",
-};

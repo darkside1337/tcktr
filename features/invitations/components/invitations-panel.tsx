@@ -22,8 +22,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { CopyField } from "@/components/shared/copy-field";
 import { InlineNotice } from "@/components/shared/inline-notice";
-import { isolateLtr } from "@/lib/i18n/bidi";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isolateLtrOnRtl } from "@/lib/i18n/bidi";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import { ROLE_LABEL_KEYS } from "@/lib/permissions/roles";
 import {
   regenerateInvitationAction,
@@ -250,7 +250,7 @@ export function InvitationLinkCard({
 }) {
   const t = useTranslations();
   const locale = useLocale();
-  const rtl = directionForIntlLocale(locale) === "rtl";
+  const rtl = isRtlLocale(locale);
   const created = issued.kind === "created";
 
   return (
@@ -272,7 +272,7 @@ export function InvitationLinkCard({
       </InlineNotice>
       <p className="text-base leading-[1.65] break-words text-foreground">
         {t("Invitations.link.for", {
-          email: rtl ? isolateLtr(issued.email) : issued.email,
+          email: isolateLtrOnRtl(issued.email, rtl),
           role: t(ROLE_LABEL_KEYS[issued.role]),
         })}
       </p>

@@ -30,6 +30,10 @@ export function directionForIntlLocale(locale: string): "ltr" | "rtl" {
   return directionForLocale(appLocaleFromIntlLocale(locale));
 }
 
+export function isRtlLocale(locale: string): boolean {
+  return directionForIntlLocale(locale) === "rtl";
+}
+
 export function appLocaleFromIntlLocaleStrict(locale: string): AppLocale {
   const appLocale = appLocaleFromIntlLocale(locale);
   return appLocale === "pseudo-rtl" ? "en" : appLocale;

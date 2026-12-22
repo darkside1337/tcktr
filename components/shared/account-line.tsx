@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import { useTranslations } from "next-intl";
+import { AutoIsolate, LtrIsolate } from "@/lib/i18n/bidi";
 
 type AccountLineProps = {
   email: string;
@@ -36,19 +37,13 @@ export function AccountLine({
       <p className="min-w-0">
         {name ? (
           <>
-            <bdi dir="auto" className="text-foreground">
-              {name}
-            </bdi>{" "}
-            <bdi dir="ltr" className="text-muted-foreground">
-              {email}
-            </bdi>
+            <AutoIsolate className="text-foreground">{name}</AutoIsolate>{" "}
+            <LtrIsolate className="text-muted-foreground">{email}</LtrIsolate>
           </>
         ) : (
           <>
             {t("signedInAs")}{" "}
-            <bdi dir="ltr" className="text-foreground">
-              {email}
-            </bdi>
+            <LtrIsolate className="text-foreground">{email}</LtrIsolate>
           </>
         )}
       </p>

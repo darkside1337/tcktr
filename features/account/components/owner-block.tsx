@@ -1,9 +1,9 @@
 import { useLocale, useTranslations } from "next-intl";
 import { InlineNotice } from "@/components/shared/inline-notice";
-import { isolateAuto } from "@/lib/i18n/bidi";
+import { bidiIsolatorsFor } from "@/lib/i18n/bidi";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
 import { formatList } from "@/lib/i18n/format";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isRtlLocale } from "@/lib/i18n/locale";
 
 export function ownerDeletionSentence(
   organizationNames: readonly string[],
@@ -13,11 +13,8 @@ export function ownerDeletionSentence(
   if (organizationNames.length === 0) {
     return "";
   }
-  const rtl = directionForIntlLocale(locale) === "rtl";
-  const names = formatList(
-    rtl ? organizationNames.map(isolateAuto) : [...organizationNames],
-    locale,
-  );
+  const { auto } = bidiIsolatorsFor(isRtlLocale(locale));
+  const names = formatList(organizationNames.map(auto), locale);
   return t("Account.ownerBlock.sentence", { names });
 }
 

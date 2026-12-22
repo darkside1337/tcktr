@@ -16,6 +16,33 @@ export function isolateAuto(value: string): string {
   return `${AUTO_ISOLATE_START}${value}${ISOLATE_END}`;
 }
 
+export type IsolateText = (value: string) => string;
+
+export const identityIsolate: IsolateText = (value) => value;
+
+// Marks an element whose content the browser should isolate.
+export const BIDI_ISOLATE = "[unicode-bidi:isolate]";
+
+// The policy everywhere is "isolate only on RTL": English output stays
+// byte-identical and Arabic gets the isolates.
+export function isolateLtrOnRtl(value: string, rtl: boolean): string {
+  return rtl ? isolateLtr(value) : value;
+}
+
+export function isolateAutoOnRtl(value: string, rtl: boolean): string {
+  return rtl ? isolateAuto(value) : value;
+}
+
+export function bidiIsolatorsFor(rtl: boolean): {
+  ltr: IsolateText;
+  auto: IsolateText;
+} {
+  return {
+    ltr: (value) => isolateLtrOnRtl(value, rtl),
+    auto: (value) => isolateAutoOnRtl(value, rtl),
+  };
+}
+
 type IsolateProps = {
   children: ReactNode;
   className?: string;

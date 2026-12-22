@@ -1,36 +1,21 @@
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { cn } from "cn";
+import { BIDI_ISOLATE } from "@/lib/i18n/bidi";
 import { AttachmentRow } from "@/features/attachments/components/attachment-row";
 import type { AttachmentSummary } from "@/features/attachments/schemas";
-import {
-  QUEUE_PRIORITY,
-  QUEUE_STATUS,
-} from "@/features/tickets/components/queue-labels";
+import { QUEUE_PRIORITY } from "@/features/tickets/components/queue-labels";
+import { TICKET_STATUS_CLASSES } from "@/features/tickets/components/status-style";
 import type { StaffTicketDetail } from "@/features/tickets/queries";
+import { assigneeDisplay, initials } from "./person-label";
 
 export const CAPTION =
   "text-[13px] leading-5 font-medium text-muted-foreground";
-
-export function assigneeName(ticket: StaffTicketDetail): string | null {
-  return ticket.assignee && !ticket.assignee.isDeleted
-    ? ticket.assignee.displayName
-    : null;
-}
 
 // Null means the requester's account was deleted; the caller renders the
 // localized "Deleted User" label.
 export function requesterName(ticket: StaffTicketDetail): string | null {
   return ticket.requester.isDeleted ? null : ticket.requester.displayName;
-}
-
-export function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
 }
 
 type FactProps = {
@@ -73,7 +58,10 @@ function RequesterRow({ ticket }: { ticket: StaffTicketDetail }) {
       </span>
       <span
         dir={name ? "auto" : undefined}
-        className="min-w-0 flex-1 break-words text-[13px] leading-5 font-medium text-foreground [unicode-bidi:isolate]"
+        className={cn(
+          "min-w-0 flex-1 break-words text-[13px] leading-5 font-medium text-foreground",
+          BIDI_ISOLATE,
+        )}
       >
         {displayName}
       </span>
@@ -96,16 +84,12 @@ export function TicketSummary({ ticket }: { ticket: StaffTicketDetail }) {
   const t = useTranslations();
   const statusT = useTranslations("Tickets.queueStatus");
   const priorityT = useTranslations("Tickets.queuePriority");
-  const status = QUEUE_STATUS[ticket.status];
+  const statusClassName = TICKET_STATUS_CLASSES[ticket.status];
   const priority = QUEUE_PRIORITY[ticket.priority];
   const PriorityIcon = priority.icon;
-  const assignee = assigneeName(ticket);
-  // A deleted profile keeps its stored English name out of the UI: the
-  // structured flag selects the catalog's localized label, and the initials
-  // chip follows the rendered label.
-  const assigneeLabel = ticket.assignee?.isDeleted
-    ? t("Common.deletedUser")
-    : assignee;
+  // The initials chip follows the rendered label; `name` stays null for a
+  // deleted or missing assignee so only real user text gets dir="auto".
+  const assignee = assigneeDisplay(ticket, t("Common.deletedUser"));
 
   return (
     <section
@@ -118,19 +102,22 @@ export function TicketSummary({ ticket }: { ticket: StaffTicketDetail }) {
           {t("Tickets.staffDetail.fact.assignee")}
         </span>
         <span className="flex min-h-6 min-w-0 items-center gap-2">
-          {assigneeLabel ? (
+          {assignee.label ? (
             <span
               aria-hidden="true"
               className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-container text-[13px] leading-5 font-medium text-foreground"
             >
-              {initials(assigneeLabel)}
+              {initials(assignee.label)}
             </span>
           ) : null}
           <span
-            dir={assignee ? "auto" : undefined}
-            className="min-w-0 text-base leading-6 break-words text-foreground [unicode-bidi:isolate]"
+            dir={assignee.name ? "auto" : undefined}
+            className={cn(
+              "min-w-0 text-base leading-6 break-words text-foreground",
+              BIDI_ISOLATE,
+            )}
           >
-            {assigneeLabel ?? t("Common.assignee.unassigned")}
+            {assignee.label ?? t("Common.assignee.unassigned")}
           </span>
         </span>
       </div>
@@ -155,7 +142,7 @@ export function TicketSummary({ ticket }: { ticket: StaffTicketDetail }) {
         <span
           className={cn(
             "inline-flex min-h-6 min-w-0 items-center gap-2 font-medium",
-            status.className,
+            statusClassName,
           )}
         >
           <span

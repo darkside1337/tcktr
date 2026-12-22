@@ -25,7 +25,7 @@ import {
 } from "@/features/invitations/queries";
 import { invitationTokenSchema } from "@/features/invitations/schemas";
 import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
-import { isolateAuto, isolateLtr } from "@/lib/i18n/bidi";
+import { bidiIsolatorsFor } from "@/lib/i18n/bidi";
 import { getAppLocale } from "@/lib/i18n/request-locale";
 
 export const dynamic = "force-dynamic";
@@ -225,9 +225,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
   const t = await getTranslations("InviteAcceptance");
   // Isolating an interpolation only matters when the sentence runs RTL;
   // English keeps its exact output.
-  const rtl = (await getAppLocale()) === "ar";
-  const ltr = (value: string) => (rtl ? isolateLtr(value) : value);
-  const auto = (value: string) => (rtl ? isolateAuto(value) : value);
+  const { ltr, auto } = bidiIsolatorsFor((await getAppLocale()) === "ar");
 
   // The raw token is validated before it is ever hashed or looked up. A
   // malformed token carries no invite data, but a verified session still gets
@@ -272,6 +270,9 @@ export default async function InvitePage({ params }: InvitePageProps) {
     );
   }
 
+  const organizationName = auto(preview.organizationName);
+  const invitedEmail = ltr(preview.email);
+
   const inviteDetails = (
     <InviteDetails
       organizationName={preview.organizationName}
@@ -281,10 +282,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
   );
   // The form only interpolates the name into translated failure copy.
   const acceptInvitation = (
-    <AcceptInvitation
-      token={token}
-      organizationName={auto(preview.organizationName)}
-    />
+    <AcceptInvitation token={token} organizationName={organizationName} />
   );
 
   const status = deriveInvitationStatus(preview);
@@ -315,7 +313,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
     return (
       <AccountNoticeCard
         title={t("accountMismatch.title", {
-          email: ltr(preview.email),
+          email: invitedEmail,
         })}
         lead={t("accountMismatch.lead", {
           signedInEmail: ltr(signedInEmail),
@@ -330,7 +328,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
     return (
       <AccountNoticeCard
         title={t("verifyEmail.title")}
-        lead={t("verifyEmail.lead", { email: ltr(preview.email) })}
+        lead={t("verifyEmail.lead", { email: invitedEmail })}
         actions={notificationBell}
         accountDetails={accountDetails}
       />
@@ -350,7 +348,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
     return (
       <TransitionBlockedCard
         transition={transition}
-        organizationName={auto(preview.organizationName)}
+        organizationName={organizationName}
         actions={notificationBell}
         inviteDetails={inviteDetails}
       />
@@ -361,7 +359,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
     return (
       <MembershipInviteCard
         title={t("sameRole.title", {
-          organizationName: auto(preview.organizationName),
+          organizationName,
         })}
         lead={t("sameRole.lead", { role: preview.role })}
         actions={notificationBell}
@@ -376,10 +374,10 @@ export default async function InvitePage({ params }: InvitePageProps) {
     return (
       <MembershipInviteCard
         title={t("reactivate.title", {
-          organizationName: auto(preview.organizationName),
+          organizationName,
         })}
         lead={t("reactivate.lead", {
-          organizationName: auto(preview.organizationName),
+          organizationName,
           role: preview.role,
         })}
         actions={notificationBell}
@@ -393,7 +391,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
   return (
     <MembershipInviteCard
       title={t("join.title", {
-        organizationName: auto(preview.organizationName),
+        organizationName,
       })}
       lead={t("join.lead", { role: preview.role })}
       actions={notificationBell}

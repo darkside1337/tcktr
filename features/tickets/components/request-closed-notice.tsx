@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { buttonVariants } from "@/components/ui/button";
-import { isolateAuto } from "@/lib/i18n/bidi";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isolateAutoOnRtl } from "@/lib/i18n/bidi";
+import { isRtlLocale } from "@/lib/i18n/locale";
 
 // A closed request keeps its conversation readable and replaces the composer
 // with this pinned full-width panel. Reopening is staff-only on P-10; the
@@ -18,10 +18,10 @@ export function RequestClosedNotice({
   newRequestHref?: string;
 }) {
   const t = useTranslations("Tickets.detail.closed");
-  const rtl = directionForIntlLocale(useLocale()) === "rtl";
-  const organizationName = rtl
-    ? isolateAuto(rawOrganizationName)
-    : rawOrganizationName;
+  const organizationName = isolateAutoOnRtl(
+    rawOrganizationName,
+    isRtlLocale(useLocale()),
+  );
 
   return (
     <section

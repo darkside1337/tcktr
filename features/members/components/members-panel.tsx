@@ -10,9 +10,8 @@ import {
   type ReactNode,
 } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import type { MessageTranslator } from "@/lib/i18n/error-message";
-import { isolateAuto } from "@/lib/i18n/bidi";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { bidiIsolatorsFor } from "@/lib/i18n/bidi";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import {
   buildMemberListHref,
   type MemberListFilters,
@@ -78,13 +77,9 @@ export function MembersPanel({
   children,
 }: MembersPanelProps) {
   const t = useTranslations();
-  const translate: MessageTranslator = (key, values) => t(key, values);
   // Member names are user content inside the sentence: isolated only on the
   // RTL path so English output stays byte-identical.
-  const isolate =
-    directionForIntlLocale(useLocale()) === "rtl"
-      ? isolateAuto
-      : (value: string) => value;
+  const isolate = bidiIsolatorsFor(isRtlLocale(useLocale())).auto;
   const [request, setRequest] = useState<MemberActionRequest | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [notice, setNotice] = useState<MemberNotice | null>(null);
@@ -134,12 +129,7 @@ export function MembersPanel({
         setDialogError(null);
         setNotice({
           kind: "success",
-          ...memberSuccessNotice(
-            translate,
-            result.message,
-            result.member,
-            isolate,
-          ),
+          ...memberSuccessNotice(t, result.message, result.member, isolate),
         });
         return;
       }
@@ -159,7 +149,7 @@ export function MembersPanel({
 
   const prompt = request
     ? memberActionPrompt(
-        translate,
+        t,
         request.target,
         request.type === "role"
           ? { type: "role", role: request.role }

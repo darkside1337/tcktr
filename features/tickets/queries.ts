@@ -14,6 +14,7 @@ import {
   type TicketStatus,
 } from "./schemas";
 import { DELETED_DISPLAY_NAME } from "@/features/account/domain";
+import { assigneeOption } from "./domain/assignee";
 
 export type QueueTicket = {
   id: string;
@@ -336,10 +337,6 @@ export async function getStaffTicketDetail(
       return null;
     }
 
-    const assigneeDeleted =
-      row.assignee_user_id !== null &&
-      (row.assignee_is_deleted === true || row.assignee_display_name === null);
-
     return {
       id: row.id,
       number: row.number,
@@ -359,13 +356,11 @@ export async function getStaffTicketDetail(
       assignee:
         row.assignee_user_id === null
           ? null
-          : {
-              userId: row.assignee_user_id,
-              displayName: assigneeDeleted
-                ? DELETED_DISPLAY_NAME
-                : (row.assignee_display_name ?? ""),
-              ...(assigneeDeleted ? { isDeleted: true } : {}),
-            },
+          : assigneeOption(
+              row.assignee_user_id,
+              row.assignee_display_name,
+              row.assignee_is_deleted,
+            ),
     };
   });
 }

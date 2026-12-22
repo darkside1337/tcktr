@@ -1,13 +1,15 @@
 import { Lock } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "cn";
+import { BIDI_ISOLATE } from "@/lib/i18n/bidi";
 import { formatRelativeTimeLabel } from "@/lib/i18n/format";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import { AttachmentRow } from "@/features/attachments/components/attachment-row";
 import type {
   PublicMessage,
   ThreadMessage,
 } from "@/features/conversations/queries";
+import { initials, personLabel } from "./person-label";
 
 type MessageEntryProps = {
   message: PublicMessage | ThreadMessage;
@@ -19,15 +21,6 @@ function isInternal(
   return "visibility" in message && message.visibility === "internal";
 }
 
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
-
 // One message in a thread: a detached row, not a bordered list item. Public
 // entries are a 32px avatar, the author and a relative time over a body at the
 // 660px measure. Internal notes sit in an inset muted bubble with the lock
@@ -37,15 +30,27 @@ function initials(name: string): string {
 export function MessageEntry({ message }: MessageEntryProps) {
   const t = useTranslations();
   const locale = useLocale();
-  const rtl = directionForIntlLocale(locale) === "rtl";
+  const rtl = isRtlLocale(locale);
   const internal = isInternal(message);
-  const author = message.author.isDeleted
-    ? t("Conversations.thread.deletedUser")
-    : message.author.displayName;
+  const author = personLabel(
+    message.author,
+    t("Conversations.thread.deletedUser"),
+  );
   const createdAt = formatRelativeTimeLabel(
     message.createdAt,
     t("Common.relativeTime.justNow"),
     locale,
+  );
+  const authorName = (
+    <span
+      dir={rtl ? "auto" : undefined}
+      className={cn(
+        "text-[13px] leading-5 font-medium text-foreground",
+        BIDI_ISOLATE,
+      )}
+    >
+      {author}
+    </span>
   );
 
   return (
@@ -76,20 +81,10 @@ export function MessageEntry({ message }: MessageEntryProps) {
                   strokeWidth={1.5}
                   className="size-3.5 shrink-0 text-muted-foreground"
                 />
-                <span
-                  dir={rtl ? "auto" : undefined}
-                  className="text-[13px] leading-5 font-medium text-foreground [unicode-bidi:isolate]"
-                >
-                  {author}
-                </span>
+                {authorName}
               </span>
             ) : (
-              <span
-                dir={rtl ? "auto" : undefined}
-                className="text-[13px] leading-5 font-medium text-foreground [unicode-bidi:isolate]"
-              >
-                {author}
-              </span>
+              authorName
             )}
             {internal ? (
               <>
@@ -110,7 +105,10 @@ export function MessageEntry({ message }: MessageEntryProps) {
           </div>
           <p
             dir={rtl ? "auto" : undefined}
-            className="mt-2 max-w-[660px] text-base leading-[1.65] whitespace-pre-wrap text-foreground [unicode-bidi:isolate]"
+            className={cn(
+              "mt-2 max-w-[660px] text-base leading-[1.65] whitespace-pre-wrap text-foreground",
+              BIDI_ISOLATE,
+            )}
           >
             {message.body}
           </p>

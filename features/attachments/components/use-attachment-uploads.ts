@@ -5,8 +5,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { useLocale, useTranslations } from "next-intl";
 import { createBrowserSupabaseClient } from "@/lib/auth/browser";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/auth/env";
-import { isolateLtr } from "@/lib/i18n/bidi";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { bidiIsolatorsFor } from "@/lib/i18n/bidi";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import {
   removeAttachmentUploadAction,
   requestAttachmentUploadAction,
@@ -95,8 +95,7 @@ export function useAttachmentUploads({
   onAnnounce,
 }: UseAttachmentUploadsOptions) {
   const t = useTranslations();
-  const rtl = directionForIntlLocale(useLocale()) === "rtl";
-  const isolate = rtl ? isolateLtr : (value: string) => value;
+  const isolate = bidiIsolatorsFor(isRtlLocale(useLocale())).ltr;
   const [files, setFiles] = useState<AttachmentDraftRow[]>([]);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);

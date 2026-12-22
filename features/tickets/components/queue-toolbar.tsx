@@ -28,6 +28,7 @@ import {
   readQueueFilterForm,
   submitFilters,
 } from "./filter-select";
+import { QUEUE_PRIORITY_KEYS, QUEUE_STATUS_KEYS } from "./queue-labels";
 import { SearchField } from "./search-field";
 
 type QueueToolbarProps = {
@@ -109,10 +110,9 @@ export function QueueToolbar({
 }: QueueToolbarProps) {
   const router = useRouter();
   const t = useTranslations("Tickets.queue.toolbar");
-  const statusT = useTranslations("Tickets.queueStatus");
-  const priorityT = useTranslations("Tickets.queuePriority");
-  const unassignedLabel = useTranslations("Common.assignee")("unassigned");
+  const tRoot = useTranslations();
   const tCommon = useTranslations("Common");
+  const unassignedLabel = tCommon("assignee.unassigned");
   const closeLabel = tCommon("actions.close");
   const sheetHref = (overrides: Partial<QueueFilters>) =>
     buildQueueHref(organizationSlug, { ...filters, ...overrides, page: 1 });
@@ -121,7 +121,7 @@ export function QueueToolbar({
     { value: "", label: t("allStatuses") },
     ...TICKET_STATUSES.map((status) => ({
       value: status,
-      label: statusT(status),
+      label: tRoot(QUEUE_STATUS_KEYS[status]),
     })),
   ];
 
@@ -129,9 +129,17 @@ export function QueueToolbar({
     { value: "", label: t("allPriorities") },
     ...TICKET_PRIORITIES.map((priority) => ({
       value: priority,
-      label: priorityT(priority),
+      label: tRoot(QUEUE_PRIORITY_KEYS[priority]),
     })),
   ];
+
+  const assigneeOptions = assigneeChoices(
+    assignees,
+    filters.assignee,
+    t,
+    unassignedLabel,
+    tCommon("deletedUser"),
+  );
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     submitFilters(event, organizationSlug, readQueueFilterForm, (href) =>
@@ -177,13 +185,7 @@ export function QueueToolbar({
           name="assignee"
           label={t("assigneeLabel")}
           defaultValue={filters.assignee ?? ""}
-          options={assigneeChoices(
-            assignees,
-            filters.assignee,
-            t,
-            unassignedLabel,
-            tCommon("deletedUser"),
-          )}
+          options={assigneeOptions}
           className="md:w-[98px]"
         />
       </div>
@@ -221,13 +223,7 @@ export function QueueToolbar({
               />
               <FilterGroup
                 legend={t("assigneeLegend")}
-                options={assigneeChoices(
-                  assignees,
-                  filters.assignee,
-                  t,
-                  unassignedLabel,
-                  tCommon("deletedUser"),
-                )}
+                options={assigneeOptions}
                 current={filters.assignee ?? ""}
                 hrefFor={(value) => sheetHref({ assignee: value || undefined })}
               />

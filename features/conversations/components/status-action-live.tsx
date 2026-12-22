@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import type { TicketStatus } from "@/features/tickets/schemas";
+import { statusChangedAnnouncement } from "./announcements";
 import { MutationNotice } from "./ticket-mutation-notice";
 import { useTicketStatusAction } from "./use-ticket-status-action";
 
@@ -42,9 +43,7 @@ export function StatusActionLive({
   } = useTicketStatusAction({
     closed: status === "closed",
     targetStatus: "closed",
-    successAnnouncement: t("Conversations.staff.controls.statusChanged", {
-      status: t("Tickets.queueStatus.closed"),
-    }),
+    successAnnouncement: statusChangedAnnouncement(t, "closed"),
     focusTargetId: "staff-closed-title",
     reviewHref,
     reviewSelector: "[data-status-action-review]",
@@ -119,9 +118,7 @@ export function RailCloseTicketAction({
   } = useTicketStatusAction({
     closed: status === "closed",
     targetStatus: "closed",
-    successAnnouncement: t("Conversations.staff.controls.statusChanged", {
-      status: t("Tickets.queueStatus.closed"),
-    }),
+    successAnnouncement: statusChangedAnnouncement(t, "closed"),
     focusTargetId: "staff-closed-title",
     reviewHref,
     reviewSelector: "[data-status-action-review]",

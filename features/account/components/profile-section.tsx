@@ -11,6 +11,7 @@ import type {
   UpdateProfileActionState,
 } from "@/features/account/actions";
 import { AvatarField } from "./avatar-field";
+import { SignInAction } from "./sign-in-action";
 
 const FORM_ID = "account-profile-form";
 const DISPLAY_NAME_ID = "account-display-name";
@@ -34,20 +35,11 @@ export type ProfileSectionViewProps = {
 };
 
 function SessionExpired({ next, notice }: { next: string; notice: string }) {
-  const common = useTranslations("Common");
-
   return (
     <InlineNotice
       tone="warning"
       title={notice}
-      action={
-        <a
-          href={`/login?reason=session-expired&next=${encodeURIComponent(next)}`}
-          className="inline-flex h-8 items-center rounded-full border border-input px-3 text-[13px] leading-5 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:h-11"
-        >
-          {common("actions.signIn")}
-        </a>
-      }
+      action={<SignInAction next={next} />}
     />
   );
 }

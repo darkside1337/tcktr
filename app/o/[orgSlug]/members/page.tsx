@@ -28,7 +28,7 @@ import {
   isStaffRole,
   type OrganizationRole,
 } from "@/lib/permissions/roles";
-import { isolateAuto } from "@/lib/i18n/bidi";
+import { bidiIsolatorsFor } from "@/lib/i18n/bidi";
 import { getAppLocale } from "@/lib/i18n/request-locale";
 import { QueuePagination } from "@/features/tickets/components/queue-pagination";
 import { requireOrganizationPage } from "@/app/o/[orgSlug]/require-organization-page";
@@ -166,9 +166,8 @@ export default async function MembersPage({
 
   if (!isStaffRole(role)) {
     const rtl = (await getAppLocale()) === "ar";
-    const organizationName = rtl
-      ? isolateAuto(organization.name)
-      : organization.name;
+    const { auto } = bidiIsolatorsFor(rtl);
+    const organizationName = auto(organization.name);
     return (
       <>
         <h1 className="sr-only">{t("Members.title")}</h1>

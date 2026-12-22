@@ -1,21 +1,40 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { formatRelativeTimeLabel } from "@/lib/i18n/format";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import {
+  actorNeedsIsolation,
   auditActorLabel,
   describeAuditLogAction,
   describeAuditLogTarget,
   type AuditTarget,
   type OrganizationAuditLogEntry,
 } from "@/features/audit/domain";
-import type { MessageTranslator } from "@/lib/i18n/error-message";
+import { BIDI_ISOLATE } from "@/lib/i18n/bidi";
 
 const CELL =
   "block min-w-0 max-md:py-0.5 md:table-cell md:px-4 md:align-middle";
 
 const LINK =
   "rounded-sm text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+// Every cell repeats the same labelled wrapper; the label stays in the
+// accessibility tree while the visible content is the caller's.
+function AuditCell({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <td role="cell" className={CELL}>
+      <span className="sr-only">{label}</span>
+      {children}
+    </td>
+  );
+}
 
 // Only a single name/email leaf opts into auto direction. An invitation target
 // is a composed "email · role" label, so dir="auto" would let the leading Latin
@@ -38,16 +57,15 @@ export function AuditRow({
   organizationSlug: string;
 }) {
   const t = useTranslations();
-  const translate: MessageTranslator = (key, values) => t(key, values);
   const locale = useLocale();
-  const rtl = directionForIntlLocale(locale) === "rtl";
+  const rtl = isRtlLocale(locale);
   const membersHref = `/o/${organizationSlug}/members`;
   const targetHref =
     entry.target.kind === "invitation"
       ? `/o/${organizationSlug}/invitations`
       : membersHref;
-  const actorLabel = auditActorLabel(entry.actor, translate);
-  const targetLabel = describeAuditLogTarget(entry.target, translate, rtl);
+  const actorLabel = auditActorLabel(entry.actor, t);
+  const targetLabel = describeAuditLogTarget(entry.target, t, rtl);
   const time = formatRelativeTimeLabel(
     entry.createdAt,
     t("Common.relativeTime.justNow"),
@@ -60,45 +78,41 @@ export function AuditRow({
       data-audit-row
       className="max-md:mx-4 max-md:mb-2 max-md:block max-md:rounded-xl max-md:border max-md:border-border max-md:bg-card max-md:p-4 md:h-16 md:border-b md:border-border md:last:border-b-0"
     >
-      <td role="cell" className={CELL}>
-        <span className="sr-only">{t("Audit.table.cellLabels.actor")}</span>
+      <AuditCell label={t("Audit.table.cellLabels.actor")}>
         {entry.actor.kind === "system" ? (
           <span className="text-foreground">{actorLabel}</span>
         ) : (
           <Link
             href={membersHref}
-            dir={rtl && entry.actor.kind === "user" ? "auto" : undefined}
-            className={`${LINK} [unicode-bidi:isolate]`}
+            dir={actorNeedsIsolation(entry.actor, rtl) ? "auto" : undefined}
+            className={`${LINK} ${BIDI_ISOLATE}`}
           >
             {actorLabel}
           </Link>
         )}
-      </td>
-      <td role="cell" className={CELL}>
-        <span className="sr-only">{t("Audit.table.cellLabels.action")}</span>
+      </AuditCell>
+      <AuditCell label={t("Audit.table.cellLabels.action")}>
         <span className="text-foreground">
-          {describeAuditLogAction(entry.eventType, translate)}
+          {describeAuditLogAction(entry.eventType, t)}
         </span>
-      </td>
-      <td role="cell" className={CELL}>
-        <span className="sr-only">{t("Audit.table.cellLabels.target")}</span>
+      </AuditCell>
+      <AuditCell label={t("Audit.table.cellLabels.target")}>
         <Link
           href={targetHref}
           dir={auditTargetDirection(entry.target, rtl)}
-          className={`${LINK} [unicode-bidi:isolate]`}
+          className={`${LINK} ${BIDI_ISOLATE}`}
         >
           {targetLabel}
         </Link>
-      </td>
-      <td role="cell" className={CELL}>
-        <span className="sr-only">{t("Audit.table.cellLabels.time")}</span>
+      </AuditCell>
+      <AuditCell label={t("Audit.table.cellLabels.time")}>
         <time
           dateTime={entry.createdAt}
           className="tabular-nums whitespace-nowrap text-muted-foreground"
         >
           {time}
         </time>
-      </td>
+      </AuditCell>
     </tr>
   );
 }

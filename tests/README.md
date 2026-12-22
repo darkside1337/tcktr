@@ -35,6 +35,7 @@ Playwright artifacts are invocation-scoped too: output goes to `test-results/<in
 - `seedTicket({ organizationId, number, customerUserId, subject, status?, priority?, assigneeUserId? })` inserts a ticket with the migration-role client (`status` defaults to `open`, `priority` to `normal`, `assigneeUserId` to unassigned) and tracks it.
 - `seedMessage({ ticketId, authorUserId, visibility, body })` inserts a public or internal message on a seeded ticket, tracks it and returns its id.
 - `seedInvitation({ organizationId, email, role, invitedBy, token?, expiresAt?, acceptedAt?, revokedAt? })` inserts an invitation with the production token hash (optional timestamps cover the expired, accepted and revoked states), tracks it and returns `{ id, token, email, role }`.
+- `seedNotification({ recipientUserId, organizationId, ticketId, type })` inserts an unread notification with the app's event payload, tracks it and returns its id.
 - `signIn(request, context, user)` posts to `/api/test/session` and copies the resulting cookies into the browser context.
 - `run.pg` is a lazily connected direct database client for assertions and setup. Call `run.track(table, id)` for any row created outside the helpers so cleanup removes it.
 - `cleanup()` deletes tracked rows in dependency order and then the auth users. Tracked organisation ids are authoritative: a live run never discovers organisations, which global teardown does only when recovering a kept marker. It is automatic; do not delete these rows in the test body.

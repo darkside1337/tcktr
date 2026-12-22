@@ -48,22 +48,31 @@ export function readRequestFilterForm(
 }
 
 // One submit path for every toolbar: stop the native GET, read the form, and
-// push page 1 of the canonical URL through the App Router. A client navigation
-// keeps history entries router-managed, so back/forward re-render the controls
-// from the address instead of letting the browser restore a pending value.
+// push the canonical URL through the App Router. A client navigation keeps
+// history entries router-managed, so back/forward re-render the controls from
+// the address instead of letting the browser restore a pending value.
+export function submitFilterForm<Filters>(
+  event: FormEvent<HTMLFormElement>,
+  read: (data: FormData) => Filters,
+  hrefFor: (filters: Filters) => string,
+  navigate: (href: string) => void,
+): void {
+  event.preventDefault();
+
+  navigate(hrefFor(read(new FormData(event.currentTarget))));
+}
+
 export function submitFilters(
   event: FormEvent<HTMLFormElement>,
   organizationSlug: string,
   read: (data: FormData) => Omit<QueueFilters, "page">,
   navigate: (href: string) => void,
 ): void {
-  event.preventDefault();
-
-  navigate(
-    buildQueueHref(organizationSlug, {
-      ...read(new FormData(event.currentTarget)),
-      page: 1,
-    }),
+  submitFilterForm(
+    event,
+    read,
+    (filters) => buildQueueHref(organizationSlug, { ...filters, page: 1 }),
+    navigate,
   );
 }
 

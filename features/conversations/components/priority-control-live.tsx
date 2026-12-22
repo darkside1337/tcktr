@@ -1,6 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import type { MessageTranslator } from "@/lib/i18n/error-message";
+import { QUEUE_PRIORITY_KEYS } from "@/features/tickets/components/queue-labels";
 import type { TicketPriority, TicketStatus } from "@/features/tickets/schemas";
 import { TICKET_PRIORITIES } from "@/features/tickets/schemas";
 import { PriorityControl, type PriorityOption } from "./priority-control";
@@ -15,14 +17,12 @@ function updatedPriority(state: UpdatedTicketState): TicketPriority {
 
 function priorityAnnouncement(
   value: TicketPriority,
-  t: ReturnType<typeof useTranslations<"Conversations.staff.controls">>,
-  priorityT: ReturnType<typeof useTranslations<"Tickets.queuePriority">>,
+  t: MessageTranslator,
 ): string {
-  return t("priorityChanged", { priority: priorityT(value) });
+  return t("Conversations.staff.controls.priorityChanged", {
+    priority: t(QUEUE_PRIORITY_KEYS[value]),
+  });
 }
-
-// Pinned low, normal, high, urgent order, with the staff queue's labels.
-const PRIORITY_ORDER: TicketPriority[] = [...TICKET_PRIORITIES];
 
 export type PriorityControlLiveProps = {
   idPrefix: string;
@@ -47,11 +47,11 @@ export function PriorityControlLive({
   ticketStatus,
   reviewHref,
 }: PriorityControlLiveProps) {
-  const t = useTranslations("Conversations.staff.controls");
-  const priorityT = useTranslations("Tickets.queuePriority");
-  const options: PriorityOption[] = PRIORITY_ORDER.map((value) => ({
+  const t = useTranslations();
+  // Pinned low, normal, high, urgent order, with the staff queue's labels.
+  const options: PriorityOption[] = TICKET_PRIORITIES.map((value) => ({
     value,
-    label: priorityT(value),
+    label: t(QUEUE_PRIORITY_KEYS[value]),
   }));
   const {
     formAction,
@@ -69,7 +69,7 @@ export function PriorityControlLive({
     version,
     serverKey: ticketStatus,
     successValue: updatedPriority,
-    announcement: (next) => priorityAnnouncement(next, t, priorityT),
+    announcement: (next) => priorityAnnouncement(next, t),
     reviewSelector: "[data-priority-review]",
     reviewHref,
   });
@@ -89,7 +89,9 @@ export function PriorityControlLive({
         value={value}
         options={options}
         closedReason={
-          ticketStatus === "closed" ? t("priorityClosedReason") : undefined
+          ticketStatus === "closed"
+            ? t("Conversations.staff.controls.priorityClosedReason")
+            : undefined
         }
         pending={pending}
         error={notice}

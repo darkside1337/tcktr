@@ -3,8 +3,12 @@ import { File as FileIcon, Paperclip, Upload } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
-import { isolateLtr } from "@/lib/i18n/bidi";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import {
+  bidiIsolatorsFor,
+  BIDI_ISOLATE,
+  type IsolateText,
+} from "@/lib/i18n/bidi";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
 import {
   ATTACHMENT_INPUT_ACCEPT,
@@ -14,7 +18,6 @@ import {
   formatAttachmentSize,
   formatUploadProgress,
   formatUploadingSummary,
-  type IsolateText,
 } from "./attachment-copy";
 import type { AttachmentFileState } from "./attachment-state";
 
@@ -33,6 +36,12 @@ export type AttachmentFieldProps = {
   draftNotice?: string | null;
   disabled?: boolean;
   onAddFiles?: (files: File[]) => void;
+  onRemove?: (key: string) => void | Promise<void>;
+  onRetry?: (key: string) => void;
+};
+
+type AttachmentRowHandlers = {
+  disabled: boolean;
   onRemove?: (key: string) => void | Promise<void>;
   onRetry?: (key: string) => void;
 };
@@ -359,12 +368,7 @@ function renderFileRowActions(
     disabled,
     onRemove,
     onRetry,
-  }: {
-    file: AttachmentFileState;
-    disabled: boolean;
-    onRemove?: (key: string) => void | Promise<void>;
-    onRetry?: (key: string) => void;
-  },
+  }: { file: AttachmentFileState } & AttachmentRowHandlers,
 ): ReactNode {
   const rowDisabled = disabled || Boolean(file.busy);
   const showRetry = file.status === "rejected" && file.retryable;
@@ -478,12 +482,7 @@ function renderAttachmentFileRow(
     disabled,
     onRemove,
     onRetry,
-  }: {
-    file: AttachmentFileState;
-    disabled: boolean;
-    onRemove?: (key: string) => void | Promise<void>;
-    onRetry?: (key: string) => void;
-  },
+  }: { file: AttachmentFileState } & AttachmentRowHandlers,
 ): ReactNode {
   const progress = clampProgress(file.progress);
   return (
@@ -499,7 +498,10 @@ function renderAttachmentFileRow(
         <p
           title={file.name}
           dir="ltr"
-          className="min-w-0 flex-1 truncate text-[13px] leading-5 font-medium text-foreground [unicode-bidi:isolate]"
+          className={cn(
+            "min-w-0 flex-1 truncate text-[13px] leading-5 font-medium text-foreground",
+            BIDI_ISOLATE,
+          )}
         >
           {file.name}
         </p>
@@ -530,12 +532,7 @@ function renderAttachmentList(
     disabled,
     onRemove,
     onRetry,
-  }: {
-    files: readonly AttachmentFileState[];
-    disabled: boolean;
-    onRemove?: (key: string) => void | Promise<void>;
-    onRetry?: (key: string) => void;
-  },
+  }: { files: readonly AttachmentFileState[] } & AttachmentRowHandlers,
 ): ReactNode {
   if (files.length === 0) {
     return null;
@@ -577,8 +574,7 @@ export function AttachmentField({
   onRetry,
 }: AttachmentFieldProps): ReactNode {
   const t = useTranslations();
-  const rtl = directionForIntlLocale(useLocale()) === "rtl";
-  const isolate: IsolateText = rtl ? isolateLtr : (value) => value;
+  const isolate = bidiIsolatorsFor(isRtlLocale(useLocale())).ltr;
   const inputId = `${idPrefix}-input`;
   const limitsId = `${idPrefix}-limits`;
   const labelId = `${idPrefix}-label`;

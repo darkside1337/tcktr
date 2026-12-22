@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { InlineNotice } from "@/components/shared/inline-notice";
-import { isolateAuto } from "@/lib/i18n/bidi";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isolateAutoOnRtl } from "@/lib/i18n/bidi";
+import { isRtlLocale } from "@/lib/i18n/locale";
 
 type JoinedNoticeProps = {
   audience: "customer" | "staff";
@@ -20,10 +20,10 @@ export function JoinedNotice({
   organizationName: rawOrganizationName,
 }: JoinedNoticeProps) {
   const t = useTranslations("Tickets.joined");
-  const rtl = directionForIntlLocale(useLocale()) === "rtl";
-  const organizationName = rtl
-    ? isolateAuto(rawOrganizationName)
-    : rawOrganizationName;
+  const organizationName = isolateAutoOnRtl(
+    rawOrganizationName,
+    isRtlLocale(useLocale()),
+  );
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [joined] = useState(() => searchParams.get("joined") === "1");

@@ -17,6 +17,7 @@ import {
 import { errorCodeOrFallback } from "@/lib/i18n/error-message";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
 import { getActionTranslator } from "@/lib/i18n/server";
+import type { AcceptanceOutcomeCode } from "./domain/invitation";
 import {
   INVITATIONS_MESSAGE_KEYS,
   isAcceptanceConflictCode,
@@ -129,11 +130,7 @@ export type AcceptInvitationActionErrorCode =
   | "forbidden"
   | "profile-deleted"
   | "not-found"
-  | "expired"
-  | "revoked"
-  | "already-accepted"
-  | "role-conflict"
-  | "assigned-tickets"
+  | AcceptanceOutcomeCode
   | "unknown";
 
 export type AcceptInvitationActionState =

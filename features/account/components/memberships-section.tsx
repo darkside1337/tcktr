@@ -3,7 +3,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { SettingsSection } from "@/components/shared/settings-section";
 import { buttonVariants } from "@/components/ui/button";
 import { AutoIsolate } from "@/lib/i18n/bidi";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import { ROLE_LABEL_KEYS } from "@/lib/permissions/roles";
 import type { AccountMembership } from "@/features/account/queries";
 
@@ -13,7 +13,7 @@ export function MembershipRow({
   membership: AccountMembership;
 }) {
   const t = useTranslations();
-  const rtl = directionForIntlLocale(useLocale()) === "rtl";
+  const rtl = isRtlLocale(useLocale());
 
   return (
     <li

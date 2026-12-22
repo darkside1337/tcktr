@@ -2,9 +2,10 @@ import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "cn";
 import { badgeVariants } from "@/components/ui/badge";
-import { QUEUE_STATUS } from "@/features/tickets/components/queue-labels";
+import { TICKET_STATUS_CLASSES } from "@/features/tickets/components/status-style";
 import type { StaffTicketDetail } from "@/features/tickets/queries";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { BIDI_ISOLATE, LtrIsolate } from "@/lib/i18n/bidi";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import { BackToQueue } from "./back-to-queue";
 
 // P-10's compact staff head: the key line carries the back link, the ticket
@@ -29,8 +30,8 @@ export function StaffTicketHead({
 }) {
   const t = useTranslations("Tickets.queueStatus");
   const locale = useLocale();
-  const rtl = directionForIntlLocale(locale) === "rtl";
-  const status = QUEUE_STATUS[ticket.status];
+  const rtl = isRtlLocale(locale);
+  const statusClassName = TICKET_STATUS_CLASSES[ticket.status];
   const ticketKey = `TCK-${ticket.number}`;
 
   return (
@@ -43,7 +44,7 @@ export function StaffTicketHead({
           </>
         ) : null}
         <span className="text-[13px] leading-5 font-variant-numeric tabular-nums text-muted-foreground">
-          {rtl ? <bdi dir="ltr">{ticketKey}</bdi> : ticketKey}
+          {rtl ? <LtrIsolate>{ticketKey}</LtrIsolate> : ticketKey}
         </span>
         {changeStatusAction || detailsAction ? (
           <div className="ms-auto flex shrink-0 items-center gap-2">
@@ -61,7 +62,10 @@ export function StaffTicketHead({
       <div className="mt-1 flex min-w-0 items-center gap-4 xl:mt-2 xl:min-h-9">
         <h1
           dir={rtl ? "auto" : undefined}
-          className="line-clamp-2 min-w-0 text-[22px] leading-[30px] font-semibold text-balance text-foreground [unicode-bidi:isolate] md:line-clamp-1 xl:line-clamp-none"
+          className={cn(
+            "line-clamp-2 min-w-0 text-[22px] leading-[30px] font-semibold text-balance text-foreground md:line-clamp-1 xl:line-clamp-none",
+            BIDI_ISOLATE,
+          )}
         >
           {ticket.subject}
         </h1>
@@ -69,7 +73,7 @@ export function StaffTicketHead({
           className={cn(
             badgeVariants({ variant: "status" }),
             "hidden shrink-0 xl:inline-flex",
-            status.className,
+            statusClassName,
           )}
         >
           <span

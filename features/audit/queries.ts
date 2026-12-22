@@ -12,10 +12,12 @@ import {
   type AuditPerson,
   type OrganizationAuditLogActor,
   type OrganizationAuditLogEntry,
+  type OrganizationAuditLogPage,
   type TicketHistoryEvent,
 } from "./domain";
 import {
   AUDIT_LOG_PAGE_SIZE,
+  UUID_PATTERN,
   encodeAuditLogAsOf,
   parseAuditLogAsOf,
   type AuditDateRange,
@@ -23,10 +25,11 @@ import {
   type AuditLogSnapshot,
 } from "./schemas";
 
-export type { OrganizationAuditLogActor, OrganizationAuditLogEntry };
-
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export type {
+  OrganizationAuditLogActor,
+  OrganizationAuditLogEntry,
+  OrganizationAuditLogPage,
+};
 
 type TicketEventRow = {
   id: string;
@@ -88,10 +91,14 @@ function resolveAssignee(
   return peopleById.get(value) ?? null;
 }
 
-function payloadObject(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+function actorFromRow(
+  actorType: string,
+  displayName: string | null,
+  isDeleted: boolean | null,
+): AuditActor {
+  return actorType === "system"
+    ? { kind: "system" }
+    : resolvedAuditPerson(displayName, isDeleted);
 }
 
 // Relative ranges are measured back from the snapshot boundary, not request
@@ -237,10 +244,11 @@ export async function listTicketEvents(
     return rows.map((row): TicketHistoryEvent => ({
       id: row.id,
       eventType: row.event_type,
-      actor:
-        row.actor_type === "system"
-          ? { kind: "system" }
-          : resolvedAuditPerson(row.actor_display_name, row.actor_is_deleted),
+      actor: actorFromRow(
+        row.actor_type,
+        row.actor_display_name,
+        row.actor_is_deleted,
+      ),
       fromStatus: textOrNull(row.from_status),
       toStatus: textOrNull(row.to_status),
       fromPriority: textOrNull(row.from_priority),
@@ -253,16 +261,6 @@ export async function listTicketEvents(
     }));
   });
 }
-
-export type OrganizationAuditLogPage = {
-  entries: OrganizationAuditLogEntry[];
-  total: number;
-  page: number;
-  pageCount: number;
-  actors: OrganizationAuditLogActor[];
-  asOf: string | null;
-  hasNewer: boolean;
-};
 
 function emptyAuditLogPage(): OrganizationAuditLogPage {
   return {
@@ -278,14 +276,18 @@ function emptyAuditLogPage(): OrganizationAuditLogPage {
 
 // The org-log scope, independent of the snapshot boundary: membership and
 // invitation rows only, narrowed by the toolbar filters.
+function organizationLogRows(organizationId: string) {
+  return sql`e.organization_id = ${organizationId}
+      and e.ticket_id is null
+      and e.entity_type in ('membership', 'invitation')`;
+}
+
 function auditLogScope(
   organizationId: string,
   filters: AuditLogFilters,
   asOf: AuditLogSnapshot | null,
 ) {
-  return sql`e.organization_id = ${organizationId}
-      and e.ticket_id is null
-      and e.entity_type in ('membership', 'invitation')
+  return sql`${organizationLogRows(organizationId)}
       ${filters.type ? sql`and e.event_type = ${filters.type}` : sql``}
       ${filters.actor ? sql`and e.actor_user_id = ${filters.actor}::uuid` : sql``}
       ${rangeClause(filters.range, asOf)}`;
@@ -308,15 +310,24 @@ async function newestSnapshot(
                        'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as created_at,
                e.id::text as id
           from public.audit_events e
-         where e.organization_id = ${organizationId}
-           and e.ticket_id is null
-           and e.entity_type in ('membership', 'invitation')
+         where ${organizationLogRows(organizationId)}
          order by e.created_at desc, e.id desc
          limit 1`,
     "objects",
   );
   const row = rows[0];
   return row ? { createdAt: row.created_at, id: row.id } : null;
+}
+
+async function canReadAuditLog(
+  tx: DbTransaction,
+  organizationId: string,
+): Promise<boolean> {
+  const rows = await tx.execute<{ allowed: boolean }>(
+    sql`select private.is_active_admin_or_owner(${organizationId}) as allowed`,
+    "objects",
+  );
+  return rows[0]?.allowed === true;
 }
 
 // A first visit has no boundary yet: resolve it once, then the page can
@@ -328,11 +339,7 @@ export async function resolveOrganizationAuditLogAsOf(
   if (!verifiedClaims) return null;
 
   return withUserTransaction(verifiedClaims, async (tx) => {
-    const allowedRows = await tx.execute<{ allowed: boolean }>(
-      sql`select private.is_active_admin_or_owner(${organizationId}) as allowed`,
-      "objects",
-    );
-    if (allowedRows[0]?.allowed !== true) return null;
+    if (!(await canReadAuditLog(tx, organizationId))) return null;
 
     const asOf = await newestSnapshot(tx, organizationId);
     return asOf ? encodeAuditLogAsOf(asOf) : null;
@@ -353,9 +360,7 @@ async function loadActors(
                p.is_deleted
           from public.audit_events e
           left join public.profiles p on p.id = e.actor_user_id
-         where e.organization_id = ${organizationId}
-           and e.ticket_id is null
-           and e.entity_type in ('membership', 'invitation')
+         where ${organizationLogRows(organizationId)}
            and e.actor_user_id is not null
            ${snapshotClause(asOf)}
          group by e.actor_user_id, p.display_name, p.is_deleted`,
@@ -381,11 +386,7 @@ export async function listOrganizationAuditLogActors(
   if (!verifiedClaims) return [];
 
   return withUserTransaction(verifiedClaims, async (tx) => {
-    const allowedRows = await tx.execute<{ allowed: boolean }>(
-      sql`select private.is_active_admin_or_owner(${organizationId}) as allowed`,
-      "objects",
-    );
-    if (allowedRows[0]?.allowed !== true) return [];
+    if (!(await canReadAuditLog(tx, organizationId))) return [];
 
     const asOf =
       parseAuditLogAsOf(filters.asOf) ??
@@ -411,11 +412,7 @@ export async function listOrganizationAuditLog(
   }
 
   return withUserTransaction(verifiedClaims, async (tx) => {
-    const allowedRows = await tx.execute<{ allowed: boolean }>(
-      sql`select private.is_active_admin_or_owner(${organizationId}) as allowed`,
-      "objects",
-    );
-    if (allowedRows[0]?.allowed !== true) {
+    if (!(await canReadAuditLog(tx, organizationId))) {
       return emptyAuditLogPage();
     }
 
@@ -473,7 +470,6 @@ export async function listOrganizationAuditLog(
     const actors = await loadActors(tx, organizationId, asOf, filters.actor);
 
     const entries = rows.map((row): OrganizationAuditLogEntry => {
-      const payload = payloadObject(row.payload);
       const hasTargetProfile =
         row.target_display_name !== null || row.target_is_deleted !== null;
       const targetDeleted =
@@ -482,11 +478,12 @@ export async function listOrganizationAuditLog(
       return {
         id: row.id,
         eventType: row.event_type,
-        actor:
-          row.actor_type === "system"
-            ? { kind: "system" }
-            : resolvedAuditPerson(row.actor_display_name, row.actor_is_deleted),
-        target: resolveAuditLogTarget(row.event_type, payload, {
+        actor: actorFromRow(
+          row.actor_type,
+          row.actor_display_name,
+          row.actor_is_deleted,
+        ),
+        target: resolveAuditLogTarget(row.event_type, row.payload, {
           name:
             hasTargetProfile && !targetDeleted ? row.target_display_name : null,
           deleted: targetDeleted,

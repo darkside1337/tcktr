@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { NextIntlClientProvider } from "next-intl";
-import { getMessages, getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/shared/page-header";
 import { RoleDenied } from "@/components/shared/role-denied";
 import { StateSurface } from "@/components/shared/state-surface";
@@ -22,7 +21,7 @@ import {
   listInvitationsForClaims,
 } from "@/features/invitations/queries";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
-import { isolateAuto } from "@/lib/i18n/bidi";
+import { bidiIsolatorsFor } from "@/lib/i18n/bidi";
 import { getAppLocale } from "@/lib/i18n/request-locale";
 import { isAdministratorRole, isStaffRole } from "@/lib/permissions/roles";
 import { requireOrganizationPage } from "@/app/o/[orgSlug]/require-organization-page";
@@ -135,9 +134,8 @@ export default async function InvitationsPage({
   if (!isAdministratorRole(role)) {
     const isAgent = isStaffRole(role);
     const rtl = (await getAppLocale()) === "ar";
-    const organizationName = rtl
-      ? isolateAuto(organization.name)
-      : organization.name;
+    const { auto } = bidiIsolatorsFor(rtl);
+    const organizationName = auto(organization.name);
     const copy = isAgent
       ? {
           title: t("Invitations.denied.agentTitle"),
@@ -185,18 +183,6 @@ export default async function InvitationsPage({
     total = null;
   }
 
-  // The create region renders the form's labels and the one-time link card,
-  // so it receives the invitation namespace plus the shared slices it uses.
-  const messages = await getMessages();
-  const createFormMessages = {
-    Invitations: messages.Invitations,
-    Common: {
-      roles: messages.Common.roles,
-      actions: messages.Common.actions,
-      copyField: messages.Common.copyField,
-    },
-  };
-
   return (
     <div className="flex min-h-0 flex-1 flex-col p-4 md:p-8">
       <PageHeader
@@ -208,9 +194,7 @@ export default async function InvitationsPage({
       />
 
       <InvitationsPanel organizationId={organization.id}>
-        <NextIntlClientProvider messages={createFormMessages}>
-          <InvitationCreateRegion organizationId={organization.id} />
-        </NextIntlClientProvider>
+        <InvitationCreateRegion organizationId={organization.id} />
 
         <section
           aria-labelledby="invitations-heading"

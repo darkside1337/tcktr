@@ -1,15 +1,13 @@
-import { randomUUID } from "node:crypto";
 import { isolateAuto, isolateLtr } from "@/lib/i18n/bidi";
-import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { expectArabicScreen, signInAsArabic } from "@/tests/support/arabic";
 import {
+  ATTACHMENT_LATIN_ALLOW,
   attachmentRow,
   selectFiles,
   textPayload,
 } from "@/tests/support/attachment-ui";
-import { expectNoEnglishLeak } from "@/tests/support/english-leak";
 import { waitForPageHydration } from "@/tests/support/hydration";
 import { createTestTranslator } from "@/tests/support/i18n";
-import { expectNoHorizontalOverflow, setLocale } from "@/tests/support/rtl";
 import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 // Real Arabic on a touch device (mobile-smoke): the same production build as
@@ -39,8 +37,7 @@ test.describe("Phase 3 slice 4 Arabic customer requests on mobile", () => {
     request,
     baseURL,
   }) => {
-    await run.signIn(request, page.context(), customer);
-    await setLocale(page.context(), baseURL, "ar");
+    await signInAsArabic(run, page, request, baseURL, customer);
     const width = page.viewportSize()?.width ?? 390;
     await page.goto(`/o/${orgSlug}/tickets/new`);
 
@@ -61,16 +58,10 @@ test.describe("Phase 3 slice 4 Arabic customer requests on mobile", () => {
       expect(measured?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
 
-    await expectNoEnglishLeak(page, {
+    await expectArabicScreen(page, width, {
       root: page.locator("main"),
-      allow: [
-        "CC",
-        /[\d.]+\s?(B|KB|MB)/g,
-        /\b(PNG|JPEG|WebP|GIF|PDF|TXT|CSV|MD)\b/g,
-      ],
+      allow: ["CC", ...ATTACHMENT_LATIN_ALLOW],
     });
-    await expectNoHorizontalOverflow(page, width);
-    await expectNoBlockingAxe(page);
   });
 });
 
@@ -95,8 +86,7 @@ test.describe("Phase 3 slice 3 Arabic attachments on mobile", () => {
     request,
     baseURL,
   }) => {
-    await run.signIn(request, page.context(), customer);
-    await setLocale(page.context(), baseURL, "ar");
+    await signInAsArabic(run, page, request, baseURL, customer);
     await page.goto(`/o/${orgSlug}/tickets/new`);
     const width = page.viewportSize()?.width ?? 390;
 
@@ -126,16 +116,10 @@ test.describe("Phase 3 slice 3 Arabic attachments on mobile", () => {
     const removeBox = await remove.boundingBox();
     expect(removeBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 
-    await expectNoEnglishLeak(page, {
+    await expectArabicScreen(page, width, {
       root: field,
-      allow: [
-        /[\d.]+\s?(B|KB|MB)/g,
-        /\b(PNG|JPEG|WebP|GIF|PDF|TXT|CSV|MD)\b/g,
-        "arabic-mobile-note.txt",
-      ],
+      allow: [...ATTACHMENT_LATIN_ALLOW, "arabic-mobile-note.txt"],
     });
-    await expectNoHorizontalOverflow(page, width);
-    await expectNoBlockingAxe(page);
   });
 });
 
@@ -180,8 +164,7 @@ test.describe("Phase 3 slice 7 Arabic staff tickets on mobile", () => {
     request,
     baseURL,
   }) => {
-    await run.signIn(request, page.context(), owner);
-    await setLocale(page.context(), baseURL, "ar");
+    await signInAsArabic(run, page, request, baseURL, owner);
     const width = page.viewportSize()?.width ?? 390;
 
     await page.goto(`/o/${orgSlug}/tickets`);
@@ -211,20 +194,16 @@ test.describe("Phase 3 slice 7 Arabic staff tickets on mobile", () => {
     await expect(
       sheet.getByRole("button", { name: t("Common.actions.close") }),
     ).toBeVisible();
-    await expectNoEnglishLeak(page, {
+    await expectArabicScreen(page, width, {
       root: sheet,
       allow: [STAFF_NAME],
     });
-    await expectNoHorizontalOverflow(page, width);
-    await expectNoBlockingAxe(page);
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
 
-    await expectNoEnglishLeak(page, {
+    await expectArabicScreen(page, width, {
       allow: [STAFF_NAME, "Cara Customer", "SS", "CC", "Mobile staff ticket"],
     });
-    await expectNoHorizontalOverflow(page, width);
-    await expectNoBlockingAxe(page);
 
     await page.goto(`/o/${orgSlug}/tickets/1`);
     await expect(page.locator("[data-ticket-summary]")).toBeVisible();
@@ -249,11 +228,9 @@ test.describe("Phase 3 slice 7 Arabic staff tickets on mobile", () => {
       }),
     ).toBeChecked();
 
-    await expectNoEnglishLeak(page, {
+    await expectArabicScreen(page, width, {
       allow: [STAFF_NAME, "Cara Customer", "SS", "CC", "Mobile staff ticket"],
     });
-    await expectNoHorizontalOverflow(page, width);
-    await expectNoBlockingAxe(page);
   });
 });
 
@@ -286,23 +263,13 @@ test.describe("Phase 3 slice 5 Arabic notifications on mobile", () => {
     request,
     baseURL,
   }) => {
-    await run.signIn(request, page.context(), customer);
-    await setLocale(page.context(), baseURL, "ar");
-    const id = randomUUID();
-    run.track("notifications", id);
-    await run.pg.query(
-      `insert into public.notifications
-         (id, recipient_user_id, organization_id, ticket_id, type, payload, read_at)
-       values ($1, $2, $3, $4, $5, $6::jsonb, null)`,
-      [
-        id,
-        customer.id,
-        organizationId,
-        ticketId,
-        "ticket.status_changed",
-        JSON.stringify({ ticketId, eventId: randomUUID() }),
-      ],
-    );
+    await signInAsArabic(run, page, request, baseURL, customer);
+    const id = await run.seedNotification({
+      recipientUserId: customer.id,
+      organizationId,
+      ticketId,
+      type: "ticket.status_changed",
+    });
 
     await page.goto(`/o/${orgSlug}/tickets`);
     await waitForPageHydration(page);
@@ -332,9 +299,9 @@ test.describe("Phase 3 slice 5 Arabic notifications on mobile", () => {
       }),
     );
 
-    await expectNoEnglishLeak(page, { root: panel });
-    await expectNoHorizontalOverflow(page, page.viewportSize()?.width ?? 390);
-    await expectNoBlockingAxe(page);
+    await expectArabicScreen(page, page.viewportSize()?.width ?? 390, {
+      root: panel,
+    });
   });
 });
 
@@ -375,8 +342,7 @@ test.describe("Phase 3 slice 9 Arabic members and invitations on mobile", () => 
     request,
     baseURL,
   }) => {
-    await run.signIn(request, page.context(), owner);
-    await setLocale(page.context(), baseURL, "ar");
+    await signInAsArabic(run, page, request, baseURL, owner);
     const width = page.viewportSize()?.width ?? 390;
 
     const memberActions = t("Members.row.actions", {
@@ -393,20 +359,16 @@ test.describe("Phase 3 slice 9 Arabic members and invitations on mobile", () => 
     await expect(
       memberSheet.getByRole("button", { name: t("Members.actions.suspend") }),
     ).toBeVisible();
-    await expectNoEnglishLeak(page, {
+    await expectArabicScreen(page, width, {
       root: memberSheet,
       allow: [AGENT_NAME],
     });
-    await expectNoHorizontalOverflow(page, width);
-    await expectNoBlockingAxe(page);
     await page.keyboard.press("Escape");
     await expect(memberSheet).toBeHidden();
 
-    await expectNoEnglishLeak(page, {
+    await expectArabicScreen(page, width, {
       allow: [OWNER_NAME, AGENT_NAME, "RO", "MA"],
     });
-    await expectNoHorizontalOverflow(page, width);
-    await expectNoBlockingAxe(page);
 
     const invitationActions = t("Invitations.row.actions", {
       email: isolateLtr(INVITEE_EMAIL),
@@ -431,19 +393,15 @@ test.describe("Phase 3 slice 9 Arabic members and invitations on mobile", () => 
         name: t("Invitations.revoke.action"),
       }),
     ).toBeVisible();
-    await expectNoEnglishLeak(page, {
+    await expectArabicScreen(page, width, {
       root: invitationSheet,
       allow: [INVITEE_EMAIL],
     });
-    await expectNoHorizontalOverflow(page, width);
-    await expectNoBlockingAxe(page);
     await page.keyboard.press("Escape");
     await expect(invitationSheet).toBeHidden();
 
-    await expectNoEnglishLeak(page, {
+    await expectArabicScreen(page, width, {
       allow: [OWNER_NAME, INVITEE_EMAIL, "RO"],
     });
-    await expectNoHorizontalOverflow(page, width);
-    await expectNoBlockingAxe(page);
   });
 });

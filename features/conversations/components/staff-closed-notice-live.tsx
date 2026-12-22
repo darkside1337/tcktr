@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { ClearTicketDrafts } from "@/lib/drafts/clear-ticket-drafts";
+import { statusChangedAnnouncement } from "./announcements";
 import { StaffClosedNotice } from "./staff-closed-notice";
 import { MutationNotice } from "./ticket-mutation-notice";
 import { useTicketStatusAction } from "./use-ticket-status-action";
@@ -44,9 +45,7 @@ export function StaffClosedNoticeLive({
   } = useTicketStatusAction({
     closed,
     targetStatus: "open",
-    successAnnouncement: t("Conversations.staff.controls.statusChanged", {
-      status: t("Tickets.queueStatus.open"),
-    }),
+    successAnnouncement: statusChangedAnnouncement(t, "open"),
     focusTargetId: "reply-body-public",
     reviewHref,
     reviewSelector: "[data-staff-closed-notice-review]",

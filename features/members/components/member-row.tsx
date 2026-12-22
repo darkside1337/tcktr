@@ -6,9 +6,9 @@ import {
   canChangeMemberStatus,
 } from "@/features/members/domain";
 import type { MemberListEntry } from "@/features/members/queries";
-import { isolateAuto } from "@/lib/i18n/bidi";
+import { BIDI_ISOLATE, isolateAutoOnRtl } from "@/lib/i18n/bidi";
 import { formatUtcShortDate } from "@/lib/i18n/format";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import type {
   MembershipStatus,
   OrganizationRole,
@@ -35,7 +35,6 @@ type MemberRowProps = {
 export function MemberRow({ member, viewerRole }: MemberRowProps) {
   const t = useTranslations();
   const locale = useLocale();
-  const rtl = directionForIntlLocale(locale) === "rtl";
   const deleted = member.status === "deleted_user";
   const displayName = deleted ? t("Common.deletedUser") : member.displayName;
   const actor = { role: viewerRole, status: "active" as const };
@@ -66,7 +65,7 @@ export function MemberRow({ member, viewerRole }: MemberRowProps) {
       >
         <span className="min-w-0 pe-12 font-medium break-words text-foreground min-[900px]:pe-0">
           <span className="sr-only">{t("Members.row.memberLabel")}</span>
-          <span dir="auto" className="[unicode-bidi:isolate]">
+          <span dir="auto" className={BIDI_ISOLATE}>
             {displayName}
           </span>
           {activeOwner ? (
@@ -122,7 +121,7 @@ export function MemberRow({ member, viewerRole }: MemberRowProps) {
           <div className="absolute top-2 end-2 min-[900px]:static min-[900px]:col-start-6 min-[900px]:row-start-1 min-[900px]:justify-self-end">
             <RowMenu
               label={t("Members.row.actions", {
-                name: rtl ? isolateAuto(displayName) : displayName,
+                name: isolateAutoOnRtl(displayName, isRtlLocale(locale)),
               })}
             >
               <MemberRowActions

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { AutoIsolate, isolateAuto, isolateLtr } from "@/lib/i18n/bidi";
+import { AutoIsolate, bidiIsolatorsFor } from "@/lib/i18n/bidi";
 import { useAppLocale } from "@/lib/i18n/use-app-locale";
 import { useSignOut } from "@/lib/auth/use-sign-out";
 import {
@@ -80,9 +80,7 @@ export function HeaderActions({
   const initials = initialsFor(userName, userEmail);
   // Isolating an interpolation only matters when the sentence runs RTL;
   // English keeps its exact output.
-  const rtl = useAppLocale() === "ar";
-  const auto = (value: string) => (rtl ? isolateAuto(value) : value);
-  const ltr = (value: string) => (rtl ? isolateLtr(value) : value);
+  const { auto, ltr } = bidiIsolatorsFor(useAppLocale() === "ar");
   const drawerTarget = [
     auto(initials),
     userName ? auto(userName) : null,

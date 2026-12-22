@@ -3,23 +3,13 @@ import { createElement, type ComponentType, type SVGProps } from "react";
 import type { MessageKey } from "@/lib/i18n/message-key";
 import type { TicketPriority, TicketStatus } from "@/features/tickets/schemas";
 
-// The staff queue's one vocabulary for status and priority: the row renders
-// these classes and both toolbars build their filter options from the key maps
-// below. The customer's status words live in request-status.ts instead.
-export const QUEUE_STATUS: Record<TicketStatus, { className: string }> = {
-  open: { className: "text-status-open" },
-  in_progress: { className: "text-status-in-progress" },
-  waiting_for_customer: {
-    className: "text-status-waiting-for-customer",
-  },
-  resolved: { className: "text-status-resolved" },
-  closed: { className: "text-status-closed" },
-};
+// The staff queue's vocabulary for status and priority: both toolbars build
+// their filter options from the key maps below. Status colour lives in
+// status-style.ts and the customer's status words in request-status.ts.
 
-// Staff UI reads the Tickets.queueStatus / Tickets.queuePriority namespaces,
-// keyed by the TicketStatus / TicketPriority values. The English labels were
-// retired with the slice-11 sweep; the audit event lines also resolve these
-// key maps.
+// The key maps resolve full Tickets.queueStatus / Tickets.queuePriority
+// catalog paths for the staff UI and audit event lines. The English labels
+// were retired with the slice-11 sweep.
 
 // A priority glyph is any component accepting SVG props, so the Lucide
 // chevrons/dash and the custom filled urgent circle share one render shape:

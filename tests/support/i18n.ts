@@ -5,6 +5,9 @@ import enMessages from "@/messages/en.json";
 
 type TestLocale = "en-GB" | "ar-u-ca-gregory-nu-latn" | "pseudo-rtl";
 
+// The app locale cookie value (not the Intl tag) the Arabic e2e tests set.
+export const ARABIC_LOCALE = "ar";
+
 const MESSAGES: Record<TestLocale, unknown> = {
   "en-GB": enMessages,
   "ar-u-ca-gregory-nu-latn": arMessages,

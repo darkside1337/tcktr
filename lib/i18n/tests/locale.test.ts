@@ -14,6 +14,7 @@ import {
   appLocaleFromIntlLocale,
   appLocaleFromIntlLocaleStrict,
   directionForIntlLocale,
+  isRtlLocale,
 } from "@/lib/i18n/locale";
 
 describe("locale config", () => {
@@ -46,6 +47,13 @@ describe("locale config", () => {
     expect(appLocaleFromIntlLocaleStrict("ar-u-ca-gregory-nu-latn")).toBe("ar");
     expect(directionForIntlLocale("ar-u-ca-gregory-nu-latn")).toBe("rtl");
     expect(directionForIntlLocale("en-GB")).toBe("ltr");
+  });
+
+  it("reports RTL locales through isRtlLocale", () => {
+    expect(isRtlLocale("ar-u-ca-gregory-nu-latn")).toBe(true);
+    expect(isRtlLocale("ar")).toBe(true);
+    expect(isRtlLocale("en-GB")).toBe(false);
+    expect(isRtlLocale("fr")).toBe(false);
   });
 });
 

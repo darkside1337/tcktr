@@ -1,6 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import {
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { InlineNotice } from "@/components/shared/inline-notice";
@@ -29,10 +35,12 @@ import {
   updateOrganizationInputSchema,
   type OrganizationFieldErrors,
 } from "@/features/organizations/schemas";
-import { isolateAuto } from "@/lib/i18n/bidi";
+import { bidiIsolatorsFor, LtrIsolate } from "@/lib/i18n/bidi";
 import { useAppLocale } from "@/lib/i18n/use-app-locale";
 
 const INITIAL_STATE: UpdateOrganizationActionState = { status: "idle" };
+
+const ADDRESS_ORIGIN = "app.tcktr.com/";
 
 const FORM_ID = "organisation-settings-form";
 const NAME_ID = "org-settings-name";
@@ -258,7 +266,7 @@ function SlugField({
           id={SLUG_HINT_ID}
           className="text-[13px] leading-5 text-muted-foreground"
         >
-          <bdi dir="ltr">{`app.tcktr.com/${value.trim() || savedSlug}`}</bdi>
+          <LtrIsolate>{`${ADDRESS_ORIGIN}${value.trim() || savedSlug}`}</LtrIsolate>
         </p>
         <p
           id={SLUG_HELP_ID}
@@ -323,6 +331,12 @@ function AddressChangeDialog({
   onConfirm: () => void;
 }) {
   const t = useTranslations("Organizations.settings.form");
+  const address = (chunks: ReactNode) => (
+    <LtrIsolate>
+      {ADDRESS_ORIGIN}
+      {chunks}
+    </LtrIsolate>
+  );
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -333,18 +347,8 @@ function AddressChangeDialog({
             {t.rich("addressDialogBody", {
               savedSlug,
               slug: slug.trim(),
-              from: (chunks) => (
-                <bdi dir="ltr">
-                  {"app.tcktr.com/"}
-                  {chunks}
-                </bdi>
-              ),
-              to: (chunks) => (
-                <bdi dir="ltr">
-                  {"app.tcktr.com/"}
-                  {chunks}
-                </bdi>
-              ),
+              from: address,
+              to: address,
             })}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -365,9 +369,7 @@ export function OrganizationSettingsForm({
   savedSlug,
 }: OrganizationSettingsFormProps) {
   const t = useTranslations();
-  const locale = useAppLocale();
-  const auto = (value: string) =>
-    locale === "ar" ? isolateAuto(value) : value;
+  const { auto } = bidiIsolatorsFor(useAppLocale() === "ar");
   const [state, formAction, pending] = useActionState(
     updateOrganizationAction,
     INITIAL_STATE,

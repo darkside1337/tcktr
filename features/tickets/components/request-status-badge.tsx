@@ -2,7 +2,8 @@ import { useTranslations } from "next-intl";
 import { cn } from "cn";
 import { badgeVariants } from "@/components/ui/badge";
 import type { TicketStatus } from "@/features/tickets/schemas";
-import { REQUEST_STATUS_CLASSES, REQUEST_STATUS_KEYS } from "./request-status";
+import { REQUEST_STATUS_KEYS } from "./request-status";
+import { TICKET_STATUS_CLASSES } from "./status-style";
 
 // The customer-facing status dot+word pill. One owner for the vocabulary,
 // colour and shape so the request row and the request head cannot drift
@@ -23,7 +24,7 @@ export function RequestStatusBadge({
       className={cn(
         badgeVariants({ variant: "status" }),
         className,
-        REQUEST_STATUS_CLASSES[status],
+        TICKET_STATUS_CLASSES[status],
       )}
     >
       <span

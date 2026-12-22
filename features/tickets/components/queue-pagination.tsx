@@ -97,12 +97,14 @@ export function QueuePagination({
   const start = total === 0 ? 0 : (current - 1) * pageSize + 1;
   const end = total === 0 ? 0 : Math.min(current * pageSize, total);
   const resolvedNoun = noun ?? t("tickets");
-  const summary =
-    total === 0
-      ? t("noItems", { noun: resolvedNoun })
-      : noun
-        ? t("rangeWithNoun", { start, end, total, noun })
-        : t("range", { start, end, total });
+  let summary: string;
+  if (total === 0) {
+    summary = t("noItems", { noun: resolvedNoun });
+  } else if (noun) {
+    summary = t("rangeWithNoun", { start, end, total, noun });
+  } else {
+    summary = t("range", { start, end, total });
+  }
   const pages = pageCount > 0 ? pageWindow(current, pageCount) : [];
 
   return (

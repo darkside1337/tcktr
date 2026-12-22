@@ -10,7 +10,7 @@ import {
   type TicketPriority,
   type TicketStatus,
 } from "@/features/tickets/schemas";
-import { isolateAuto, isolateLtr } from "@/lib/i18n/bidi";
+import { isolateAutoOnRtl, isolateLtrOnRtl } from "@/lib/i18n/bidi";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
 import type { MessageKey } from "@/lib/i18n/message-key";
 import type { AuditLogEventType, AuditLogFilters } from "./schemas";
@@ -145,8 +145,10 @@ export function auditActorLabel(
   }
 }
 
-function auditPersonLabel(person: AuditPerson, t: MessageTranslator): string {
-  return auditActorLabel(person, t);
+// A RTL row isolates only a user's own text: system and unknown labels are
+// catalog copy, and a deleted actor has no name to reorder.
+export function actorNeedsIsolation(actor: AuditActor, rtl: boolean): boolean {
+  return rtl && actor.kind === "user";
 }
 
 // Action phrase without the actor, e.g. "changed the status from Open to Resolved".
@@ -187,9 +189,7 @@ export function describeTicketEvent(
       const to = event.assigneeNames.to;
       return to
         ? t("Audit.TicketEvents.assigned.to", {
-            name: rtl
-              ? isolateAuto(auditPersonLabel(to, t))
-              : auditPersonLabel(to, t),
+            name: isolateAutoOnRtl(auditActorLabel(to, t), rtl),
           })
         : t("Audit.TicketEvents.assigned.bare");
     }
@@ -197,9 +197,7 @@ export function describeTicketEvent(
       const from = event.assigneeNames.from;
       return from
         ? t("Audit.TicketEvents.unassigned.from", {
-            name: rtl
-              ? isolateAuto(auditPersonLabel(from, t))
-              : auditPersonLabel(from, t),
+            name: isolateAutoOnRtl(auditActorLabel(from, t), rtl),
           })
         : t("Audit.TicketEvents.unassigned.bare");
     }
@@ -240,20 +238,28 @@ export type OrganizationAuditLogActor = {
   actor: AuditActor;
 };
 
+export type OrganizationAuditLogPage = {
+  entries: OrganizationAuditLogEntry[];
+  total: number;
+  page: number;
+  pageCount: number;
+  actors: OrganizationAuditLogActor[];
+  asOf: string | null;
+  hasNewer: boolean;
+};
+
 export function auditLogTargetKind(
   eventType: string,
 ): "invitation" | "membership" {
   return eventType.startsWith("invitation.") ? "invitation" : "membership";
 }
 
-function payloadFields(
-  payload: Record<string, unknown> | null | undefined,
-): Record<string, unknown> {
-  return typeof payload === "object" &&
-    payload !== null &&
-    !Array.isArray(payload)
-    ? payload
-    : {};
+function isPayloadObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function payloadFields(payload: unknown): Record<string, unknown> {
+  return isPayloadObject(payload) ? payload : {};
 }
 
 function stringField(
@@ -270,7 +276,7 @@ function roleLabel(role: string, t: MessageTranslator): string {
 
 export function resolveAuditLogTarget(
   eventType: string,
-  payload: Record<string, unknown> | null | undefined,
+  payload: unknown,
   resolvedTarget?: { name: string | null; deleted: boolean } | null,
 ): AuditTarget {
   const fields = payloadFields(payload);
@@ -298,21 +304,20 @@ export function describeAuditLogTarget(
   t: MessageTranslator,
   rtl = false,
 ): string {
+  const email = target.email ? isolateLtrOnRtl(target.email, rtl) : null;
+
   if (target.kind === "invitation") {
     const role = target.role ? roleLabel(target.role, t) : null;
-    if (target.email && role) {
-      return t("Audit.target.invitationWithRole", {
-        email: rtl ? isolateLtr(target.email) : target.email,
-        role,
-      });
+    if (email && role) {
+      return t("Audit.target.invitationWithRole", { email, role });
     }
-    if (target.email) return rtl ? isolateLtr(target.email) : target.email;
+    if (email) return email;
     return role ?? t("Audit.target.invitation");
   }
 
   if (target.deleted) return t("Common.deletedUser");
   if (target.name) return target.name;
-  if (target.email) return rtl ? isolateLtr(target.email) : target.email;
+  if (email) return email;
   return t("Audit.target.member");
 }
 
@@ -381,9 +386,12 @@ export function describeAuditLogEmptyReason(
   t: MessageTranslator,
   rtl = false,
 ): string {
-  const actorText = auditActorLabel(actor ?? { kind: "unknown" }, t);
-  const actorValue =
-    actor?.kind === "user" && rtl ? isolateAuto(actorText) : actorText;
+  const resolvedActor: AuditActor = actor ?? { kind: "unknown" };
+  const actorText = auditActorLabel(resolvedActor, t);
+  const actorValue = isolateAutoOnRtl(
+    actorText,
+    actorNeedsIsolation(resolvedActor, rtl),
+  );
   const suffix = t("Audit.emptyReason.suffix");
 
   if (filters.actor && filters.type) {

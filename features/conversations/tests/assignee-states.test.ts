@@ -1,17 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import {
-  QUEUE_PRIORITY_KEYS,
-  QUEUE_STATUS_KEYS,
-} from "@/features/tickets/components/queue-labels";
-import { nextStatusesForStaff } from "@/features/tickets/domain/transitions";
 import type { StaffTicketDetail } from "@/features/tickets/queries";
-import {
-  ASSIGNEE_UNASSIGNED,
-  TICKET_PRIORITIES,
-  TICKET_STATUSES,
-} from "@/features/tickets/schemas";
+import { ASSIGNEE_UNASSIGNED } from "@/features/tickets/schemas";
 import {
   AssigneeControl,
   type AssigneeControlProps,
@@ -19,12 +10,19 @@ import {
 import { PriorityControl } from "@/features/conversations/components/priority-control";
 import { StatusControl } from "@/features/conversations/components/status-control";
 import { TicketDetailsBody } from "@/features/conversations/components/ticket-details-body";
-import { createTestTranslator } from "@/tests/support/i18n";
+import {
+  checkedValue,
+  radioInputs,
+  radiogroupTag,
+  text,
+  tileLabels,
+  tileValues,
+} from "./support/detail-choice-markup";
+import { PRIORITY_OPTIONS, statusTileOptions } from "./support/queue-options";
 
 // P-10's context rail and Ticket details sheet mount the same control twice, so
 // every ARIA id assertion runs for both prefixes.
 const PREFIXES = ["rail", "sheet"] as const;
-const en = createTestTranslator("en-GB");
 
 const AMIR = {
   userId: "11111111-1111-4111-8111-111111111111",
@@ -72,17 +70,6 @@ const EXPIRED = {
   action: "sign-in",
 } as const;
 
-// React escapes text and attribute values; the copy assertions read the
-// rendered text, never the entity-encoded bytes.
-function text(html: string): string {
-  return html
-    .replaceAll("&#x27;", "'")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&");
-}
-
 const TICKET: StaffTicketDetail = {
   id: "66666666-6666-4666-8666-666666666666",
   number: 7,
@@ -120,44 +107,8 @@ function render(overrides: Partial<AssigneeControlProps> = {}): string {
 // The assignee tiles each render one radio input named assigneeUserId. These
 // helpers read the tile values, labels, the checked tile and disabled tiles
 // from the markup, in render order.
-function radioInputs(html: string): string[] {
-  return [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].map(
-    (match) => match[0],
-  );
-}
-
-function tileValues(html: string): string[] {
-  return radioInputs(html).map(
-    (input) => /value="([^"]*)"/.exec(input)?.[1] ?? "",
-  );
-}
-
-function tileLabels(html: string): string[] {
-  return [...html.matchAll(/data-detail-choice-label[^>]*>([^<]*)</g)].map(
-    (match) => text(match[1] ?? ""),
-  );
-}
-
-function checkedValue(html: string): string {
-  const checked = radioInputs(html).find((input) => /\bchecked=""/.test(input));
-  return checked ? (/value="([^"]*)"/.exec(checked)?.[1] ?? "") : "";
-}
-
 function enabledTile(input: string): boolean {
   return !/\bdisabled=""/.test(input);
-}
-
-function radiogroupTag(html: string): string {
-  return /<div[^>]*role="radiogroup"[^>]*>/.exec(html)?.[0] ?? "";
-}
-
-function statusTileOptions(status: StaffTicketDetail["status"]) {
-  const allowed = new Set([status, ...nextStatusesForStaff(status)]);
-  return TICKET_STATUSES.map((value) => ({
-    value,
-    label: en(QUEUE_STATUS_KEYS[value]),
-    disabled: !allowed.has(value),
-  }));
 }
 
 describe("P-10 assignee control options", () => {
@@ -185,7 +136,7 @@ describe("P-10 assignee control options", () => {
       ]);
       expect(html).not.toContain(SASHA.userId);
       expect(html).not.toContain(CARA.userId);
-      expect(checkedValue(html)).toBe(ASSIGNEE_UNASSIGNED);
+      expect(checkedValue(radioInputs(html))).toBe(ASSIGNEE_UNASSIGNED);
       for (const input of radioInputs(html)) {
         expect(enabledTile(input)).toBe(true);
       }
@@ -200,7 +151,7 @@ describe("P-10 assignee control options", () => {
 
     expect(tileValues(unassigned)).toEqual([ASSIGNEE_UNASSIGNED, ADA.userId]);
     expect(unassigned).not.toContain(AMIR.userId);
-    expect(checkedValue(unassigned)).toBe(ASSIGNEE_UNASSIGNED);
+    expect(checkedValue(radioInputs(unassigned))).toBe(ASSIGNEE_UNASSIGNED);
     for (const input of radioInputs(unassigned)) {
       expect(enabledTile(input)).toBe(true);
     }
@@ -213,7 +164,7 @@ describe("P-10 assignee control options", () => {
     });
 
     expect(tileValues(own)).toEqual([ASSIGNEE_UNASSIGNED, ADA.userId]);
-    expect(checkedValue(own)).toBe(ADA.userId);
+    expect(checkedValue(radioInputs(own))).toBe(ADA.userId);
     for (const input of radioInputs(own)) {
       expect(enabledTile(input)).toBe(true);
     }
@@ -235,7 +186,7 @@ describe("P-10 assignee control options", () => {
       expect(html).toContain(`id="${idPrefix}-assignee-reason"`);
       expect(text(html)).toContain(AGENT_REASON);
       expect(tileValues(html)).toEqual([AMIR.userId]);
-      expect(checkedValue(html)).toBe(AMIR.userId);
+      expect(checkedValue(radioInputs(html))).toBe(AMIR.userId);
       expect(enabledTile(radioInputs(html)[0] ?? "")).toBe(false);
     }
   });
@@ -269,7 +220,7 @@ describe("P-10 assignee control options", () => {
     );
     expect(ineligible).toBeDefined();
     expect(ineligible).toContain('disabled=""');
-    expect(checkedValue(html)).toBe(SASHA.userId);
+    expect(checkedValue(radioInputs(html))).toBe(SASHA.userId);
     for (const input of radioInputs(html)) {
       if (!input.includes(SASHA.userId)) {
         expect(enabledTile(input)).toBe(true);
@@ -292,7 +243,7 @@ describe("P-10 assignee control states", () => {
       expect(group).not.toContain("aria-describedby");
       expect(tileValues(html)).toEqual([AMIR.userId]);
       expect(enabledTile(radioInputs(html)[0] ?? "")).toBe(false);
-      expect(checkedValue(html)).toBe(AMIR.userId);
+      expect(checkedValue(radioInputs(html))).toBe(AMIR.userId);
       expect(html).toContain("The staff list could not be loaded");
       expect(html).toContain("Nothing has changed. Try again.");
       expect(html).toContain(`href="${REVIEW_HREF}"`);
@@ -352,7 +303,7 @@ describe("P-10 assignee control states", () => {
       error: FAILURE,
     });
 
-    expect(checkedValue(html)).toBe(ADA.userId);
+    expect(checkedValue(radioInputs(html))).toBe(ADA.userId);
     const accepted = radioInputs(html).find((input) =>
       input.includes(`value="${ADA.userId}"`),
     );
@@ -405,10 +356,7 @@ describe("P-10 assignee control states", () => {
           priorityControl: createElement(PriorityControl, {
             idPrefix,
             value: TICKET.priority,
-            options: TICKET_PRIORITIES.map((value) => ({
-              value,
-              label: en(QUEUE_PRIORITY_KEYS[value]),
-            })),
+            options: PRIORITY_OPTIONS,
             reviewHref: REVIEW_HREF,
             signInHref: SIGN_IN_HREF,
           }),

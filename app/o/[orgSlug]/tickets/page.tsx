@@ -8,7 +8,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { getVerifiedClaims } from "@/lib/auth/server";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import { isAdministratorRole, isStaffRole } from "@/lib/permissions/roles";
-import type { MessageValues } from "@/lib/i18n/error-message";
 import {
   resolveOrganization,
   type ResolvedOrganization,
@@ -122,14 +121,6 @@ function DisabledAction({
       </p>
     </div>
   );
-}
-
-function ticketCountLabel(
-  summary: TicketSummary | null,
-  t: (key: "count" | "unavailable", values?: MessageValues) => string,
-): string {
-  if (!summary) return t("unavailable");
-  return t("count", { count: summary.total });
 }
 
 async function readSummary(
@@ -293,7 +284,9 @@ async function StaffTickets({
     redirect(buildQueueHref(organization.slug, { ...filters, page: lastPage }));
   }
 
-  const countLabel = ticketCountLabel(summary, t);
+  const countLabel = summary
+    ? t("count", { count: summary.total })
+    : t("unavailable");
   const inviteAction = isAdministratorRole(resolved.membership.role) ? (
     <Link
       href={`/o/${organization.slug}/invitations`}

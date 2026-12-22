@@ -2,8 +2,9 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "cn";
+import { BIDI_ISOLATE, LtrIsolate } from "@/lib/i18n/bidi";
 import { formatRelativeTimeLabel } from "@/lib/i18n/format";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import type { QueueTicket } from "@/features/tickets/queries";
 import { RequestStatusBadge } from "./request-status-badge";
 
@@ -18,7 +19,7 @@ type RequestRowProps = {
 export function RequestRow({ ticket, href, className }: RequestRowProps) {
   const t = useTranslations();
   const locale = useLocale();
-  const rtl = directionForIntlLocale(locale) === "rtl";
+  const rtl = isRtlLocale(locale);
   const ticketKey = `TCK-${ticket.number}`;
   const updated = formatRelativeTimeLabel(
     ticket.updatedAt,
@@ -37,12 +38,12 @@ export function RequestRow({ ticket, href, className }: RequestRowProps) {
       >
         <span
           dir={rtl ? "auto" : undefined}
-          className="col-span-3 min-w-0 truncate text-base font-medium text-foreground [unicode-bidi:isolate] md:col-span-1 md:col-start-2 md:row-start-1"
+          className={`col-span-3 min-w-0 truncate text-base font-medium text-foreground ${BIDI_ISOLATE} md:col-span-1 md:col-start-2 md:row-start-1`}
         >
           {ticket.subject}
         </span>
         <span className="col-start-1 row-start-2 font-variant-numeric tabular-nums whitespace-nowrap md:col-start-1 md:row-start-1">
-          {rtl ? <bdi dir="ltr">{ticketKey}</bdi> : ticketKey}
+          {rtl ? <LtrIsolate>{ticketKey}</LtrIsolate> : ticketKey}
         </span>
         <RequestStatusBadge
           status={ticket.status}

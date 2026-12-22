@@ -29,13 +29,6 @@ type SnapshotLoad =
   | { status: "missing" }
   | { status: "error" };
 
-function dashboardCountLabel(
-  t: (key: "count", values: { count: number }) => string,
-  total: number,
-): string {
-  return t("count", { count: total });
-}
-
 async function loadDashboardSnapshot(
   claims: VerifiedClaims,
   organizationId: string,
@@ -63,7 +56,7 @@ async function DashboardHeader({ load }: { load: Promise<SnapshotLoad> }) {
       title={t("title")}
       meta={
         result.status === "ok"
-          ? dashboardCountLabel(t, result.snapshot.counts.total)
+          ? t("count", { count: result.snapshot.counts.total })
           : undefined
       }
     />

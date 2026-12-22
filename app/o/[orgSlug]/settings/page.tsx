@@ -11,7 +11,7 @@ import {
   ROLE_LABEL_KEYS,
   type OrganizationRole,
 } from "@/lib/permissions/roles";
-import { isolateAuto } from "@/lib/i18n/bidi";
+import { bidiIsolatorsFor } from "@/lib/i18n/bidi";
 import { getAppLocale } from "@/lib/i18n/request-locale";
 import { requireOrganizationPage } from "@/app/o/[orgSlug]/require-organization-page";
 
@@ -55,9 +55,8 @@ export default async function SettingsPage({
   // Isolating an interpolation only matters when the sentence runs RTL;
   // English keeps its exact output.
   const rtl = (await getAppLocale()) === "ar";
-  const organizationName = rtl
-    ? isolateAuto(organization.name)
-    : organization.name;
+  const { auto } = bidiIsolatorsFor(rtl);
+  const organizationName = auto(organization.name);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 p-4 md:gap-8 md:p-8">
@@ -105,9 +104,8 @@ async function SettingsForbidden({
 }) {
   const t = await getTranslations("Organizations.settings");
   const rtl = (await getAppLocale()) === "ar";
-  const organizationName = rtl
-    ? isolateAuto(rawOrganizationName)
-    : rawOrganizationName;
+  const { auto } = bidiIsolatorsFor(rtl);
+  const organizationName = auto(rawOrganizationName);
 
   const copy: ForbiddenCopy =
     role === "customer"

@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { TicketDetail } from "@/features/tickets/queries";
-import { LtrIsolate } from "@/lib/i18n/bidi";
+import { BIDI_ISOLATE, LtrIsolate } from "@/lib/i18n/bidi";
 import { formatUtcDayMonth } from "@/lib/i18n/format";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import { RequestStatusBadge } from "./request-status-badge";
 
 // The customer's request head band: the back link, the key inline with the
@@ -19,7 +19,7 @@ export function TicketHead({
 }) {
   const t = useTranslations("Tickets.detail");
   const locale = useLocale();
-  const rtl = directionForIntlLocale(locale) === "rtl";
+  const rtl = isRtlLocale(locale);
   const ticketKey = `TCK-${ticket.number}`;
 
   return (
@@ -35,7 +35,7 @@ export function TicketHead({
       </div>
       <h1
         dir={rtl ? "auto" : undefined}
-        className="mt-2 text-[22px] leading-[30px] font-semibold text-balance text-foreground md:mt-1 [unicode-bidi:isolate]"
+        className={`mt-2 text-[22px] leading-[30px] font-semibold text-balance text-foreground md:mt-1 ${BIDI_ISOLATE}`}
       >
         {ticket.subject}
       </h1>

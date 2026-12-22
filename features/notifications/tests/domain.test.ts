@@ -123,16 +123,9 @@ describe("resolveRecipients", () => {
 
 describe("notification title kind", () => {
   it("classifies every known type as itself", () => {
-    expect(notificationTitleKind("ticket.reply_public_staff")).toBe(
-      "ticket.reply_public_staff",
-    );
-    expect(notificationTitleKind("ticket.reply_public_customer")).toBe(
-      "ticket.reply_public_customer",
-    );
-    expect(notificationTitleKind("ticket.assigned")).toBe("ticket.assigned");
-    expect(notificationTitleKind("ticket.status_changed")).toBe(
-      "ticket.status_changed",
-    );
+    for (const kind of NOTIFICATION_KINDS) {
+      expect(notificationTitleKind(kind)).toBe(kind);
+    }
   });
 
   it("falls back to the generic kind for an unknown historical type", () => {

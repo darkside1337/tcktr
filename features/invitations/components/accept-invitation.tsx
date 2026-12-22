@@ -19,14 +19,12 @@ import {
   OUTCOME_BODY_KEYS,
   OUTCOME_TITLE_KEYS,
 } from "@/features/invitations/components/invite-acceptance-copy";
-import type { MessageKey } from "@/lib/i18n/message-key";
+import type { MessageTranslator } from "@/lib/i18n/error-message";
 
 const INITIAL_STATE: AcceptInvitationActionState = { status: "idle" };
 
 const GO_TO_ORGANISATIONS_HREF = "/organisations";
 const FINISH_DELETION_HREF = "/account/delete";
-
-type Translate = (key: MessageKey, values?: Record<string, string>) => string;
 
 type FailureCopy = {
   title: string;
@@ -41,7 +39,7 @@ type FailureCopy = {
 function failureCopy(
   code: AcceptInvitationActionErrorCode,
   organizationName: string,
-  t: Translate,
+  t: MessageTranslator,
 ): FailureCopy {
   if (code === "profile-deleted") {
     return {
@@ -53,9 +51,11 @@ function failureCopy(
     };
   }
 
-  const outcome = ACCEPTANCE_OUTCOMES[code as AcceptanceOutcomeCode];
+  const outcomeCode = code as AcceptanceOutcomeCode;
 
-  if (!outcome) {
+  // The error code also covers non-outcome failures (validation, unknown, …),
+  // so membership in the outcome map is still checked at runtime.
+  if (!ACCEPTANCE_OUTCOMES[outcomeCode]) {
     return {
       title: t("InviteAcceptance.failure.unknownTitle"),
       body: t("InviteAcceptance.failure.unknownBody"),
@@ -65,7 +65,6 @@ function failureCopy(
     };
   }
 
-  const outcomeCode = code as AcceptanceOutcomeCode;
   const title = t(OUTCOME_TITLE_KEYS[outcomeCode], { organizationName });
   const fullBody = t(OUTCOME_BODY_KEYS[outcomeCode], { organizationName });
   // The server notice repeats the title for assigned tickets; the heading
@@ -102,7 +101,7 @@ export function AcceptInvitation({
 
   const failure =
     state.status === "error"
-      ? failureCopy(state.code, organizationName, t as Translate)
+      ? failureCopy(state.code, organizationName, t)
       : null;
 
   const submitLabel = isPending

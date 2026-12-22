@@ -12,8 +12,12 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
-import { isolateAuto } from "@/lib/i18n/bidi";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import {
+  bidiIsolatorsFor,
+  identityIsolate,
+  type IsolateText,
+} from "@/lib/i18n/bidi";
+import { isRtlLocale } from "@/lib/i18n/locale";
 
 export function invitationRecipientName(email: string): {
   fullName: string;
@@ -36,7 +40,7 @@ export function invitationRecipientName(email: string): {
 export function revokeInvitationPrompt(
   t: MessageTranslator,
   email: string,
-  isolate: (value: string) => string = (value) => value,
+  isolate: IsolateText = identityIsolate,
 ): {
   title: string;
   description: string;
@@ -71,12 +75,8 @@ export function RevokeInvitationDialog({
   onConfirm,
 }: RevokeInvitationDialogProps) {
   const t = useTranslations();
-  const translate: MessageTranslator = (key, values) => t(key, values);
-  const isolate =
-    directionForIntlLocale(useLocale()) === "rtl"
-      ? isolateAuto
-      : (value: string) => value;
-  const prompt = revokeInvitationPrompt(translate, email, isolate);
+  const isolate = bidiIsolatorsFor(isRtlLocale(useLocale())).auto;
+  const prompt = revokeInvitationPrompt(t, email, isolate);
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>

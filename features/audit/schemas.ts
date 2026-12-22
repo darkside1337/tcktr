@@ -9,7 +9,7 @@ export const AUDIT_LOG_PAGE_SIZE = 8;
 // millisecond while still ordering by their microseconds.
 const AUDIT_AS_OF_TIMESTAMP =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{6})Z$/;
-const AUDIT_AS_OF_UUID =
+export const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type AuditLogSnapshot = { createdAt: string; id: string };
@@ -43,7 +43,7 @@ export function parseAuditLogAsOf(
   if (separator <= 0) return null;
   const createdAt = value.slice(0, separator);
   const id = value.slice(separator + 1);
-  if (!isCalendarTimestamp(createdAt) || !AUDIT_AS_OF_UUID.test(id)) {
+  if (!isCalendarTimestamp(createdAt) || !UUID_PATTERN.test(id)) {
     return null;
   }
   return { createdAt, id: id.toLowerCase() };
@@ -134,4 +134,19 @@ export function buildAuditLogHref(
 
 export function hasAuditLogFilters(filters: AuditLogFilters): boolean {
   return Boolean(filters.type || filters.actor || filters.range !== "all");
+}
+
+// A fresh snapshot drops the pinned boundary and the page: the filters are the
+// only thing a reader chose, so they survive while the snapshot is re-resolved.
+export function freshAuditLogHref(
+  organizationSlug: string,
+  filters: AuditLogFilters,
+  overrides: Partial<AuditLogFilters> = {},
+): string {
+  return buildAuditLogHref(organizationSlug, {
+    ...filters,
+    asOf: undefined,
+    ...overrides,
+    page: 1,
+  });
 }

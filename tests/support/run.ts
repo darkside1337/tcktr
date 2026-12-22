@@ -122,6 +122,13 @@ export type SeededInvitation = {
   role: InvitationSeed["role"];
 };
 
+export type NotificationSeed = {
+  recipientUserId: string;
+  organizationId: string;
+  ticketId: string;
+  type: string;
+};
+
 type LocalEnv = {
   supabaseUrl: string;
   secretKey: string;
@@ -372,6 +379,25 @@ export class Run {
     this.track("invitations", id);
 
     return { id, token, email, role: seed.role };
+  }
+
+  async seedNotification(seed: NotificationSeed): Promise<string> {
+    const id = randomUUID();
+    this.track("notifications", id);
+    await this.pg.query(
+      `insert into public.notifications
+         (id, recipient_user_id, organization_id, ticket_id, type, payload, read_at)
+       values ($1, $2, $3, $4, $5, $6::jsonb, null)`,
+      [
+        id,
+        seed.recipientUserId,
+        seed.organizationId,
+        seed.ticketId,
+        seed.type,
+        JSON.stringify({ ticketId: seed.ticketId, eventId: randomUUID() }),
+      ],
+    );
+    return id;
   }
 
   async signIn(

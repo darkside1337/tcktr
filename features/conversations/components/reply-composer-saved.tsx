@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
+import { cn } from "cn";
 import { AlertGlyph } from "@/components/shared/inline-notice";
 import { StateSurface } from "@/components/shared/state-surface";
 import { buttonVariants } from "@/components/ui/button";
+import { BIDI_ISOLATE } from "@/lib/i18n/bidi";
 import { formatSavedAtLocalParts } from "@/lib/i18n/format";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isRtlLocale } from "@/lib/i18n/locale";
 
 type ReplyComposerExpiredProps = {
   draft: string;
@@ -40,7 +42,7 @@ export function ReplyComposerExpired({
 }: ReplyComposerExpiredProps) {
   const t = useTranslations("Conversations.saved");
   const locale = useLocale();
-  const rtl = directionForIntlLocale(locale) === "rtl";
+  const rtl = isRtlLocale(locale);
   // Client-only after expiry, so format in the browser's local timezone:
   // the saver's wall-clock time, not UTC.
   const savedParts = savedAt ? formatSavedAtLocalParts(savedAt, locale) : null;
@@ -94,7 +96,10 @@ export function ReplyComposerExpired({
         </p>
         <p
           dir={rtl ? "auto" : undefined}
-          className="mt-2 whitespace-pre-wrap text-base leading-[1.65] text-foreground [unicode-bidi:isolate]"
+          className={cn(
+            "mt-2 whitespace-pre-wrap text-base leading-[1.65] text-foreground",
+            BIDI_ISOLATE,
+          )}
         >
           {draft}
         </p>

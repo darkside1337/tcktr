@@ -1,7 +1,7 @@
 import { TriangleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { isolateAuto } from "@/lib/i18n/bidi";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isolateAutoOnRtl } from "@/lib/i18n/bidi";
+import { isRtlLocale } from "@/lib/i18n/locale";
 
 // The resolved-state warning pinned directly above the composer: a
 // surface-container band with the warning glyph carrying the single sentence
@@ -14,10 +14,10 @@ export function ResolvedWarning({
   organizationName?: string;
 }) {
   const t = useTranslations("Tickets.detail");
-  const rtl = directionForIntlLocale(useLocale()) === "rtl";
-  const organizationName = rtl
-    ? isolateAuto(rawOrganizationName)
-    : rawOrganizationName;
+  const organizationName = isolateAutoOnRtl(
+    rawOrganizationName,
+    isRtlLocale(useLocale()),
+  );
 
   return (
     <div

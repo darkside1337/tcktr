@@ -2,8 +2,9 @@ import Link from "next/link";
 import { Bell, CircleDot, MessageSquare, UserRound } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "cn";
+import { AutoIsolate } from "@/lib/i18n/bidi";
 import { formatRelativeTimeLabel } from "@/lib/i18n/format";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import {
   notificationTitleKind,
   notificationTitleText,
@@ -35,7 +36,7 @@ export function NotificationItem({
   const t = useTranslations("Notifications");
   const common = useTranslations("Common");
   const locale = useLocale();
-  const rtl = directionForIntlLocale(locale) === "rtl";
+  const rtl = isRtlLocale(locale);
   const unread = notification.readAt === null;
   const kind = notificationTitleKind(notification.type);
   const Glyph = kind === "generic" ? Bell : TYPE_GLYPHS[kind];
@@ -69,7 +70,7 @@ export function NotificationItem({
           <span className="flex min-w-0 items-center gap-1.5 text-[13px] leading-5 text-muted-foreground">
             <span className="truncate">
               {rtl ? (
-                <bdi dir="auto">{notification.organizationName}</bdi>
+                <AutoIsolate>{notification.organizationName}</AutoIsolate>
               ) : (
                 notification.organizationName
               )}

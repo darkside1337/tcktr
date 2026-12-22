@@ -8,17 +8,11 @@ import type { ThreadMessage } from "@/features/conversations/queries";
 import { AttachmentHiddenInputs } from "@/features/attachments/components/attachment-hidden-inputs";
 import type { AttachmentFileState } from "@/features/attachments/components/attachment-state";
 import type { AttachmentSummary } from "@/features/attachments/schemas";
-import {
-  QUEUE_PRIORITY_KEYS,
-  QUEUE_STATUS_KEYS,
-} from "@/features/tickets/components/queue-labels";
-import { nextStatusesForStaff } from "@/features/tickets/domain/transitions";
 import type { StaffTicketDetail } from "@/features/tickets/queries";
 import {
   ASSIGNEE_UNASSIGNED,
   TICKET_PRIORITIES,
   TICKET_STATUSES,
-  type TicketStatus,
 } from "@/features/tickets/schemas";
 import { BackToRequests } from "@/features/tickets/components/back-to-requests";
 import { RequestClosedNotice } from "@/features/tickets/components/request-closed-notice";
@@ -39,10 +33,16 @@ import {
   TicketDetailsBody,
   TicketSummary,
 } from "@/features/conversations/components/ticket-details-body";
-import { createTestTranslator } from "@/tests/support/i18n";
+import { PRIORITY_OPTIONS, statusTileOptions } from "./support/queue-options";
+import {
+  checkedValue,
+  disabledValues,
+  inputValue,
+  radioInputs,
+  tileLabels,
+} from "./support/detail-choice-markup";
 
 const ADMIN_ID = "44444444-4444-4444-8444-444444444444";
-const en = createTestTranslator("en-GB");
 
 const TICKET: StaffTicketDetail = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -61,59 +61,10 @@ const TICKET: StaffTicketDetail = {
   assignee: null,
 };
 
-// The radiogroup tiles each render one radio input. These helpers read the
-// tile values, labels, checked tile and disabled tiles from the markup, in
-// render order (the pattern status-states/assignee-states already use).
-function radioInputs(html: string, name: string): string[] {
-  return [
-    ...html.matchAll(
-      new RegExp(`<input[^>]*type="radio"[^>]*name="${name}"[^>]*>`, "g"),
-    ),
-  ].map((match) => match[0]);
-}
-
-function inputValue(input: string): string {
-  return /value="([^"]*)"/.exec(input)?.[1] ?? "";
-}
-
-function tileLabels(html: string): string[] {
-  return [...html.matchAll(/data-detail-choice-label[^>]*>([^<]*)</g)].map(
-    (match) => match[1] ?? "",
-  );
-}
-
-function checkedValue(inputs: string[]): string {
-  const checked = inputs.find(
-    (input) => /\bchecked=""?/.test(input) || /\schecked[\s>]/.test(input),
-  );
-  return checked ? inputValue(checked) : "";
-}
-
-function disabledValues(inputs: string[]): string[] {
-  return inputs.filter((input) => /\bdisabled=""/.test(input)).map(inputValue);
-}
-
 const REVIEW_HREF = "/o/acme/tickets/7";
 const SIGN_IN_HREF = `/login?reason=session-expired&next=${encodeURIComponent(
   REVIEW_HREF,
 )}`;
-
-// All five statuses render as tiles; only the current status and the staff
-// transitions the SPEC table allows from it stay enabled. Every other tile
-// is disabled, so an illegal transition can never be submitted.
-function statusTileOptions(status: TicketStatus) {
-  const allowed = new Set([status, ...nextStatusesForStaff(status)]);
-  return TICKET_STATUSES.map((value) => ({
-    value,
-    label: en(QUEUE_STATUS_KEYS[value]),
-    disabled: !allowed.has(value),
-  }));
-}
-
-const PRIORITY_OPTIONS = TICKET_PRIORITIES.map((value) => ({
-  value,
-  label: en(QUEUE_PRIORITY_KEYS[value]),
-}));
 
 // The slots' real contents without the live half: the pure controls own every
 // option and notice, so the details surface renders them server-side here and

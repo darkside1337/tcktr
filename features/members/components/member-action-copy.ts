@@ -1,3 +1,4 @@
+import { identityIsolate, type IsolateText } from "@/lib/i18n/bidi";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
 import type {
   MembershipStatus,
@@ -28,15 +29,11 @@ export type MemberSuccessMessage =
 // Member names are user content inside a translated sentence. The caller
 // supplies the isolation (auto-isolate only on the RTL path), so English stays
 // byte-identical and a mixed-script name cannot reorder the Arabic sentence.
-export type IsolateText = (value: string) => string;
-
-const identity: IsolateText = (value) => value;
-
 export function memberActionPrompt(
   t: MessageTranslator,
   target: MemberActionTarget,
   action: MemberActionKind,
-  isolate: IsolateText = identity,
+  isolate: IsolateText = identityIsolate,
 ): MemberActionPrompt {
   const name = isolate(target.displayName);
 
@@ -87,7 +84,7 @@ export function memberSuccessNotice(
   t: MessageTranslator,
   message: MemberSuccessMessage,
   member: { displayName: string; role: OrganizationRole },
-  isolate: IsolateText = identity,
+  isolate: IsolateText = identityIsolate,
 ): { title: string; body: string } {
   const name = isolate(member.displayName);
 

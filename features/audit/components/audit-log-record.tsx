@@ -3,30 +3,21 @@ import { useTranslations } from "next-intl";
 import {
   AUDIT_LOG_PAGE_SIZE,
   buildAuditLogHref,
+  freshAuditLogHref,
   hasAuditLogFilters,
-  parseAuditLogSearchParams,
   type AuditLogFilters,
 } from "@/features/audit/schemas";
 import type {
   AuditActor,
-  OrganizationAuditLogActor,
-  OrganizationAuditLogEntry,
+  OrganizationAuditLogPage,
 } from "@/features/audit/domain";
 import { QueuePagination } from "@/features/tickets/components/queue-pagination";
 import { AuditLogTable } from "./audit-log-table";
 import { AuditLogEmpty, AuditLogFilteredEmpty } from "./audit-log-states";
 
-// A browser-safe structural copy of the query page: presentational
-// components never import the server-only query module.
-export type AuditLogRecordPage = {
-  entries: OrganizationAuditLogEntry[];
-  total: number;
-  page: number;
-  pageCount: number;
-  actors: OrganizationAuditLogActor[];
-  asOf: string | null;
-  hasNewer: boolean;
-};
+// Presentational alias: the page shape lives in browser-safe domain.ts, never
+// the server-only query module.
+export type AuditLogRecordPage = OrganizationAuditLogPage;
 
 const REFRESH_LINK =
   "rounded-sm font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -47,11 +38,7 @@ function NewerEvents({
       className="border-b border-border bg-surface-container px-4 py-2 text-[13px] leading-5"
     >
       <Link
-        href={buildAuditLogHref(organizationSlug, {
-          ...filters,
-          asOf: undefined,
-          page: 1,
-        })}
+        href={freshAuditLogHref(organizationSlug, filters)}
         prefetch={false}
         className={REFRESH_LINK}
       >
@@ -95,10 +82,7 @@ export function AuditLogRecord({
         <AuditLogFilteredEmpty
           filters={filters}
           actor={actor}
-          clearHref={buildAuditLogHref(
-            organizationSlug,
-            parseAuditLogSearchParams(undefined),
-          )}
+          clearHref={`/o/${organizationSlug}/audit`}
         />
       </>
     );

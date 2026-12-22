@@ -6,9 +6,9 @@ import {
   type InvitationStatus,
 } from "@/features/invitations/domain/invitation";
 import type { InvitationListEntry } from "@/features/invitations/queries";
-import { isolateLtr } from "@/lib/i18n/bidi";
+import { LtrIsolate, isolateLtrOnRtl } from "@/lib/i18n/bidi";
 import { formatUtcShortDate } from "@/lib/i18n/format";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import { ROLE_LABEL_KEYS } from "@/lib/permissions/roles";
 import { ResendInvitationButton } from "./resend-invitation-button";
 import { RevokeInvitationButton } from "./revoke-invitation-button";
@@ -31,7 +31,7 @@ type InvitationRowProps = {
 export function InvitationRow({ invitation }: InvitationRowProps) {
   const t = useTranslations();
   const locale = useLocale();
-  const rtl = directionForIntlLocale(locale) === "rtl";
+  const rtl = isRtlLocale(locale);
   const status = deriveInvitationStatus(invitation);
   const statusClass = STATUS_CLASS[status];
   const actionable = status === "pending" || status === "expired";
@@ -45,7 +45,7 @@ export function InvitationRow({ invitation }: InvitationRowProps) {
       >
         <span className="min-w-0 pe-12 font-medium break-words text-foreground min-[900px]:pe-0">
           <span className="sr-only">{t("Invitations.row.recipientLabel")}</span>
-          {rtl ? <bdi dir="ltr">{invitation.email}</bdi> : invitation.email}
+          {rtl ? <LtrIsolate>{invitation.email}</LtrIsolate> : invitation.email}
         </span>
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-[900px]:contents">
           <span className="whitespace-nowrap">
@@ -87,7 +87,7 @@ export function InvitationRow({ invitation }: InvitationRowProps) {
           <div className="absolute top-2 end-2 min-[900px]:static min-[900px]:col-start-6 min-[900px]:row-start-1 min-[900px]:justify-self-end">
             <RowMenu
               label={t("Invitations.row.actions", {
-                email: rtl ? isolateLtr(invitation.email) : invitation.email,
+                email: isolateLtrOnRtl(invitation.email, rtl),
               })}
             >
               <ResendInvitationButton

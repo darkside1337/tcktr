@@ -11,6 +11,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import type { StaffRole } from "@/lib/permissions/roles";
+import type { MessageTranslator } from "@/lib/i18n/error-message";
 import { useTranslations } from "next-intl";
 import { assignTicketAction } from "@/features/tickets/actions";
 import {
@@ -20,6 +21,7 @@ import {
   type AssignmentNotice,
 } from "@/features/tickets/schemas";
 import { AssigneeControl } from "./assignee-control";
+import { personLabel } from "./person-label";
 
 const INITIAL_STATE: AssignTicketActionState = { status: "idle" };
 
@@ -30,7 +32,7 @@ function successAnnouncement(
   state: AssignTicketActionState,
   version: number,
   accepted: string,
-  t: ReturnType<typeof useTranslations<"Conversations.staff.controls">>,
+  t: MessageTranslator,
   deletedLabel: string,
 ): string {
   if (state.status !== "updated") {
@@ -47,12 +49,10 @@ function successAnnouncement(
     return "";
   }
   return state.assignee
-    ? t("assigned", {
-        name: state.assignee.isDeleted
-          ? deletedLabel
-          : state.assignee.displayName,
+    ? t("Conversations.staff.controls.assigned", {
+        name: personLabel(state.assignee, deletedLabel),
       })
-    : t("unassigned");
+    : t("Conversations.staff.controls.unassigned");
 }
 
 export type AssigneeControlLiveProps = {
@@ -91,8 +91,8 @@ export function AssigneeControlLive({
     assignTicketAction,
     INITIAL_STATE,
   );
-  const t = useTranslations("Conversations.staff.controls");
-  const deletedLabel = useTranslations("Common")("deletedUser");
+  const t = useTranslations();
+  const deletedLabel = t("Common.deletedUser");
   const accepted = currentAssignee?.userId ?? ASSIGNEE_UNASSIGNED;
   const [value, setValue] = useState(accepted);
   const [notice, setNotice] = useState<AssignmentNotice | null>(null);

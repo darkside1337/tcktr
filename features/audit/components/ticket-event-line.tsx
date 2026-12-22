@@ -1,14 +1,15 @@
 import { useLocale, useTranslations } from "next-intl";
 import { formatRelativeTimeLabel } from "@/lib/i18n/format";
-import type { MessageTranslator } from "@/lib/i18n/error-message";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import {
+  actorNeedsIsolation,
   describeTicketEvent,
   isCustomerVisibleTicketEvent,
   ticketEventActorLabel,
   type TicketEventViewer,
   type TicketHistoryEvent,
 } from "@/features/audit/domain";
+import { BIDI_ISOLATE } from "@/lib/i18n/bidi";
 
 // One ticket-history event in the thread: a direct list child with no avatar
 // lane, never a bubble or card. For a customer the line refuses anything
@@ -21,16 +22,15 @@ export function TicketEventLine({
   viewer: TicketEventViewer;
 }) {
   const t = useTranslations();
-  const translate: MessageTranslator = (key, values) => t(key, values);
   const locale = useLocale();
-  const rtl = directionForIntlLocale(locale) === "rtl";
+  const rtl = isRtlLocale(locale);
 
   if (viewer === "customer" && !isCustomerVisibleTicketEvent(event.eventType)) {
     return null;
   }
 
-  const actor = ticketEventActorLabel(event, translate);
-  const description = describeTicketEvent(event, viewer, translate, rtl);
+  const actor = ticketEventActorLabel(event, t);
+  const description = describeTicketEvent(event, viewer, t, rtl);
   const time = formatRelativeTimeLabel(
     event.createdAt,
     t("Common.relativeTime.justNow"),
@@ -45,8 +45,8 @@ export function TicketEventLine({
     >
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13px] leading-5 text-muted-foreground">
         <span
-          dir={rtl && event.actor.kind === "user" ? "auto" : undefined}
-          className="font-medium text-foreground [unicode-bidi:isolate]"
+          dir={actorNeedsIsolation(event.actor, rtl) ? "auto" : undefined}
+          className={`font-medium text-foreground ${BIDI_ISOLATE}`}
         >
           {actor}
         </span>

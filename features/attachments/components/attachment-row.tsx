@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Download, File as FileIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { isolateLtr } from "@/lib/i18n/bidi";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { bidiIsolatorsFor, BIDI_ISOLATE } from "@/lib/i18n/bidi";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import {
   attachmentDownloadHref,
   attachmentDownloadLabel,
@@ -16,8 +16,7 @@ export function AttachmentRow({
   attachment: AttachmentSummary;
 }): ReactNode {
   const t = useTranslations();
-  const rtl = directionForIntlLocale(useLocale()) === "rtl";
-  const isolate = rtl ? isolateLtr : (value: string) => value;
+  const isolate = bidiIsolatorsFor(isRtlLocale(useLocale())).ltr;
   const size = formatAttachmentSize(attachment.sizeBytes);
   return (
     <a
@@ -39,7 +38,7 @@ export function AttachmentRow({
       <span
         title={attachment.originalFilename}
         dir="ltr"
-        className="min-w-0 flex-1 truncate font-medium [unicode-bidi:isolate]"
+        className={`min-w-0 flex-1 truncate font-medium ${BIDI_ISOLATE}`}
       >
         {attachment.originalFilename}
       </span>{" "}

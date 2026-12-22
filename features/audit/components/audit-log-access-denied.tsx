@@ -2,8 +2,8 @@ import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { RoleDenied } from "@/components/shared/role-denied";
 import { buttonVariants } from "@/components/ui/button";
-import { isolateAuto } from "@/lib/i18n/bidi";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isolateAutoOnRtl } from "@/lib/i18n/bidi";
+import { isRtlLocale } from "@/lib/i18n/locale";
 
 // P-23 in the shell: an agent reads the audit-log boundary, a customer keeps
 // the existing staff-route copy. The layout is never the boundary.
@@ -18,8 +18,8 @@ export function AuditLogAccessDenied({
 }) {
   const t = useTranslations();
   const locale = useLocale();
-  const rtl = directionForIntlLocale(locale) === "rtl";
-  const organization = rtl ? isolateAuto(organizationName) : organizationName;
+  const rtl = isRtlLocale(locale);
+  const organization = isolateAutoOnRtl(organizationName, rtl);
   const copy = isAgent
     ? {
         title: t("Audit.denied.agentTitle"),

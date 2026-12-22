@@ -15,8 +15,7 @@ import {
   type AuditActor,
 } from "@/features/audit/domain";
 import type { AuditLogFilters } from "@/features/audit/schemas";
-import type { MessageTranslator } from "@/lib/i18n/error-message";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isRtlLocale } from "@/lib/i18n/locale";
 
 const SKELETON_ROWS = 8;
 
@@ -95,9 +94,8 @@ export function AuditLogFilteredEmpty({
   clearHref: string;
 }) {
   const t = useTranslations();
-  const translate: MessageTranslator = (key, values) => t(key, values);
   const locale = useLocale();
-  const rtl = directionForIntlLocale(locale) === "rtl";
+  const rtl = isRtlLocale(locale);
   return (
     <Empty className="border-0 bg-transparent px-4 py-16">
       <EmptyHeader className="max-w-md">
@@ -105,7 +103,7 @@ export function AuditLogFilteredEmpty({
           {t("Audit.filteredEmpty.title")}
         </EmptyTitle>
         <EmptyDescription className="text-[13px] leading-5">
-          {describeAuditLogEmptyReason(filters, actor, translate, rtl)}
+          {describeAuditLogEmptyReason(filters, actor, t, rtl)}
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent className="max-w-md">

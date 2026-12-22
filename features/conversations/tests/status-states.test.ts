@@ -3,8 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   QUEUE_PRIORITY,
-  QUEUE_PRIORITY_KEYS,
-  QUEUE_STATUS,
   QUEUE_STATUS_KEYS,
 } from "@/features/tickets/components/queue-labels";
 import { nextStatusesForStaff } from "@/features/tickets/domain/transitions";
@@ -13,8 +11,6 @@ import {
   ASSIGNEE_UNASSIGNED,
   TICKET_PRIORITIES,
   TICKET_STATUSES,
-  type TicketPriority,
-  type TicketStatus,
 } from "@/features/tickets/schemas";
 import type { AttachmentSummary } from "@/features/attachments/schemas";
 import { AssigneeControl } from "@/features/conversations/components/assignee-control";
@@ -31,6 +27,16 @@ import {
   TicketSummary,
 } from "@/features/conversations/components/ticket-details-body";
 import { createTestTranslator } from "@/tests/support/i18n";
+import {
+  checkedValue,
+  disabledValues,
+  radioInputs,
+  radiogroupTag,
+  text,
+  tileLabels,
+  tileValues,
+} from "./support/detail-choice-markup";
+import { PRIORITY_OPTIONS, statusTileOptions } from "./support/queue-options";
 
 const PREFIXES = ["rail", "sheet"] as const;
 const en = createTestTranslator("en-GB");
@@ -67,72 +73,6 @@ const ATTACHMENT: AttachmentSummary = {
   contentType: "application/pdf",
   sizeBytes: 1536,
 };
-
-// React escapes text and attribute values; the copy assertions read the
-// rendered text, never the entity-encoded bytes.
-function text(html: string): string {
-  return html
-    .replaceAll("&#x27;", "'")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&");
-}
-
-// The radiogroup tiles each render one radio input. These helpers read the
-// tile values, the checked tile and the disabled tiles from the markup, in
-// render order.
-function radioInputs(html: string): string[] {
-  return [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].map(
-    (match) => match[0],
-  );
-}
-
-function tileValues(html: string): string[] {
-  return radioInputs(html).map(
-    (input) => /value="([^"]*)"/.exec(input)?.[1] ?? "",
-  );
-}
-
-function tileLabels(html: string): string[] {
-  return [...html.matchAll(/data-detail-choice-label[^>]*>([^<]*)</g)].map(
-    (match) => text(match[1] ?? ""),
-  );
-}
-
-function checkedValue(html: string): string {
-  const checked = radioInputs(html).find(
-    (input) => /\bchecked=""?/.test(input) || /\schecked[\s>]/.test(input),
-  );
-  return checked ? (/value="([^"]*)"/.exec(checked)?.[1] ?? "") : "";
-}
-
-function disabledValues(html: string): string[] {
-  return radioInputs(html)
-    .filter((input) => /\bdisabled=""/.test(input))
-    .map((input) => /value="([^"]*)"/.exec(input)?.[1] ?? "");
-}
-
-function radiogroupTag(html: string): string {
-  return /<div[^>]*role="radiogroup"[^>]*>/.exec(html)?.[0] ?? "";
-}
-
-// All five statuses render as tiles; only the current status and the staff
-// transitions the SPEC table allows from it are enabled. Every other tile is
-// disabled, so an illegal transition can never be submitted.
-function statusTileOptions(status: TicketStatus) {
-  const allowed = new Set([status, ...nextStatusesForStaff(status)]);
-  return TICKET_STATUSES.map((value) => ({
-    value,
-    label: en(QUEUE_STATUS_KEYS[value]),
-    disabled: !allowed.has(value),
-  }));
-}
-
-const PRIORITY_OPTIONS = TICKET_PRIORITIES.map((value) => ({
-  value,
-  label: en(QUEUE_PRIORITY_KEYS[value]),
-}));
 
 function renderStatus(
   overrides: Partial<Parameters<typeof StatusControl>[0]> = {},
@@ -316,10 +256,10 @@ describe("P-10 status control", () => {
         expect(tileLabels(html)).toEqual(
           TICKET_STATUSES.map((value) => en(QUEUE_STATUS_KEYS[value])),
         );
-        expect(checkedValue(html)).toBe(status);
-        expect(disabledValues(html)).toEqual(illegal);
+        expect(checkedValue(radioInputs(html))).toBe(status);
+        expect(disabledValues(radioInputs(html))).toEqual(illegal);
         for (const value of allowed) {
-          expect(disabledValues(html)).not.toContain(value);
+          expect(disabledValues(radioInputs(html))).not.toContain(value);
         }
       }
 
@@ -328,13 +268,13 @@ describe("P-10 status control", () => {
         value: "closed",
         options: statusTileOptions("closed"),
       });
-      expect(checkedValue(closed)).toBe("closed");
-      expect(disabledValues(closed)).toEqual([
+      expect(checkedValue(radioInputs(closed))).toBe("closed");
+      expect(disabledValues(radioInputs(closed))).toEqual([
         "in_progress",
         "waiting_for_customer",
         "resolved",
       ]);
-      expect(disabledValues(closed)).not.toContain("open");
+      expect(disabledValues(radioInputs(closed))).not.toContain("open");
     }
   });
 
@@ -343,8 +283,8 @@ describe("P-10 status control", () => {
 
     expect(conflict).toContain(CONFLICT.title);
     expect(conflict).toContain(CONFLICT.body);
-    expect(disabledValues(conflict)).toEqual([...TICKET_STATUSES]);
-    expect(checkedValue(conflict)).toBe("in_progress");
+    expect(disabledValues(radioInputs(conflict))).toEqual([...TICKET_STATUSES]);
+    expect(checkedValue(radioInputs(conflict))).toBe("in_progress");
     expect(text(conflict)).toContain(`href="${REVIEW_HREF}"`);
     expect(conflict).toContain(">Review the latest<");
 
@@ -354,21 +294,23 @@ describe("P-10 status control", () => {
     expect(failed).toContain(FAILURE.body);
     // A plain failure keeps the legal tiles enabled; illegal tiles stay
     // disabled so a rejected transition is never submittable.
-    expect(disabledValues(failed)).toEqual(
+    expect(disabledValues(radioInputs(failed))).toEqual(
       TICKET_STATUSES.filter(
         (value) =>
           value !== "resolved" &&
           !nextStatusesForStaff("resolved").includes(value),
       ),
     );
-    expect(checkedValue(failed)).toBe("resolved");
+    expect(checkedValue(radioInputs(failed))).toBe("resolved");
     expect(failed).not.toContain("Review the latest");
     expect(failed).not.toContain("Sign in");
 
     const expired = renderStatus({ error: EXPIRED });
 
     expect(expired).toContain(EXPIRED.title);
-    expect(disabledValues(expired)).not.toContain("waiting_for_customer");
+    expect(disabledValues(radioInputs(expired))).not.toContain(
+      "waiting_for_customer",
+    );
     expect(text(expired)).toContain(`href="${SIGN_IN_HREF}"`);
     expect(expired).toContain(">Sign in<");
     expect(expired).not.toContain("Review the latest");
@@ -378,7 +320,7 @@ describe("P-10 status control", () => {
     const html = renderStatus({ pending: true });
 
     expect(radiogroupTag(html)).toContain('aria-busy="true"');
-    expect(disabledValues(html)).not.toContain("open");
+    expect(disabledValues(radioInputs(html))).not.toContain("open");
   });
 
   it("keeps one persistent polite status and stays quiet on a no-op", () => {
@@ -410,8 +352,8 @@ describe("P-10 priority control", () => {
       expect(group).not.toContain("aria-describedby");
       expect(tileValues(html)).toEqual(["low", "normal", "high", "urgent"]);
       expect(tileLabels(html)).toEqual(["Low", "Normal", "High", "Urgent"]);
-      expect(checkedValue(html)).toBe("high");
-      expect(disabledValues(html)).toEqual([]);
+      expect(checkedValue(radioInputs(html))).toBe("high");
+      expect(disabledValues(radioInputs(html))).toEqual([]);
     }
   });
 
@@ -423,15 +365,17 @@ describe("P-10 priority control", () => {
       });
       const group = radiogroupTag(closed);
 
-      expect(disabledValues(closed)).toEqual([...TICKET_PRIORITIES]);
+      expect(disabledValues(radioInputs(closed))).toEqual([
+        ...TICKET_PRIORITIES,
+      ]);
       expect(group).toContain(`aria-describedby="${idPrefix}-priority-reason"`);
       expect(closed).toContain(`id="${idPrefix}-priority-reason"`);
       expect(text(closed)).toContain(PRIORITY_CLOSED_REASON);
-      expect(checkedValue(closed)).toBe("high");
+      expect(checkedValue(radioInputs(closed))).toBe("high");
 
       const open = renderPriority({ idPrefix });
 
-      expect(disabledValues(open)).toEqual([]);
+      expect(disabledValues(radioInputs(open))).toEqual([]);
       expect(open).not.toContain(`id="${idPrefix}-priority-reason"`);
       expect(open).not.toContain(PRIORITY_CLOSED_REASON);
     }
@@ -442,8 +386,10 @@ describe("P-10 priority control", () => {
 
     expect(conflict).toContain(CONFLICT.title);
     expect(conflict).toContain(CONFLICT.body);
-    expect(disabledValues(conflict)).toEqual([...TICKET_PRIORITIES]);
-    expect(checkedValue(conflict)).toBe("urgent");
+    expect(disabledValues(radioInputs(conflict))).toEqual([
+      ...TICKET_PRIORITIES,
+    ]);
+    expect(checkedValue(radioInputs(conflict))).toBe("urgent");
     expect(text(conflict)).toContain(`href="${REVIEW_HREF}"`);
     expect(conflict).toContain(">Review the latest<");
 
@@ -454,23 +400,23 @@ describe("P-10 priority control", () => {
 
     expect(failed).toContain(PRIORITY_FAILURE.title);
     expect(failed).toContain(PRIORITY_FAILURE.body);
-    expect(disabledValues(failed)).toEqual([]);
-    expect(checkedValue(failed)).toBe("normal");
+    expect(disabledValues(radioInputs(failed))).toEqual([]);
+    expect(checkedValue(radioInputs(failed))).toBe("normal");
 
     const expired = renderPriority({ error: EXPIRED, value: "urgent" });
 
     expect(expired).toContain(EXPIRED.title);
     expect(text(expired)).toContain(`href="${SIGN_IN_HREF}"`);
     expect(expired).toContain(">Sign in<");
-    expect(disabledValues(expired)).toEqual([]);
-    expect(checkedValue(expired)).toBe("urgent");
+    expect(disabledValues(radioInputs(expired))).toEqual([]);
+    expect(checkedValue(radioInputs(expired))).toBe("urgent");
   });
 
   it("marks the radiogroup busy while pending and keeps one polite status", () => {
     const pending = renderPriority({ pending: true });
 
     expect(radiogroupTag(pending)).toContain('aria-busy="true"');
-    expect(disabledValues(pending)).toEqual([]);
+    expect(disabledValues(radioInputs(pending))).toEqual([]);
 
     const announced = renderPriority({
       announcement: "Priority changed to Urgent",
@@ -567,7 +513,7 @@ describe("P-10 ticket details slots, captions and order", () => {
         expect(tile).toContain('disabled=""');
       }
 
-      expect(checkedValue(body)).toBe("closed");
+      expect(checkedValue(radioInputs(body))).toBe("closed");
       expect(body).toContain('value="open"');
       const openTile = radioInputs(body).find((input) =>
         input.includes('value="open"'),

@@ -5,12 +5,11 @@ import { Dialog } from "@base-ui/react/dialog";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { BIDI_ISOLATE } from "@/lib/i18n/bidi";
 import { canChangeAssignee } from "@/lib/permissions/matrix";
 import type { StaffRole } from "@/lib/permissions/roles";
-import {
-  QUEUE_PRIORITY,
-  QUEUE_STATUS,
-} from "@/features/tickets/components/queue-labels";
+import { QUEUE_PRIORITY } from "@/features/tickets/components/queue-labels";
+import { TICKET_STATUS_CLASSES } from "@/features/tickets/components/status-style";
 import type { AssigneeOption } from "@/features/tickets/schemas";
 import type { StaffTicketDetail } from "@/features/tickets/queries";
 import type { AttachmentSummary } from "@/features/attachments/schemas";
@@ -18,11 +17,8 @@ import { AssigneeControlLive } from "./assignee-control-live";
 import { PriorityControlLive } from "./priority-control-live";
 import { RailCloseTicketAction } from "./status-action-live";
 import { StatusControlLive } from "./status-control-live";
-import {
-  TicketDetailsBody,
-  assigneeName,
-  initials,
-} from "./ticket-details-body";
+import { TicketDetailsBody } from "./ticket-details-body";
+import { assigneeDisplay, initials } from "./person-label";
 
 export { TicketSummary } from "./ticket-details-body";
 
@@ -103,8 +99,7 @@ function priorityControl(
 // word, and the status dot plus word.
 function RailAssigneeValue({ ticket }: { ticket: StaffTicketDetail }) {
   const t = useTranslations();
-  const name = assigneeName(ticket);
-  const label = ticket.assignee?.isDeleted ? t("Common.deletedUser") : name;
+  const { name, label } = assigneeDisplay(ticket, t("Common.deletedUser"));
 
   return (
     <span className="flex min-w-0 items-center gap-2">
@@ -118,7 +113,10 @@ function RailAssigneeValue({ ticket }: { ticket: StaffTicketDetail }) {
       ) : null}
       <span
         dir={name ? "auto" : undefined}
-        className="truncate text-[13px] leading-5 font-medium text-foreground [unicode-bidi:isolate]"
+        className={cn(
+          "truncate text-[13px] leading-5 font-medium text-foreground",
+          BIDI_ISOLATE,
+        )}
       >
         {label ?? t("Common.assignee.unassigned")}
       </span>
@@ -146,13 +144,13 @@ function RailPriorityValue({ ticket }: { ticket: StaffTicketDetail }) {
 
 function RailStatusValue({ ticket }: { ticket: StaffTicketDetail }) {
   const t = useTranslations("Tickets.queueStatus");
-  const status = QUEUE_STATUS[ticket.status];
+  const statusClassName = TICKET_STATUS_CLASSES[ticket.status];
 
   return (
     <span
       className={cn(
         "inline-flex items-center gap-2 text-[13px] leading-5 font-medium whitespace-nowrap",
-        status.className,
+        statusClassName,
       )}
     >
       <span

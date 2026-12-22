@@ -1,4 +1,5 @@
 import { formatAttachmentSize } from "@/lib/i18n/format";
+import { identityIsolate, type IsolateText } from "@/lib/i18n/bidi";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
 import {
   attachmentMessage,
@@ -29,10 +30,6 @@ export const ATTACHMENT_INPUT_ACCEPT = [
   ...ATTACHMENT_CONTENT_TYPES,
   ...Object.keys(ATTACHMENT_EXTENSION_CONTENT_TYPES),
 ].join(",");
-
-export type IsolateText = (value: string) => string;
-
-const identity: IsolateText = (value) => value;
 
 export function attachmentRejectionNotice(
   t: MessageTranslator,
@@ -75,7 +72,7 @@ export function attachmentSizeRejectionLine(
   t: MessageTranslator,
   name: string,
   sizeBytes: number,
-  isolate: IsolateText = identity,
+  isolate: IsolateText = identityIsolate,
 ): string {
   return t("Attachments.field.sizeRejection", {
     name: isolate(name),
@@ -88,7 +85,7 @@ export function attachmentRejectionLine(
   reason: AttachmentFailureReason,
   name: string,
   sizeBytes: number,
-  isolate: IsolateText = identity,
+  isolate: IsolateText = identityIsolate,
 ): string {
   if (reason === "size") {
     return attachmentSizeRejectionLine(t, name, sizeBytes, isolate);
@@ -106,7 +103,7 @@ export function attachmentRejectionTag(
 export function attachmentUploadedAnnouncement(
   t: MessageTranslator,
   name: string,
-  isolate: IsolateText = identity,
+  isolate: IsolateText = identityIsolate,
 ): string {
   return t("Attachments.announce.uploaded", { name: isolate(name) });
 }
@@ -119,7 +116,7 @@ export function attachmentDownloadLabel(
   t: MessageTranslator,
   name: string,
   size: string,
-  isolate: IsolateText = identity,
+  isolate: IsolateText = identityIsolate,
 ): string {
   return t("Attachments.download.label", { name: isolate(name), size });
 }

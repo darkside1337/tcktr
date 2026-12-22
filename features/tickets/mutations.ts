@@ -49,7 +49,7 @@ import {
 import { getMessageAttachmentSummaries } from "@/features/attachments/queries";
 import type { AttachmentSummary } from "@/features/attachments/schemas";
 import { fanOutTicketNotifications } from "@/features/notifications/mutations";
-import { DELETED_DISPLAY_NAME } from "@/features/account/domain";
+import { assigneeOption } from "./domain/assignee";
 
 export type CreatedTicket = {
   id: string;
@@ -510,19 +510,6 @@ async function readAssignmentMember(
   return rows[0] ?? null;
 }
 
-// A missing row, a null display name or a deleted profile all read as the
-// deleted-user placeholder; `isDeleted` lets the UI localize the label instead
-// of rendering the stored English.
-function assignmentDisplayName(member: AssignmentTargetRow | null): {
-  displayName: string;
-  isDeleted?: boolean;
-} {
-  if (!member || member.display_name === null || member.is_deleted === true) {
-    return { displayName: DELETED_DISPLAY_NAME, isDeleted: true };
-  }
-  return { displayName: member.display_name };
-}
-
 // One logical assignment: authorization, version CAS, optional eligibility,
 // the single tickets update and exactly one audit event. Exported so the
 // atomicity and two-connection tests exercise the real transaction body. Not a
@@ -580,10 +567,11 @@ export async function assignTicketInTransaction(
       return { assignee: null, version: ticket.version, changed: false };
     }
     return {
-      assignee: {
-        userId: currentAssignee,
-        ...assignmentDisplayName(targetMember),
-      },
+      assignee: assigneeOption(
+        currentAssignee,
+        targetMember?.display_name ?? null,
+        targetMember?.is_deleted ?? null,
+      ),
       version: ticket.version,
       changed: false,
     };
@@ -600,10 +588,11 @@ export async function assignTicketInTransaction(
     ) {
       throw new IneligibleAssigneeError({ code: "ineligible_assignee" });
     }
-    targetAssignee = {
-      userId: targetUserId,
-      ...assignmentDisplayName(targetMember),
-    };
+    targetAssignee = assigneeOption(
+      targetUserId,
+      targetMember.display_name,
+      targetMember.is_deleted,
+    );
   }
 
   const updated = await tx.execute<{ version: number }>(

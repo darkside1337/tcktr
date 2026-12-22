@@ -12,6 +12,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import {
+  actorNeedsIsolation,
   auditActorLabel,
   type OrganizationAuditLogActor,
 } from "@/features/audit/domain";
@@ -21,6 +22,7 @@ import {
   AUDIT_EVENT_TYPE_KEYS,
   AUDIT_LOG_EVENT_TYPES,
   buildAuditLogHref,
+  freshAuditLogHref,
   hasAuditLogFilters,
   parseAuditLogSearchParams,
   type AuditDateRange,
@@ -31,10 +33,10 @@ import {
   ClearFiltersLink,
   FilterOption,
   FilterSelect,
+  submitFilterForm,
 } from "@/features/tickets/components/filter-select";
-import { isolateAuto } from "@/lib/i18n/bidi";
-import type { MessageTranslator } from "@/lib/i18n/error-message";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isolateAutoOnRtl } from "@/lib/i18n/bidi";
+import { isRtlLocale } from "@/lib/i18n/locale";
 
 // A form value is untrusted like any other: the same parser that reads the
 // URL validates it, so a hand-crafted submission falls back to defaults.
@@ -91,20 +93,14 @@ export function AuditLogToolbar({
 }) {
   const t = useTranslations("Audit.toolbar");
   const tAll = useTranslations();
-  const translate: MessageTranslator = (key, values) => tAll(key, values);
   const router = useRouter();
   const locale = useLocale();
-  const rtl = directionForIntlLocale(locale) === "rtl";
+  const rtl = isRtlLocale(locale);
   const canonicalHref = buildAuditLogHref(organizationSlug, filters);
   // A filter change starts a fresh snapshot: the pinned boundary only makes
   // sense while the same result set is being paged through.
   const sheetHref = (overrides: Partial<AuditLogFilters>) =>
-    buildAuditLogHref(organizationSlug, {
-      ...filters,
-      asOf: undefined,
-      ...overrides,
-      page: 1,
-    });
+    freshAuditLogHref(organizationSlug, filters, overrides);
 
   const typeChoices: { value: AuditLogEventType | ""; label: string }[] = [
     { value: "", label: t("allEventTypes") },
@@ -123,21 +119,20 @@ export function AuditLogToolbar({
   const actorChoices = [
     { value: "", label: t("anyone") },
     ...actors.map((actor) => {
-      const label = auditActorLabel(actor.actor, translate);
+      const label = auditActorLabel(actor.actor, tAll);
       return {
         value: actor.userId,
-        label: rtl && actor.actor.kind === "user" ? isolateAuto(label) : label,
+        label: isolateAutoOnRtl(label, actorNeedsIsolation(actor.actor, rtl)),
       };
     }),
   ];
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    router.push(
-      buildAuditLogHref(
-        organizationSlug,
-        readAuditLogFilterForm(new FormData(event.currentTarget)),
-      ),
+    submitFilterForm(
+      event,
+      readAuditLogFilterForm,
+      (filters) => buildAuditLogHref(organizationSlug, filters),
+      (href) => router.push(href),
     );
   }
 

@@ -1,7 +1,7 @@
 // Browser-safe: no server-only, database or Node imports. The P-4 SQL case
 // list mirrors MATRIX and a parity test asserts every row (SPEC §13).
 
-import { isolateLtr } from "@/lib/i18n/bidi";
+import { isolateLtrOnRtl } from "@/lib/i18n/bidi";
 
 export const NOTIFICATION_KINDS = [
   "ticket.assigned",
@@ -98,6 +98,13 @@ export function notificationTitleKind(
     : "generic";
 }
 
+// Both reply kinds share one title mapping, so editing one can never silently
+// diverge from the other.
+const REPLY_TITLE_KEYS = {
+  ticket: "item.title.reply.ticket",
+  noTicket: "item.title.reply.noTicket",
+} as const;
+
 // The catalog keys a title can resolve to, per kind. Two whole sentences per
 // kind instead of concatenated fragments: "a ticket" and the Arabic wording
 // are not the ticket reference with a piece attached.
@@ -106,14 +113,8 @@ const TITLE_KEYS = {
     ticket: "item.title.assigned.ticket",
     noTicket: "item.title.assigned.noTicket",
   },
-  "ticket.reply_public_customer": {
-    ticket: "item.title.reply.ticket",
-    noTicket: "item.title.reply.noTicket",
-  },
-  "ticket.reply_public_staff": {
-    ticket: "item.title.reply.ticket",
-    noTicket: "item.title.reply.noTicket",
-  },
+  "ticket.reply_public_customer": REPLY_TITLE_KEYS,
+  "ticket.reply_public_staff": REPLY_TITLE_KEYS,
   "ticket.status_changed": {
     ticket: "item.title.statusChanged.ticket",
     noTicket: "item.title.statusChanged.noTicket",
@@ -155,7 +156,7 @@ export function notificationTitleText(
   }
   const reference = `TCK-${input.ticketNumber}`;
   return t(keys.ticket, {
-    ticket: rtl ? isolateLtr(reference) : reference,
+    ticket: isolateLtrOnRtl(reference, rtl),
   });
 }
 

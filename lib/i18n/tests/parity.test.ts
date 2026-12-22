@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
-import fs from "node:fs";
-import path from "node:path";
 import { createTranslator } from "use-intl";
 
+import arMessages from "@/messages/ar.json";
 import enMessages from "@/messages/en.json";
-import { collectStrings } from "@/tests/support/i18n";
+import { collectStrings, type JsonValue } from "@/tests/support/i18n";
 
 const PARITY_NAMESPACES = [
   "Common",
@@ -27,7 +26,6 @@ const PARITY_EXEMPT: Record<string, string> = {};
 
 const SAMPLE_DATE = new Date("2026-12-05T15:04:05Z");
 
-type JsonValue = string | number | boolean | null | JsonObject | JsonValue[];
 type JsonObject = { [key: string]: JsonValue };
 
 function isObject(value: JsonValue): value is JsonObject {
@@ -111,6 +109,23 @@ function findClosingBrace(text: string, start: number): number {
   return -1;
 }
 
+// The branch loop both walkers share: yields each `label {body}` pair of a
+// plural/select argument, starting from the text after the argument header.
+function* icuBranches(
+  rest: string,
+): Generator<{ branch: string; body: string }> {
+  let cursor = 0;
+  while (cursor < rest.length) {
+    const branch = /^\s*[,]?\s*([\w=-]+)\s*\{/.exec(rest.slice(cursor));
+    if (!branch) break;
+    const open = cursor + branch[0].length - 1;
+    const close = findClosingBrace(rest, open);
+    if (close === -1) break;
+    yield { branch: branch[1], body: rest.slice(open + 1, close) };
+    cursor = close + 1;
+  }
+}
+
 type IcuCondition = { name: string; branch: string };
 type IcuLiteral = { text: string; conditions: IcuCondition[] };
 type IcuBranchBody = IcuCondition & { body: string };
@@ -157,15 +172,8 @@ function scanIcu(
         const name = match[1];
         const kind = match[2];
         const rest = inner.slice(match[0].length);
-        let cursor = 0;
-        while (cursor < rest.length) {
-          const branch = /^\s*[,]?\s*([\w=-]+)\s*\{/.exec(rest.slice(cursor));
-          if (!branch) break;
-          const open = cursor + branch[0].length - 1;
-          const close = findClosingBrace(rest, open);
-          if (close === -1) break;
-          const condition = { name, branch: branch[1] };
-          const body = rest.slice(open + 1, close);
+        for (const { branch, body } of icuBranches(rest)) {
+          const condition = { name, branch };
           scan.branchBodies.push({ ...condition, body });
           scanIcu(
             body,
@@ -173,7 +181,6 @@ function scanIcu(
             insidePlural || kind === "plural" || kind === "selectordinal",
             scan,
           );
-          cursor = close + 1;
         }
       }
       index = end + 1;
@@ -228,20 +235,13 @@ function parseIcu(
       const branches: string[] = [];
       if (BRANCHING_KINDS.has(kind)) {
         const rest = inner.slice(match[0].length);
-        let cursor = 0;
-        while (cursor < rest.length) {
-          const branch = /^\s*[,]?\s*([\w=-]+)\s*\{/.exec(rest.slice(cursor));
-          if (!branch) break;
-          const open = cursor + branch[0].length - 1;
-          const close = findClosingBrace(rest, open);
-          if (close === -1) break;
-          branches.push(branch[1]);
+        for (const { branch, body } of icuBranches(rest)) {
+          branches.push(branch);
           parseIcu(
-            rest.slice(open + 1, close),
+            body,
             into,
             insidePlural || kind === "plural" || kind === "selectordinal",
           );
-          cursor = close + 1;
         }
       }
       into.push({ name, kind, branches });
@@ -305,6 +305,18 @@ function sampleCombinations(
   return combinations;
 }
 
+// PluralRules is expensive to construct and the locale is fixed per call, so
+// reuse one instance per locale (as the formatter caches in lib/i18n/format.ts).
+const pluralRulesByLocale = new Map<string, Intl.PluralRules>();
+
+function pluralRulesFor(locale: string): Intl.PluralRules {
+  const cached = pluralRulesByLocale.get(locale);
+  if (cached) return cached;
+  const rules = new Intl.PluralRules(locale);
+  pluralRulesByLocale.set(locale, rules);
+  return rules;
+}
+
 function selectedBranch(
   arg: IcuArgument,
   value: unknown,
@@ -316,15 +328,16 @@ function selectedBranch(
     (branch) => branch === `=${number}` || branch === String(number),
   );
   if (exact) return exact;
-  const category = new Intl.PluralRules(locale).select(number);
+  const category = pluralRulesFor(locale).select(number);
   return arg.branches.includes(category) ? category : "other";
 }
 
-function renderWith(
+// Builds the translator and rich-tag handlers once per message; the returned
+// function only varies the values.
+function createRenderer(
   locale: string,
   message: string,
-  values: Record<string, unknown>,
-): string {
+): (values: Record<string, unknown>) => string {
   const t = createTranslator({
     locale,
     messages: { value: message },
@@ -338,13 +351,13 @@ function renderWith(
   const tags = [
     ...new Set([...message.matchAll(richTag())].map((tag) => tag[1])),
   ].filter(Boolean);
-  if (tags.length > 0) {
-    const handlers = Object.fromEntries(
-      tags.map((tag) => [tag, (chunks: string) => chunks]),
-    );
-    return t.rich("value", { ...values, ...handlers });
+  if (tags.length === 0) {
+    return (values) => t("value", values);
   }
-  return t("value", values);
+  const handlers = Object.fromEntries(
+    tags.map((tag) => [tag, (chunks: string) => chunks]),
+  );
+  return (values) => t.rich("value", { ...values, ...handlers });
 }
 
 // Renders every branch combination and asserts the literals living under the
@@ -359,6 +372,7 @@ function literalSurvivalFailures(
   const failures = new Set<string>();
   const scan = scanIcu(message);
   const args = parseIcu(message);
+  const render = createRenderer(locale, message);
 
   for (const branch of scan.branchBodies) {
     if (!branch.body.trim()) {
@@ -377,7 +391,7 @@ function literalSurvivalFailures(
 
     let rendered: string;
     try {
-      rendered = renderWith(locale, message, values);
+      rendered = render(values);
     } catch (error) {
       failures.add(
         `${key}: ${label} ICU failed to render ${JSON.stringify(values)}: ${String(error)}`,
@@ -448,8 +462,8 @@ function branchesFor(
   return result;
 }
 
-const arabicPluralRules = new Intl.PluralRules(ARABIC_LOCALE);
-const englishPluralRules = new Intl.PluralRules(ENGLISH_LOCALE);
+const arabicPluralRules = pluralRulesFor(ARABIC_LOCALE);
+const englishPluralRules = pluralRulesFor(ENGLISH_LOCALE);
 
 function categoriesFor(
   rules: Intl.PluralRules,
@@ -496,39 +510,33 @@ describe("message parity", () => {
     }
   });
 
-  const arPath = path.join(process.cwd(), "messages/ar.json");
-  const ar = fs.existsSync(arPath)
-    ? (JSON.parse(fs.readFileSync(arPath, "utf8")) as JsonObject)
-    : null;
+  const ar: JsonObject = arMessages;
   const requiredNamespaces = namespaces.filter(
     (name) => !(name in PARITY_EXEMPT),
   );
 
-  it("has an Arabic catalog once a namespace is in the parity set", () => {
-    if (requiredNamespaces.length > 0) {
-      expect(ar, "messages/ar.json is required").not.toBeNull();
+  it("has every required namespace in the Arabic catalog", () => {
+    for (const namespace of requiredNamespaces) {
+      expect(ar, `${namespace} missing in ar.json`).toHaveProperty(namespace);
     }
   });
 
   it("matches en/ar key sets and value types for parity namespaces", () => {
-    if (!ar) return;
-
     for (const namespace of requiredNamespaces) {
       const enValue = en[namespace] ?? null;
       const arValue = ar[namespace] ?? null;
+      const enKeys = flattenKeys(enValue as JsonValue, namespace);
       expect(arValue, `${namespace} missing in ar.json`).not.toBeNull();
       expect(flattenKeys(arValue as JsonValue, namespace).sort()).toEqual(
-        flattenKeys(enValue as JsonValue, namespace).sort(),
+        [...enKeys].sort(),
       );
-      for (const key of flattenKeys(enValue as JsonValue, namespace)) {
+      for (const key of enKeys) {
         expect(typeof getPath(ar, key)).toBe(typeof getPath(en, key));
       }
     }
   });
 
   it("keeps Arabic values non-empty, valid ICU, with matching arguments, select branches and surviving literals", () => {
-    if (!ar) return;
-
     for (const namespace of requiredNamespaces) {
       const enStrings = collectStrings(en[namespace] as JsonValue, namespace);
       for (const { key, value } of enStrings) {
@@ -543,13 +551,9 @@ describe("message parity", () => {
         ).toBeGreaterThan(0);
 
         // Valid ICU in both locales: a render must not throw.
+        const renderArabic = createRenderer(ARABIC_LOCALE, arabic);
         expect(
-          () =>
-            renderWith(
-              ARABIC_LOCALE,
-              arabic,
-              sampleCombinations(parseIcu(arabic))[0],
-            ),
+          () => renderArabic(sampleCombinations(parseIcu(arabic))[0]),
           `${key} ar ICU`,
         ).not.toThrow();
 
@@ -627,7 +631,6 @@ describe("message parity", () => {
   });
 
   it("provides the Arabic plural categories for every Arabic plural message", () => {
-    if (!ar) return;
     const required = categoriesFor(arabicPluralRules, PLURAL_SAMPLES);
 
     for (const namespace of requiredNamespaces) {

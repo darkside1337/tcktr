@@ -7,9 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { DeleteAccountActionState } from "@/features/account/actions";
 import { matchesDeletionConfirmation } from "@/features/account/domain";
-import { isolateLtr, LtrIsolate } from "@/lib/i18n/bidi";
-import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { isolateLtrOnRtl, LtrIsolate } from "@/lib/i18n/bidi";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import { AccountDeletionOwnerBlock } from "./owner-block";
+import { SignInAction } from "./sign-in-action";
 
 const CONFIRMATION_ID = "delete-account-confirmation";
 const CONFIRMATION_HELP_ID = "delete-account-confirmation-help";
@@ -38,7 +39,7 @@ export function DeleteAccountView({
 }: DeleteAccountViewProps) {
   const t = useTranslations("Account");
   const common = useTranslations("Common");
-  const rtl = directionForIntlLocale(useLocale()) === "rtl";
+  const rtl = isRtlLocale(useLocale());
   const ownerBlockedNames =
     state.status === "error" && state.code === "owner-blocked"
       ? (state.organizationNames ?? [])
@@ -64,19 +65,10 @@ export function DeleteAccountView({
   }`;
   const canDelete =
     matchesDeletionConfirmation(confirmation, email) && !pending && !session;
-  const warning = recovery ? (
+  const warning = (
     <div className="flex flex-col gap-3">
       <p className="text-base leading-[1.65] text-foreground">
-        {t("delete.recoveryWarning")}
-      </p>
-      <p className="text-base leading-[1.65] text-muted-foreground">
-        {t("delete.historyBody")}
-      </p>
-    </div>
-  ) : (
-    <div className="flex flex-col gap-3">
-      <p className="text-base leading-[1.65] text-foreground">
-        {t("delete.warningBody")}
+        {recovery ? t("delete.recoveryWarning") : t("delete.warningBody")}
       </p>
       <p className="text-base leading-[1.65] text-muted-foreground">
         {t("delete.historyBody")}
@@ -128,14 +120,7 @@ export function DeleteAccountView({
                 <InlineNotice
                   tone="warning"
                   title={session.notice}
-                  action={
-                    <a
-                      href={`/login?reason=session-expired&next=${encodeURIComponent("/account/delete")}`}
-                      className="inline-flex h-8 items-center rounded-full border border-input px-3 text-[13px] leading-5 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:h-11"
-                    >
-                      {common("actions.signIn")}
-                    </a>
-                  }
+                  action={<SignInAction next="/account/delete" />}
                 />
               ) : null}
 
@@ -186,7 +171,7 @@ export function DeleteAccountView({
                   <div className="flex flex-col gap-2">
                     <Label htmlFor={CONFIRMATION_ID}>
                       {t("delete.confirmationLabel", {
-                        email: rtl ? isolateLtr(email) : email,
+                        email: isolateLtrOnRtl(email, rtl),
                       })}
                     </Label>
                     <Input

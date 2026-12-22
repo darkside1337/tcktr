@@ -9,6 +9,7 @@ import {
   type AssignmentNotice,
 } from "@/features/tickets/schemas";
 import { DetailChoice, DetailChoiceGroup } from "./detail-choice";
+import { personLabel } from "./person-label";
 
 // P-10's assignee radiogroup. It is the pure half: tiles, the agent hold, the
 // notices and the polite status, with no hooks, no state and no server
@@ -59,8 +60,7 @@ function choicesFor({
   unassignedLabel: string;
   deletedLabel: string;
 }): Choice[] {
-  const nameOf = (member: AssigneeOption) =>
-    member.isDeleted ? deletedLabel : member.displayName;
+  const nameOf = (member: AssigneeOption) => personLabel(member, deletedLabel);
   const unassigned: Choice = {
     value: ASSIGNEE_UNASSIGNED,
     label: unassignedLabel,
