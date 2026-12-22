@@ -13,7 +13,7 @@ test.describe("P-01 sign in", () => {
     await expect(
       page.getByRole("button", { name: "Continue with Google" }),
     ).toHaveCount(1);
-    await expect(page.locator("input")).toHaveCount(0);
+    await expect(page.locator('input:not([name="locale"])')).toHaveCount(0);
     await expect(page.locator("form")).toHaveCount(0);
   });
 

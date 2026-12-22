@@ -87,7 +87,7 @@ test.describe("S-11 P-19/P-20/P-21 account", () => {
     );
   });
 
-  test("P-19 renders the 560/358 account shell with four sections and only active memberships", async ({
+  test("P-19 renders the 560/358 account shell with five sections and only active memberships", async ({
     page,
     request,
   }) => {
@@ -124,10 +124,11 @@ test.describe("S-11 P-19/P-20/P-21 account", () => {
     await expect(page.locator("header")).toHaveCount(0);
     await expect(page.locator("aside")).toHaveCount(0);
     await expect(page.locator("nav")).toHaveCount(0);
-    await expect(page.locator("[data-settings-section]")).toHaveCount(4);
+    await expect(page.locator("[data-settings-section]")).toHaveCount(5);
     await expect(page.locator("[data-settings-section] h2")).toHaveText([
       "Profile",
       "Appearance",
+      "Language",
       "Organisations",
       "Account",
     ]);
