@@ -3,7 +3,9 @@ import {
   clearAllDrafts,
   clearDraft,
   clearPendingSend,
+  DRAFT_STORAGE_PREFIX,
   hashBody,
+  PENDING_STORAGE_PREFIX,
   readDraft,
   readPendingSend,
   writeDraft,
@@ -80,6 +82,32 @@ describe("session drafts", () => {
     expect(key).toContain(BASE_SCOPE.orgSlug);
     expect(key).toContain(BASE_SCOPE.ticketId);
     expect(key).toContain("internal");
+  });
+
+  it("keeps locale out of draft and pending keys", () => {
+    writeDraft(scope(), "Draft body");
+    writePendingSend(scope(), {
+      key: "pending-key",
+      bodyHash: hashBody("Draft body"),
+    });
+
+    const segment = (prefix: string) =>
+      [
+        prefix,
+        encodeURIComponent(BASE_SCOPE.viewerId),
+        encodeURIComponent(BASE_SCOPE.orgSlug),
+        encodeURIComponent(BASE_SCOPE.ticketId),
+        BASE_SCOPE.visibility,
+      ].join(":");
+
+    // A full locale switch reloads the document, so these keys must be the
+    // same in every locale: exact format, no locale segment.
+    expect(storage.key(0)).toBe(segment(DRAFT_STORAGE_PREFIX));
+    expect(storage.key(1)).toBe(segment(PENDING_STORAGE_PREFIX));
+    for (const key of [storage.key(0), storage.key(1)]) {
+      expect(key).not.toContain("locale");
+      expect(key).not.toMatch(/:(en|ar)(?::|$)/);
+    }
   });
 
   it("removes the entry when the body becomes empty", () => {

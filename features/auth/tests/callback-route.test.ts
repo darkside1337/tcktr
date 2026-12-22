@@ -26,10 +26,13 @@ vi.mock("@/lib/auth/server", () => ({
 }));
 
 import { GET } from "@/app/auth/callback/route";
+import { LOCALE_COOKIE_NAME } from "@/i18n/config";
 import { INVITE_RETURN_COOKIE } from "@/proxy";
 
 const cookieStore = {
-  get: vi.fn((): { name: string; value: string } | undefined => undefined),
+  get: vi.fn(
+    (_name: string): { name: string; value: string } | undefined => undefined,
+  ),
   set: vi.fn(),
   delete: vi.fn(),
 };
@@ -231,5 +234,37 @@ describe("GET /auth/callback", () => {
     await expectRedirectTo("?code=good-code", "/organisations");
 
     expect(cookieStore.delete).toHaveBeenCalledWith(INVITE_RETURN_COOKIE);
+  });
+
+  it("keeps the locale cookie while consuming the invite-return cookie", async () => {
+    mocks.exchangeCodeForSession.mockResolvedValue({ error: null });
+    const invitePath = `/invite/${"d".repeat(43)}`;
+    cookieStore.get.mockImplementation((name: string) => {
+      if (name === INVITE_RETURN_COOKIE) return { name, value: invitePath };
+      if (name === LOCALE_COOKIE_NAME) return { name, value: "ar" };
+      return undefined;
+    });
+
+    await expectRedirectTo("?code=good-code", invitePath);
+
+    // Only the invite handoff is one-shot; the locale outlives the callback.
+    expect(cookieStore.delete).toHaveBeenCalledTimes(1);
+    expect(cookieStore.delete).toHaveBeenCalledWith(INVITE_RETURN_COOKIE);
+    expect(cookieStore.delete).not.toHaveBeenCalledWith(LOCALE_COOKIE_NAME);
+    expect(cookieStore.set).not.toHaveBeenCalled();
+  });
+
+  it("leaves the locale cookie untouched on the login callback path", async () => {
+    mocks.exchangeCodeForSession.mockResolvedValue({ error: null });
+    cookieStore.get.mockImplementation((name: string) =>
+      name === LOCALE_COOKIE_NAME ? { name, value: "ar" } : undefined,
+    );
+
+    await expectRedirectTo("?code=good-code", "/organisations");
+
+    expect(cookieStore.delete).toHaveBeenCalledTimes(1);
+    expect(cookieStore.delete).toHaveBeenCalledWith(INVITE_RETURN_COOKIE);
+    expect(cookieStore.delete).not.toHaveBeenCalledWith(LOCALE_COOKIE_NAME);
+    expect(cookieStore.set).not.toHaveBeenCalled();
   });
 });

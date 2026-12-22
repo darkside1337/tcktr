@@ -29,6 +29,33 @@ export async function setLocale(
   ]);
 }
 
+export async function localeCookie(context: BrowserContext) {
+  return (await context.cookies()).find(
+    (cookie) => cookie.name === "tcktr_locale",
+  );
+}
+
+// The locale action's cookie contract (plan §4 Phase 4): path-wide, Lax,
+// HttpOnly and one year. Secure follows NODE_ENV, and this suite serves a
+// production build, so the action sets it even on loopback.
+export async function expectLocaleCookie(
+  context: BrowserContext,
+  value: string,
+) {
+  const cookie = await localeCookie(context);
+  expect(cookie, "the tcktr_locale cookie is set").toBeDefined();
+  expect(cookie?.value).toBe(value);
+  expect(cookie?.path).toBe("/");
+  expect(cookie?.sameSite).toBe("Lax");
+  expect(cookie?.httpOnly).toBe(true);
+  expect(cookie?.secure).toBe(true);
+  const oneYearMs = 365 * 24 * 60 * 60 * 1000;
+  expect(
+    Math.abs((cookie?.expires ?? 0) * 1000 - (Date.now() + oneYearMs)),
+    "the locale cookie expires about a year from now",
+  ).toBeLessThan(5 * 60 * 1000);
+}
+
 export async function expectDocumentDirection(
   page: Page,
   direction: "ltr" | "rtl",

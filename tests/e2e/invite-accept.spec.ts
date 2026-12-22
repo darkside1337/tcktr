@@ -1,7 +1,11 @@
-import { createHash, randomBytes } from "node:crypto";
+import { isolateAuto } from "@/lib/i18n/bidi";
 import { expectNoBlockingAxe } from "@/tests/support/axe";
+import { expectNoEnglishLeak } from "@/tests/support/english-leak";
 import { box } from "@/tests/support/geometry";
 import { waitForPageHydration } from "@/tests/support/hydration";
+import { ARABIC_LOCALE, createTestTranslator } from "@/tests/support/i18n";
+import { pkceCodeForEmail } from "@/tests/support/pkce";
+import { localeCookie, setLocale } from "@/tests/support/rtl";
 import { supabaseCodeVerifierCookieName } from "@/tests/support/supabase-cookie";
 import {
   expect,
@@ -31,164 +35,6 @@ function cookiePath(value: string | undefined): string {
 async function inviteReturnCookie(page: import("@playwright/test").Page) {
   const cookies = await page.context().cookies();
   return cookies.find((cookie) => cookie.name === "tcktr_invite_return");
-}
-
-type OtpExchange = { code: string; verifier: string };
-
-type MailpitMessage = {
-  ID: string;
-  To: { Address: string }[];
-};
-
-async function readJson<T>(
-  url: URL,
-): Promise<{ ok: boolean; status: number; data?: T; error?: string }> {
-  try {
-    const response = await fetch(url);
-    const status = response.status;
-    if (!response.ok) {
-      return { ok: false, status, error: `HTTP ${status}` };
-    }
-
-    try {
-      const data = (await response.json()) as T;
-      return { ok: true, status, data };
-    } catch (error) {
-      return {
-        ok: false,
-        status,
-        error:
-          error instanceof Error
-            ? `invalid JSON: ${error.message}`
-            : "invalid JSON response",
-      };
-    }
-  } catch (error) {
-    return {
-      ok: false,
-      status: 0,
-      error: error instanceof Error ? error.message : String(error),
-    };
-  }
-}
-
-async function waitForVerifyUrl(
-  mailpitUrl: URL,
-  email: string,
-): Promise<string> {
-  let lastMessagesStatus = "not requested";
-  let lastMessageStatus = "not requested";
-  let lastMessageDetailIssue = "none";
-  let verifyUrl = "";
-
-  try {
-    await expect
-      .poll(
-        async () => {
-          const listResult = await readJson<{ messages?: MailpitMessage[] }>(
-            new URL("/api/v1/messages", mailpitUrl),
-          );
-          lastMessagesStatus = String(listResult.status);
-          if (!listResult.ok || !listResult.data) {
-            lastMessageDetailIssue =
-              listResult.error ?? "messages request failed";
-            return "";
-          }
-
-          const message = listResult.data.messages?.find((candidate) =>
-            candidate.To.some(
-              (recipient) =>
-                recipient.Address.toLowerCase() === email.toLowerCase(),
-            ),
-          );
-
-          if (!message) {
-            lastMessageStatus = "not requested";
-            lastMessageDetailIssue = "no matching message";
-            return "";
-          }
-
-          const detailResult = await readJson<{ Text?: string }>(
-            new URL(`/api/v1/message/${message.ID}`, mailpitUrl),
-          );
-          lastMessageStatus = String(detailResult.status);
-          if (!detailResult.ok || !detailResult.data) {
-            lastMessageDetailIssue =
-              detailResult.error ?? "message detail request failed";
-            return "";
-          }
-
-          const match = detailResult.data.Text?.match(
-            /https?:\/\/\S+\/verify\?[^\s]+/,
-          )?.[0];
-          if (!match) {
-            lastMessageDetailIssue = "verify URL missing in message text";
-            return "";
-          }
-
-          lastMessageDetailIssue = "none";
-          verifyUrl = match;
-          return match;
-        },
-        { intervals: [100, 250, 500, 1000], timeout: 15_000 },
-      )
-      .not.toBe("");
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(
-      `the local sign-in email did not arrive for ${email} (messages status: ${lastMessagesStatus}, message status: ${lastMessageStatus}, detail: ${lastMessageDetailIssue}): ${reason}`,
-    );
-  }
-
-  return verifyUrl;
-}
-
-// A real local PKCE code: the app's invite return is exercised through the
-// same /auth/callback the Google provider reaches, via the local email
-// provider's one-time link. The challenge and verifier are ours, so the
-// callback's server client can complete the exchange.
-async function pkceCodeForEmail(
-  email: string,
-  baseURL: string,
-): Promise<OtpExchange> {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!supabaseUrl || !publishableKey) {
-    throw new Error("The local Supabase URL and publishable key are required");
-  }
-
-  const verifier = randomBytes(48).toString("base64url");
-  const challenge = createHash("sha256").update(verifier).digest("base64url");
-
-  const otp = await fetch(`${supabaseUrl}/auth/v1/otp`, {
-    method: "POST",
-    headers: { apikey: publishableKey, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      email,
-      create_user: false,
-      code_challenge: challenge,
-      code_challenge_method: "s256",
-      redirect_to: `${baseURL}/auth/callback`,
-    }),
-  });
-  if (!otp.ok) {
-    throw new Error(`could not request a local sign-in link: ${otp.status}`);
-  }
-
-  const mailpitUrl = new URL(supabaseUrl);
-  mailpitUrl.port = "54324";
-
-  const verifyUrl = await waitForVerifyUrl(mailpitUrl, email);
-
-  const verified = await fetch(verifyUrl, { redirect: "manual" });
-  const location = verified.headers.get("location");
-  const code = location ? new URL(location).searchParams.get("code") : null;
-
-  if (!code) {
-    throw new Error("the local sign-in link did not return a PKCE code");
-  }
-
-  return { code, verifier };
 }
 
 type MembershipRow = { role: string; status: string };
@@ -944,9 +790,7 @@ test.describe("P-06 invitation acceptance", () => {
   }) => {
     const invitation = await seedInvite();
     const link = `/invite/${invitation.token}`;
-
-    await page.goto(link);
-    await expect(page).toHaveURL(/\/login$/);
+    const arabic = createTestTranslator("ar-u-ca-gregory-nu-latn");
 
     const baseURL = process.env.NEXT_PUBLIC_APP_URL;
     if (!baseURL) {
@@ -956,6 +800,13 @@ test.describe("P-06 invitation acceptance", () => {
     if (!supabaseUrl) {
       throw new Error("NEXT_PUBLIC_SUPABASE_URL is required");
     }
+
+    // The locale cookie is set before the signed-out invite handoff, so the
+    // callback below is the only thing that could drop it.
+    await setLocale(page.context(), baseURL, ARABIC_LOCALE);
+
+    await page.goto(link);
+    await expect(page).toHaveURL(/\/login$/);
 
     const { code, verifier } = await pkceCodeForEmail(invitee.email, baseURL);
 
@@ -981,10 +832,23 @@ test.describe("P-06 invitation acceptance", () => {
     ]);
 
     await expect(page).toHaveURL(new RegExp(`/invite/${invitation.token}$`));
+    // The invite page is Arabic after the round trip: the locale cookie
+    // survived the exchange and the invite-return handoff.
+    expect((await localeCookie(page.context()))?.value).toBe(ARABIC_LOCALE);
+    await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(
-      page.getByRole("heading", { level: 1, name: `Join ${orgName}` }),
+      page.getByRole("heading", {
+        level: 1,
+        name: arabic("InviteAcceptance.join.title", {
+          organizationName: isolateAuto(orgName),
+        }),
+      }),
     ).toBeVisible();
-    await expect(page.getByText("Invited address")).toBeVisible();
+    await expect(
+      page.getByText(arabic("InviteAcceptance.details.invitedAddress")),
+    ).toBeVisible();
+    await expectNoEnglishLeak(page, { allow: [orgName] });
 
     // The callback consumes the handoff in its redirect response. The invite
     // destination re-arms it because the proxy sets it on every invite request.

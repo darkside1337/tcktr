@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
+import { LOCALE_OPTIONS } from "@/i18n/config";
 import { isolateAuto, isolateLtr } from "@/lib/i18n/bidi";
 import { expectArabicScreen, signInAsArabic } from "@/tests/support/arabic";
 import { expectNoBlockingAxe } from "@/tests/support/axe";
@@ -11,11 +12,22 @@ import {
   selectFiles,
   textPayload,
 } from "@/tests/support/attachment-ui";
+import {
+  loseReplyResponse,
+  readComposerStorage,
+} from "@/tests/support/composer-drafts";
 import { expectNoEnglishLeak } from "@/tests/support/english-leak";
 import { waitForPageHydration } from "@/tests/support/hydration";
 import { ARABIC_LOCALE, createTestTranslator } from "@/tests/support/i18n";
-import { expectNoHorizontalOverflow, setLocale } from "@/tests/support/rtl";
+import { pkceCodeForEmail } from "@/tests/support/pkce";
+import {
+  expectLocaleCookie,
+  expectNoHorizontalOverflow,
+  localeCookie,
+  setLocale,
+} from "@/tests/support/rtl";
 import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
+import { supabaseCodeVerifierCookieName } from "@/tests/support/supabase-cookie";
 
 // Arabic runs in the normal production-build project: `.env.test` sets
 // I18N_ARABIC_ENABLED=1`, so the `ar` cookie is honored. Copy is resolved
@@ -23,7 +35,50 @@ import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 const ARABIC = "ar-u-ca-gregory-nu-latn";
 const t = createTestTranslator(ARABIC);
+const tEnglish = createTestTranslator();
 const WIDTHS = [390, 1440] as const;
+
+// The switcher's "English" is the endonym of the English option, deliberately
+// Latin inside the Arabic UI. The leak scan skips exactly that label; every
+// test that uses it asserts the label's own text and lang itself.
+const SWITCHER_ENDONYM = '[role="radiogroup"] label[lang="en"]';
+const ENGLISH_OPTION = LOCALE_OPTIONS.find((option) => option.locale === "en")!;
+const ARABIC_OPTION = LOCALE_OPTIONS.find((option) => option.locale === "ar")!;
+
+// Both options keep their own language, whatever the document locale is.
+async function expectSwitcherOptions(
+  page: Page,
+  expected: { name: string; selected: "en" | "ar" },
+): Promise<void> {
+  const switcher = page.getByRole("radiogroup", { name: expected.name });
+  await expect(switcher).toBeVisible();
+  for (const option of [ENGLISH_OPTION, ARABIC_OPTION]) {
+    const label = switcher.locator(`label[lang="${option.lang}"]`);
+    await expect(label).toHaveText(option.label);
+    const radio = label.getByRole("radio", { name: option.label });
+    if (option.locale === expected.selected) {
+      await expect(radio).toBeChecked();
+    } else {
+      await expect(radio).not.toBeChecked();
+    }
+  }
+}
+
+// Full document reload after the locale action: the load event is the signal
+// that the new server render replaced the old one.
+async function switchLocale(
+  page: Page,
+  groupName: string,
+  to: "en" | "ar",
+): Promise<void> {
+  const option = LOCALE_OPTIONS.find((candidate) => candidate.locale === to)!;
+  const reloaded = page.waitForEvent("load");
+  await page
+    .getByRole("radiogroup", { name: groupName })
+    .locator(`label[lang="${option.lang}"]`)
+    .click();
+  await reloaded;
+}
 
 test.describe("Phase 3 slice 1 Arabic", () => {
   let run: Run;
@@ -55,7 +110,11 @@ test.describe("Phase 3 slice 1 Arabic", () => {
       await expect(
         page.getByText(t("Auth.login.reasons.provider-error.body")),
       ).toBeVisible();
-      await expectNoEnglishLeak(page);
+      await expectSwitcherOptions(page, {
+        name: t("Common.language.label"),
+        selected: "ar",
+      });
+      await expectNoEnglishLeak(page, { exclude: [SWITCHER_ENDONYM] });
       await expectNoHorizontalOverflow(page, width);
     }
 
@@ -219,6 +278,39 @@ test.describe("Phase 3 slice 1 Arabic", () => {
       }),
     ).toBeVisible();
     await expectArabicScreen(page, 1440);
+  });
+
+  test("the P-21 ticket and no-access document titles are Arabic", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const orgName = `E2E ${run.id} Arabic P21`;
+    const orgSlug = `e2e-${run.id}-ar-p21`;
+    await run.seedOrganization({
+      name: orgName,
+      slug: orgSlug,
+      members: [{ userId: owner.id, role: "owner" }],
+    });
+    await signInAsArabic(run, page, request, baseURL, owner);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // A member on an unknown ticket: the ticket variant with the queue exit.
+    await page.goto(`/o/${orgSlug}/tickets/999`);
+    await waitForPageHydration(page);
+    await expect(page).toHaveTitle(t("Common.notFound.documentTitle.ticket"));
+    await expect(
+      page.getByRole("link", { name: t("Common.notFound.exitQueue") }),
+    ).toBeVisible();
+
+    // A ticket-looking URL for an organisation the viewer cannot resolve
+    // stays "no access": it never confirms the ticket segment exists.
+    await page.goto(`/o/e2e-unknown-${run.id}/tickets/1`);
+    await waitForPageHydration(page);
+    await expect(page).toHaveTitle(t("Common.notFound.documentTitle.noAccess"));
+    await expect(
+      page.getByRole("link", { name: t("Common.notFound.exitOrganisations") }),
+    ).toBeVisible();
   });
 });
 
@@ -1162,6 +1254,7 @@ test.describe("Phase 3 slice 6 Arabic account", () => {
       await expect(page.locator("[data-settings-section] h2")).toHaveText([
         t("Account.profile.title"),
         t("Account.appearance.title"),
+        t("Common.language.label"),
         t("Account.memberships.title"),
         t("Account.section.title"),
       ]);
@@ -1190,7 +1283,10 @@ test.describe("Phase 3 slice 6 Arabic account", () => {
         page.getByRole("link", { name: t("Account.section.delete") }),
       ).toHaveAttribute("href", "/account/delete");
 
-      await expectArabicScreen(page, width, { allow: ["RM"] });
+      await expectArabicScreen(page, width, {
+        allow: ["RM"],
+        exclude: [SWITCHER_ENDONYM],
+      });
     }
 
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -1239,7 +1335,10 @@ test.describe("Phase 3 slice 6 Arabic account", () => {
       await remove.click();
       await expect(page.locator('img[src^="/api/avatars/"]')).toHaveCount(0);
 
-      await expectArabicScreen(page, width, { allow: ["RM"] });
+      await expectArabicScreen(page, width, {
+        allow: ["RM"],
+        exclude: [SWITCHER_ENDONYM],
+      });
     }
   });
 
@@ -1272,7 +1371,10 @@ test.describe("Phase 3 slice 6 Arabic account", () => {
       await expect(
         page.getByRole("link", { name: t("Account.section.delete") }),
       ).toHaveCount(0);
-      await expectArabicScreen(page, width, { allow: [orgName, "RO"] });
+      await expectArabicScreen(page, width, {
+        allow: [orgName, "RO"],
+        exclude: [SWITCHER_ENDONYM],
+      });
 
       await page.goto("/account/delete");
       await expect(
@@ -1379,7 +1481,7 @@ test.describe("Phase 3 slice 6 Arabic account", () => {
     await expect(
       page.getByText(t("Auth.login.reasons.account-deleted.body")),
     ).toBeVisible();
-    await expectNoEnglishLeak(page);
+    await expectNoEnglishLeak(page, { exclude: [SWITCHER_ENDONYM] });
     await expectNoBlockingAxe(page);
   });
 });
@@ -3281,5 +3383,261 @@ test.describe("Phase 3 slice 10 Arabic audit", () => {
         ],
       });
     }
+  });
+});
+
+test.describe("Phase 4 Arabic locale switcher", () => {
+  let run: Run;
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+  });
+
+  test("the login switcher sets Arabic before sign-in and survives the real callback", async ({
+    page,
+    baseURL,
+  }) => {
+    if (!baseURL) throw new Error("the login switcher test needs a baseURL");
+    const user = await run.createUser("ar-login-switch", "Lina Switcher");
+    const untrustedNext = "https://evil.example/phish";
+    const loginPath = `/login?reason=provider-error&next=${encodeURIComponent(untrustedNext)}`;
+
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(loginPath);
+    await expect(page.locator("html")).toHaveAttribute("lang", "en-GB");
+    await expectSwitcherOptions(page, {
+      name: tEnglish("Common.language.label"),
+      selected: "en",
+    });
+
+    await switchLocale(page, tEnglish("Common.language.label"), "ar");
+
+    // The action never redirects: the full reload keeps path, reason and the
+    // untrusted next value, and nothing navigates to it.
+    await expect(page).toHaveURL(new URL(loginPath, baseURL).href);
+    expect(new URL(page.url()).host).toBe(new URL(baseURL).host);
+    await expectLocaleCookie(page.context(), ARABIC_LOCALE);
+    await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expectSwitcherOptions(page, {
+      name: t("Common.language.label"),
+      selected: "ar",
+    });
+    await expect(
+      page.getByText(t("Auth.login.reasons.provider-error.title")),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", {
+        name: t("Auth.login.reasons.provider-error.action"),
+      }),
+    ).toBeVisible();
+    await expectArabicScreen(page, 390, { exclude: [SWITCHER_ENDONYM] });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expectArabicScreen(page, 1440, { exclude: [SWITCHER_ENDONYM] });
+
+    // Continue from the switched page into a real PKCE callback sign-in: the
+    // locale cookie must outlive the exchange and the authenticated page.
+    const { code, verifier } = await pkceCodeForEmail(user.email, baseURL);
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    expect(supabaseUrl).toBeTruthy();
+    await page.context().addCookies([
+      {
+        name: supabaseCodeVerifierCookieName(supabaseUrl!),
+        value: JSON.stringify(verifier),
+        url: baseURL,
+      },
+    ]);
+
+    await page.goto(
+      `/auth/callback?code=${code}&next=${encodeURIComponent("/account")}`,
+    );
+    await expect(page).toHaveURL(/\/account$/);
+    await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(
+      page.getByRole("heading", { level: 1, name: t("Account.page.title") }),
+    ).toBeVisible();
+    expect((await localeCookie(page.context()))?.value).toBe(ARABIC_LOCALE);
+  });
+
+  test("the Account Language section switches to Arabic and preserves the query", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    if (!baseURL) throw new Error("the Account switcher test needs a baseURL");
+    const user = await run.createUser("ar-account-switch", "Rana Switcher");
+    const orgName = `E2E ${run.id} Arabic Account Switch`;
+    await run.seedOrganization({
+      name: orgName,
+      slug: `e2e-${run.id}-ar-switch`,
+      members: [{ userId: user.id, role: "agent" }],
+    });
+    await run.signIn(request, page.context(), user);
+
+    const accountPath = "/account?phase4=reload";
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(accountPath);
+    await waitForPageHydration(page);
+
+    // English first: Language sits between Appearance and Organisations.
+    await expect(page.locator("[data-settings-section] h2")).toHaveText([
+      tEnglish("Account.profile.title"),
+      tEnglish("Account.appearance.title"),
+      tEnglish("Common.language.label"),
+      tEnglish("Account.memberships.title"),
+      tEnglish("Account.section.title"),
+    ]);
+    await expectSwitcherOptions(page, {
+      name: tEnglish("Common.language.label"),
+      selected: "en",
+    });
+
+    // An email field is LTR even before the switch; it must stay LTR after.
+    const email = page.locator("#account-verified-email");
+    await expect(email).toHaveValue(user.email);
+    await expect(email).toHaveAttribute("dir", "ltr");
+
+    await switchLocale(page, tEnglish("Common.language.label"), "ar");
+
+    await expect(page).toHaveURL(new URL(accountPath, baseURL).href);
+    await expectLocaleCookie(page.context(), ARABIC_LOCALE);
+    await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(page.locator("[data-settings-section] h2")).toHaveText([
+      t("Account.profile.title"),
+      t("Account.appearance.title"),
+      t("Common.language.label"),
+      t("Account.memberships.title"),
+      t("Account.section.title"),
+    ]);
+    await expectSwitcherOptions(page, {
+      name: t("Common.language.label"),
+      selected: "ar",
+    });
+    await expect(email).toHaveAttribute("dir", "ltr");
+    await expect(page.locator("[data-membership-row]")).toContainText(orgName);
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await expectArabicScreen(page, width, {
+        allow: [orgName, "RS"],
+        exclude: [SWITCHER_ENDONYM],
+      });
+    }
+  });
+
+  test("switching language mid-draft keeps the draft and pending send and drops the stale notice", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    if (!baseURL) throw new Error("the mid-draft switch test needs a baseURL");
+    const agent = await run.createUser("ar-draft-agent", "Dana Agent");
+    const customer = await run.createUser("ar-draft-customer", "Cara Customer");
+    const orgName = `E2E ${run.id} Arabic Drafts`;
+    const orgSlug = `e2e-${run.id}-ar-drafts`;
+    const organizationId = await run.seedOrganization({
+      name: orgName,
+      slug: orgSlug,
+      members: [
+        { userId: agent.id, role: "agent" },
+        { userId: customer.id, role: "customer" },
+      ],
+    });
+    const ticketId = await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject: "Draft across locales",
+      status: "open",
+    });
+    await run.seedMessage({
+      ticketId,
+      authorUserId: customer.id,
+      visibility: "public",
+      body: "The first message.",
+    });
+
+    await run.signIn(request, page.context(), agent);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const ticketPath = `/o/${orgSlug}/tickets/1`;
+    await page.goto(ticketPath);
+    await waitForPageHydration(page);
+
+    const composer = page.locator("[data-reply-composer-live]");
+    const key = composer.locator('input[name="idempotencyKey"]');
+    const body = `Draft kept across a locale switch ${run.id}`;
+    await page.locator("#reply-body-public").fill(body);
+    const firstKey = await key.inputValue();
+
+    const lost = await loseReplyResponse(page, ticketPath);
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(page.getByText("Something went wrong")).toBeVisible();
+    expect(lost.sentKey()).toBe(firstKey);
+    await lost.stop();
+
+    const before = await readComposerStorage(page);
+    expect(Object.keys(before.draft)).toHaveLength(1);
+    expect(Object.keys(before.pending)).toHaveLength(1);
+
+    // A real action notice right before the switch: an empty display name
+    // fails the profile server action on Account.
+    await page.goto("/account?phase4=reload");
+    await waitForPageHydration(page);
+    await page.locator("#account-display-name").fill("");
+    await page
+      .getByRole("button", { name: tEnglish("Account.profile.save") })
+      .click();
+    await expect(page.locator("[data-error-summary]")).toBeVisible();
+
+    await switchLocale(page, tEnglish("Common.language.label"), "ar");
+
+    await expect(page).toHaveURL(
+      new URL("/account?phase4=reload", baseURL).href,
+    );
+    await expectLocaleCookie(page.context(), ARABIC_LOCALE);
+    await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    // The notice was client state of the old document: the reload drops it.
+    await expect(page.locator("[data-error-summary]")).toHaveCount(0);
+    await expect(page.locator("#account-display-name")).toHaveValue(
+      "Dana Agent",
+    );
+
+    // Draft and pending entries survive byte for byte; no key carries a
+    // locale segment, so a switch cannot orphan them.
+    expect(await readComposerStorage(page)).toEqual(before);
+    for (const storageKey of [
+      ...Object.keys(before.draft),
+      ...Object.keys(before.pending),
+    ]) {
+      expect(storageKey).not.toContain("locale");
+      expect(storageKey).not.toMatch(/:(en|ar)(?::|$)/);
+    }
+
+    await expectArabicScreen(page, 1440, {
+      allow: [orgName, "DA"],
+      exclude: [SWITCHER_ENDONYM],
+    });
+
+    // Back on the ticket the restored composer is Arabic, keeps the sent key
+    // (so a retry cannot duplicate) and shows no stale error.
+    await page.goto(ticketPath);
+    await waitForPageHydration(page);
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(page.locator("#reply-body-public")).toHaveValue(body);
+    await expect(key).toHaveValue(firstKey);
+    await expect(
+      page.locator("[data-message-entry]", { hasText: body }),
+    ).toHaveCount(1);
+    await expect(page.getByText(t("Common.error.title"))).toHaveCount(0);
+    await expect(
+      page.getByRole("textbox", {
+        name: t("Conversations.composer.messageLabel"),
+      }),
+    ).toBeVisible();
+    expect(await readComposerStorage(page)).toEqual(before);
   });
 });
