@@ -107,9 +107,6 @@ vi.mock("@/features/members/actions", () => ({
 }));
 
 import {
-  MEMBER_CHANGED_CONFLICT,
-  OWNER_PROTECTION_COPY,
-  REMOVED_RESTORE_COPY,
   memberActionPrompt,
   memberSuccessNotice,
 } from "@/features/members/components/member-action-copy";
@@ -125,6 +122,15 @@ import { MembersFailure } from "@/features/members/components/members-failure";
 import { MembersLoading } from "@/features/members/components/members-loading";
 import { MembersPanel } from "@/features/members/components/members-panel";
 import type { MemberListFilters } from "@/features/members/schemas";
+import { createTestTranslator } from "@/tests/support/i18n";
+
+const t = createTestTranslator("en-GB");
+const OWNER_PROTECTION_COPY = t("Members.Errors.ownerProtection");
+const REMOVED_RESTORE_COPY = t("Members.removedRestore");
+const MEMBER_CHANGED_CONFLICT = {
+  title: t("Members.Errors.memberChangedConflictTitle"),
+  body: t("Members.Errors.memberChangedConflictBody"),
+};
 
 const MEMBERSHIP_ID = "9a500000-0000-4000-8000-000000000001";
 const USER_ID = "9a600000-0000-4000-8000-000000000001";
@@ -198,6 +204,11 @@ describe("P-13 member row", () => {
     expect(html).toContain("border-border");
     expect(html).toContain("bg-card");
     expect(html).toContain("Member: ");
+    // The member name is user content: direction comes from the text itself in
+    // every locale, with bidi isolation from the surrounding sentence.
+    expect(html).toContain(
+      '<span dir="auto" class="[unicode-bidi:isolate]">Tom Okafor</span>',
+    );
     expect(html).toContain("Tom Okafor");
     expect(html).toContain("Agent");
     expect(html).toContain("Active");
@@ -422,26 +433,26 @@ describe("P-13 action copy and states", () => {
   const target = member({ displayName: "Tom Okafor", role: "agent" });
 
   it("locks every confirmation dialog copy and tone", () => {
-    expect(memberActionPrompt(target, { type: "role", role: "admin" })).toEqual(
-      {
-        title: "Change Tom Okafor's role?",
-        description:
-          "Tom Okafor becomes an admin. Admins can manage members, invitations, settings and the audit log, and assign any active staff.",
-        confirmLabel: "Change to admin",
-        destructive: false,
-      },
-    );
-    expect(memberActionPrompt(target, { type: "role", role: "agent" })).toEqual(
-      {
-        title: "Change Tom Okafor's role?",
-        description:
-          "Agents see the queue and the staff list. They cannot invite, manage members, open settings or read the audit log.",
-        confirmLabel: "Change to agent",
-        destructive: false,
-      },
-    );
     expect(
-      memberActionPrompt(target, { type: "status", action: "suspend" }),
+      memberActionPrompt(t, target, { type: "role", role: "admin" }),
+    ).toEqual({
+      title: "Change Tom Okafor's role?",
+      description:
+        "Tom Okafor becomes an admin. Admins can manage members, invitations, settings and the audit log, and assign any active staff.",
+      confirmLabel: "Change to admin",
+      destructive: false,
+    });
+    expect(
+      memberActionPrompt(t, target, { type: "role", role: "agent" }),
+    ).toEqual({
+      title: "Change Tom Okafor's role?",
+      description:
+        "Agents see the queue and the staff list. They cannot invite, manage members, open settings or read the audit log.",
+      confirmLabel: "Change to agent",
+      destructive: false,
+    });
+    expect(
+      memberActionPrompt(t, target, { type: "status", action: "suspend" }),
     ).toEqual({
       title: "Suspend Tom Okafor?",
       description:
@@ -450,7 +461,7 @@ describe("P-13 action copy and states", () => {
       destructive: true,
     });
     expect(
-      memberActionPrompt(member({ displayName: "Daniel Mensah" }), {
+      memberActionPrompt(t, member({ displayName: "Daniel Mensah" }), {
         type: "status",
         action: "remove",
       }),
@@ -463,6 +474,7 @@ describe("P-13 action copy and states", () => {
     });
     expect(
       memberActionPrompt(
+        t,
         member({ displayName: "Aisha Bello", status: "removed" }),
         { type: "status", action: "reactivate" },
       ),
@@ -477,7 +489,7 @@ describe("P-13 action copy and states", () => {
 
   it("locks every success notice copy", () => {
     expect(
-      memberSuccessNotice("role_changed", {
+      memberSuccessNotice(t, "role_changed", {
         displayName: "Tom Okafor",
         role: "admin",
       }),
@@ -486,7 +498,7 @@ describe("P-13 action copy and states", () => {
       body: "Tom Okafor is now an admin. The change is in the audit log.",
     });
     expect(
-      memberSuccessNotice("role_changed", {
+      memberSuccessNotice(t, "role_changed", {
         displayName: "Tom Okafor",
         role: "agent",
       }),
@@ -495,7 +507,7 @@ describe("P-13 action copy and states", () => {
       body: "Tom Okafor is now an agent. The change is in the audit log.",
     });
     expect(
-      memberSuccessNotice("suspended", {
+      memberSuccessNotice(t, "suspended", {
         displayName: "Tom Okafor",
         role: "agent",
       }),
@@ -504,7 +516,7 @@ describe("P-13 action copy and states", () => {
       body: "Tom Okafor no longer has access. Assigned open tickets are unassigned; history and past replies stay.",
     });
     expect(
-      memberSuccessNotice("removed", {
+      memberSuccessNotice(t, "removed", {
         displayName: "Daniel Mensah",
         role: "agent",
       }),
@@ -513,7 +525,7 @@ describe("P-13 action copy and states", () => {
       body: "Daniel Mensah no longer has access. Assigned tickets are unassigned; history and past replies stay.",
     });
     expect(
-      memberSuccessNotice("reactivated", {
+      memberSuccessNotice(t, "reactivated", {
         displayName: "Aisha Bello",
         role: "agent",
       }),
@@ -556,7 +568,7 @@ describe("P-13 action copy and states", () => {
   });
 
   it("renders the action dialog copy, error and pending guards", () => {
-    const prompt = memberActionPrompt(target, {
+    const prompt = memberActionPrompt(t, target, {
       type: "status",
       action: "suspend",
     });

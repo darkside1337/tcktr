@@ -2367,3 +2367,488 @@ test.describe("English-leak scan", () => {
     await expectNoEnglishLeak(page, { exclude: ["[data-history-event]"] });
   });
 });
+
+test.describe("Phase 3 slice 9 Arabic", () => {
+  let run: Run;
+  let owner: E2eUser;
+  let organizationId: string;
+  let orgSlug: string;
+  let organizationName: string;
+
+  const OWNER_NAME = "Rana Owner";
+  const AGENT_NAME = "Mona Agent";
+  const OWNER_INITIALS = "RO";
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    owner = await run.createUser("ar-slice9-owner", OWNER_NAME);
+    orgSlug = `e2e-${run.id}-ar-slice9`;
+    organizationName = `E2E ${run.id} Arabic Slice9`;
+    organizationId = await run.seedOrganization({
+      name: organizationName,
+      slug: orgSlug,
+      members: [{ userId: owner.id, role: "owner" }],
+    });
+  });
+
+  test("members table, filters, actions and dialog are Arabic at 390 and 1440", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const agent = await run.createUser("ar-slice9-agent", AGENT_NAME);
+    await run.seedMembership(organizationId, {
+      userId: agent.id,
+      role: "agent",
+    });
+
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+    const leakAllow = [
+      organizationName,
+      OWNER_NAME,
+      AGENT_NAME,
+      OWNER_INITIALS,
+    ];
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/members`);
+      await waitForPageHydration(page);
+
+      await expect(
+        page.getByRole("heading", { level: 1, name: t("Members.title") }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Members.count", { count: 2 }), { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: t("Members.invite") }),
+      ).toHaveAttribute("href", `/o/${orgSlug}/invitations`);
+      await expect(
+        page.getByRole("searchbox", { name: t("Members.toolbar.search") }),
+      ).toHaveAttribute("placeholder", t("Members.toolbar.search"));
+
+      const agentRow = page.locator("[data-member-row]", {
+        hasText: AGENT_NAME,
+      });
+      await expect(agentRow).toContainText(t("Common.roles.agent"));
+      await expect(agentRow).toContainText(t("Members.status.active"));
+      const header = page.locator("[data-members-list] [data-admin-header]");
+      if (width === 1440) {
+        await expect(
+          header.getByText(t("Members.table.member"), { exact: true }),
+        ).toBeVisible();
+      } else {
+        // Below 900px the table header gives way to the stacked record cards.
+        await expect(header).toBeHidden();
+      }
+      await expect(
+        page.locator("[data-member-row]", { hasText: OWNER_NAME }),
+      ).toContainText(t("Members.Errors.ownerProtection"));
+
+      await expectNoEnglishLeak(page, { allow: leakAllow });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+
+      // The shared row menu is a popover at 1440 and a sheet at 390; the
+      // confirmation and its copy stay the same. The member name is user
+      // content isolated inside the Arabic label and sentence.
+      const memberActions = t("Members.row.actions", {
+        name: isolateAuto(AGENT_NAME),
+      });
+      await page.getByRole("button", { name: memberActions }).click();
+      const menu = page.getByRole("dialog", { name: memberActions });
+      await expect(menu).toBeVisible();
+      await menu
+        .getByRole("button", { name: t("Members.actions.suspend") })
+        .click();
+
+      const dialog = page.getByRole("alertdialog", {
+        name: t("Members.prompt.suspend.title", {
+          name: isolateAuto(AGENT_NAME),
+        }),
+      });
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toContainText(
+        t("Members.prompt.suspend.description", {
+          name: isolateAuto(AGENT_NAME),
+        }),
+      );
+      // The confirmation's title, description, buttons and accessible names
+      // are all Arabic; only the member's own name is user content.
+      await expectNoEnglishLeak(page, { root: dialog, allow: [AGENT_NAME] });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+      await dialog
+        .getByRole("button", { name: t("Common.actions.cancel") })
+        .click();
+      await expect(dialog).toBeHidden();
+    }
+
+    // Filters live in the URL at both layouts: selects on desktop, the
+    // filters sheet on the phone.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/o/${orgSlug}/members`);
+    await page
+      .getByRole("combobox", { name: t("Members.toolbar.filterByRole") })
+      .selectOption("agent");
+    await page.waitForURL((url) => url.searchParams.get("role") === "agent");
+    await expect(page.locator("[data-member-row]")).toHaveCount(1);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/o/${orgSlug}/members`);
+    await page
+      .getByRole("button", { name: t("Members.toolbar.filters") })
+      .click();
+    const filtersSheet = page.getByRole("dialog", {
+      name: t("Members.toolbar.filters"),
+    });
+    // The shared sheet's close label is catalog copy, not the English default.
+    await expect(
+      filtersSheet.getByRole("button", { name: t("Common.actions.close") }),
+    ).toBeVisible();
+    await expectNoEnglishLeak(page, { root: filtersSheet });
+    await filtersSheet
+      .getByRole("link", { name: t("Common.roles.agent") })
+      .click();
+    await page.waitForURL((url) => url.searchParams.get("role") === "agent");
+
+    // One real suspend per width with its own target, so the mutation runs
+    // once in each layout and the success notice is checked where it renders.
+    const suspendTargets = [
+      { width: 390, name: "Lina Agent" },
+      { width: 1440, name: "Omar Agent" },
+    ] as const;
+    const suspendNames = suspendTargets.map((target) => target.name);
+    for (const target of suspendTargets) {
+      const suspended = await run.createUser(
+        `ar-slice9-suspend-${target.width}`,
+        target.name,
+      );
+      await run.seedMembership(organizationId, {
+        userId: suspended.id,
+        role: "agent",
+      });
+
+      await page.setViewportSize({ width: target.width, height: 900 });
+      await page.goto(`/o/${orgSlug}/members`);
+      await waitForPageHydration(page);
+
+      const targetActions = t("Members.row.actions", {
+        name: isolateAuto(target.name),
+      });
+      await page.getByRole("button", { name: targetActions }).click();
+      await page
+        .getByRole("dialog", { name: targetActions })
+        .getByRole("button", { name: t("Members.actions.suspend") })
+        .click();
+      await page
+        .getByRole("alertdialog", {
+          name: t("Members.prompt.suspend.title", {
+            name: isolateAuto(target.name),
+          }),
+        })
+        .getByRole("button", { name: t("Members.prompt.suspend.confirm") })
+        .click();
+
+      await expect(
+        page
+          .getByRole("status")
+          .filter({ hasText: t("Members.notice.suspended.title") }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          t("Members.notice.suspended.body", {
+            name: isolateAuto(target.name),
+          }),
+        ),
+      ).toBeVisible();
+      await expect(
+        page.locator("[data-member-row]", { hasText: target.name }),
+      ).toContainText(t("Members.status.suspended"));
+
+      await expectNoEnglishLeak(page, {
+        allow: [...leakAllow, ...suspendNames],
+      });
+      await expectNoHorizontalOverflow(page, target.width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+
+  test("an expired invitation outcome is Arabic at 390 and 1440", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const invitee = await run.createUser("ar-slice9-invitee", "Nada Invitee");
+    const invitation = await run.seedInvitation({
+      organizationId,
+      email: invitee.email,
+      role: "agent",
+      invitedBy: owner.id,
+      expiresAt: "2020-01-01T00:00:00.000Z",
+    });
+
+    await run.signIn(request, page.context(), invitee);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/invite/${invitation.token}`);
+
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: t("InviteAcceptance.outcomes.expired.title"),
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("InviteAcceptance.outcomes.expired.body")),
+      ).toBeVisible();
+      await expectNoEnglishLeak(page);
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+
+  test("invitations create, resend, revoke and notices are Arabic", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const inviteeEmail = "noah.klein@northwind.co";
+    const pendingEmail = "ines.duarte@northwind.co";
+    await run.seedInvitation({
+      organizationId,
+      email: inviteeEmail,
+      role: "customer",
+      invitedBy: owner.id,
+    });
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+    const leakAllow = [
+      organizationName,
+      OWNER_NAME,
+      OWNER_INITIALS,
+      inviteeEmail,
+    ];
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/invitations`);
+      await waitForPageHydration(page);
+
+      await expect(
+        page.getByRole("heading", { level: 1, name: t("Invitations.title") }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Invitations.count", { count: 1 }), { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByLabel(t("Invitations.create.emailLabel")),
+      ).toBeVisible();
+
+      const row = page.locator("[data-invitation-row]", {
+        hasText: inviteeEmail,
+      });
+      await expect(row).toContainText(t("Invitations.status.pending"));
+      await expect(row).toContainText(t("Common.roles.customer"));
+
+      await expectNoEnglishLeak(page, { allow: leakAllow });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+
+    // A pending duplicate is seeded once: the duplicate attempt is rejected
+    // without a mutation, so it can run in both layouts.
+    await run.seedInvitation({
+      organizationId,
+      email: pendingEmail,
+      role: "customer",
+      invitedBy: owner.id,
+    });
+
+    // Each width owns fresh invitations, so every action mutates exactly once
+    // per layout and no already-revoked row is acted on again.
+    const states = [
+      {
+        width: 390,
+        targetEmail: "liam.moreau@northwind.co",
+        targetName: "Liam Moreau",
+        targetFirstName: "Liam",
+        createdEmail: "grace.tan@northwind.co",
+      },
+      {
+        width: 1440,
+        targetEmail: "yuki.sato@northwind.co",
+        targetName: "Yuki Sato",
+        targetFirstName: "Yuki",
+        createdEmail: "omar.haddad@northwind.co",
+      },
+    ] as const;
+
+    // Every address and derived name an earlier width left in the list stays
+    // on screen, so the reviewed allowlist accumulates across the loop.
+    const seen: string[] = [pendingEmail];
+    for (const state of states) {
+      seen.push(
+        state.targetEmail,
+        state.createdEmail,
+        state.targetName,
+        state.targetFirstName,
+      );
+      await run.seedInvitation({
+        organizationId,
+        email: state.targetEmail,
+        role: "customer",
+        invitedBy: owner.id,
+      });
+
+      await page.setViewportSize({ width: state.width, height: 900 });
+      await page.goto(`/o/${orgSlug}/invitations`);
+      await waitForPageHydration(page);
+
+      const allow = [...leakAllow, ...seen];
+
+      // Create: the one-time Arabic link card and copy confirmation.
+      await page
+        .getByLabel(t("Invitations.create.emailLabel"))
+        .fill(state.createdEmail);
+      await page
+        .getByRole("button", { name: t("Invitations.create.submit") })
+        .click();
+      await expect(
+        page.getByText(t("Invitations.link.createdTitle")),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Invitations.link.createdBody")),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          t("Invitations.link.for", {
+            email: isolateLtr(state.createdEmail),
+            role: t("Common.roles.customer"),
+          }),
+        ),
+      ).toBeVisible();
+      const link = await page
+        .getByLabel(t("Invitations.link.label"))
+        .inputValue();
+      expect(link).toMatch(/\/invite\//);
+      await page
+        .getByRole("button", { name: t("Common.copyField.copy") })
+        .click();
+      await expect(page.getByText(t("Common.copyField.copied"))).toBeVisible();
+      await expectNoEnglishLeak(page, { allow });
+      await expectNoHorizontalOverflow(page, state.width);
+      await expectNoBlockingAxe(page);
+
+      // Resend: the old link is replaced and the Arabic notice says so.
+      const actionsName = t("Invitations.row.actions", {
+        email: isolateLtr(state.targetEmail),
+      });
+      await page.getByRole("button", { name: actionsName }).click();
+      await page
+        .getByRole("dialog", { name: actionsName })
+        .getByRole("button", { name: t("Invitations.resend.action") })
+        .click();
+      const resendDialog = page.getByRole("alertdialog", {
+        name: t("Invitations.resend.dialogTitle"),
+      });
+      await expect(resendDialog).toContainText(
+        t("Invitations.resend.dialogBody"),
+      );
+      await expectNoEnglishLeak(page, { root: resendDialog, allow });
+      await expectNoHorizontalOverflow(page, state.width);
+      await expectNoBlockingAxe(page);
+      await resendDialog
+        .getByRole("button", { name: t("Invitations.resend.confirm") })
+        .click();
+      await expect(
+        page.getByText(t("Invitations.link.resentTitle")),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Invitations.link.resentBody")),
+      ).toBeVisible();
+      await expectNoEnglishLeak(page, { allow });
+      await expectNoHorizontalOverflow(page, state.width);
+      await expectNoBlockingAxe(page);
+
+      // Revoke: the dialog derives the recipient's name from the address and
+      // isolates it in the Arabic sentence.
+      await page.getByRole("button", { name: actionsName }).click();
+      await page
+        .getByRole("dialog", { name: actionsName })
+        .getByRole("button", { name: t("Invitations.revoke.action") })
+        .click();
+      const revokeDialog = page.getByRole("alertdialog", {
+        name: t("Invitations.revoke.dialogTitle", {
+          name: isolateAuto(state.targetName),
+        }),
+      });
+      await expect(revokeDialog).toContainText(
+        t("Invitations.revoke.dialogBody", {
+          firstName: isolateAuto(state.targetFirstName),
+        }),
+      );
+      await expectNoEnglishLeak(page, { root: revokeDialog, allow });
+      await expectNoHorizontalOverflow(page, state.width);
+      await expectNoBlockingAxe(page);
+      await revokeDialog
+        .getByRole("button", { name: t("Invitations.revoke.confirm") })
+        .click();
+      await expect(
+        page.getByText(t("Invitations.revoke.noticeTitle")),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          t("Invitations.revoke.noticeBody", {
+            email: isolateLtr(state.targetEmail),
+          }),
+        ),
+      ).toBeVisible();
+      // Resend keeps the previous row as revoked, so the address has two.
+      await expect(
+        page
+          .locator("[data-invitation-row]", { hasText: state.targetEmail })
+          .filter({ hasText: t("Invitations.status.revoked") }),
+      ).toHaveCount(2);
+      await expectNoEnglishLeak(page, { allow });
+      await expectNoHorizontalOverflow(page, state.width);
+      await expectNoBlockingAxe(page);
+
+      // A pending duplicate and an invalid address are Arabic field errors.
+      // The one-time result panel hides the phone form, so reload first; the
+      // reload also clears the in-memory link and notice.
+      await page.reload();
+      await waitForPageHydration(page);
+      const emailInput = page.getByLabel(t("Invitations.create.emailLabel"));
+      await emailInput.fill(pendingEmail);
+      await page
+        .getByRole("button", { name: t("Invitations.create.submit") })
+        .click();
+      await expect(
+        page.getByText(t("Invitations.Errors.emailPending")),
+      ).toBeVisible();
+      await expectNoEnglishLeak(page, { allow });
+      await expectNoHorizontalOverflow(page, state.width);
+      await expectNoBlockingAxe(page);
+
+      await emailInput.fill("not-an-email");
+      await page
+        .getByRole("button", { name: t("Invitations.create.submit") })
+        .click();
+      await expect(
+        page.getByText(t("Invitations.Validation.emailInvalid")),
+      ).toBeVisible();
+      await expectNoEnglishLeak(page, { allow });
+      await expectNoHorizontalOverflow(page, state.width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+});

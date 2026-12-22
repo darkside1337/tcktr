@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const ROW_COUNT = 8;
@@ -6,10 +7,16 @@ const ROW_COUNT = 8;
 // and one polite announcement. The page header, toolbar and table header stay
 // outside the Suspense boundary.
 export function MembersLoading() {
+  const t = useTranslations("Members.loading");
+
   return (
-    <div data-slot="members-loading" aria-busy="true" aria-label="Member list">
+    <div
+      data-slot="members-loading"
+      aria-busy="true"
+      aria-label={t("listLabel")}
+    >
       <p role="status" aria-live="polite" className="sr-only">
-        Loading members
+        {t("announcement")}
       </p>
       <div className="flex flex-col gap-2 min-[900px]:block">
         {Array.from({ length: ROW_COUNT }, (_, index) => (

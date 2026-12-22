@@ -1,6 +1,6 @@
+import { useTranslations } from "next-intl";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { buttonVariants } from "@/components/ui/button";
-import { MEMBER_CHANGED_CONFLICT } from "./member-action-copy";
 
 export type MemberNotice =
   { kind: "success"; title: string; body: string } | { kind: "conflict" };
@@ -12,6 +12,7 @@ export function MemberNoticesView({
   notice: MemberNotice | null;
   reloadHref: string;
 }) {
+  const t = useTranslations("Members");
   if (!notice) return null;
 
   if (notice.kind === "success") {
@@ -26,14 +27,14 @@ export function MemberNoticesView({
     <InlineNotice
       tone="warning"
       panel
-      title={MEMBER_CHANGED_CONFLICT.title}
+      title={t("Errors.memberChangedConflictTitle")}
       action={
         <a href={reloadHref} className={buttonVariants()}>
-          {MEMBER_CHANGED_CONFLICT.action}
+          {t("conflictAction")}
         </a>
       }
     >
-      {MEMBER_CHANGED_CONFLICT.body}
+      {t("Errors.memberChangedConflictBody")}
     </InlineNotice>
   );
 }

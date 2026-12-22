@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import type { MemberActionTarget } from "./member-action-copy";
 import { useMembersPanel } from "./members-panel";
@@ -24,6 +25,7 @@ export function MemberRowActions({
   canRemove,
   canReactivate,
 }: MemberRowActionsProps) {
+  const t = useTranslations("Members");
   const { requestAction } = useMembersPanel();
 
   return (
@@ -38,7 +40,7 @@ export function MemberRowActions({
             requestAction({ type: "role", target: member, role: nextRole })
           }
         >
-          {nextRole === "admin" ? "Promote to admin" : "Demote to agent"}
+          {nextRole === "admin" ? t("actions.promote") : t("actions.demote")}
         </Button>
       ) : null}
       {canSuspend ? (
@@ -55,7 +57,7 @@ export function MemberRowActions({
             })
           }
         >
-          Suspend member
+          {t("actions.suspend")}
         </Button>
       ) : null}
       {canRemove ? (
@@ -68,7 +70,7 @@ export function MemberRowActions({
             requestAction({ type: "status", target: member, action: "remove" })
           }
         >
-          Remove member
+          {t("actions.remove")}
         </Button>
       ) : null}
       {canReactivate ? (
@@ -85,7 +87,7 @@ export function MemberRowActions({
             })
           }
         >
-          Reactivate member
+          {t("actions.reactivate")}
         </Button>
       ) : null}
     </>

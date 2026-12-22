@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { isolateLtr } from "@/lib/i18n/bidi";
+import { isolateAuto, isolateLtr } from "@/lib/i18n/bidi";
 import { expectNoBlockingAxe } from "@/tests/support/axe";
 import {
   attachmentRow,
@@ -324,6 +324,116 @@ test.describe("Phase 3 slice 5 Arabic notifications on mobile", () => {
 
     await expectNoEnglishLeak(page, { root: panel });
     await expectNoHorizontalOverflow(page, page.viewportSize()?.width ?? 390);
+    await expectNoBlockingAxe(page);
+  });
+});
+
+test.describe("Phase 3 slice 9 Arabic members and invitations on mobile", () => {
+  let run: Run;
+  let owner: E2eUser;
+  let orgSlug: string;
+  let organizationId: string;
+
+  const OWNER_NAME = "Rana Owner";
+  const AGENT_NAME = "Mona Agent";
+  const INVITEE_EMAIL = "noah.klein@northwind.co";
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    owner = await run.createUser("ar-mobile-slice9-owner", OWNER_NAME);
+    orgSlug = `e2e-${run.id}-ar-mobile-slice9`;
+    organizationId = await run.seedOrganization({
+      name: `E2E ${run.id} Arabic Mobile Slice9`,
+      slug: orgSlug,
+      members: [{ userId: owner.id, role: "owner" }],
+    });
+    const agent = await run.createUser("ar-mobile-slice9-agent", AGENT_NAME);
+    await run.seedMembership(organizationId, {
+      userId: agent.id,
+      role: "agent",
+    });
+    await run.seedInvitation({
+      organizationId,
+      email: INVITEE_EMAIL,
+      role: "customer",
+      invitedBy: owner.id,
+    });
+  });
+
+  test("the members and invitations row menus open as Arabic sheets", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+    const width = page.viewportSize()?.width ?? 390;
+
+    const memberActions = t("Members.row.actions", {
+      name: isolateAuto(AGENT_NAME),
+    });
+    await page.goto(`/o/${orgSlug}/members`);
+    await waitForPageHydration(page);
+    await expect(
+      page.getByRole("heading", { level: 1, name: t("Members.title") }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: memberActions }).tap();
+    const memberSheet = page.getByRole("dialog", { name: memberActions });
+    await expect(memberSheet).toBeVisible();
+    await expect(
+      memberSheet.getByRole("button", { name: t("Members.actions.suspend") }),
+    ).toBeVisible();
+    await expectNoEnglishLeak(page, {
+      root: memberSheet,
+      allow: [AGENT_NAME],
+    });
+    await expectNoHorizontalOverflow(page, width);
+    await expectNoBlockingAxe(page);
+    await page.keyboard.press("Escape");
+    await expect(memberSheet).toBeHidden();
+
+    await expectNoEnglishLeak(page, {
+      allow: [OWNER_NAME, AGENT_NAME, "RO", "MA"],
+    });
+    await expectNoHorizontalOverflow(page, width);
+    await expectNoBlockingAxe(page);
+
+    const invitationActions = t("Invitations.row.actions", {
+      email: isolateLtr(INVITEE_EMAIL),
+    });
+    await page.goto(`/o/${orgSlug}/invitations`);
+    await waitForPageHydration(page);
+    await expect(
+      page.getByRole("heading", { level: 1, name: t("Invitations.title") }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: invitationActions }).tap();
+    const invitationSheet = page.getByRole("dialog", {
+      name: invitationActions,
+    });
+    await expect(invitationSheet).toBeVisible();
+    await expect(
+      invitationSheet.getByRole("button", {
+        name: t("Invitations.resend.action"),
+      }),
+    ).toBeVisible();
+    await expect(
+      invitationSheet.getByRole("button", {
+        name: t("Invitations.revoke.action"),
+      }),
+    ).toBeVisible();
+    await expectNoEnglishLeak(page, {
+      root: invitationSheet,
+      allow: [INVITEE_EMAIL],
+    });
+    await expectNoHorizontalOverflow(page, width);
+    await expectNoBlockingAxe(page);
+    await page.keyboard.press("Escape");
+    await expect(invitationSheet).toBeHidden();
+
+    await expectNoEnglishLeak(page, {
+      allow: [OWNER_NAME, INVITEE_EMAIL, "RO"],
+    });
+    await expectNoHorizontalOverflow(page, width);
     await expectNoBlockingAxe(page);
   });
 });

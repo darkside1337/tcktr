@@ -17,13 +17,12 @@ const PARITY_NAMESPACES = [
   "Conversations",
   "Account",
   "Dashboard",
+  "Members",
+  "Invitations",
 ] as const;
 
 // Whole-namespace exemptions only. Remove when the slice lands.
-const PARITY_EXEMPT: Record<string, string> = {
-  Members: "until slice 9",
-  Invitations: "until slice 9",
-};
+const PARITY_EXEMPT: Record<string, string> = {};
 
 const SAMPLE_DATE = new Date("2026-12-05T15:04:05Z");
 

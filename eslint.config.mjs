@@ -101,6 +101,20 @@ const sliceEightFiles = [
   "features/dashboard/components/**/*.{ts,tsx}",
 ];
 
+// Slice 9: the members and invitations admin screens, their feature surfaces
+// and the shared copy field the one-time invitation link is the first to use.
+const sliceNineFiles = [
+  "app/o/**/members/**/*.{ts,tsx}",
+  "app/o/**/invitations/**/*.{ts,tsx}",
+  "features/members/components/**/*.{ts,tsx}",
+  "features/invitations/components/invitation-*.{ts,tsx}",
+  "features/invitations/components/invitations-*.{ts,tsx}",
+  "features/invitations/components/resend-invitation-button.tsx",
+  "features/invitations/components/revoke-invitation-*.tsx",
+  "components/shared/copy-field.tsx",
+  "components/shared/row-menu.tsx",
+];
+
 const config = [
   {
     ignores: [
@@ -161,6 +175,7 @@ const config = [
       ...sliceSixFiles,
       ...sliceSevenFiles,
       ...sliceEightFiles,
+      ...sliceNineFiles,
     ],
     plugins: { i18next },
     rules: {

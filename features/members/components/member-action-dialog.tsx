@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,6 +32,8 @@ export function MemberActionDialog({
   onOpenChange,
   onConfirm,
 }: MemberActionDialogProps) {
+  const t = useTranslations();
+
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       {prompt ? (
@@ -48,7 +51,7 @@ export function MemberActionDialog({
           ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel variant="ghost" disabled={pending}>
-              Cancel
+              {t("Common.actions.cancel")}
             </AlertDialogCancel>
             <AlertDialogAction
               type="button"

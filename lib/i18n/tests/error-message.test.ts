@@ -104,6 +104,8 @@ describe("message helper", () => {
       current: 2,
       start: 1,
       end: 20,
+      page: 2,
+      firstName: "Noah",
       noun: "tickets",
       day: "5 Dec",
       time: "15:04",

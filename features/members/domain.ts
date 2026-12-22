@@ -2,16 +2,19 @@ import {
   CAPABILITY_MATRIX,
   type MembershipFacts,
 } from "@/lib/permissions/matrix";
+import type { MessageKey } from "@/lib/i18n/message-key";
 import type {
   MembershipStatus,
   OrganizationRole,
 } from "@/lib/permissions/roles";
 
-export const MEMBER_STATUS_LABELS: Record<MembershipStatus, string> = {
-  active: "Active",
-  suspended: "Suspended",
-  removed: "Removed",
-  deleted_user: "Deleted",
+// Catalog keys for the status vocabulary. The English labels stay in
+// messages/en.json so a screen never carries its own copy.
+export const MEMBER_STATUS_KEYS: Record<MembershipStatus, MessageKey> = {
+  active: "Members.status.active",
+  suspended: "Members.status.suspended",
+  removed: "Members.status.removed",
+  deleted_user: "Members.status.deletedUser",
 };
 export type MemberStatusAction = "suspend" | "remove" | "reactivate";
 

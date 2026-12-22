@@ -85,6 +85,18 @@
       "profile": "Profile and account",
       "createOrganisation": "Create organisation"
     },
+    "deletedUser": "Deleted User",
+    "copyField": {
+      "copy": "Copy link",
+      "copied": "Link copied.",
+      "manual": "Press Ctrl/Cmd+C to copy."
+    },
+    "roleDenied": {
+      "customerTitle": "Only staff can use this screen",
+      "customerExplanation": "You are a customer in {organizationName}. This screen belongs to owners, admins and agents. Your requests are still available.",
+      "customerAction": "Back to your requests",
+      "customerNote": "Ask an owner or admin if you need something changed."
+    },
     "actions": {
       "close": "Close",
       "cancel": "Cancel",
@@ -201,6 +213,108 @@
     },
     "Validation": {
       "invalidSelection": "Check the selected member and try again."
+    },
+    "title": "Members",
+    "count": "{count, plural, one {# member} other {# members}}",
+    "invite": "Invite member",
+    "paginationNoun": "members",
+    "table": {
+      "member": "Member",
+      "role": "Role",
+      "status": "Status",
+      "added": "Added",
+      "lastActive": "Last active",
+      "actions": "Actions"
+    },
+    "row": {
+      "memberLabel": "Member: ",
+      "roleLabel": "Role: ",
+      "statusLabel": "Status: ",
+      "actions": "Actions for {name}"
+    },
+    "status": {
+      "active": "Active",
+      "suspended": "Suspended",
+      "removed": "Removed",
+      "deletedUser": "Deleted"
+    },
+    "actions": {
+      "promote": "Promote to admin",
+      "demote": "Demote to agent",
+      "suspend": "Suspend member",
+      "remove": "Remove member",
+      "reactivate": "Reactivate member"
+    },
+    "removedRestore": "Inviting the address again restores the record.",
+    "conflictAction": "Review the latest",
+    "prompt": {
+      "changeRole": {
+        "title": "Change {name}''s role?",
+        "adminDescription": "{name} becomes an admin. Admins can manage members, invitations, settings and the audit log, and assign any active staff.",
+        "agentDescription": "Agents see the queue and the staff list. They cannot invite, manage members, open settings or read the audit log.",
+        "adminConfirm": "Change to admin",
+        "agentConfirm": "Change to agent"
+      },
+      "suspend": {
+        "title": "Suspend {name}?",
+        "description": "{name} loses access immediately. Assigned open tickets become unassigned. History and past replies stay.",
+        "confirm": "Suspend member"
+      },
+      "remove": {
+        "title": "Remove {name}?",
+        "description": "{name} loses access immediately. Assigned tickets become unassigned. History and past replies stay. Inviting their email address again restores the record.",
+        "confirm": "Remove {name}"
+      },
+      "reactivate": {
+        "title": "Reactivate {name}?",
+        "description": "{name} regains access immediately. Their history and past replies are unchanged.",
+        "confirm": "Reactivate member"
+      }
+    },
+    "notice": {
+      "roleChanged": {
+        "title": "Role changed",
+        "body": "{name} is now {role, select, admin {an admin} agent {an agent} other {a member}}. The change is in the audit log."
+      },
+      "suspended": {
+        "title": "Member suspended",
+        "body": "{name} no longer has access. Assigned open tickets are unassigned; history and past replies stay."
+      },
+      "removed": {
+        "title": "Member removed",
+        "body": "{name} no longer has access. Assigned tickets are unassigned; history and past replies stay."
+      },
+      "reactivated": {
+        "title": "Member reactivated",
+        "body": "{name} now has access again. Their history and past replies are unchanged."
+      }
+    },
+    "empty": {
+      "title": "No members match",
+      "description": "No one matches this search and filter. Clear them to see everyone."
+    },
+    "failure": {
+      "title": "Members could not be loaded",
+      "description": "Nothing has changed. Your search and filters are still applied."
+    },
+    "loading": {
+      "listLabel": "Member list",
+      "announcement": "Loading members"
+    },
+    "outOfRange": {
+      "title": "This page has no members",
+      "description": "The member list ends on page {page}. Go back to a page that has members.",
+      "goToPage": "Go to page {page}"
+    },
+    "toolbar": {
+      "search": "Search members",
+      "filterByRole": "Filter by role",
+      "filterByStatus": "Filter by status",
+      "filters": "Filters",
+      "allRoles": "All roles",
+      "allStatuses": "All statuses",
+      "role": "Role",
+      "status": "Status"
     }
   },
   "Organizations": {
@@ -662,6 +776,79 @@
       "roleInvalid": "Choose admin, agent or customer.",
       "tokenInvalid": "That invitation link is not valid.",
       "invitationIdInvalid": "That invitation could not be identified."
+    },
+    "title": "Invitations",
+    "count": "{count, plural, one {# invitation} other {# invitations}}",
+    "create": {
+      "title": "Invite a member",
+      "description": "Copy the link and send it to them. It expires after seven days.",
+      "emailLabel": "Email address",
+      "roleLabel": "Role",
+      "roleHint": "Admin, Agent or Customer.",
+      "pending": "Creating…",
+      "submit": "Create invitation"
+    },
+    "link": {
+      "createdTitle": "Invitation created",
+      "createdBody": "Copy this link now. It is shown once and cannot be retrieved.",
+      "resentTitle": "Invitation resent",
+      "resentBody": "Copy the new link now. The previous link no longer works.",
+      "for": "Invitation for {email} as {role}.",
+      "label": "Invitation link"
+    },
+    "status": {
+      "pending": "Pending",
+      "expired": "Expired",
+      "accepted": "Accepted",
+      "revoked": "Revoked"
+    },
+    "table": {
+      "recipient": "Recipient",
+      "role": "Role",
+      "status": "Status",
+      "sent": "Sent",
+      "expires": "Expires",
+      "actions": "Actions"
+    },
+    "row": {
+      "recipientLabel": "Recipient: ",
+      "roleLabel": "Role: ",
+      "statusLabel": "Status: ",
+      "actions": "Actions for {email}"
+    },
+    "resend": {
+      "action": "Resend invitation",
+      "dialogTitle": "Resend invitation?",
+      "dialogBody": "The current link stops working immediately. Only the new link will work.",
+      "pending": "Resending…",
+      "confirm": "Resend invitation"
+    },
+    "revoke": {
+      "action": "Revoke",
+      "dialogTitle": "Revoke {name}''s invitation?",
+      "dialogBody": "The link stops working immediately. The invitation stays in this list as revoked. {firstName} needs a new invitation to join.",
+      "confirm": "Revoke invitation",
+      "noticeTitle": "Invitation revoked",
+      "noticeBody": "The link for {email} no longer works. The invitation stays in the list."
+    },
+    "empty": {
+      "title": "No invitations yet",
+      "description": "Invitations you send stay here with their status until they are accepted or revoked.",
+      "create": "Create invitation"
+    },
+    "failure": {
+      "title": "Invitations could not be loaded",
+      "description": "Nothing has changed. Your invitation form is still filled in."
+    },
+    "loading": {
+      "listLabel": "Invitation list",
+      "announcement": "Loading invitations"
+    },
+    "denied": {
+      "agentTitle": "Only owners and admins can manage invitations",
+      "agentExplanation": "You are an agent in {organizationName}. Invitations belong to owners and admins. You can still work the queue.",
+      "agentAction": "Back to queue",
+      "agentNote": "Ask an owner or admin to invite someone."
     }
   },
   "Auth": {

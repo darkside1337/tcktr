@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const ROW_COUNT = 6;
@@ -6,14 +7,16 @@ const ROW_COUNT = 6;
 // widths and makes exactly one polite announcement; the page header, count and
 // create form stay outside the Suspense boundary.
 export function InvitationsLoading() {
+  const t = useTranslations("Invitations.loading");
+
   return (
     <div
       data-slot="invitations-loading"
       aria-busy="true"
-      aria-label="Invitation list"
+      aria-label={t("listLabel")}
     >
       <p role="status" aria-live="polite" className="sr-only">
-        Loading invitations
+        {t("announcement")}
       </p>
       <div className="flex flex-col gap-2 min-[900px]:block">
         {Array.from({ length: ROW_COUNT }, (_, index) => (

@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  MEMBER_STATUS_LABELS,
+  MEMBER_STATUS_KEYS,
   canChangeMemberRole,
   canChangeMemberStatus,
   canManageMembers,
   isMemberStatusTransitionAllowed,
   type MemberStatusAction,
 } from "@/features/members/domain";
+import { createTestTranslator } from "@/tests/support/i18n";
 import type { MembershipFacts } from "@/lib/permissions/matrix";
 import type {
   MembershipStatus,
@@ -29,14 +30,29 @@ function target(
   return { role, status };
 }
 
-describe("MEMBER_STATUS_LABELS", () => {
-  it("labels every membership status", () => {
-    expect(MEMBER_STATUS_LABELS).toEqual({
-      active: "Active",
-      suspended: "Suspended",
-      removed: "Removed",
-      deleted_user: "Deleted",
+describe("MEMBER_STATUS_KEYS", () => {
+  const en = createTestTranslator("en-GB");
+  const ar = createTestTranslator("ar-u-ca-gregory-nu-latn");
+
+  it("maps every membership status to its catalog key", () => {
+    expect(MEMBER_STATUS_KEYS).toEqual({
+      active: "Members.status.active",
+      suspended: "Members.status.suspended",
+      removed: "Members.status.removed",
+      deleted_user: "Members.status.deletedUser",
     });
+  });
+
+  it("resolves the English and glossary Arabic labels", () => {
+    expect(en(MEMBER_STATUS_KEYS.active)).toBe("Active");
+    expect(en(MEMBER_STATUS_KEYS.suspended)).toBe("Suspended");
+    expect(en(MEMBER_STATUS_KEYS.removed)).toBe("Removed");
+    expect(en(MEMBER_STATUS_KEYS.deleted_user)).toBe("Deleted");
+
+    expect(ar(MEMBER_STATUS_KEYS.active)).toBe("نشط");
+    expect(ar(MEMBER_STATUS_KEYS.suspended)).toBe("موقوف");
+    expect(ar(MEMBER_STATUS_KEYS.removed)).toBe("مُزال");
+    expect(ar(MEMBER_STATUS_KEYS.deleted_user)).toBe("محذوف");
   });
 });
 

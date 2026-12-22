@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/shared/page-header";
 import { RoleDenied } from "@/components/shared/role-denied";
 import { buttonVariants } from "@/components/ui/button";
@@ -27,6 +28,8 @@ import {
   isStaffRole,
   type OrganizationRole,
 } from "@/lib/permissions/roles";
+import { isolateAuto } from "@/lib/i18n/bidi";
+import { getAppLocale } from "@/lib/i18n/request-locale";
 import { QueuePagination } from "@/features/tickets/components/queue-pagination";
 import { requireOrganizationPage } from "@/app/o/[orgSlug]/require-organization-page";
 
@@ -49,10 +52,6 @@ type MembersPageProps = {
 type MembersResult =
   { status: "success"; page: MemberListPage } | { status: "error" };
 
-function memberCountLabel(total: number): string {
-  return total === 1 ? "1 member" : `${total} members`;
-}
-
 async function MembersCount({
   resultPromise,
 }: {
@@ -60,7 +59,8 @@ async function MembersCount({
 }) {
   const result = await resultPromise;
   if (result.status !== "success") return null;
-  return memberCountLabel(result.page.total);
+  const t = await getTranslations();
+  return t("Members.count", { count: result.page.total });
 }
 
 async function MembersList({
@@ -83,6 +83,7 @@ async function MembersList({
     );
   }
 
+  const t = await getTranslations();
   const page = result.page;
   const lastPage = Math.max(page.pageCount, 1);
   const clearFiltersHref = hasMemberListFilters(filters)
@@ -133,7 +134,7 @@ async function MembersList({
           page={page.page}
           pageCount={page.pageCount}
           pageSize={MEMBER_PAGE_SIZE}
-          noun="members"
+          noun={t("Members.paginationNoun")}
           hrefForPage={(target) =>
             buildMemberListHref(organizationSlug, { ...filters, page: target })
           }
@@ -151,6 +152,7 @@ export default async function MembersPage({
     params,
     searchParams,
   ]);
+  const t = await getTranslations();
 
   // Re-verify independently of the layout (ADR-0015): the page owns the role
   // check and the canonical redirect.
@@ -163,21 +165,27 @@ export default async function MembersPage({
   );
 
   if (!isStaffRole(role)) {
+    const rtl = (await getAppLocale()) === "ar";
+    const organizationName = rtl
+      ? isolateAuto(organization.name)
+      : organization.name;
     return (
       <>
-        <h1 className="sr-only">Members</h1>
+        <h1 className="sr-only">{t("Members.title")}</h1>
         <RoleDenied
-          title="Only staff can use this screen"
-          explanation={`You are a customer in ${organization.name}. This screen belongs to owners, admins and agents. Your requests are still available.`}
+          title={t("Common.roleDenied.customerTitle")}
+          explanation={t("Common.roleDenied.customerExplanation", {
+            organizationName,
+          })}
           action={
             <Link
               href={`/o/${organization.slug}/tickets`}
               className={buttonVariants()}
             >
-              Back to your requests
+              {t("Common.roleDenied.customerAction")}
             </Link>
           }
-          note="Ask an owner or admin if you need something changed."
+          note={t("Common.roleDenied.customerNote")}
         />
       </>
     );
@@ -205,7 +213,7 @@ export default async function MembersPage({
     >
       <div className="flex min-h-0 flex-1 flex-col p-4 md:p-8">
         <PageHeader
-          title="Members"
+          title={t("Members.title")}
           meta={
             <Suspense fallback={null}>
               <MembersCount resultPromise={resultPromise} />
@@ -219,7 +227,7 @@ export default async function MembersPage({
                   className: "[@media(pointer:coarse)]:h-11",
                 })}
               >
-                Invite member
+                {t("Members.invite")}
               </Link>
             ) : undefined
           }
@@ -237,19 +245,19 @@ export default async function MembersPage({
           className="flex min-h-0 flex-col min-[900px]:overflow-hidden min-[900px]:rounded-xl min-[900px]:border min-[900px]:border-border min-[900px]:bg-card"
         >
           <h2 id="members-heading" className="sr-only">
-            Members
+            {t("Members.title")}
           </h2>
           <div
             data-admin-header
             style={ADMIN_GRID}
             className="hidden h-10 items-center gap-4 border-b border-border bg-surface-container px-4 text-[13px] leading-5 font-semibold text-muted-foreground min-[900px]:grid"
           >
-            <span>Member</span>
-            <span>Role</span>
-            <span>Status</span>
-            <span>Added</span>
-            <span>Last active</span>
-            <span className="sr-only">Actions</span>
+            <span>{t("Members.table.member")}</span>
+            <span>{t("Members.table.role")}</span>
+            <span>{t("Members.table.status")}</span>
+            <span>{t("Members.table.added")}</span>
+            <span>{t("Members.table.lastActive")}</span>
+            <span className="sr-only">{t("Members.table.actions")}</span>
           </div>
 
           <Suspense fallback={<MembersLoading />}>

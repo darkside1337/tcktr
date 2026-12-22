@@ -9,6 +9,7 @@ import {
   useTransition,
   type ReactNode,
 } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,7 +22,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { CopyField } from "@/components/shared/copy-field";
 import { InlineNotice } from "@/components/shared/inline-notice";
-import { ROLE_LABELS } from "@/lib/permissions/roles";
+import { isolateLtr } from "@/lib/i18n/bidi";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
+import { ROLE_LABEL_KEYS } from "@/lib/permissions/roles";
 import {
   regenerateInvitationAction,
   revokeInvitationAction,
@@ -82,6 +85,7 @@ export function InvitationsPanel({
   organizationId: string;
   children?: ReactNode;
 }) {
+  const t = useTranslations();
   const [issued, setIssued] = useState<IssuedInvitationLink | null>(null);
   const [resendTarget, setResendTarget] = useState<ResendInvitation | null>(
     null,
@@ -196,10 +200,11 @@ export function InvitationsPanel({
       <AlertDialog open={resendTarget !== null} onOpenChange={handleOpenChange}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Resend invitation?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t("Invitations.resend.dialogTitle")}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              The current link stops working immediately. Only the new link will
-              work.
+              {t("Invitations.resend.dialogBody")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {resendNotice ? (
@@ -208,13 +213,17 @@ export function InvitationsPanel({
             </p>
           ) : null}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={resending}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={resending}>
+              {t("Common.actions.cancel")}
+            </AlertDialogCancel>
             <AlertDialogAction
               type="button"
               onClick={confirmResend}
               disabled={resending}
             >
-              {resending ? "Resending…" : "Resend invitation"}
+              {resending
+                ? t("Invitations.resend.pending")
+                : t("Invitations.resend.confirm")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -239,6 +248,9 @@ export function InvitationLinkCard({
 }: {
   issued: IssuedInvitationLink;
 }) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const rtl = directionForIntlLocale(locale) === "rtl";
   const created = issued.kind === "created";
 
   return (
@@ -248,16 +260,23 @@ export function InvitationLinkCard({
     >
       <InlineNotice
         tone="success"
-        title={created ? "Invitation created" : "Invitation resent"}
+        title={
+          created
+            ? t("Invitations.link.createdTitle")
+            : t("Invitations.link.resentTitle")
+        }
       >
         {created
-          ? "Copy this link now. It is shown once and cannot be retrieved."
-          : "Copy the new link now. The previous link no longer works."}
+          ? t("Invitations.link.createdBody")
+          : t("Invitations.link.resentBody")}
       </InlineNotice>
       <p className="text-base leading-[1.65] break-words text-foreground">
-        Invitation for {issued.email} as {ROLE_LABELS[issued.role]}.
+        {t("Invitations.link.for", {
+          email: rtl ? isolateLtr(issued.email) : issued.email,
+          role: t(ROLE_LABEL_KEYS[issued.role]),
+        })}
       </p>
-      <CopyField label="Invitation link" value={issued.link} />
+      <CopyField label={t("Invitations.link.label")} value={issued.link} />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import type { MessageTranslator } from "@/lib/i18n/error-message";
 import type {
   MembershipStatus,
   OrganizationRole,
@@ -24,39 +25,35 @@ export type MemberActionPrompt = {
 export type MemberSuccessMessage =
   "role_changed" | "suspended" | "removed" | "reactivated";
 
-export const OWNER_PROTECTION_COPY =
-  "The owner cannot be removed, suspended, or demoted.";
+// Member names are user content inside a translated sentence. The caller
+// supplies the isolation (auto-isolate only on the RTL path), so English stays
+// byte-identical and a mixed-script name cannot reorder the Arabic sentence.
+export type IsolateText = (value: string) => string;
 
-export const REMOVED_RESTORE_COPY =
-  "Inviting the address again restores the record.";
-
-export const MEMBER_CHANGED_CONFLICT = {
-  title: "This changed while you were working",
-  body: "A teammate updated this member after you loaded the page. Review the latest before changing access.",
-  action: "Review the latest",
-} as const;
+const identity: IsolateText = (value) => value;
 
 export function memberActionPrompt(
+  t: MessageTranslator,
   target: MemberActionTarget,
   action: MemberActionKind,
+  isolate: IsolateText = identity,
 ): MemberActionPrompt {
-  const name = target.displayName;
+  const name = isolate(target.displayName);
 
   if (action.type === "role") {
     if (action.role === "admin") {
       return {
-        title: `Change ${name}'s role?`,
-        description: `${name} becomes an admin. Admins can manage members, invitations, settings and the audit log, and assign any active staff.`,
-        confirmLabel: "Change to admin",
+        title: t("Members.prompt.changeRole.title", { name }),
+        description: t("Members.prompt.changeRole.adminDescription", { name }),
+        confirmLabel: t("Members.prompt.changeRole.adminConfirm"),
         destructive: false,
       };
     }
 
     return {
-      title: `Change ${name}'s role?`,
-      description:
-        "Agents see the queue and the staff list. They cannot invite, manage members, open settings or read the audit log.",
-      confirmLabel: "Change to agent",
+      title: t("Members.prompt.changeRole.title", { name }),
+      description: t("Members.prompt.changeRole.agentDescription"),
+      confirmLabel: t("Members.prompt.changeRole.agentConfirm"),
       destructive: false,
     };
   }
@@ -64,54 +61,59 @@ export function memberActionPrompt(
   switch (action.action) {
     case "suspend":
       return {
-        title: `Suspend ${name}?`,
-        description: `${name} loses access immediately. Assigned open tickets become unassigned. History and past replies stay.`,
-        confirmLabel: "Suspend member",
+        title: t("Members.prompt.suspend.title", { name }),
+        description: t("Members.prompt.suspend.description", { name }),
+        confirmLabel: t("Members.prompt.suspend.confirm"),
         destructive: true,
       };
     case "remove":
       return {
-        title: `Remove ${name}?`,
-        description: `${name} loses access immediately. Assigned tickets become unassigned. History and past replies stay. Inviting their email address again restores the record.`,
-        confirmLabel: `Remove ${name}`,
+        title: t("Members.prompt.remove.title", { name }),
+        description: t("Members.prompt.remove.description", { name }),
+        confirmLabel: t("Members.prompt.remove.confirm", { name }),
         destructive: true,
       };
     case "reactivate":
       return {
-        title: `Reactivate ${name}?`,
-        description: `${name} regains access immediately. Their history and past replies are unchanged.`,
-        confirmLabel: "Reactivate member",
+        title: t("Members.prompt.reactivate.title", { name }),
+        description: t("Members.prompt.reactivate.description", { name }),
+        confirmLabel: t("Members.prompt.reactivate.confirm"),
         destructive: false,
       };
   }
 }
 
 export function memberSuccessNotice(
+  t: MessageTranslator,
   message: MemberSuccessMessage,
   member: { displayName: string; role: OrganizationRole },
+  isolate: IsolateText = identity,
 ): { title: string; body: string } {
-  const name = member.displayName;
+  const name = isolate(member.displayName);
 
   switch (message) {
     case "role_changed":
       return {
-        title: "Role changed",
-        body: `${name} is now an ${member.role === "admin" ? "admin" : "agent"}. The change is in the audit log.`,
+        title: t("Members.notice.roleChanged.title"),
+        body: t("Members.notice.roleChanged.body", {
+          name,
+          role: member.role,
+        }),
       };
     case "suspended":
       return {
-        title: "Member suspended",
-        body: `${name} no longer has access. Assigned open tickets are unassigned; history and past replies stay.`,
+        title: t("Members.notice.suspended.title"),
+        body: t("Members.notice.suspended.body", { name }),
       };
     case "removed":
       return {
-        title: "Member removed",
-        body: `${name} no longer has access. Assigned tickets are unassigned; history and past replies stay.`,
+        title: t("Members.notice.removed.title"),
+        body: t("Members.notice.removed.body", { name }),
       };
     case "reactivated":
       return {
-        title: "Member reactivated",
-        body: `${name} now has access again. Their history and past replies are unchanged.`,
+        title: t("Members.notice.reactivated.title"),
+        body: t("Members.notice.reactivated.body", { name }),
       };
   }
 }

@@ -1,20 +1,19 @@
+import { useLocale, useTranslations } from "next-intl";
 import { RowMenu } from "@/components/shared/row-menu";
-import { DELETED_DISPLAY_NAME } from "@/features/account/domain";
 import {
-  MEMBER_STATUS_LABELS,
+  MEMBER_STATUS_KEYS,
   canChangeMemberRole,
   canChangeMemberStatus,
 } from "@/features/members/domain";
 import type { MemberListEntry } from "@/features/members/queries";
+import { isolateAuto } from "@/lib/i18n/bidi";
+import { formatUtcShortDate } from "@/lib/i18n/format";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
 import type {
   MembershipStatus,
   OrganizationRole,
 } from "@/lib/permissions/roles";
-import { ROLE_LABELS } from "@/lib/permissions/roles";
-import {
-  OWNER_PROTECTION_COPY,
-  REMOVED_RESTORE_COPY,
-} from "./member-action-copy";
+import { ROLE_LABEL_KEYS } from "@/lib/permissions/roles";
 import { MemberRowActions } from "./member-row-actions";
 
 const STATUS_CLASS: Record<MembershipStatus, string> = {
@@ -23,17 +22,6 @@ const STATUS_CLASS: Record<MembershipStatus, string> = {
   removed: "text-disabled",
   deleted_user: "text-disabled",
 };
-
-const memberDateFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-function formatDate(value: string): string {
-  return memberDateFormatter.format(new Date(value));
-}
 
 type MemberRowProps = {
   member: MemberListEntry;
@@ -45,8 +33,11 @@ type MemberRowProps = {
 // RowMenu becomes a sheet. The row renders only legal actions for the viewer
 // and never shows an email address.
 export function MemberRow({ member, viewerRole }: MemberRowProps) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const rtl = directionForIntlLocale(locale) === "rtl";
   const deleted = member.status === "deleted_user";
-  const displayName = deleted ? DELETED_DISPLAY_NAME : member.displayName;
+  const displayName = deleted ? t("Common.deletedUser") : member.displayName;
   const actor = { role: viewerRole, status: "active" as const };
   const target = { role: member.role, status: member.status };
   const activeOwner = member.role === "owner" && member.status === "active";
@@ -74,23 +65,25 @@ export function MemberRow({ member, viewerRole }: MemberRowProps) {
         className="relative flex flex-col gap-2 rounded-xl p-4 text-[13px] leading-5 text-muted-foreground min-[900px]:grid min-[900px]:h-16 min-[900px]:items-center min-[900px]:gap-4 min-[900px]:rounded-none min-[900px]:p-0 min-[900px]:pe-4 min-[900px]:ps-4"
       >
         <span className="min-w-0 pe-12 font-medium break-words text-foreground min-[900px]:pe-0">
-          <span className="sr-only">Member: </span>
-          {displayName}
+          <span className="sr-only">{t("Members.row.memberLabel")}</span>
+          <span dir="auto" className="[unicode-bidi:isolate]">
+            {displayName}
+          </span>
           {activeOwner ? (
             <span className="mt-0.5 block text-[13px] leading-5 font-normal text-muted-foreground">
-              {OWNER_PROTECTION_COPY}
+              {t("Members.Errors.ownerProtection")}
             </span>
           ) : null}
           {member.status === "removed" ? (
             <span className="mt-0.5 block text-[13px] leading-5 font-normal text-muted-foreground">
-              {REMOVED_RESTORE_COPY}
+              {t("Members.removedRestore")}
             </span>
           ) : null}
         </span>
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-[900px]:contents">
           <span className="whitespace-nowrap">
-            <span className="sr-only">Role: </span>
-            {ROLE_LABELS[member.role]}
+            <span className="sr-only">{t("Members.row.roleLabel")}</span>
+            {t(ROLE_LABEL_KEYS[member.role])}
           </span>
           <span aria-hidden="true" className="text-disabled min-[900px]:hidden">
             ·
@@ -98,32 +91,40 @@ export function MemberRow({ member, viewerRole }: MemberRowProps) {
           <span
             className={`${STATUS_CLASS[member.status]} font-medium whitespace-nowrap`}
           >
-            <span className="sr-only">Status: </span>
-            {MEMBER_STATUS_LABELS[member.status]}
+            <span className="sr-only">{t("Members.row.statusLabel")}</span>
+            {t(MEMBER_STATUS_KEYS[member.status])}
           </span>
           <span aria-hidden="true" className="text-disabled min-[900px]:hidden">
             ·
           </span>
           <span className="whitespace-nowrap">
-            <span className="min-[900px]:sr-only">Added </span>
+            <span className="min-[900px]:sr-only">
+              {t("Members.table.added")}{" "}
+            </span>
             <time dateTime={member.createdAt}>
-              {formatDate(member.createdAt)}
+              {formatUtcShortDate(member.createdAt, locale)}
             </time>
           </span>
           <span aria-hidden="true" className="text-disabled min-[900px]:hidden">
             ·
           </span>
           <span className="whitespace-nowrap">
-            <span className="min-[900px]:sr-only">Last active </span>
+            <span className="min-[900px]:sr-only">
+              {t("Members.table.lastActive")}{" "}
+            </span>
             <time dateTime={member.profileUpdatedAt}>
-              {formatDate(member.profileUpdatedAt)}
+              {formatUtcShortDate(member.profileUpdatedAt, locale)}
             </time>
           </span>
         </div>
 
         {hasActions ? (
           <div className="absolute top-2 end-2 min-[900px]:static min-[900px]:col-start-6 min-[900px]:row-start-1 min-[900px]:justify-self-end">
-            <RowMenu label={`Actions for ${displayName}`}>
+            <RowMenu
+              label={t("Members.row.actions", {
+                name: rtl ? isolateAuto(displayName) : displayName,
+              })}
+            >
               <MemberRowActions
                 member={{
                   membershipId: member.membershipId,

@@ -381,8 +381,8 @@ test.describe("Phase 1 forced RTL", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
 
     for (const [path, heading] of [
-      ["members", "Members"],
-      ["invitations", "Invitations"],
+      ["members", pseudo("Members.title")],
+      ["invitations", pseudo("Invitations.title")],
       ["audit", "Audit log"],
     ] as const) {
       await page.goto(`/o/${orgSlug}/${path}`);

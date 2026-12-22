@@ -1,3 +1,4 @@
+import type { MessageKey } from "@/lib/i18n/message-key";
 import type {
   MembershipStatus,
   OrganizationRole,
@@ -20,6 +21,14 @@ export const INVITATION_STATUSES = [
 ] as const;
 
 export type InvitationStatus = (typeof INVITATION_STATUSES)[number];
+
+// Catalog keys for the status vocabulary rendered by the invitations table.
+export const INVITATION_STATUS_KEYS: Record<InvitationStatus, MessageKey> = {
+  pending: "Invitations.status.pending",
+  expired: "Invitations.status.expired",
+  accepted: "Invitations.status.accepted",
+  revoked: "Invitations.status.revoked",
+};
 
 export type InvitationFacts = {
   expiresAt: Date | string;

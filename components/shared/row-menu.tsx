@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontalIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +32,7 @@ type RowMenuProps = {
 };
 
 export function RowMenu({ label, children, className }: RowMenuProps) {
+  const t = useTranslations("Common.actions");
   const [open, setOpen] = useState(false);
   const closeMenu = useCallback(() => setOpen(false), []);
   const compact = useCompactViewport(closeMenu);
@@ -68,7 +70,11 @@ export function RowMenu({ label, children, className }: RowMenuProps) {
     return (
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger render={trigger} />
-        <SheetContent side="bottom" className="max-h-[80svh] gap-0">
+        <SheetContent
+          side="bottom"
+          className="max-h-[80svh] gap-0"
+          closeLabel={t("close")}
+        >
           <SheetHeader>
             <SheetTitle>{label}</SheetTitle>
           </SheetHeader>

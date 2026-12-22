@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { NextIntlClientProvider } from "next-intl";
-import { getMessages } from "next-intl/server";
+import { getMessages, getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/shared/page-header";
 import { RoleDenied } from "@/components/shared/role-denied";
 import { StateSurface } from "@/components/shared/state-surface";
@@ -22,6 +22,8 @@ import {
   listInvitationsForClaims,
 } from "@/features/invitations/queries";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
+import { isolateAuto } from "@/lib/i18n/bidi";
+import { getAppLocale } from "@/lib/i18n/request-locale";
 import { isAdministratorRole, isStaffRole } from "@/lib/permissions/roles";
 import { requireOrganizationPage } from "@/app/o/[orgSlug]/require-organization-page";
 
@@ -41,11 +43,6 @@ type InvitationsPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-function invitationCountLabel(total: number | null): string | undefined {
-  if (total === null) return undefined;
-  return total === 1 ? "1 invitation" : `${total} invitations`;
-}
-
 async function InvitationList({
   claims,
   organizationId,
@@ -55,6 +52,7 @@ async function InvitationList({
   organizationId: string;
   organizationSlug: string;
 }) {
+  const t = await getTranslations();
   let invitations: Awaited<ReturnType<typeof listInvitationsForClaims>>;
   try {
     invitations = await listInvitationsForClaims(claims, organizationId);
@@ -64,14 +62,14 @@ async function InvitationList({
         <StateSurface
           size="inline"
           icon="alert"
-          title="Invitations could not be loaded"
-          explanation="Nothing has changed. Your invitation form is still filled in."
+          title={t("Invitations.failure.title")}
+          explanation={t("Invitations.failure.description")}
           actions={
             <a
               href={`/o/${organizationSlug}/invitations`}
               className={buttonVariants()}
             >
-              Try again
+              {t("Common.actions.tryAgain")}
             </a>
           }
         />
@@ -84,11 +82,10 @@ async function InvitationList({
       <Empty className="border-0 bg-transparent px-4 py-[58px]">
         <EmptyHeader className="max-w-md">
           <EmptyTitle className="text-[22px] leading-[30px]">
-            No invitations yet
+            {t("Invitations.empty.title")}
           </EmptyTitle>
           <EmptyDescription className="text-[13px] leading-5">
-            Invitations you send stay here with their status until they are
-            accepted or revoked.
+            {t("Invitations.empty.description")}
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent className="max-w-md">
@@ -96,7 +93,7 @@ async function InvitationList({
             href="#create-invitation"
             className="inline-flex h-9 items-center justify-center rounded-full border border-transparent bg-secondary px-4 text-[13px] leading-5 font-medium text-secondary-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
           >
-            Create invitation
+            {t("Invitations.empty.create")}
           </Link>
         </EmptyContent>
       </Empty>
@@ -123,6 +120,7 @@ export default async function InvitationsPage({
     params,
     searchParams,
   ]);
+  const t = await getTranslations();
 
   // Re-verify independently of the layout (ADR-0015): the page owns the role
   // check and the canonical redirect.
@@ -136,25 +134,33 @@ export default async function InvitationsPage({
 
   if (!isAdministratorRole(role)) {
     const isAgent = isStaffRole(role);
+    const rtl = (await getAppLocale()) === "ar";
+    const organizationName = rtl
+      ? isolateAuto(organization.name)
+      : organization.name;
     const copy = isAgent
       ? {
-          title: "Only owners and admins can manage invitations",
-          explanation: `You are an agent in ${organization.name}. Invitations belong to owners and admins. You can still work the queue.`,
-          action: "Back to queue",
-          note: "Ask an owner or admin to invite someone.",
+          title: t("Invitations.denied.agentTitle"),
+          explanation: t("Invitations.denied.agentExplanation", {
+            organizationName,
+          }),
+          action: t("Invitations.denied.agentAction"),
+          note: t("Invitations.denied.agentNote"),
         }
       : {
-          title: "Only staff can use this screen",
-          explanation: `You are a customer in ${organization.name}. This screen belongs to owners, admins and agents. Your requests are still available.`,
-          action: "Back to your requests",
-          note: "Ask an owner or admin if you need something changed.",
+          title: t("Common.roleDenied.customerTitle"),
+          explanation: t("Common.roleDenied.customerExplanation", {
+            organizationName,
+          }),
+          action: t("Common.roleDenied.customerAction"),
+          note: t("Common.roleDenied.customerNote"),
         };
 
     // The customer branch is built here and becomes reachable when the P4
     // layout renders the customer shell; the layout is never the boundary.
     return (
       <>
-        <h1 className="sr-only">Invitations</h1>
+        <h1 className="sr-only">{t("Invitations.title")}</h1>
         <RoleDenied
           title={copy.title}
           explanation={copy.explanation}
@@ -179,18 +185,25 @@ export default async function InvitationsPage({
     total = null;
   }
 
-  // The create form validates in the browser, so it receives only the
-  // Validation slice it renders; the page keeps the full server catalog.
+  // The create region renders the form's labels and the one-time link card,
+  // so it receives the invitation namespace plus the shared slices it uses.
   const messages = await getMessages();
   const createFormMessages = {
-    Invitations: { Validation: messages.Invitations.Validation },
+    Invitations: messages.Invitations,
+    Common: {
+      roles: messages.Common.roles,
+      actions: messages.Common.actions,
+      copyField: messages.Common.copyField,
+    },
   };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col p-4 md:p-8">
       <PageHeader
-        title="Invitations"
-        meta={invitationCountLabel(total)}
+        title={t("Invitations.title")}
+        meta={
+          total === null ? undefined : t("Invitations.count", { count: total })
+        }
         className="mb-6 md:mb-8"
       />
 
@@ -206,19 +219,19 @@ export default async function InvitationsPage({
           className="mt-6 flex min-h-0 flex-col min-[900px]:overflow-hidden min-[900px]:rounded-xl min-[900px]:border min-[900px]:border-border min-[900px]:bg-card"
         >
           <h2 id="invitations-heading" className="sr-only">
-            Invitations
+            {t("Invitations.title")}
           </h2>
           <div
             data-admin-header
             style={ADMIN_GRID}
             className="hidden h-10 items-center gap-4 border-b border-border bg-surface-container px-4 text-[13px] leading-5 font-semibold text-muted-foreground min-[900px]:grid"
           >
-            <span>Recipient</span>
-            <span>Role</span>
-            <span>Status</span>
-            <span>Sent</span>
-            <span>Expires</span>
-            <span className="sr-only">Actions</span>
+            <span>{t("Invitations.table.recipient")}</span>
+            <span>{t("Invitations.table.role")}</span>
+            <span>{t("Invitations.table.status")}</span>
+            <span>{t("Invitations.table.sent")}</span>
+            <span>{t("Invitations.table.expires")}</span>
+            <span className="sr-only">{t("Invitations.table.actions")}</span>
           </div>
 
           <Suspense fallback={<InvitationsLoading />}>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Empty,
@@ -21,15 +22,16 @@ export function MembersOutOfRange({
   lastPageHref,
   clearFiltersHref,
 }: MembersOutOfRangeProps) {
+  const t = useTranslations();
+
   return (
     <Empty className="border-0 bg-transparent px-4 py-16">
       <EmptyHeader className="max-w-md">
         <EmptyTitle className="text-[22px] leading-[30px]">
-          This page has no members
+          {t("Members.outOfRange.title")}
         </EmptyTitle>
         <EmptyDescription className="text-[13px] leading-5">
-          The member list ends on page {lastPage}. Go back to a page that has
-          members.
+          {t("Members.outOfRange.description", { page: lastPage })}
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent className="max-w-md">
@@ -38,7 +40,7 @@ export function MembersOutOfRange({
           prefetch={false}
           className={buttonVariants({ className: "w-full" })}
         >
-          Go to page {lastPage}
+          {t("Members.outOfRange.goToPage", { page: lastPage })}
         </Link>
         {clearFiltersHref ? (
           <Link
@@ -49,7 +51,7 @@ export function MembersOutOfRange({
               className: "w-full",
             })}
           >
-            Clear filters
+            {t("Common.filters.clear")}
           </Link>
         ) : null}
       </EmptyContent>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale, useTranslations } from "next-intl";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -10,6 +11,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import type { MessageTranslator } from "@/lib/i18n/error-message";
+import { isolateAuto } from "@/lib/i18n/bidi";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
 
 export function invitationRecipientName(email: string): {
   fullName: string;
@@ -29,7 +33,11 @@ export function invitationRecipientName(email: string): {
   };
 }
 
-export function revokeInvitationPrompt(email: string): {
+export function revokeInvitationPrompt(
+  t: MessageTranslator,
+  email: string,
+  isolate: (value: string) => string = (value) => value,
+): {
   title: string;
   description: string;
   confirmLabel: string;
@@ -37,9 +45,11 @@ export function revokeInvitationPrompt(email: string): {
   const { fullName, firstName } = invitationRecipientName(email);
 
   return {
-    title: `Revoke ${fullName}'s invitation?`,
-    description: `The link stops working immediately. The invitation stays in this list as revoked. ${firstName} needs a new invitation to join.`,
-    confirmLabel: "Revoke invitation",
+    title: t("Invitations.revoke.dialogTitle", { name: isolate(fullName) }),
+    description: t("Invitations.revoke.dialogBody", {
+      firstName: isolate(firstName),
+    }),
+    confirmLabel: t("Invitations.revoke.confirm"),
   };
 }
 
@@ -60,7 +70,13 @@ export function RevokeInvitationDialog({
   onOpenChange,
   onConfirm,
 }: RevokeInvitationDialogProps) {
-  const prompt = revokeInvitationPrompt(email);
+  const t = useTranslations();
+  const translate: MessageTranslator = (key, values) => t(key, values);
+  const isolate =
+    directionForIntlLocale(useLocale()) === "rtl"
+      ? isolateAuto
+      : (value: string) => value;
+  const prompt = revokeInvitationPrompt(translate, email, isolate);
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -76,7 +92,7 @@ export function RevokeInvitationDialog({
         ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel variant="ghost" disabled={pending}>
-            Cancel
+            {t("Common.actions.cancel")}
           </AlertDialogCancel>
           <AlertDialogAction
             type="button"

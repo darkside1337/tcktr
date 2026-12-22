@@ -27,7 +27,7 @@ import {
   type InvitationRole,
 } from "@/features/invitations/schemas";
 import { INVITATION_ROLES } from "@/features/invitations/domain/invitation";
-import { ROLE_LABELS } from "@/lib/permissions/roles";
+import { ROLE_LABEL_KEYS } from "@/lib/permissions/roles";
 import { useInvitationsPanel } from "./invitations-panel";
 
 const INITIAL_STATE: CreateInvitationActionState = { status: "idle" };
@@ -38,9 +38,6 @@ const ROLE_ID = "invitation-role";
 const ROLE_ERROR_ID = "invitation-role-error";
 const ROLE_HINT_ID = "invitation-role-hint";
 
-const ROLE_ITEMS: { value: InvitationRole; label: string }[] =
-  INVITATION_ROLES.map((value) => ({ value, label: ROLE_LABELS[value] }));
-
 // The create form is a client leaf. It validates through the shared schema
 // before the action, keeps the values on failure and hands a created link to
 // the panel instead of rendering a second copy of its own.
@@ -50,6 +47,11 @@ export function InvitationCreateForm({
   organizationId: string;
 }) {
   const t = useTranslations();
+  const roleItems: { value: InvitationRole; label: string }[] =
+    INVITATION_ROLES.map((value) => ({
+      value,
+      label: t(ROLE_LABEL_KEYS[value]),
+    }));
   const { showIssuedLink } = useInvitationsPanel();
   const [state, formAction, pending] = useActionState(
     async (prev: CreateInvitationActionState, formData: FormData) => {
@@ -114,8 +116,8 @@ export function InvitationCreateForm({
 
   return (
     <SettingsSection
-      title="Invite a member"
-      description="Copy the link and send it to them. It expires after seven days."
+      title={t("Invitations.create.title")}
+      description={t("Invitations.create.description")}
       footer={
         <Button
           type="submit"
@@ -123,7 +125,9 @@ export function InvitationCreateForm({
           disabled={pending}
           className="w-full sm:w-auto [@media(pointer:coarse)]:h-11"
         >
-          {pending ? "Creating…" : "Create invitation"}
+          {pending
+            ? t("Invitations.create.pending")
+            : t("Invitations.create.submit")}
         </Button>
       }
     >
@@ -138,7 +142,9 @@ export function InvitationCreateForm({
 
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <Label htmlFor={EMAIL_ID}>Email address</Label>
+            <Label htmlFor={EMAIL_ID}>
+              {t("Invitations.create.emailLabel")}
+            </Label>
             <Input
               id={EMAIL_ID}
               name="email"
@@ -165,10 +171,12 @@ export function InvitationCreateForm({
 
           <div className="flex flex-col gap-1">
             <div className="flex flex-col gap-2">
-              <Label htmlFor={ROLE_ID}>Role</Label>
+              <Label htmlFor={ROLE_ID}>
+                {t("Invitations.create.roleLabel")}
+              </Label>
               <Select
                 name="role"
-                items={ROLE_ITEMS}
+                items={roleItems}
                 value={role}
                 onValueChange={handleRoleChange}
               >
@@ -186,7 +194,7 @@ export function InvitationCreateForm({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    {ROLE_ITEMS.map((item) => (
+                    {roleItems.map((item) => (
                       <SelectItem key={item.value} value={item.value}>
                         {item.label}
                       </SelectItem>
@@ -199,7 +207,7 @@ export function InvitationCreateForm({
               id={ROLE_HINT_ID}
               className="text-[13px] leading-5 text-muted-foreground"
             >
-              Admin, Agent or Customer.
+              {t("Invitations.create.roleHint")}
             </p>
             {fieldErrors.role ? (
               <p

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,12 +16,6 @@ type CopyFieldProps = {
 
 type CopyState = "idle" | "copied" | "manual";
 
-const STATUS_TEXT: Record<CopyState, string> = {
-  idle: "",
-  copied: "Link copied.",
-  manual: "Press Ctrl/Cmd+C to copy.",
-};
-
 // Long enough to read, short enough that a stale confirmation never lingers
 // over the next link.
 const STATUS_TIMEOUT_MS = 2500;
@@ -29,6 +24,7 @@ const STATUS_TIMEOUT_MS = 2500;
 // draws no copied state, so the visible sentence and the polite announcement
 // both live here rather than in the design tokens.
 export function CopyField({ label, value, id, className }: CopyFieldProps) {
+  const t = useTranslations("Common.copyField");
   const generatedId = useId();
   const fieldId = id ?? generatedId;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -37,6 +33,12 @@ export function CopyField({ label, value, id, className }: CopyFieldProps) {
   // the previous timer is cancelled instead of clearing the new confirmation.
   const [announced, setAnnounced] = useState(0);
   const [shownValue, setShownValue] = useState(value);
+
+  const statusText: Record<CopyState, string> = {
+    idle: "",
+    copied: t("copied"),
+    manual: t("manual"),
+  };
 
   // A new link is a new value: the old confirmation must not describe it. This
   // is the render-phase adjustment React recommends over setState in an effect.
@@ -86,6 +88,7 @@ export function CopyField({ label, value, id, className }: CopyFieldProps) {
           ref={inputRef}
           id={fieldId}
           readOnly
+          dir="ltr"
           value={value}
           onFocus={(event) => event.currentTarget.select()}
           className="font-mono text-base [@media(pointer:coarse)]:h-11"
@@ -96,7 +99,7 @@ export function CopyField({ label, value, id, className }: CopyFieldProps) {
           onClick={copy}
           className="[@media(pointer:coarse)]:h-11"
         >
-          Copy link
+          {t("copy")}
         </Button>
       </div>
       <p
@@ -104,7 +107,7 @@ export function CopyField({ label, value, id, className }: CopyFieldProps) {
         aria-live="polite"
         className="min-h-5 text-[13px] leading-5 text-muted-foreground"
       >
-        {STATUS_TEXT[state]}
+        {statusText[state]}
       </p>
     </div>
   );

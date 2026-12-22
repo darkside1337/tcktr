@@ -2,6 +2,7 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { InvitationListEntry } from "@/features/invitations/queries";
+import { createTestTranslator } from "@/tests/support/i18n";
 
 vi.mock("@/components/shared/row-menu", async () => {
   const { createElement: element } = await import("react");
@@ -128,6 +129,8 @@ function renderRow(entry: InvitationListEntry): string {
   );
 }
 
+const t = createTestTranslator("en-GB");
+
 describe("P-14 invitation row revoke states", () => {
   it("renders a stacked record card below 900px with visible date labels and the desktop grid", () => {
     const html = renderRow(invitation());
@@ -197,7 +200,7 @@ describe("P-14 revoke confirmation and success copy", () => {
       firstName: "Noah",
     });
 
-    expect(revokeInvitationPrompt("noah.klein@northwind.co")).toEqual({
+    expect(revokeInvitationPrompt(t, "noah.klein@northwind.co")).toEqual({
       title: "Revoke Noah Klein's invitation?",
       description:
         "The link stops working immediately. The invitation stays in this list as revoked. Noah needs a new invitation to join.",

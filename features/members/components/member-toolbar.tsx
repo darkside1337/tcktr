@@ -3,6 +3,7 @@
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { ChevronDown, Search, SlidersHorizontal } from "lucide-react";
 import { cn } from "cn";
 import {
@@ -15,11 +16,11 @@ import {
 import {
   MEMBERSHIP_STATUSES,
   ORGANIZATION_ROLES,
-  ROLE_LABELS,
+  ROLE_LABEL_KEYS,
   type MembershipStatus,
   type OrganizationRole,
 } from "@/lib/permissions/roles";
-import { MEMBER_STATUS_LABELS } from "@/features/members/domain";
+import { MEMBER_STATUS_KEYS } from "@/features/members/domain";
 import {
   buildMemberListHref,
   hasMemberListFilters,
@@ -28,22 +29,6 @@ import {
 } from "@/features/members/schemas";
 
 type FilterChoice = { value: string; label: string };
-
-const ROLE_CHOICES: FilterChoice[] = [
-  { value: "", label: "All roles" },
-  ...ORGANIZATION_ROLES.map((role) => ({
-    value: role,
-    label: ROLE_LABELS[role],
-  })),
-];
-
-const STATUS_CHOICES: FilterChoice[] = [
-  { value: "", label: "All statuses" },
-  ...MEMBERSHIP_STATUSES.map((status) => ({
-    value: status,
-    label: MEMBER_STATUS_LABELS[status],
-  })),
-];
 
 export function readMemberToolbarForm(formData: FormData): MemberListFilters {
   const q = formData.get("q");
@@ -143,6 +128,21 @@ export function MemberToolbar({
   filters: MemberListFilters;
 }) {
   const router = useRouter();
+  const t = useTranslations();
+  const roleChoices: FilterChoice[] = [
+    { value: "", label: t("Members.toolbar.allRoles") },
+    ...ORGANIZATION_ROLES.map((role) => ({
+      value: role,
+      label: t(ROLE_LABEL_KEYS[role]),
+    })),
+  ];
+  const statusChoices: FilterChoice[] = [
+    { value: "", label: t("Members.toolbar.allStatuses") },
+    ...MEMBERSHIP_STATUSES.map((status) => ({
+      value: status,
+      label: t(MEMBER_STATUS_KEYS[status]),
+    })),
+  ];
   const canonicalHref = buildMemberListHref(organizationSlug, filters);
   const sheetHref = (overrides: Partial<MemberListFilters>) =>
     buildMemberListHref(organizationSlug, {
@@ -178,8 +178,8 @@ export function MemberToolbar({
           id="member-search"
           type="search"
           name="q"
-          aria-label="Search members"
-          placeholder="Search members"
+          aria-label={t("Members.toolbar.search")}
+          placeholder={t("Members.toolbar.search")}
           defaultValue={filters.q ?? ""}
           className="h-9 w-full min-w-0 rounded-md border border-input bg-card py-1 pe-3 ps-9 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
         />
@@ -189,17 +189,17 @@ export function MemberToolbar({
         <MemberSelect
           id="member-filter-role"
           name="role"
-          label="Filter by role"
+          label={t("Members.toolbar.filterByRole")}
           defaultValue={filters.role ?? ""}
-          options={ROLE_CHOICES}
+          options={roleChoices}
           className="md:w-[132px]"
         />
         <MemberSelect
           id="member-filter-status"
           name="status"
-          label="Filter by status"
+          label={t("Members.toolbar.filterByStatus")}
           defaultValue={filters.status ?? ""}
-          options={STATUS_CHOICES}
+          options={statusChoices}
           className="md:w-[140px]"
         />
       </div>
@@ -208,16 +208,20 @@ export function MemberToolbar({
         <Sheet>
           <SheetTrigger className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-control bg-card px-4 text-[13px] leading-5 font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11">
             <SlidersHorizontal aria-hidden="true" className="size-3.5" />
-            Filters
+            {t("Members.toolbar.filters")}
           </SheetTrigger>
-          <SheetContent side="bottom" className="max-h-[80svh] gap-0">
+          <SheetContent
+            side="bottom"
+            className="max-h-[80svh] gap-0"
+            closeLabel={t("Common.actions.close")}
+          >
             <SheetHeader>
-              <SheetTitle>Filters</SheetTitle>
+              <SheetTitle>{t("Members.toolbar.filters")}</SheetTitle>
             </SheetHeader>
             <div className="mt-4 flex flex-col gap-4 overflow-y-auto">
               <FilterGroup
-                legend="Role"
-                options={ROLE_CHOICES}
+                legend={t("Members.toolbar.role")}
+                options={roleChoices}
                 current={filters.role ?? ""}
                 hrefFor={(value) =>
                   sheetHref({
@@ -226,8 +230,8 @@ export function MemberToolbar({
                 }
               />
               <FilterGroup
-                legend="Status"
-                options={STATUS_CHOICES}
+                legend={t("Members.toolbar.status")}
+                options={statusChoices}
                 current={filters.status ?? ""}
                 hrefFor={(value) =>
                   sheetHref({
@@ -244,7 +248,7 @@ export function MemberToolbar({
                   prefetch={false}
                   className="inline-flex h-11 items-center justify-center rounded-md border border-control px-2 text-[13px] leading-5 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
-                  Clear filters
+                  {t("Common.filters.clear")}
                 </Link>
               ) : null}
             </div>
