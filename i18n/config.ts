@@ -17,7 +17,40 @@ export const LOCALE_COOKIE_ATTRIBUTES = {
   sameSite: "lax" as const,
   httpOnly: true,
   maxAge: LOCALE_COOKIE_MAX_AGE_SECONDS,
+} as const;
+
+export type LocaleCookieOptions = {
+  path: string;
+  sameSite: "lax";
+  httpOnly: true;
+  maxAge: number;
+  secure: boolean;
 };
+
+// Secure is the caller's decision (the server action reads NODE_ENV); this
+// module stays environment- and runtime-import-free.
+export function localeCookieOptions(secure: boolean): LocaleCookieOptions {
+  return {
+    path: LOCALE_COOKIE_ATTRIBUTES.path,
+    sameSite: LOCALE_COOKIE_ATTRIBUTES.sameSite,
+    httpOnly: LOCALE_COOKIE_ATTRIBUTES.httpOnly,
+    maxAge: LOCALE_COOKIE_ATTRIBUTES.maxAge,
+    secure,
+  };
+}
+
+export type LocaleOption = {
+  locale: AppLocale;
+  label: string;
+  lang: AppLocale;
+};
+
+// Endonyms: each option's label is written in its own language, so the label
+// element carries a matching lang attribute.
+export const LOCALE_OPTIONS = [
+  { locale: "en", label: "English", lang: "en" },
+  { locale: "ar", label: "العربية", lang: "ar" },
+] as const satisfies readonly LocaleOption[];
 
 export const APP_TO_INTL_LOCALE = {
   en: "en-GB",

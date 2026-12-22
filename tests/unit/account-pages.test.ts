@@ -1,3 +1,4 @@
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProfileDeletedError } from "@/lib/observability/errors";
 
@@ -10,12 +11,15 @@ const mocks = vi.hoisted(() => ({
   getAccountOverviewForClaims: vi.fn(),
   AccountView: vi.fn(() => null),
   AppearanceSectionView: vi.fn(() => null),
+  LanguageSectionView: vi.fn(() => null),
   AccountSectionView: vi.fn(() => null),
   MembershipsSection: vi.fn(() => null),
   ProfileSectionLive: vi.fn(() => null),
   SignOutButton: vi.fn(() => null),
   ThemeToggle: vi.fn(() => null),
   DeleteAccountForm: vi.fn(() => null),
+  isLanguageSwitcherVisible: vi.fn(),
+  getAppLocale: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -41,6 +45,15 @@ vi.mock("@/features/account/components/account-view", () => ({
 }));
 vi.mock("@/features/account/components/appearance-section", () => ({
   AppearanceSectionView: mocks.AppearanceSectionView,
+}));
+vi.mock("@/features/account/components/language-section", () => ({
+  LanguageSectionView: mocks.LanguageSectionView,
+}));
+vi.mock("@/i18n/server-config", () => ({
+  isLanguageSwitcherVisible: mocks.isLanguageSwitcherVisible,
+}));
+vi.mock("@/lib/i18n/request-locale", () => ({
+  getAppLocale: mocks.getAppLocale,
 }));
 vi.mock("@/features/account/components/account-section", () => ({
   AccountSectionView: mocks.AccountSectionView,
@@ -91,6 +104,8 @@ beforeEach(() => {
   mocks.getVerifiedUser.mockResolvedValue(USER);
   mocks.ensureProfile.mockResolvedValue(undefined);
   mocks.getAccountOverviewForClaims.mockResolvedValue(OVERVIEW);
+  mocks.isLanguageSwitcherVisible.mockReturnValue(false);
+  mocks.getAppLocale.mockResolvedValue("en");
 });
 
 describe("/account page profile provisioning", () => {
@@ -149,6 +164,27 @@ describe("/account page profile provisioning", () => {
     );
 
     expect(mocks.ensureProfile).not.toHaveBeenCalled();
+  });
+
+  it("shows the language section with the current locale when the flag is on", async () => {
+    mocks.isLanguageSwitcherVisible.mockReturnValue(true);
+    mocks.getAppLocale.mockResolvedValue("ar");
+
+    const view = await AccountPage();
+
+    const props = view.props as {
+      language?: ReactElement<{ locale: string }>;
+    };
+    expect(props.language?.type).toBe(mocks.LanguageSectionView);
+    expect(props.language?.props).toEqual({ locale: "ar" });
+  });
+
+  it("omits the language section and never reads the locale when the flag is off", async () => {
+    const view = await AccountPage();
+
+    const props = view.props as { language?: unknown };
+    expect(props.language).toBeUndefined();
+    expect(mocks.getAppLocale).not.toHaveBeenCalled();
   });
 });
 

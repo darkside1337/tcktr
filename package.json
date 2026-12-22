@@ -17,6 +17,7 @@
     "db:migrate": "node scripts/db/migrate.mts",
     "db:gate": "node scripts/db/gate.mts",
     "db:gate:selftest": "node scripts/db/gate.mts --selftest",
+    "i18n:release-check": "node scripts/i18n/release-check.mts",
     "test": "node scripts/db/run-vitest.mts",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",

@@ -93,6 +93,9 @@
       "profile": "الملف الشخصي والحساب",
       "createOrganisation": "إنشاء مؤسسة"
     },
+    "language": {
+      "label": "اللغة"
+    },
     "actions": {
       "close": "إغلاق",
       "cancel": "إلغاء",

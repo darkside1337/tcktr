@@ -93,6 +93,9 @@
       "profile": "Profile and account",
       "createOrganisation": "Create organisation"
     },
+    "language": {
+      "label": "Language"
+    },
     "deletedUser": "Deleted User",
     "copyField": {
       "copy": "Copy link",

@@ -1,28 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "use-intl";
 
+import { PARITY_EXEMPT, PARITY_NAMESPACES } from "@/lib/i18n/parity-config";
 import arMessages from "@/messages/ar.json";
 import enMessages from "@/messages/en.json";
 import { collectStrings, type JsonValue } from "@/tests/support/i18n";
-
-const PARITY_NAMESPACES = [
-  "Common",
-  "Auth",
-  "InviteAcceptance",
-  "Notifications",
-  "Organizations",
-  "Attachments",
-  "Tickets",
-  "Conversations",
-  "Account",
-  "Dashboard",
-  "Members",
-  "Invitations",
-  "Audit",
-] as const;
-
-// Whole-namespace exemptions only. Remove when the slice lands.
-const PARITY_EXEMPT: Record<string, string> = {};
 
 const SAMPLE_DATE = new Date("2026-12-05T15:04:05Z");
 

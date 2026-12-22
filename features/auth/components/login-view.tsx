@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { AuthCard } from "@/components/shared/auth-card";
 import { AuthShell } from "@/components/shared/auth-shell";
@@ -106,14 +107,15 @@ export function resolveNextPath(
 type LoginViewProps = {
   reason?: LoginReason;
   next?: string;
+  languageSwitcher?: ReactNode;
 };
 
-export function LoginView({ reason, next }: LoginViewProps) {
+export function LoginView({ reason, next, languageSwitcher }: LoginViewProps) {
   const t = useTranslations();
   const notice = reason ? REASON_COPY[reason] : undefined;
 
   return (
-    <AuthShell>
+    <AuthShell actions={languageSwitcher}>
       <AuthCard
         title={t("Auth.login.title")}
         lead={t("Auth.login.lead")}

@@ -1,11 +1,16 @@
+import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
+import { LocaleSwitcher } from "@/components/shared/locale-switcher";
 import { ACCOUNT_DELETED_LOGIN_REASON } from "@/features/account/domain";
 import {
   LoginView,
   parseLoginReason,
   resolveNextPath,
 } from "@/features/auth/components/login-view";
+import { isLanguageSwitcherVisible } from "@/i18n/server-config";
 import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
+import { getAppLocale } from "@/lib/i18n/request-locale";
 
 export const dynamic = "force-dynamic";
 
@@ -31,5 +36,20 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     }
   }
 
-  return <LoginView reason={reason} next={resolveNextPath(params.next)} />;
+  let languageSwitcher: ReactNode;
+  if (isLanguageSwitcherVisible()) {
+    const locale = await getAppLocale();
+    const t = await getTranslations("Common");
+    languageSwitcher = (
+      <LocaleSwitcher locale={locale} label={t("language.label")} />
+    );
+  }
+
+  return (
+    <LoginView
+      reason={reason}
+      next={resolveNextPath(params.next)}
+      languageSwitcher={languageSwitcher}
+    />
+  );
 }

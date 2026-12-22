@@ -12,21 +12,36 @@ vi.mock("@/components/shared/auth-shell", async () => ({
 vi.mock("@/components/shared/google-button", async () => {
   const React = await import("react");
   return {
-    GoogleButton: ({ label = "Continue with Google" }: { label?: string }) =>
-      React.createElement("button", null, label),
+    GoogleButton: ({
+      label = "Continue with Google",
+      next,
+    }: {
+      label?: string;
+      next?: string;
+    }) => React.createElement("button", { "data-next": next }, label),
   };
 });
 vi.mock("@/components/shared/inline-notice", async () => ({
   ...(await import("@/components/shared/inline-notice")),
 }));
+vi.mock("@/lib/i18n/actions", () => ({
+  setLocaleAction: vi.fn(),
+}));
 
+import { LocaleSwitcher } from "@/components/shared/locale-switcher";
 import {
   LoginView,
   parseLoginReason,
 } from "@/features/auth/components/login-view";
 
-function renderLogin(reason?: Parameters<typeof LoginView>[0]["reason"]) {
-  return renderToStaticMarkup(createElement(LoginView, { reason }));
+function renderLogin(
+  reason?: Parameters<typeof LoginView>[0]["reason"],
+  languageSwitcher?: Parameters<typeof LoginView>[0]["languageSwitcher"],
+  next?: string,
+) {
+  return renderToStaticMarkup(
+    createElement(LoginView, { reason, languageSwitcher, next }),
+  );
 }
 
 describe("P-01 login notices", () => {
@@ -64,5 +79,35 @@ describe("P-01 login notices", () => {
     expect(provider).toContain("Google could not complete the sign-in.");
     expect(provider).toContain("Try again with Google");
     expect(provider).not.toContain("Account deleted");
+  });
+});
+
+describe("P-01 language switcher", () => {
+  it("renders the switcher in the shell actions slot without changing reason or next", () => {
+    const switcher = createElement(LocaleSwitcher, {
+      locale: "ar",
+      label: "Language",
+    });
+
+    const html = renderLogin(
+      "provider-error",
+      switcher,
+      "/account?tab=profile",
+    );
+
+    expect(html).toContain('role="radiogroup"');
+    expect(html).toContain('aria-label="Language"');
+    expect(html).toContain("English");
+    expect(html).toContain("العربية");
+    expect(html).toContain("Google could not complete the sign-in.");
+    expect(html).toContain("Try again with Google");
+    expect(html).toContain('data-next="/account?tab=profile"');
+  });
+
+  it("renders no switcher when the page passes none", () => {
+    const html = renderLogin("provider-error");
+
+    expect(html).not.toContain('role="radiogroup"');
+    expect(html).not.toContain("العربية");
   });
 });

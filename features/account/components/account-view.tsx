@@ -5,11 +5,13 @@ import { AuthShell } from "@/components/shared/auth-shell";
 export function AccountView({
   profile,
   appearance,
+  language,
   organisations,
   account,
 }: {
   profile: ReactNode;
   appearance: ReactNode;
+  language?: ReactNode;
   organisations: ReactNode;
   account: ReactNode;
 }) {
@@ -34,6 +36,7 @@ export function AccountView({
         </div>
         {profile}
         {appearance}
+        {language}
         {organisations}
         {account}
       </div>
