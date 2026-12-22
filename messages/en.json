@@ -37,6 +37,11 @@
     "relativeTime": {
       "justNow": "just now"
     },
+    "loading": "Loading",
+    "breadcrumb": {
+      "label": "breadcrumb",
+      "more": "More"
+    },
     "search": {
       "placeholder": "Search by number or subject",
       "ticketsLabel": "Search tickets"
@@ -45,6 +50,9 @@
       "label": "Pagination",
       "previous": "Previous page",
       "next": "Next page",
+      "goToPrevious": "Go to previous page",
+      "goToNext": "Go to next page",
+      "morePages": "More pages",
       "page": "Page {current} of {total}",
       "noItems": "No {noun}",
       "range": "Showing {start}–{end} of {total}",

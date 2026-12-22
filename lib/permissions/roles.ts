@@ -13,17 +13,8 @@ export const ORGANIZATION_ROLES = [
 
 export type OrganizationRole = (typeof ORGANIZATION_ROLES)[number];
 
-// The single display name for each role. Consumers render this; they never
-// keep their own copy of the mapping.
-export const ROLE_LABELS: Record<OrganizationRole, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  agent: "Agent",
-  customer: "Customer",
-};
-
-// Catalog keys for the same vocabulary, for screens that render translated
-// roles. ROLE_LABELS stays for screens whose slice has not landed yet.
+// Catalog keys for the role vocabulary. Every role surface resolves these;
+// there is no second English map to drift from the catalog.
 export const ROLE_LABEL_KEYS: Record<OrganizationRole, MessageKey> = {
   owner: "Common.roles.owner",
   admin: "Common.roles.admin",

@@ -34,6 +34,7 @@ import {
   createTicketInputSchema,
   ticketUpdateInputSchema,
   type AssignmentInput,
+  type AssigneeOption,
   type CreateTicketInput,
   type TicketPriority,
   type TicketStatus,
@@ -48,6 +49,7 @@ import {
 import { getMessageAttachmentSummaries } from "@/features/attachments/queries";
 import type { AttachmentSummary } from "@/features/attachments/schemas";
 import { fanOutTicketNotifications } from "@/features/notifications/mutations";
+import { DELETED_DISPLAY_NAME } from "@/features/account/domain";
 
 export type CreatedTicket = {
   id: string;
@@ -464,7 +466,7 @@ export async function createTicket(
 }
 
 export type AssignmentResult = {
-  assignee: { userId: string; displayName: string } | null;
+  assignee: AssigneeOption | null;
   version: number;
   changed: boolean;
 };
@@ -489,8 +491,6 @@ type AssignmentTargetRow = {
   is_deleted: boolean | null;
 };
 
-const ASSIGNMENT_DELETED_USER = "Deleted User";
-
 // The target's membership and profile row serves both the no-op display name
 // and the change path's eligibility and display name.
 async function readAssignmentMember(
@@ -511,12 +511,16 @@ async function readAssignmentMember(
 }
 
 // A missing row, a null display name or a deleted profile all read as the
-// deleted-user placeholder.
-function assignmentDisplayName(member: AssignmentTargetRow | null): string {
+// deleted-user placeholder; `isDeleted` lets the UI localize the label instead
+// of rendering the stored English.
+function assignmentDisplayName(member: AssignmentTargetRow | null): {
+  displayName: string;
+  isDeleted?: boolean;
+} {
   if (!member || member.display_name === null || member.is_deleted === true) {
-    return ASSIGNMENT_DELETED_USER;
+    return { displayName: DELETED_DISPLAY_NAME, isDeleted: true };
   }
-  return member.display_name;
+  return { displayName: member.display_name };
 }
 
 // One logical assignment: authorization, version CAS, optional eligibility,
@@ -578,7 +582,7 @@ export async function assignTicketInTransaction(
     return {
       assignee: {
         userId: currentAssignee,
-        displayName: assignmentDisplayName(targetMember),
+        ...assignmentDisplayName(targetMember),
       },
       version: ticket.version,
       changed: false,
@@ -598,7 +602,7 @@ export async function assignTicketInTransaction(
     }
     targetAssignee = {
       userId: targetUserId,
-      displayName: assignmentDisplayName(targetMember),
+      ...assignmentDisplayName(targetMember),
     };
   }
 

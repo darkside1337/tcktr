@@ -1582,48 +1582,72 @@ test.describe("Phase 3 slice 7 Arabic staff tickets", () => {
 
     await run.signIn(request, page.context(), owner);
     await setLocale(page.context(), baseURL, "ar");
-    await page.setViewportSize({ width: 390, height: 900 });
-    await page.goto(`/o/${orgSlug}/tickets`);
 
-    const row = page.locator(`a[href^="/o/${orgSlug}/tickets/1?"]`);
-    await expect(row).toBeVisible();
-    await expect(row).toContainText(subject);
-    await expect(row).toContainText(
-      t("Tickets.queueStatus.waiting_for_customer"),
-    );
-    await expect(row).toContainText(t("Tickets.queuePriority.high"));
-    await expect(row).toContainText(STAFF_NAME);
-    // The ticket key is a Latin token inside Arabic: an explicit LTR isolate.
-    await expect(
-      row.locator("bdi[dir='ltr']", { hasText: "TCK-1" }),
-    ).toBeVisible();
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/tickets`);
 
-    // The 390 filter sheet groups and options are Arabic and apply a filter.
-    await page
-      .getByRole("button", { name: t("Tickets.queue.toolbar.filters") })
-      .click();
-    const sheet = page.getByRole("dialog", {
-      name: t("Tickets.queue.toolbar.filters"),
-    });
-    await expect(sheet).toBeVisible();
-    for (const legend of [
-      t("Tickets.queue.toolbar.statusLegend"),
-      t("Tickets.queue.toolbar.priorityLegend"),
-      t("Tickets.queue.toolbar.assigneeLegend"),
-    ]) {
-      await expect(sheet.getByRole("group", { name: legend })).toBeVisible();
+      const row = page.locator(`a[href^="/o/${orgSlug}/tickets/1?"]`);
+      await expect(row).toBeVisible();
+      await expect(row).toContainText(subject);
+      await expect(row).toContainText(
+        t("Tickets.queueStatus.waiting_for_customer"),
+      );
+      await expect(row).toContainText(t("Tickets.queuePriority.high"));
+      await expect(row).toContainText(STAFF_NAME);
+      // The ticket key is a Latin token inside Arabic: an explicit LTR isolate.
+      await expect(
+        row.locator("bdi[dir='ltr']", { hasText: "TCK-1" }),
+      ).toBeVisible();
+
+      // The filter sheet is the phone surface (the toolbar shows inline
+      // selects from md). Scan it while it is open: its close control is a
+      // catalog string, not the primitive's English fallback.
+      if (width === 390) {
+        await page
+          .getByRole("button", { name: t("Tickets.queue.toolbar.filters") })
+          .click();
+        const sheet = page.getByRole("dialog", {
+          name: t("Tickets.queue.toolbar.filters"),
+        });
+        await expect(sheet).toBeVisible();
+        for (const legend of [
+          t("Tickets.queue.toolbar.statusLegend"),
+          t("Tickets.queue.toolbar.priorityLegend"),
+          t("Tickets.queue.toolbar.assigneeLegend"),
+        ]) {
+          await expect(
+            sheet.getByRole("group", { name: legend }),
+          ).toBeVisible();
+        }
+        await expect(
+          sheet.getByRole("button", { name: t("Common.actions.close") }),
+        ).toBeVisible();
+        await expectNoEnglishLeak(page, {
+          root: sheet,
+          allow: [STAFF_NAME],
+        });
+        await expectNoHorizontalOverflow(page, width);
+        await expectNoBlockingAxe(page);
+
+        await sheet
+          .getByRole("group", {
+            name: t("Tickets.queue.toolbar.priorityLegend"),
+          })
+          .getByRole("link", {
+            name: t("Tickets.queuePriority.high"),
+            exact: true,
+          })
+          .click();
+        await page.waitForURL((url) => url.search === "?priority=high");
+      }
+
+      await expectNoEnglishLeak(page, {
+        allow: [orgName, STAFF_NAME, CUSTOMER_NAME, subject, "SS"],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
     }
-    await sheet
-      .getByRole("group", { name: t("Tickets.queue.toolbar.priorityLegend") })
-      .getByRole("link", { name: t("Tickets.queuePriority.high"), exact: true })
-      .click();
-    await page.waitForURL((url) => url.search === "?priority=high");
-
-    await expectNoEnglishLeak(page, {
-      allow: [orgName, STAFF_NAME, CUSTOMER_NAME, subject, "SS"],
-    });
-    await expectNoHorizontalOverflow(page, 390);
-    await expectNoBlockingAxe(page);
   });
 
   test("the staff ticket detail, thread and rail are Arabic with bidi tokens", async ({
@@ -1696,6 +1720,70 @@ test.describe("Phase 3 slice 7 Arabic staff tickets", () => {
 
       await expectNoEnglishLeak(page, {
         allow: [orgName, STAFF_NAME, CUSTOMER_NAME, subject, body, "SS", "CC"],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+
+  test("a deleted assignee renders the Arabic label, never the stored English", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const ghost = await run.createUser("ar-staff-ghost", "Ghada Ghost");
+    await run.seedMembership(organizationId, {
+      userId: ghost.id,
+      role: "agent",
+    });
+    const subject = "Deleted assignee ticket";
+    await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject,
+      assigneeUserId: ghost.id,
+    });
+    // P-7's retained-profile anonymisation: the stored name is English, so a
+    // screen that renders it directly leaks.
+    await run.markProfileDeleted(ghost.id);
+
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/tickets/1`);
+
+      const summary =
+        width === 1440
+          ? page.locator("[data-ticket-rail]")
+          : page.locator("[data-ticket-summary]");
+      await expect(summary).toBeVisible();
+      await expect(
+        summary.getByText(t("Common.deletedUser"), { exact: true }).first(),
+      ).toBeVisible();
+      await expect(
+        summary.getByText("Deleted User", { exact: true }),
+      ).toHaveCount(0);
+
+      if (width === 1440) {
+        const rail = page.locator("[data-ticket-rail]");
+        await rail
+          .getByRole("button", {
+            name: t("Tickets.staffDetail.changeLabel", {
+              label: t("Tickets.staffDetail.fact.assignee"),
+            }),
+          })
+          .click();
+        const editor = page.locator('[data-rail-editor="assignee"]');
+        await expect(
+          editor.getByRole("radio", { name: t("Common.deletedUser") }),
+        ).toBeChecked();
+      }
+
+      await expectNoEnglishLeak(page, {
+        allow: [orgName, STAFF_NAME, CUSTOMER_NAME, subject, "SS", "CC"],
       });
       await expectNoHorizontalOverflow(page, width);
       await expectNoBlockingAxe(page);

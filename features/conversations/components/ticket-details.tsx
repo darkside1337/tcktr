@@ -104,6 +104,7 @@ function priorityControl(
 function RailAssigneeValue({ ticket }: { ticket: StaffTicketDetail }) {
   const t = useTranslations();
   const name = assigneeName(ticket);
+  const label = ticket.assignee?.isDeleted ? t("Common.deletedUser") : name;
 
   return (
     <span className="flex min-w-0 items-center gap-2">
@@ -112,14 +113,14 @@ function RailAssigneeValue({ ticket }: { ticket: StaffTicketDetail }) {
           aria-hidden="true"
           className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-container text-[13px] leading-5 font-medium text-foreground"
         >
-          {initials(ticket.assignee.displayName)}
+          {initials(label ?? "")}
         </span>
       ) : null}
       <span
         dir={name ? "auto" : undefined}
         className="truncate text-[13px] leading-5 font-medium text-foreground [unicode-bidi:isolate]"
       >
-        {name ?? t("Common.assignee.unassigned")}
+        {label ?? t("Common.assignee.unassigned")}
       </span>
     </span>
   );

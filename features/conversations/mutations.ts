@@ -16,6 +16,7 @@ import {
 } from "@/lib/observability/errors";
 import { consumeRateLimit, MESSAGE_CREATE_RATE_LIMIT } from "@/lib/rate-limit";
 import { nextCustomerReplyStatus } from "@/features/tickets/domain/transitions";
+import { DELETED_DISPLAY_NAME } from "@/features/account/domain";
 import type { TicketStatus } from "@/features/tickets/schemas";
 import type { ThreadMessage } from "./queries";
 import { replyInputSchema, type ReplyInput } from "./schemas";
@@ -68,8 +69,6 @@ function postgresFailure(error: unknown): PostgresFailure {
   return {};
 }
 
-const DELETED_USER = "Deleted User";
-
 type ReplyTicketRow = {
   id: string;
   status: string;
@@ -117,7 +116,7 @@ async function readAuthor(tx: DbTransaction): Promise<ReplyAuthor> {
   );
   const profile = rows[0];
   if (!profile || profile.is_deleted) {
-    return { displayName: DELETED_USER, isDeleted: true };
+    return { displayName: DELETED_DISPLAY_NAME, isDeleted: true };
   }
   return { displayName: profile.display_name, isDeleted: false };
 }
@@ -133,7 +132,7 @@ function toThreadMessage(
     visibility: row.visibility as ThreadMessage["visibility"],
     author:
       row.is_deleted === true || row.display_name === null
-        ? { displayName: DELETED_USER, isDeleted: true }
+        ? { displayName: DELETED_DISPLAY_NAME, isDeleted: true }
         : { displayName: row.display_name, isDeleted: false },
     attachments,
   };

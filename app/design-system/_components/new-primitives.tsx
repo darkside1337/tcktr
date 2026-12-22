@@ -188,7 +188,7 @@ function Overlays() {
       <div className="flex flex-wrap items-center gap-2">
         <Dialog>
           <DialogTrigger render={outline("Change status")} />
-          <DialogContent>
+          <DialogContent closeLabel="Close">
             <DialogHeader>
               <DialogTitle>Change status</DialogTitle>
               <DialogDescription>
@@ -225,7 +225,7 @@ function Overlays() {
 
         <Sheet>
           <SheetTrigger render={outline("Filters")} />
-          <SheetContent>
+          <SheetContent closeLabel="Close">
             <SheetHeader>
               <SheetTitle>Filters</SheetTitle>
               <SheetDescription>
@@ -434,7 +434,7 @@ function Identity() {
         </div>
       </div>
       <div className="mt-4 border-t border-border pt-4">
-        <Breadcrumb>
+        <Breadcrumb label="breadcrumb">
           <BreadcrumbList>
             <BreadcrumbItem>
               <BreadcrumbLink href="#extended">Organisation</BreadcrumbLink>
@@ -457,10 +457,14 @@ function Identity() {
 function Pages() {
   return (
     <Surface>
-      <Pagination className="justify-start">
+      <Pagination label="pagination" className="justify-start">
         <PaginationContent>
           <PaginationItem>
-            <PaginationPrevious href="#extended" />
+            <PaginationPrevious
+              href="#extended"
+              text="Previous"
+              label="Go to previous page"
+            />
           </PaginationItem>
           {[1, 2, 3].map((page) => (
             <PaginationItem key={page}>
@@ -470,7 +474,11 @@ function Pages() {
             </PaginationItem>
           ))}
           <PaginationItem>
-            <PaginationNext href="#extended" />
+            <PaginationNext
+              href="#extended"
+              text="Next"
+              label="Go to next page"
+            />
           </PaginationItem>
         </PaginationContent>
       </Pagination>

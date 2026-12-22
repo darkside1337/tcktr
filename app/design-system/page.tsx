@@ -71,6 +71,7 @@ export default function DesignPage() {
                   arrangement="horizontal"
                   treatment="reverse"
                   width={120}
+                  label="Tcktr horizontal logo"
                 />
               </span>
               <span className="hidden [.light_&]:block">
@@ -78,6 +79,7 @@ export default function DesignPage() {
                   arrangement="horizontal"
                   treatment="primary"
                   width={120}
+                  label="Tcktr horizontal logo"
                 />
               </span>
               <span className="text-[13px] leading-5 whitespace-nowrap text-muted-foreground">

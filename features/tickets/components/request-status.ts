@@ -2,17 +2,8 @@ import type { TicketStatus } from "@/features/tickets/schemas";
 import type { MessageKey } from "@/lib/i18n/message-key";
 
 // Customer vocabulary: waiting_for_customer reads "Waiting for you" because the
-// customer owes the reply (FLOWS §2.6).
-export const REQUEST_STATUS_LABELS: Record<TicketStatus, string> = {
-  open: "Open",
-  in_progress: "In progress",
-  waiting_for_customer: "Waiting for you",
-  resolved: "Resolved",
-  closed: "Closed",
-};
-
-// The translated customer surfaces read these keys. The English map above
-// stays for the remaining non-UI vocabulary the slice-11 sweep owns.
+// customer owes the reply (FLOWS §2.6). The translated customer surfaces read
+// these keys; the English map was retired with the slice-11 sweep.
 export const REQUEST_STATUS_KEYS: Record<TicketStatus, MessageKey> = {
   open: "Tickets.requestStatus.open",
   in_progress: "Tickets.requestStatus.in_progress",

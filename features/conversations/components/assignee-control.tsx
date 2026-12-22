@@ -48,6 +48,7 @@ function choicesFor({
   staffListFailed,
   canAssign,
   unassignedLabel,
+  deletedLabel,
 }: {
   role: StaffRole;
   currentUserId: string;
@@ -56,13 +57,16 @@ function choicesFor({
   staffListFailed: boolean;
   canAssign: boolean;
   unassignedLabel: string;
+  deletedLabel: string;
 }): Choice[] {
+  const nameOf = (member: AssigneeOption) =>
+    member.isDeleted ? deletedLabel : member.displayName;
   const unassigned: Choice = {
     value: ASSIGNEE_UNASSIGNED,
     label: unassignedLabel,
   };
   const currentChoice: Choice | null = currentAssignee
-    ? { value: currentAssignee.userId, label: currentAssignee.displayName }
+    ? { value: currentAssignee.userId, label: nameOf(currentAssignee) }
     : null;
 
   if (staffListFailed || !canAssign) {
@@ -74,9 +78,9 @@ function choicesFor({
       (member) => member.userId === currentUserId,
     );
     const selfName =
-      self?.displayName ??
+      (self ? nameOf(self) : null) ??
       (currentAssignee?.userId === currentUserId
-        ? currentAssignee.displayName
+        ? nameOf(currentAssignee)
         : null);
 
     return selfName
@@ -90,7 +94,7 @@ function choicesFor({
       ? [
           {
             value: currentAssignee.userId,
-            label: currentAssignee.displayName,
+            label: nameOf(currentAssignee),
             disabled: true,
           },
         ]
@@ -100,7 +104,7 @@ function choicesFor({
     unassigned,
     ...assignableStaff.map((member) => ({
       value: member.userId,
-      label: member.displayName,
+      label: nameOf(member),
     })),
     ...ineligibleCurrent,
   ];
@@ -145,6 +149,7 @@ export function AssigneeControl({
     staffListFailed,
     canAssign,
     unassignedLabel: t("Common.assignee.unassigned"),
+    deletedLabel: t("Common.deletedUser"),
   });
 
   return (

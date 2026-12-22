@@ -31,6 +31,7 @@ function successAnnouncement(
   version: number,
   accepted: string,
   t: ReturnType<typeof useTranslations<"Conversations.staff.controls">>,
+  deletedLabel: string,
 ): string {
   if (state.status !== "updated") {
     return "";
@@ -47,7 +48,9 @@ function successAnnouncement(
   }
   return state.assignee
     ? t("assigned", {
-        name: state.assignee.displayName,
+        name: state.assignee.isDeleted
+          ? deletedLabel
+          : state.assignee.displayName,
       })
     : t("unassigned");
 }
@@ -89,6 +92,7 @@ export function AssigneeControlLive({
     INITIAL_STATE,
   );
   const t = useTranslations("Conversations.staff.controls");
+  const deletedLabel = useTranslations("Common")("deletedUser");
   const accepted = currentAssignee?.userId ?? ASSIGNEE_UNASSIGNED;
   const [value, setValue] = useState(accepted);
   const [notice, setNotice] = useState<AssignmentNotice | null>(null);
@@ -190,7 +194,7 @@ export function AssigneeControlLive({
 
   const announcement = notice
     ? ""
-    : successAnnouncement(state, version, accepted, t);
+    : successAnnouncement(state, version, accepted, t, deletedLabel);
 
   const signInHref = `/login?reason=session-expired&next=${encodeURIComponent(
     reviewHref,

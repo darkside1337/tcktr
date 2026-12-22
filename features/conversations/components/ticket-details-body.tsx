@@ -13,7 +13,9 @@ export const CAPTION =
   "text-[13px] leading-5 font-medium text-muted-foreground";
 
 export function assigneeName(ticket: StaffTicketDetail): string | null {
-  return ticket.assignee ? ticket.assignee.displayName : null;
+  return ticket.assignee && !ticket.assignee.isDeleted
+    ? ticket.assignee.displayName
+    : null;
 }
 
 // Null means the requester's account was deleted; the caller renders the
@@ -98,6 +100,12 @@ export function TicketSummary({ ticket }: { ticket: StaffTicketDetail }) {
   const priority = QUEUE_PRIORITY[ticket.priority];
   const PriorityIcon = priority.icon;
   const assignee = assigneeName(ticket);
+  // A deleted profile keeps its stored English name out of the UI: the
+  // structured flag selects the catalog's localized label, and the initials
+  // chip follows the rendered label.
+  const assigneeLabel = ticket.assignee?.isDeleted
+    ? t("Common.deletedUser")
+    : assignee;
 
   return (
     <section
@@ -110,19 +118,19 @@ export function TicketSummary({ ticket }: { ticket: StaffTicketDetail }) {
           {t("Tickets.staffDetail.fact.assignee")}
         </span>
         <span className="flex min-h-6 min-w-0 items-center gap-2">
-          {assignee ? (
+          {assigneeLabel ? (
             <span
               aria-hidden="true"
               className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-container text-[13px] leading-5 font-medium text-foreground"
             >
-              {initials(assignee)}
+              {initials(assigneeLabel)}
             </span>
           ) : null}
           <span
             dir={assignee ? "auto" : undefined}
             className="min-w-0 text-base leading-6 break-words text-foreground [unicode-bidi:isolate]"
           >
-            {assignee ?? t("Common.assignee.unassigned")}
+            {assigneeLabel ?? t("Common.assignee.unassigned")}
           </span>
         </span>
       </div>

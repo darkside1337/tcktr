@@ -6,6 +6,7 @@ import {
 } from "@/lib/db/with-user-transaction";
 import type { AttachmentSummary } from "@/features/attachments/schemas";
 import { getMessageAttachmentSummaries } from "@/features/attachments/queries";
+import { DELETED_DISPLAY_NAME } from "@/features/account/domain";
 import { encodeMessageCursor } from "./cursor";
 import type { MessageCursor } from "./schemas";
 
@@ -39,8 +40,6 @@ type PublicMessageRow = {
   is_deleted: boolean | null;
 };
 
-const DELETED_AUTHOR = "Deleted User";
-
 function emptyPage<T>(): ThreadPage<T> {
   return { messages: [], hasMore: false, nextCursor: null };
 }
@@ -53,7 +52,7 @@ function mapAuthor(
   isDeleted: boolean | null,
 ): { displayName: string; isDeleted: boolean } {
   if (isDeleted === true || displayName === null) {
-    return { displayName: DELETED_AUTHOR, isDeleted: true };
+    return { displayName: DELETED_DISPLAY_NAME, isDeleted: true };
   }
   return { displayName, isDeleted: false };
 }

@@ -168,7 +168,13 @@ export const createTicketInputSchema: z.ZodType<CreateTicketInput> = z.object({
     .optional(),
 });
 
-export type AssigneeOption = { userId: string; displayName: string };
+export type AssigneeOption = {
+  userId: string;
+  displayName: string;
+  // Display provenance, not eligibility: when true the UI renders localized
+  // "Deleted User" copy instead of the stored name. Absent means not deleted.
+  isDeleted?: boolean;
+};
 export const ASSIGNEE_UNASSIGNED = "unassigned";
 
 export type AssignmentInput = {
@@ -198,7 +204,7 @@ export type AssignTicketActionState =
     }
   | {
       status: "updated";
-      assignee: { userId: string; displayName: string } | null;
+      assignee: AssigneeOption | null;
       version: number;
       changed: boolean;
     };

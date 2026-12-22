@@ -9,8 +9,8 @@ import { AttachmentHiddenInputs } from "@/features/attachments/components/attach
 import type { AttachmentFileState } from "@/features/attachments/components/attachment-state";
 import type { AttachmentSummary } from "@/features/attachments/schemas";
 import {
-  QUEUE_PRIORITY,
-  QUEUE_STATUS,
+  QUEUE_PRIORITY_KEYS,
+  QUEUE_STATUS_KEYS,
 } from "@/features/tickets/components/queue-labels";
 import { nextStatusesForStaff } from "@/features/tickets/domain/transitions";
 import type { StaffTicketDetail } from "@/features/tickets/queries";
@@ -39,8 +39,10 @@ import {
   TicketDetailsBody,
   TicketSummary,
 } from "@/features/conversations/components/ticket-details-body";
+import { createTestTranslator } from "@/tests/support/i18n";
 
 const ADMIN_ID = "44444444-4444-4444-8444-444444444444";
+const en = createTestTranslator("en-GB");
 
 const TICKET: StaffTicketDetail = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -103,14 +105,14 @@ function statusTileOptions(status: TicketStatus) {
   const allowed = new Set([status, ...nextStatusesForStaff(status)]);
   return TICKET_STATUSES.map((value) => ({
     value,
-    label: QUEUE_STATUS[value].label,
+    label: en(QUEUE_STATUS_KEYS[value]),
     disabled: !allowed.has(value),
   }));
 }
 
 const PRIORITY_OPTIONS = TICKET_PRIORITIES.map((value) => ({
   value,
-  label: QUEUE_PRIORITY[value].label,
+  label: en(QUEUE_PRIORITY_KEYS[value]),
 }));
 
 // The slots' real contents without the live half: the pure controls own every

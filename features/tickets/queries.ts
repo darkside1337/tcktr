@@ -13,6 +13,7 @@ import {
   type TicketPriority,
   type TicketStatus,
 } from "./schemas";
+import { DELETED_DISPLAY_NAME } from "@/features/account/domain";
 
 export type QueueTicket = {
   id: string;
@@ -226,6 +227,7 @@ export type { AssigneeOption };
 type AssigneeOptionRow = {
   user_id: string;
   display_name: string;
+  is_deleted: boolean;
 };
 
 // The organisation predicate is explicit as well as enforced by the policy:
@@ -241,7 +243,7 @@ export async function listAssignableStaff(
 
   return withUserTransaction(verifiedClaims, async (tx) => {
     const rows = await tx.execute<AssigneeOptionRow>(
-      sql`select m.user_id, p.display_name
+      sql`select m.user_id, p.display_name, p.is_deleted
             from public.memberships m
             join public.profiles p on p.id = m.user_id
            where m.organization_id = ${organizationId}
@@ -255,6 +257,7 @@ export async function listAssignableStaff(
     return rows.map((row) => ({
       userId: row.user_id,
       displayName: row.display_name,
+      ...(row.is_deleted ? { isDeleted: true } : {}),
     }));
   });
 }
@@ -276,7 +279,7 @@ export type StaffTicketDetail = {
     isDeleted: boolean;
     requestCount?: number;
   };
-  assignee: { userId: string; displayName: string } | null;
+  assignee: AssigneeOption | null;
 };
 
 type StaffTicketDetailRow = {
@@ -295,8 +298,6 @@ type StaffTicketDetailRow = {
   assignee_is_deleted: boolean | null;
   requester_request_count: string;
 };
-
-const DELETED_USER = "Deleted User";
 
 // P-10 is staff-only. The predicate repeats what RLS enforces, so a customer,
 // a non-member and another tenant get null rather than any staff field.
@@ -335,10 +336,9 @@ export async function getStaffTicketDetail(
       return null;
     }
 
-    const assigneeName =
-      row.assignee_is_deleted === true || row.assignee_display_name === null
-        ? DELETED_USER
-        : row.assignee_display_name;
+    const assigneeDeleted =
+      row.assignee_user_id !== null &&
+      (row.assignee_is_deleted === true || row.assignee_display_name === null);
 
     return {
       id: row.id,
@@ -351,7 +351,7 @@ export async function getStaffTicketDetail(
       updatedAt: new Date(row.updated_at).toISOString(),
       requester: {
         displayName: row.requester_is_deleted
-          ? DELETED_USER
+          ? DELETED_DISPLAY_NAME
           : row.requester_display_name,
         isDeleted: row.requester_is_deleted,
         requestCount: Number(row.requester_request_count ?? 0),
@@ -359,7 +359,13 @@ export async function getStaffTicketDetail(
       assignee:
         row.assignee_user_id === null
           ? null
-          : { userId: row.assignee_user_id, displayName: assigneeName },
+          : {
+              userId: row.assignee_user_id,
+              displayName: assigneeDeleted
+                ? DELETED_DISPLAY_NAME
+                : (row.assignee_display_name ?? ""),
+              ...(assigneeDeleted ? { isDeleted: true } : {}),
+            },
     };
   });
 }

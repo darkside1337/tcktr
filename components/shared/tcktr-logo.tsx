@@ -31,14 +31,6 @@ const DEFAULT_WIDTHS: Record<LogoArrangement, number> = {
   monogram: 64,
 };
 
-const LOGO_NAMES: Record<LogoArrangement, string> = {
-  horizontal: "Tcktr horizontal logo",
-  symbol: "Tcktr symbol",
-  stacked: "Tcktr stacked logo",
-  wordmark: "Tcktr wordmark",
-  monogram: "Tcktr monogram",
-};
-
 /* The speech bubble and its ticket counter-form are one even-odd path, so the
    ticket is cut out of the mark rather than painted a fixed colour. The two
    lines stay currentColor and sit inside the cut-out. */
@@ -88,8 +80,9 @@ type TcktrLogoProps = {
   treatment?: LogoTreatment;
   width?: number;
   className?: string;
-  decorative?: boolean;
-};
+} & (
+  { decorative: true; label?: string } | { decorative?: false; label: string }
+);
 
 export function TcktrLogo({
   arrangement,
@@ -97,6 +90,7 @@ export function TcktrLogo({
   width,
   className,
   decorative = false,
+  label,
 }: TcktrLogoProps) {
   const titleId = useId();
   const palette = TREATMENTS[treatment];
@@ -119,9 +113,7 @@ export function TcktrLogo({
       className={clsx("block", className)}
       style={{ color: palette.mark }}
     >
-      {decorative ? null : (
-        <title id={titleId}>{LOGO_NAMES[arrangement]}</title>
-      )}
+      {decorative ? null : <title id={titleId}>{label}</title>}
 
       {arrangement === "symbol" ? <SymbolMark /> : null}
 

@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { MessageKey } from "@/lib/i18n/message-key";
 import { createTestTranslator } from "@/tests/support/i18n";
-import { QUEUE_PRIORITY, QUEUE_STATUS } from "../components/queue-labels";
-import { TICKET_PRIORITIES, TICKET_STATUSES } from "../schemas";
+import {
+  QUEUE_PRIORITY_KEYS,
+  QUEUE_STATUS_KEYS,
+} from "../components/queue-labels";
+import {
+  TICKET_PRIORITIES,
+  TICKET_STATUSES,
+  type TicketPriority,
+  type TicketStatus,
+} from "../schemas";
 
 const ARABIC = "ar-u-ca-gregory-nu-latn";
 const en = createTestTranslator("en-GB");
@@ -16,31 +24,46 @@ function message(
   return translator(key as MessageKey, values);
 }
 
-// The staff queue moved its vocabulary into the catalog. The legacy maps stay
-// for non-UI callers (audit event lines), so their English must not drift from
-// the catalog while the audit slice still reads them.
+// The staff queue moved its vocabulary into the catalog. The legacy English
+// maps were retired in slice 11, so their exact wording is pinned here: the
+// catalog must keep the historical English byte-identical.
+const ENGLISH_STATUS: Record<TicketStatus, string> = {
+  open: "Open",
+  in_progress: "In progress",
+  waiting_for_customer: "Waiting for customer",
+  resolved: "Resolved",
+  closed: "Closed",
+};
+
+const ENGLISH_PRIORITY: Record<TicketPriority, string> = {
+  low: "Low",
+  normal: "Normal",
+  high: "High",
+  urgent: "Urgent",
+};
+
 describe("staff queue vocabulary", () => {
-  it("keeps English staff labels byte-identical to the legacy maps", () => {
+  it("keeps English staff labels at their historical wording", () => {
     for (const status of TICKET_STATUSES) {
-      expect(message(en, `Tickets.queueStatus.${status}`)).toBe(
-        QUEUE_STATUS[status].label,
+      expect(message(en, QUEUE_STATUS_KEYS[status])).toBe(
+        ENGLISH_STATUS[status],
       );
     }
     for (const priority of TICKET_PRIORITIES) {
-      expect(message(en, `Tickets.queuePriority.${priority}`)).toBe(
-        QUEUE_PRIORITY[priority].label,
+      expect(message(en, QUEUE_PRIORITY_KEYS[priority])).toBe(
+        ENGLISH_PRIORITY[priority],
       );
     }
   });
 
   it("translates every staff label into Arabic", () => {
     for (const status of TICKET_STATUSES) {
-      const key = `Tickets.queueStatus.${status}`;
+      const key = QUEUE_STATUS_KEYS[status];
       expect(message(ar, key)).not.toBe(message(en, key));
       expect(message(ar, key).trim().length).toBeGreaterThan(0);
     }
     for (const priority of TICKET_PRIORITIES) {
-      const key = `Tickets.queuePriority.${priority}`;
+      const key = QUEUE_PRIORITY_KEYS[priority];
       expect(message(ar, key)).not.toBe(message(en, key));
       expect(message(ar, key).trim().length).toBeGreaterThan(0);
     }

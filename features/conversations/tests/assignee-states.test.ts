@@ -2,8 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
-  QUEUE_PRIORITY,
-  QUEUE_STATUS,
+  QUEUE_PRIORITY_KEYS,
+  QUEUE_STATUS_KEYS,
 } from "@/features/tickets/components/queue-labels";
 import { nextStatusesForStaff } from "@/features/tickets/domain/transitions";
 import type { StaffTicketDetail } from "@/features/tickets/queries";
@@ -19,10 +19,12 @@ import {
 import { PriorityControl } from "@/features/conversations/components/priority-control";
 import { StatusControl } from "@/features/conversations/components/status-control";
 import { TicketDetailsBody } from "@/features/conversations/components/ticket-details-body";
+import { createTestTranslator } from "@/tests/support/i18n";
 
 // P-10's context rail and Ticket details sheet mount the same control twice, so
 // every ARIA id assertion runs for both prefixes.
 const PREFIXES = ["rail", "sheet"] as const;
+const en = createTestTranslator("en-GB");
 
 const AMIR = {
   userId: "11111111-1111-4111-8111-111111111111",
@@ -153,7 +155,7 @@ function statusTileOptions(status: StaffTicketDetail["status"]) {
   const allowed = new Set([status, ...nextStatusesForStaff(status)]);
   return TICKET_STATUSES.map((value) => ({
     value,
-    label: QUEUE_STATUS[value].label,
+    label: en(QUEUE_STATUS_KEYS[value]),
     disabled: !allowed.has(value),
   }));
 }
@@ -405,7 +407,7 @@ describe("P-10 assignee control states", () => {
             value: TICKET.priority,
             options: TICKET_PRIORITIES.map((value) => ({
               value,
-              label: QUEUE_PRIORITY[value].label,
+              label: en(QUEUE_PRIORITY_KEYS[value]),
             })),
             reviewHref: REVIEW_HREF,
             signInHref: SIGN_IN_HREF,

@@ -252,13 +252,21 @@ function QueueScreen() {
           Scroll sideways for status, priority and assignee.
         </p>
 
-        <Pagination aria-label="Queue pages" className="mt-3 mx-0 w-auto">
+        <Pagination label="Queue pages" className="mt-3 mx-0 w-auto">
           <PaginationContent>
             <PaginationItem>
-              <PaginationPrevious href="#screen-queue" />
+              <PaginationPrevious
+                href="#screen-queue"
+                text="Previous"
+                label="Go to previous page"
+              />
             </PaginationItem>
             <PaginationItem>
-              <PaginationNext href="#screen-queue" />
+              <PaginationNext
+                href="#screen-queue"
+                text="Next"
+                label="Go to next page"
+              />
             </PaginationItem>
           </PaginationContent>
         </Pagination>

@@ -37,6 +37,11 @@
     "relativeTime": {
       "justNow": "الآن"
     },
+    "loading": "جارٍ التحميل",
+    "breadcrumb": {
+      "label": "مسار التنقل",
+      "more": "المزيد"
+    },
     "search": {
       "placeholder": "ابحث بالرقم أو الموضوع",
       "ticketsLabel": "بحث في التذاكر"
@@ -45,6 +50,9 @@
       "label": "ترقيم الصفحات",
       "previous": "الصفحة السابقة",
       "next": "الصفحة التالية",
+      "goToPrevious": "الانتقال إلى الصفحة السابقة",
+      "goToNext": "الانتقال إلى الصفحة التالية",
+      "morePages": "المزيد من الصفحات",
       "page": "الصفحة {current} من {total}",
       "noItems": "لا توجد {noun}",
       "range": "عرض {start}–{end} من {total}",

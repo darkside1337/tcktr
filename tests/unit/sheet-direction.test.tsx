@@ -40,7 +40,9 @@ type SheetSide = "top" | "bottom" | "inline-start" | "inline-end";
 
 function renderSheet(side?: SheetSide) {
   return renderToStaticMarkup(
-    <SheetContent side={side}>Sheet body</SheetContent>,
+    <SheetContent side={side} closeLabel="Close">
+      Sheet body
+    </SheetContent>,
   );
 }
 
@@ -71,5 +73,22 @@ describe("SheetContent logical sides", () => {
 
     expect(html).toContain("end-4");
     expect(html).not.toContain("right-4");
+  });
+
+  it("renders the caller's close label, not an English default", () => {
+    expect(renderSheet()).toContain(">Close<");
+    expect(
+      renderToStaticMarkup(
+        <SheetContent closeLabel="إغلاق">Sheet body</SheetContent>,
+      ),
+    ).toContain(">إغلاق<");
+  });
+
+  it("renders no close label when the close button is hidden", () => {
+    const html = renderToStaticMarkup(
+      <SheetContent showCloseButton={false}>Sheet body</SheetContent>,
+    );
+
+    expect(html).not.toContain("sr-only");
   });
 });

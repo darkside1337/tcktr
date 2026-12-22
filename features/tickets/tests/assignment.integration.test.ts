@@ -352,6 +352,7 @@ async function notificationCount(ticketId: string): Promise<number> {
 type FixtureMember = MembershipFacts & {
   userId: string;
   displayName: string;
+  profileDeleted?: boolean;
 };
 
 const orgAStaffFixture: FixtureMember[] = [
@@ -402,6 +403,7 @@ const orgAStaffFixture: FixtureMember[] = [
     displayName: "Ghost Agent",
     role: "agent",
     status: "active",
+    profileDeleted: true,
   },
 ];
 
@@ -445,7 +447,11 @@ describe("assignment eligibility", () => {
     );
 
     expect(result).toEqual({
-      assignee: { userId: ids.ghostAgent, displayName: "Deleted User" },
+      assignee: {
+        userId: ids.ghostAgent,
+        displayName: "Deleted User",
+        isDeleted: true,
+      },
       version: 2,
       changed: true,
     });
@@ -462,6 +468,7 @@ describe("assignment eligibility", () => {
       .map((member) => ({
         userId: member.userId,
         displayName: member.displayName,
+        ...(member.profileDeleted ? { isDeleted: true } : {}),
       }));
 
     expect(await listAssignableStaff(claimsFor(ids.adminA), ids.orgA)).toEqual(

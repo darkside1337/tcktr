@@ -206,6 +206,17 @@ test.describe("Phase 3 slice 7 Arabic staff tickets on mobile", () => {
     ]) {
       await expect(sheet.getByRole("group", { name: legend })).toBeVisible();
     }
+    // Scan the sheet while it is open: the close control is catalog copy, not
+    // the primitive's English fallback.
+    await expect(
+      sheet.getByRole("button", { name: t("Common.actions.close") }),
+    ).toBeVisible();
+    await expectNoEnglishLeak(page, {
+      root: sheet,
+      allow: [STAFF_NAME],
+    });
+    await expectNoHorizontalOverflow(page, width);
+    await expectNoBlockingAxe(page);
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
 

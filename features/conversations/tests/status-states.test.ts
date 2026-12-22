@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   QUEUE_PRIORITY,
+  QUEUE_PRIORITY_KEYS,
   QUEUE_STATUS,
+  QUEUE_STATUS_KEYS,
 } from "@/features/tickets/components/queue-labels";
 import { nextStatusesForStaff } from "@/features/tickets/domain/transitions";
 import type { StaffTicketDetail } from "@/features/tickets/queries";
@@ -28,8 +30,10 @@ import {
   TicketDetailsBody,
   TicketSummary,
 } from "@/features/conversations/components/ticket-details-body";
+import { createTestTranslator } from "@/tests/support/i18n";
 
 const PREFIXES = ["rail", "sheet"] as const;
+const en = createTestTranslator("en-GB");
 
 const REVIEW_HREF = "/o/acme/tickets/7?from=%2Fo%2Facme%2Ftickets";
 const SIGN_IN_HREF = `/login?reason=session-expired&next=${encodeURIComponent(
@@ -120,14 +124,14 @@ function statusTileOptions(status: TicketStatus) {
   const allowed = new Set([status, ...nextStatusesForStaff(status)]);
   return TICKET_STATUSES.map((value) => ({
     value,
-    label: QUEUE_STATUS[value].label,
+    label: en(QUEUE_STATUS_KEYS[value]),
     disabled: !allowed.has(value),
   }));
 }
 
 const PRIORITY_OPTIONS = TICKET_PRIORITIES.map((value) => ({
   value,
-  label: QUEUE_PRIORITY[value].label,
+  label: en(QUEUE_PRIORITY_KEYS[value]),
 }));
 
 function renderStatus(
@@ -201,7 +205,7 @@ function renderBody(
       assigneeControl: createElement(AssigneeControl, {
         idPrefix,
         value: ASSIGNEE_UNASSIGNED,
-        currentAssignee: null,
+        currentAssignee: ticket.assignee,
         assignableStaff: [],
         currentUserId: "44444444-4444-4444-8444-444444444444",
         role: "admin",
@@ -310,7 +314,7 @@ describe("P-10 status control", () => {
         expect(group).not.toContain("aria-describedby");
         expect(tileValues(html)).toEqual([...TICKET_STATUSES]);
         expect(tileLabels(html)).toEqual(
-          TICKET_STATUSES.map((value) => QUEUE_STATUS[value].label),
+          TICKET_STATUSES.map((value) => en(QUEUE_STATUS_KEYS[value])),
         );
         expect(checkedValue(html)).toBe(status);
         expect(disabledValues(html)).toEqual(illegal);
@@ -655,6 +659,32 @@ describe("P-10 ticket details slots, captions and order", () => {
       /<span ([^>]*)>Deleted User<\/span>/.exec(deletedBody)?.[1] ?? "";
     expect(fallbackAttrs).not.toBe("");
     expect(fallbackAttrs).not.toContain('dir="auto"');
+  });
+
+  it("renders a deleted assignee through the catalog, keeping English and initials", () => {
+    const deleted: StaffTicketDetail = {
+      ...BASE_TICKET,
+      assignee: {
+        userId: "55555555-5555-4555-8555-555555555555",
+        displayName: "Deleted User",
+        isDeleted: true,
+      },
+    };
+    const body = renderBody("rail", deleted);
+
+    expect(body).toContain("Deleted User");
+    const labelAttrs =
+      /<span ([^>]*)>Deleted User<\/span>/.exec(body)?.[1] ?? "";
+    expect(labelAttrs).not.toBe("");
+    expect(labelAttrs).not.toContain('dir="auto"');
+
+    // The summary value's initials chip follows the rendered label, so
+    // English keeps "DU".
+    const summary = renderToStaticMarkup(
+      createElement(TicketSummary, { ticket: deleted }),
+    );
+    expect(summary).toContain("Deleted User");
+    expect(summary).toMatch(/>DU<\/span>/);
   });
 
   it("renders the attachments section below the requester only when attachments exist", () => {

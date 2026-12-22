@@ -36,20 +36,24 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
   );
 }
 
+// The caller owns the copy: when the close button renders, its label is
+// required, so a screen cannot fall back to English. Hiding the button needs
+// no label.
+type SheetContentProps = SheetPrimitive.Popup.Props & {
+  side?: "top" | "bottom" | "inline-start" | "inline-end";
+} & (
+    | { showCloseButton?: true; closeLabel: string }
+    | { showCloseButton: false; closeLabel?: string }
+  );
+
 function SheetContent({
   className,
   children,
   side = "inline-end",
   showCloseButton = true,
-  closeLabel = "Close",
+  closeLabel,
   ...props
-}: SheetPrimitive.Popup.Props & {
-  side?: "top" | "bottom" | "inline-start" | "inline-end";
-  showCloseButton?: boolean;
-  // The caller owns the copy: a translated consumer passes its catalog value,
-  // while the English default keeps unconverted screens unchanged.
-  closeLabel?: string;
-}) {
+}: SheetContentProps) {
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -75,7 +79,7 @@ function SheetContent({
             }
           >
             <XIcon />
-            <span className="sr-only">{closeLabel}</span>
+            {closeLabel ? <span className="sr-only">{closeLabel}</span> : null}
           </SheetPrimitive.Close>
         )}
       </SheetPrimitive.Popup>

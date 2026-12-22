@@ -43,13 +43,14 @@ function assigneeChoices(
   current: string | undefined,
   t: ReturnType<typeof useTranslations<"Tickets.queue.toolbar">>,
   unassignedLabel: string,
+  deletedLabel: string,
 ): { value: string; label: string }[] {
   const choices = [
     { value: "", label: t("anyone") },
     { value: "unassigned", label: unassignedLabel },
     ...assignees.map((assignee) => ({
       value: assignee.userId,
-      label: assignee.displayName,
+      label: assignee.isDeleted ? deletedLabel : assignee.displayName,
     })),
   ];
 
@@ -111,6 +112,8 @@ export function QueueToolbar({
   const statusT = useTranslations("Tickets.queueStatus");
   const priorityT = useTranslations("Tickets.queuePriority");
   const unassignedLabel = useTranslations("Common.assignee")("unassigned");
+  const tCommon = useTranslations("Common");
+  const closeLabel = tCommon("actions.close");
   const sheetHref = (overrides: Partial<QueueFilters>) =>
     buildQueueHref(organizationSlug, { ...filters, ...overrides, page: 1 });
 
@@ -179,6 +182,7 @@ export function QueueToolbar({
             filters.assignee,
             t,
             unassignedLabel,
+            tCommon("deletedUser"),
           )}
           className="md:w-[98px]"
         />
@@ -194,7 +198,11 @@ export function QueueToolbar({
             <SlidersHorizontal aria-hidden="true" className="size-3.5" />
             {t("filters")}
           </SheetTrigger>
-          <SheetContent side="bottom" className="max-h-[80svh] gap-0">
+          <SheetContent
+            side="bottom"
+            className="max-h-[80svh] gap-0"
+            closeLabel={closeLabel}
+          >
             <SheetHeader>
               <SheetTitle>{t("filters")}</SheetTitle>
             </SheetHeader>
@@ -218,6 +226,7 @@ export function QueueToolbar({
                   filters.assignee,
                   t,
                   unassignedLabel,
+                  tCommon("deletedUser"),
                 )}
                 current={filters.assignee ?? ""}
                 hrefFor={(value) => sheetHref({ assignee: value || undefined })}

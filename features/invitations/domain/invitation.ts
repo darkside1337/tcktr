@@ -66,9 +66,9 @@ export function normalizeEmail(email: string): string {
 }
 
 // The five acceptance conflicts, in the order P-3 can raise them. One entry
-// owns each conflict's token and its terminal copy so the page, the action and
-// the accept form cannot drift apart. `body` is the server notice; the page and
-// form render it beside `title`.
+// owns each conflict's token; the rendered copy lives in the catalog
+// (OUTCOME_TITLE_KEYS/OUTCOME_BODY_KEYS) so the page, the action and the accept
+// form cannot drift apart.
 export type AcceptanceOutcomeCode =
   | "expired"
   | "revoked"
@@ -78,47 +78,25 @@ export type AcceptanceOutcomeCode =
 
 export type AcceptanceOutcome = {
   conflict: string;
-  title: string | ((organizationName: string) => string);
-  body: string;
 };
 
 export const ACCEPTANCE_OUTCOMES = {
   expired: {
     conflict: "invitation_expired",
-    title: "This invitation has expired",
-    body: "Invitations last seven days. Ask an administrator to resend it.",
   },
   revoked: {
     conflict: "invitation_revoked",
-    title: "This invitation was revoked",
-    body: "The link no longer works. Ask an administrator for a new invitation.",
   },
   "already-accepted": {
     conflict: "invitation_already_accepted",
-    title: "This invitation was already accepted",
-    body: "Each invitation can be used once. Sign in to open your organisation.",
   },
   "role-conflict": {
     conflict: "membership_role_conflict",
-    title: (organizationName: string) =>
-      `You are already a member of ${organizationName}`,
-    body: "Your role cannot be changed by accepting an invitation. Ask an owner or admin to update your membership.",
   },
   "assigned-tickets": {
     conflict: "membership_has_assigned_tickets",
-    title: "This membership still has assigned tickets",
-    body: "This membership still has assigned tickets. Ask an admin to unassign them before accepting this invitation.",
   },
 } as const satisfies Record<AcceptanceOutcomeCode, AcceptanceOutcome>;
-
-export function acceptanceTitle(
-  outcome: AcceptanceOutcome,
-  organizationName: string,
-): string {
-  return typeof outcome.title === "function"
-    ? outcome.title(organizationName)
-    : outcome.title;
-}
 
 // Mirrors locked decision 8 and P-3's membership matrix. P-3 enforces it; this
 // decides the presentation and never authorizes a write on its own.
