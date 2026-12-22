@@ -1,4 +1,5 @@
 import type { ChangeEvent, FocusEvent, KeyboardEvent } from "react";
+import { useTranslations } from "next-intl";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { canChangeAssignee } from "@/lib/permissions/matrix";
 import type { StaffRole } from "@/lib/permissions/roles";
@@ -15,9 +16,6 @@ import { DetailChoice, DetailChoiceGroup } from "./detail-choice";
 // submission rules.
 const NOTICE_LINK =
   "font-medium text-foreground underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-
-const AGENT_REASON =
-  "Only owners and admins can reassign another teammate's ticket.";
 
 type Choice = { value: string; label: string; disabled?: boolean };
 
@@ -49,6 +47,7 @@ function choicesFor({
   assignableStaff,
   staffListFailed,
   canAssign,
+  unassignedLabel,
 }: {
   role: StaffRole;
   currentUserId: string;
@@ -56,10 +55,11 @@ function choicesFor({
   assignableStaff: AssigneeOption[];
   staffListFailed: boolean;
   canAssign: boolean;
+  unassignedLabel: string;
 }): Choice[] {
   const unassigned: Choice = {
     value: ASSIGNEE_UNASSIGNED,
-    label: "Unassigned",
+    label: unassignedLabel,
   };
   const currentChoice: Choice | null = currentAssignee
     ? { value: currentAssignee.userId, label: currentAssignee.displayName }
@@ -123,6 +123,7 @@ export function AssigneeControl({
   onBlur,
   onKeyDown,
 }: AssigneeControlProps) {
+  const t = useTranslations();
   const labelId = `${idPrefix}-assignee-label`;
 
   // The agent self-only rule lives in the capability matrix; asking it with no
@@ -143,6 +144,7 @@ export function AssigneeControl({
     assignableStaff,
     staffListFailed,
     canAssign,
+    unassignedLabel: t("Common.assignee.unassigned"),
   });
 
   return (
@@ -174,16 +176,18 @@ export function AssigneeControl({
           id={reasonId}
           className="mt-1 text-[13px] leading-5 text-muted-foreground"
         >
-          {AGENT_REASON}
+          {t("Conversations.staff.controls.agentReason")}
         </p>
       ) : null}
 
       {staffListFailed ? (
         <div className="mt-2">
-          <InlineNotice title="The staff list could not be loaded">
-            Nothing has changed. Try again.{" "}
+          <InlineNotice
+            title={t("Conversations.staff.controls.staffListFailedTitle")}
+          >
+            {t("Conversations.staff.controls.staffListFailedBody")}{" "}
             <a href={reviewHref} className={NOTICE_LINK}>
-              Try again
+              {t("Common.actions.tryAgain")}
             </a>
           </InlineNotice>
         </div>
@@ -195,12 +199,12 @@ export function AssigneeControl({
             {error.body ? `${error.body} ` : null}
             {error.action === "review-latest" ? (
               <a data-assignee-review href={reviewHref} className={NOTICE_LINK}>
-                Review the latest
+                {t("Conversations.composer.reviewLatest")}
               </a>
             ) : null}
             {error.action === "sign-in" ? (
               <a href={signInHref} className={NOTICE_LINK}>
-                Sign in
+                {t("Common.actions.signIn")}
               </a>
             ) : null}
           </InlineNotice>

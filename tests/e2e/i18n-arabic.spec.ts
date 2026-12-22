@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { isolateAuto, isolateLtr } from "@/lib/i18n/bidi";
 import { expectNoBlockingAxe } from "@/tests/support/axe";
 import {
@@ -1459,6 +1459,541 @@ test.describe("Phase 3 slice 6 Arabic account", () => {
 
 // The helper's own contract: dir=auto is a bidi hint, not an exclusion. Only
 // bdi and explicitly marked user-content slots are skipped.
+test.describe("Phase 3 slice 7 Arabic staff tickets", () => {
+  let run: Run;
+  let owner: E2eUser;
+  let customer: E2eUser;
+  let orgSlug: string;
+  let orgName: string;
+  let organizationId: string;
+
+  const STAFF_NAME = "Sami Staff";
+  const CUSTOMER_NAME = "Cara Customer";
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    owner = await run.createUser("ar-staff-owner", STAFF_NAME);
+    customer = await run.createUser("ar-staff-customer", CUSTOMER_NAME);
+    orgSlug = `e2e-${run.id}-ar-staff`;
+    orgName = `E2E ${run.id} Arabic Staff`;
+    organizationId = await run.seedOrganization({
+      name: orgName,
+      slug: orgSlug,
+      members: [
+        { userId: owner.id, role: "owner" },
+        { userId: customer.id, role: "customer" },
+      ],
+    });
+  });
+
+  test("the staff queue, filters, pager and row are Arabic at 390 and 1440", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/tickets`);
+
+      await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: t("Tickets.queue.title"),
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Tickets.queue.count", { count: 0 }), {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("searchbox", { name: t("Common.search.ticketsLabel") }),
+      ).toBeVisible();
+
+      if (width === 1440) {
+        for (const label of [
+          t("Tickets.queue.toolbar.statusLabel"),
+          t("Tickets.queue.toolbar.priorityLabel"),
+          t("Tickets.queue.toolbar.assigneeLabel"),
+        ]) {
+          await expect(
+            page.getByRole("combobox", { name: label }),
+          ).toBeVisible();
+        }
+        await expect(
+          page.getByText(t("Tickets.queue.toolbar.sortedByLastActivity")),
+        ).toBeVisible();
+      } else {
+        await expect(
+          page.getByRole("button", {
+            name: t("Tickets.queue.toolbar.filters"),
+          }),
+        ).toBeVisible();
+      }
+
+      const pager = page.getByRole("navigation", {
+        name: t("Common.pagination.label"),
+      });
+      await expect(pager).toBeVisible();
+      await expect(
+        page.getByText(
+          t("Common.pagination.noItems", {
+            noun: t("Common.pagination.tickets"),
+          }),
+          { exact: true },
+        ),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Tickets.queue.empty.noneTitle")),
+      ).toBeVisible();
+      await expect(
+        page.getByText(t("Tickets.queue.empty.noneDescription")),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: t("Tickets.queue.inviteCustomer") }),
+      ).toHaveAttribute("href", `/o/${orgSlug}/invitations`);
+
+      await expectNoEnglishLeak(page, {
+        allow: [orgName, STAFF_NAME, "SS"],
+        // Counts freshness is the dashboard-only dashboard slice's surface.
+        exclude: ["[data-counts-freshness]"],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+
+  test("a queue row carries Arabic vocabulary and isolated Latin tokens", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const subject = "Printer is offline in the office";
+    await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject,
+      status: "waiting_for_customer",
+      priority: "high",
+      assigneeUserId: owner.id,
+    });
+
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(`/o/${orgSlug}/tickets`);
+
+    const row = page.locator(`a[href^="/o/${orgSlug}/tickets/1?"]`);
+    await expect(row).toBeVisible();
+    await expect(row).toContainText(subject);
+    await expect(row).toContainText(
+      t("Tickets.queueStatus.waiting_for_customer"),
+    );
+    await expect(row).toContainText(t("Tickets.queuePriority.high"));
+    await expect(row).toContainText(STAFF_NAME);
+    // The ticket key is a Latin token inside Arabic: an explicit LTR isolate.
+    await expect(
+      row.locator("bdi[dir='ltr']", { hasText: "TCK-1" }),
+    ).toBeVisible();
+
+    // The 390 filter sheet groups and options are Arabic and apply a filter.
+    await page
+      .getByRole("button", { name: t("Tickets.queue.toolbar.filters") })
+      .click();
+    const sheet = page.getByRole("dialog", {
+      name: t("Tickets.queue.toolbar.filters"),
+    });
+    await expect(sheet).toBeVisible();
+    for (const legend of [
+      t("Tickets.queue.toolbar.statusLegend"),
+      t("Tickets.queue.toolbar.priorityLegend"),
+      t("Tickets.queue.toolbar.assigneeLegend"),
+    ]) {
+      await expect(sheet.getByRole("group", { name: legend })).toBeVisible();
+    }
+    await sheet
+      .getByRole("group", { name: t("Tickets.queue.toolbar.priorityLegend") })
+      .getByRole("link", { name: t("Tickets.queuePriority.high"), exact: true })
+      .click();
+    await page.waitForURL((url) => url.search === "?priority=high");
+
+    await expectNoEnglishLeak(page, {
+      allow: [orgName, STAFF_NAME, CUSTOMER_NAME, subject, "SS"],
+      exclude: ["[data-counts-freshness]"],
+    });
+    await expectNoHorizontalOverflow(page, 390);
+    await expectNoBlockingAxe(page);
+  });
+
+  test("the staff ticket detail, thread and rail are Arabic with bidi tokens", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const subject = "English subject with a printer problem";
+    const body = "راسلنا على support@example.test أو https://example.test/help";
+    const ticketId = await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject,
+      status: "open",
+      priority: "normal",
+      assigneeUserId: owner.id,
+    });
+    await run.seedMessage({
+      ticketId,
+      authorUserId: customer.id,
+      visibility: "public",
+      body,
+    });
+
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/tickets/1`);
+
+      const heading = page.getByRole("heading", { level: 1, name: subject });
+      await expect(heading).toBeVisible();
+      await expect(heading).toHaveAttribute("dir", "auto");
+      await expect(
+        page.locator("header bdi[dir='ltr']", { hasText: "TCK-1" }),
+      ).toBeVisible();
+
+      const summary =
+        width === 1440
+          ? page.locator("[data-ticket-rail]")
+          : page.locator("[data-ticket-summary]");
+      await expect(summary).toBeVisible();
+      for (const label of [
+        t("Tickets.staffDetail.fact.assignee"),
+        t("Tickets.staffDetail.fact.priority"),
+        t("Tickets.staffDetail.fact.status"),
+      ]) {
+        await expect(summary.getByText(label, { exact: true })).toBeVisible();
+      }
+      await expect(
+        summary.getByText(t("Tickets.queueStatus.open"), { exact: true }),
+      ).toBeVisible();
+      await expect(
+        summary.getByText(t("Tickets.queuePriority.normal"), { exact: true }),
+      ).toBeVisible();
+
+      await expect(page.locator("[data-staff-thread]")).toBeVisible();
+      const messageBody = page.locator("[data-message-entry] p[dir='auto']", {
+        hasText: "support@example.test",
+      });
+      await expect(messageBody).toBeVisible();
+      await expect(messageBody).toContainText("https://example.test/help");
+      await expect(
+        page.getByRole("textbox", {
+          name: t("Conversations.composer.messageLabel"),
+        }),
+      ).toBeVisible();
+
+      await expectNoEnglishLeak(page, {
+        allow: [orgName, STAFF_NAME, CUSTOMER_NAME, subject, body, "SS", "CC"],
+        exclude: ["[data-history-event]"],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+
+  test("assignee, status and priority controls announce in Arabic", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+
+    const subject = "Controls ticket";
+    let ticketNumber = 0;
+    for (const width of WIDTHS) {
+      // A fresh ticket per width: each run changes status, priority and
+      // assignee, and the next width must start from the seeded state.
+      ticketNumber += 1;
+      await run.seedTicket({
+        organizationId,
+        number: ticketNumber,
+        customerUserId: customer.id,
+        subject,
+        status: "open",
+        priority: "normal",
+      });
+
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/tickets/${ticketNumber}`);
+
+      if (width === 1440) {
+        const rail = page.locator("[data-ticket-rail]");
+        const change = (label: string) =>
+          rail.getByRole("button", {
+            name: t("Tickets.staffDetail.changeLabel", { label }),
+          });
+
+        await change(t("Tickets.staffDetail.fact.status")).click();
+        const statusEditor = page.locator('[data-rail-editor="status"]');
+        await expect(
+          statusEditor.getByRole("radio", {
+            name: t("Tickets.queueStatus.open"),
+          }),
+        ).toBeChecked();
+        await statusEditor
+          .locator("label[data-detail-choice]", {
+            hasText: t("Tickets.queueStatus.in_progress"),
+          })
+          .click();
+        await expect(
+          page.locator("[data-status-control] [role='status']"),
+        ).toHaveText(
+          t("Conversations.staff.controls.statusChanged", {
+            status: t("Tickets.queueStatus.in_progress"),
+          }),
+        );
+        await page.keyboard.press("Escape");
+
+        await change(t("Tickets.staffDetail.fact.priority")).click();
+        const priorityEditor = page.locator('[data-rail-editor="priority"]');
+        await priorityEditor
+          .locator("label[data-detail-choice]", {
+            hasText: t("Tickets.queuePriority.high"),
+          })
+          .click();
+        await expect(
+          page.locator("[data-priority-control] [role='status']"),
+        ).toHaveText(
+          t("Conversations.staff.controls.priorityChanged", {
+            priority: t("Tickets.queuePriority.high"),
+          }),
+        );
+        await page.keyboard.press("Escape");
+
+        await change(t("Tickets.staffDetail.fact.assignee")).click();
+        const assigneeEditor = page.locator('[data-rail-editor="assignee"]');
+        await assigneeEditor
+          .locator("label[data-detail-choice]", { hasText: STAFF_NAME })
+          .click();
+        await expect(
+          page.locator("[data-assignee-control] [role='status']"),
+        ).toHaveText(
+          t("Conversations.staff.controls.assigned", { name: STAFF_NAME }),
+        );
+      } else {
+        // Below xl the rail is hidden and the details sheet carries the same
+        // controls, always open.
+        await page
+          .getByRole("button", {
+            name: t("Tickets.staffDetail.ticketDetails"),
+          })
+          .click();
+        const sheet = page.getByRole("dialog", {
+          name: t("Tickets.staffDetail.ticketDetails"),
+        });
+        await expect(sheet).toBeVisible();
+
+        await expect(
+          sheet.getByRole("radio", { name: t("Tickets.queueStatus.open") }),
+        ).toBeChecked();
+        await sheet
+          .locator("label[data-detail-choice]", {
+            hasText: t("Tickets.queueStatus.in_progress"),
+          })
+          .click();
+        await expect(
+          sheet.locator("[data-status-control] [role='status']"),
+        ).toHaveText(
+          t("Conversations.staff.controls.statusChanged", {
+            status: t("Tickets.queueStatus.in_progress"),
+          }),
+        );
+
+        await sheet
+          .locator("label[data-detail-choice]", {
+            hasText: t("Tickets.queuePriority.high"),
+          })
+          .click();
+        await expect(
+          sheet.locator("[data-priority-control] [role='status']"),
+        ).toHaveText(
+          t("Conversations.staff.controls.priorityChanged", {
+            priority: t("Tickets.queuePriority.high"),
+          }),
+        );
+
+        await sheet
+          .locator("label[data-detail-choice]", { hasText: STAFF_NAME })
+          .click();
+        await expect(
+          sheet.locator("[data-assignee-control] [role='status']"),
+        ).toHaveText(
+          t("Conversations.staff.controls.assigned", { name: STAFF_NAME }),
+        );
+      }
+
+      await expectNoEnglishLeak(page, {
+        allow: [orgName, STAFF_NAME, CUSTOMER_NAME, subject, "SS", "CC"],
+        // Ticket history lines are the audit slice's (10) surface.
+        exclude: ["[data-history-event]"],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+
+  test("a server-action error resolves its Arabic notice", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const subject = "Expired controls ticket";
+    let ticketNumber = 0;
+    for (const width of WIDTHS) {
+      ticketNumber += 1;
+      await run.seedTicket({
+        organizationId,
+        number: ticketNumber,
+        customerUserId: customer.id,
+        subject,
+        status: "open",
+        priority: "normal",
+      });
+
+      // The previous width cleared the session cookies, so sign in again.
+      await run.signIn(request, page.context(), owner);
+      await setLocale(page.context(), baseURL, "ar");
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/tickets/${ticketNumber}`);
+
+      let editor: Locator;
+      if (width === 1440) {
+        const rail = page.locator("[data-ticket-rail]");
+        await rail
+          .getByRole("button", {
+            name: t("Tickets.staffDetail.changeLabel", {
+              label: t("Tickets.staffDetail.fact.status"),
+            }),
+          })
+          .click();
+        editor = page.locator('[data-rail-editor="status"]');
+      } else {
+        await page
+          .getByRole("button", {
+            name: t("Tickets.staffDetail.ticketDetails"),
+          })
+          .click();
+        const sheet = page.getByRole("dialog", {
+          name: t("Tickets.staffDetail.ticketDetails"),
+        });
+        await expect(sheet).toBeVisible();
+        editor = sheet;
+      }
+
+      const localeCookies = (await page.context().cookies()).filter(
+        (cookie) => cookie.name === "tcktr_locale",
+      );
+      await page.context().clearCookies();
+      await page.context().addCookies(localeCookies);
+      await editor
+        .locator("label[data-detail-choice]", {
+          hasText: t("Tickets.queueStatus.in_progress"),
+        })
+        .click();
+
+      await expect(
+        page.getByText(t("Tickets.Errors.sessionExpired"), { exact: true }),
+      ).toBeVisible();
+
+      await expectNoEnglishLeak(page, {
+        allow: [orgName, STAFF_NAME, CUSTOMER_NAME, subject, "SS", "CC"],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+
+  test("a closed ticket explains itself and reopens in Arabic", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+
+    const subject = "Closed ticket";
+    let ticketNumber = 0;
+    for (const width of WIDTHS) {
+      // A fresh closed ticket per width: reopening the first one would leave
+      // the next width without a closed notice.
+      ticketNumber += 1;
+      await run.seedTicket({
+        organizationId,
+        number: ticketNumber,
+        customerUserId: customer.id,
+        subject,
+        status: "closed",
+      });
+
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/o/${orgSlug}/tickets/${ticketNumber}`);
+
+      await expect(
+        page.getByText(t("Conversations.staff.closed.title"), {
+          exact: true,
+        }),
+      ).toBeVisible();
+      // The phone frame drops the "until the ticket is reopened" clause, so
+      // each width asserts the copy it actually renders.
+      await expect(
+        page.getByText(
+          width === 390
+            ? t("Conversations.staff.closed.bodyShort")
+            : t("Conversations.staff.closed.body"),
+        ),
+      ).toBeVisible();
+
+      await expectNoEnglishLeak(page, {
+        allow: [orgName, STAFF_NAME, CUSTOMER_NAME, subject, "SS", "CC"],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+
+      await page
+        .getByRole("button", { name: t("Conversations.staff.closed.reopen") })
+        .click();
+      await expect(
+        page.locator("[data-staff-closed-notice-live] [role='status']").filter({
+          hasText: t("Conversations.staff.controls.statusChanged", {
+            status: t("Tickets.queueStatus.open"),
+          }),
+        }),
+      ).toHaveText(
+        t("Conversations.staff.controls.statusChanged", {
+          status: t("Tickets.queueStatus.open"),
+        }),
+      );
+      await expect(page.getByRole("textbox").first()).toBeVisible();
+
+      await expectNoEnglishLeak(page, {
+        allow: [orgName, STAFF_NAME, CUSTOMER_NAME, subject, "SS", "CC"],
+        // Reopening writes a ticket history line, which the audit slice
+        // (10) still renders in English.
+        exclude: ["[data-history-event]"],
+      });
+      await expectNoHorizontalOverflow(page, width);
+      await expectNoBlockingAxe(page);
+    }
+  });
+});
+
 test.describe("English-leak scan", () => {
   test("reads dir=auto copy but skips bdi and user-content slots", async ({
     page,

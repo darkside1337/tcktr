@@ -181,6 +181,7 @@ function StaffTicketDetailView({
   // which receives only its public messages. Ticket history is the thread's
   // merged event lines, not a rail section.
   const ticketAttachments = messages.flatMap((message) => message.attachments);
+  const t = useTranslations("Tickets.staffDetail");
 
   // Bounded-height column scoped to this route (see CustomerTicketDetail):
   // fixed at the first viewport below xl so the thread scrolls internally
@@ -222,12 +223,12 @@ function StaffTicketDetailView({
       <div className="flex min-h-0 flex-1 flex-col px-0 md:px-8 md:pb-8">
         <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
           <section
-            aria-label="Conversation"
+            aria-label={t("conversation")}
             className="flex min-h-0 flex-1 flex-col md:overflow-hidden md:rounded-xl md:border md:border-border md:bg-card"
           >
             <div className="hidden shrink-0 items-center border-b border-border px-6 py-2 xl:flex">
               <h2 className="text-base leading-6 font-semibold text-foreground">
-                Conversation
+                {t("conversation")}
               </h2>
             </div>
 

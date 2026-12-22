@@ -617,11 +617,44 @@ describe("P-10 ticket details slots, captions and order", () => {
 
     expect(body).toContain("Emma Hartley Longername");
     const nameSpan =
-      /<span class="([^"]*)">Emma Hartley Longername<\/span>/.exec(body)?.[1] ??
-      "";
+      /<span ([^>]*)>Emma Hartley Longername<\/span>/.exec(body)?.[1] ?? "";
     expect(nameSpan).not.toBe("");
     expect(nameSpan).toContain("break-words");
     expect(nameSpan).not.toContain("truncate");
+  });
+
+  it("auto-isolates a mixed-script requester name but not the Deleted User label", () => {
+    const mixed: StaffTicketDetail = {
+      ...BASE_TICKET,
+      requester: {
+        displayName: "سارة Sara",
+        isDeleted: false,
+        requestCount: 2,
+      },
+    };
+    const body = renderBody("rail", mixed);
+
+    const nameAttrs = /<span ([^>]*)>سارة Sara<\/span>/.exec(body)?.[1] ?? "";
+    expect(nameAttrs).toContain('dir="auto"');
+    expect(nameAttrs).toContain("[unicode-bidi:isolate]");
+    // The initials avatar is a separate LTR-neutral chip, never inside the
+    // auto-direction name span.
+    const avatar = /<span aria-hidden="true" class="[^"]*">سS<\/span>/.exec(
+      body,
+    )?.[0];
+    expect(avatar).toBeDefined();
+    expect(avatar).not.toContain("dir=");
+
+    const deleted: StaffTicketDetail = {
+      ...BASE_TICKET,
+      requester: { displayName: "Cara Customer", isDeleted: true },
+    };
+    const deletedBody = renderBody("rail", deleted);
+    expect(deletedBody).toContain("Deleted User");
+    const fallbackAttrs =
+      /<span ([^>]*)>Deleted User<\/span>/.exec(deletedBody)?.[1] ?? "";
+    expect(fallbackAttrs).not.toBe("");
+    expect(fallbackAttrs).not.toContain('dir="auto"');
   });
 
   it("renders the attachments section below the requester only when attachments exist", () => {
@@ -693,6 +726,37 @@ describe("P-10 ticket summary strip", () => {
       /<span class="([^"]*)">Waiting for customer<\/span>/.exec(html)?.[1];
     expect(statusLabel).toBeDefined();
     expect(statusLabel).not.toContain("truncate");
+  });
+
+  it("keeps the summary band's avatar initials outside the auto-direction name", () => {
+    const ticket: StaffTicketDetail = {
+      ...BASE_TICKET,
+      assignee: {
+        userId: "22222222-2222-4222-8222-222222222222",
+        displayName: "سامي Sami",
+      },
+    };
+    const html = renderToStaticMarkup(createElement(TicketSummary, { ticket }));
+
+    const group = /<span class="flex min-h-6[^"]*"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(group).not.toBe("");
+    expect(group).not.toContain("dir=");
+    const avatar = /<span aria-hidden="true" class="[^"]*">سS<\/span>/.exec(
+      html,
+    )?.[0];
+    expect(avatar).toBeDefined();
+    expect(avatar).not.toContain("dir=");
+    const nameAttrs = /<span ([^>]*)>سامي Sami<\/span>/.exec(html)?.[1] ?? "";
+    expect(nameAttrs).toContain('dir="auto"');
+    expect(nameAttrs).toContain("[unicode-bidi:isolate]");
+
+    const unassignedHtml = renderToStaticMarkup(
+      createElement(TicketSummary, { ticket: BASE_TICKET }),
+    );
+    const unassignedAttrs =
+      /<span ([^>]*)>Unassigned<\/span>/.exec(unassignedHtml)?.[1] ?? "";
+    expect(unassignedAttrs).not.toBe("");
+    expect(unassignedAttrs).not.toContain('dir="auto"');
   });
 });
 

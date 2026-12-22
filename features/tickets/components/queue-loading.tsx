@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const ROW_COUNT = 6;
@@ -5,10 +6,12 @@ const ROW_COUNT = 6;
 // The list region's first-load state: real row height, static bands, no text in
 // the bands, one polite announcement and aria-busy on the region itself.
 export function QueueLoading() {
+  const t = useTranslations("Tickets.queue.loading");
+
   return (
-    <div aria-busy="true" aria-label="Ticket list" className="min-h-[336px]">
+    <div aria-busy="true" aria-label={t("label")} className="min-h-[336px]">
       <p role="status" aria-live="polite" className="sr-only">
-        Loading tickets
+        {t("announcement")}
       </p>
       {Array.from({ length: ROW_COUNT }, (_, index) => (
         <div

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { buttonVariants } from "@/components/ui/button";
 
 // The desktop head's secondary "Change status" trigger. It lives in the
@@ -21,6 +22,8 @@ export type StaffChangeStatusTriggerProps = {
 export function StaffChangeStatusTrigger({
   disabled = false,
 }: StaffChangeStatusTriggerProps) {
+  const t = useTranslations("Conversations.staff.actions");
+
   function handleClick() {
     const rail = document.querySelector("[data-ticket-rail]");
     if (!rail) {
@@ -48,7 +51,7 @@ export function StaffChangeStatusTrigger({
       onClick={handleClick}
       className={buttonVariants({ variant: "outline" })}
     >
-      Change status
+      {t("changeStatus")}
     </button>
   );
 }

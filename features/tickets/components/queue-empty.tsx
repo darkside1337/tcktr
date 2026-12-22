@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Inbox, Search } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { ListEmpty } from "./list-empty";
 
 type QueueEmptyProps = {
@@ -17,6 +18,7 @@ export function QueueEmpty({
   clearFiltersHref,
   inviteAction,
 }: QueueEmptyProps) {
+  const t = useTranslations("Tickets.queue.empty");
   const noMatches = variant === "no-matches";
 
   return (
@@ -28,12 +30,8 @@ export function QueueEmpty({
           <Inbox aria-hidden="true" className="size-5" />
         )
       }
-      title={noMatches ? "No tickets match these filters" : "No tickets yet"}
-      description={
-        noMatches
-          ? "Try fewer filters, or clear them to see every ticket."
-          : "Invite a customer and their first request will appear here."
-      }
+      title={noMatches ? t("noMatchesTitle") : t("noneTitle")}
+      description={noMatches ? t("noMatchesDescription") : t("noneDescription")}
     >
       {noMatches ? (
         clearFiltersHref ? (
@@ -41,7 +39,7 @@ export function QueueEmpty({
             href={clearFiltersHref}
             className="inline-flex h-9 items-center justify-center rounded-full border border-transparent bg-secondary px-4 text-[13px] leading-5 font-medium text-secondary-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
           >
-            Clear filters
+            {t("clearFilters")}
           </Link>
         ) : null
       ) : (

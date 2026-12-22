@@ -1,6 +1,6 @@
 "use client";
 
-import { QUEUE_STATUS } from "@/features/tickets/components/queue-labels";
+import { useTranslations } from "next-intl";
 import { nextStatusesForStaff } from "@/features/tickets/domain/transitions";
 import { TICKET_STATUSES, type TicketStatus } from "@/features/tickets/schemas";
 import { StatusControl, type StatusOption } from "./status-control";
@@ -13,11 +13,14 @@ import {
 // and the staff transitions the SPEC table allows from it stay enabled;
 // every other tile is disabled, so an illegal transition (for example
 // open to closed) can never be submitted or silently bounce off the server.
-export function staffStatusTileOptions(status: TicketStatus): StatusOption[] {
+export function staffStatusTileOptions(
+  status: TicketStatus,
+  t: ReturnType<typeof useTranslations<"Tickets.queueStatus">>,
+): StatusOption[] {
   const allowed = new Set([status, ...nextStatusesForStaff(status)]);
   return TICKET_STATUSES.map((value) => ({
     value,
-    label: QUEUE_STATUS[value].label,
+    label: t(value),
     disabled: !allowed.has(value),
   }));
 }
@@ -26,8 +29,12 @@ function updatedStatus(state: UpdatedTicketState): TicketStatus {
   return state.ticketStatus;
 }
 
-function statusAnnouncement(value: TicketStatus): string {
-  return `Status changed to ${QUEUE_STATUS[value].label}`;
+function statusAnnouncement(
+  value: TicketStatus,
+  t: ReturnType<typeof useTranslations<"Conversations.staff.controls">>,
+  statusT: ReturnType<typeof useTranslations<"Tickets.queueStatus">>,
+): string {
+  return t("statusChanged", { status: statusT(value) });
 }
 
 export type StatusControlLiveProps = {
@@ -51,6 +58,8 @@ export function StatusControlLive({
   status,
   reviewHref,
 }: StatusControlLiveProps) {
+  const t = useTranslations("Conversations.staff.controls");
+  const statusT = useTranslations("Tickets.queueStatus");
   const {
     formAction,
     formRef,
@@ -66,7 +75,7 @@ export function StatusControlLive({
     accepted: status,
     version,
     successValue: updatedStatus,
-    announcement: statusAnnouncement,
+    announcement: (value) => statusAnnouncement(value, t, statusT),
     reviewSelector: "[data-status-review]",
     reviewHref,
   });
@@ -84,7 +93,7 @@ export function StatusControlLive({
       <StatusControl
         idPrefix={idPrefix}
         value={value}
-        options={staffStatusTileOptions(status)}
+        options={staffStatusTileOptions(status, statusT)}
         pending={pending}
         error={notice}
         reviewHref={reviewHref}

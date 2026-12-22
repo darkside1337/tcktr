@@ -31,6 +31,9 @@
     "accountLine": {
       "signedInAs": "مسجّل الدخول باسم"
     },
+    "assignee": {
+      "unassigned": "غير مُسنَدة"
+    },
     "relativeTime": {
       "justNow": "الآن"
     },
@@ -84,6 +87,7 @@
     },
     "actions": {
       "close": "إغلاق",
+      "cancel": "إلغاء",
       "signOut": "تسجيل الخروج",
       "signingOut": "جارٍ تسجيل الخروج…",
       "signIn": "تسجيل الدخول",
@@ -479,6 +483,78 @@
       "title": "انضممت إلى {organizationName}",
       "customerBody": "طلباتك متاحة الآن.",
       "staffBody": "يمكنك بدء العمل على قائمة الانتظار."
+    },
+    "queue": {
+      "title": "قائمة الانتظار",
+      "count": "{count, plural, zero {لا تذاكر} one {تذكرة واحدة} two {تذكرتان} few {# تذاكر} many {# تذكرة} other {# تذكرة}}",
+      "unavailable": "التذاكر غير متاحة",
+      "sectionLabel": "قائمة انتظار التذاكر",
+      "resultsHeading": "التذاكر",
+      "inviteCustomer": "دعوة عميل",
+      "inviteReason": "يمكن للمالكين والمشرفين فقط دعوة العملاء.",
+      "toolbar": {
+        "statusLabel": "التصفية حسب الحالة",
+        "priorityLabel": "التصفية حسب الأولوية",
+        "assigneeLabel": "التصفية حسب المُسنَد إليه",
+        "allStatuses": "كل الحالات",
+        "allPriorities": "كل الأولويات",
+        "anyone": "أي شخص",
+        "formerAssignee": "المُسنَد إليه السابق",
+        "filters": "عوامل التصفية",
+        "sortedByLastActivity": "مرتّبة حسب آخر نشاط",
+        "statusLegend": "الحالة",
+        "priorityLegend": "الأولوية",
+        "assigneeLegend": "المُسنَد إليه"
+      },
+      "empty": {
+        "noneTitle": "لا تذاكر بعد",
+        "noneDescription": "ادعُ عميلًا وسيظهر أول طلب له هنا.",
+        "noMatchesTitle": "لا توجد تذاكر تطابق عوامل التصفية هذه",
+        "noMatchesDescription": "جرّب عوامل تصفية أقل، أو امسحها لرؤية كل التذاكر.",
+        "clearFilters": "مسح عوامل التصفية"
+      },
+      "loading": {
+        "label": "قائمة التذاكر",
+        "announcement": "جارٍ تحميل التذاكر"
+      },
+      "failure": {
+        "title": "تعذّر تحميل قائمة الانتظار",
+        "explanation": "لا يزال بحثك وعوامل التصفية مطبّقين. لم يتغيّر شيء.",
+        "note": "إن تكرر هذا، أخبر أحد المشرفين."
+      }
+    },
+    "queueStatus": {
+      "open": "مفتوحة",
+      "in_progress": "قيد المعالجة",
+      "waiting_for_customer": "بانتظار العميل",
+      "resolved": "تم الحل",
+      "closed": "مغلقة"
+    },
+    "queuePriority": {
+      "low": "منخفضة",
+      "normal": "عادية",
+      "high": "عالية",
+      "urgent": "عاجلة"
+    },
+    "staffDetail": {
+      "conversation": "المحادثة",
+      "ticketContext": "سياق التذكرة",
+      "ticketDetails": "تفاصيل التذكرة",
+      "closeTicketDetails": "إغلاق تفاصيل التذكرة",
+      "summaryLabel": "ملخص التذكرة",
+      "fact": {
+        "assignee": "المُسنَد إليه",
+        "priority": "الأولوية",
+        "status": "الحالة",
+        "requester": "مقدّم الطلب",
+        "attachments": "المرفقات"
+      },
+      "change": "تغيير",
+      "changeLabel": "تغيير {label}",
+      "failure": {
+        "title": "تعذّر تحميل التذكرة",
+        "explanation": "لم يتغيّر شيء. أعد المحاولة."
+      }
     }
   },
   "Conversations": {
@@ -539,6 +615,31 @@
       "notSentBody": "حُفظ هذا الرد عند انتهاء جلستك.",
       "savedAt": "حُفظ في {day} الساعة {time}",
       "goToQueue": "الانتقال إلى قائمة الانتظار"
+    },
+    "staff": {
+      "thread": {
+        "loadEarlier": "تحميل الرسائل السابقة"
+      },
+      "controls": {
+        "agentReason": "يمكن للمالكين والمشرفين فقط إعادة إسناد تذكرة زميل آخر.",
+        "staffListFailedTitle": "تعذّر تحميل قائمة الموظفين",
+        "staffListFailedBody": "لم يتغيّر شيء. أعد المحاولة.",
+        "priorityClosedReason": "لا يمكن تغيير الأولوية والتذكرة مغلقة.",
+        "assigned": "أُسنِدت إلى {name}",
+        "unassigned": "أُلغي إسناد التذكرة",
+        "statusChanged": "تغيّرت الحالة إلى {status}",
+        "priorityChanged": "تغيّرت الأولوية إلى {priority}"
+      },
+      "closed": {
+        "title": "هذه التذكرة مغلقة",
+        "body": "لا يمكن للعملاء والموظفين الرد حتى تُعاد فتح التذكرة. إعادة الفتح تعيدها إلى قائمة الانتظار مع حفظ سجلها.",
+        "bodyShort": "لا يمكن للعملاء والموظفين الرد. إعادة الفتح تعيدها إلى قائمة الانتظار مع حفظ سجلها.",
+        "reopen": "إعادة فتح التذكرة"
+      },
+      "actions": {
+        "changeStatus": "تغيير الحالة",
+        "closeTicket": "إغلاق التذكرة"
+      }
     }
   },
   "Notifications": {

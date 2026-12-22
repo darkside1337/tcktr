@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { cn } from "cn";
 import { AttachmentRow } from "@/features/attachments/components/attachment-row";
 import type { AttachmentSummary } from "@/features/attachments/schemas";
@@ -11,14 +12,14 @@ import type { StaffTicketDetail } from "@/features/tickets/queries";
 export const CAPTION =
   "text-[13px] leading-5 font-medium text-muted-foreground";
 
-export function assigneeName(ticket: StaffTicketDetail): string {
-  return ticket.assignee ? ticket.assignee.displayName : "Unassigned";
+export function assigneeName(ticket: StaffTicketDetail): string | null {
+  return ticket.assignee ? ticket.assignee.displayName : null;
 }
 
-export function requesterName(ticket: StaffTicketDetail): string {
-  return ticket.requester.isDeleted
-    ? "Deleted User"
-    : ticket.requester.displayName;
+// Null means the requester's account was deleted; the caller renders the
+// localized "Deleted User" label.
+export function requesterName(ticket: StaffTicketDetail): string | null {
+  return ticket.requester.isDeleted ? null : ticket.requester.displayName;
 }
 
 export function initials(name: string): string {
@@ -55,7 +56,9 @@ function Fact({ idPrefix, name, label, children }: FactProps) {
 // carry no email column (SPEC §8.1) and auth.users is never read for another
 // user through this staff transaction.
 function RequesterRow({ ticket }: { ticket: StaffTicketDetail }) {
+  const t = useTranslations();
   const name = requesterName(ticket);
+  const displayName = name ?? t("Conversations.thread.deletedUser");
   const { requestCount } = ticket.requester;
 
   return (
@@ -64,14 +67,17 @@ function RequesterRow({ ticket }: { ticket: StaffTicketDetail }) {
         aria-hidden="true"
         className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-container text-[13px] leading-5 font-medium text-foreground"
       >
-        {initials(name)}
+        {initials(displayName)}
       </span>
-      <span className="min-w-0 flex-1 break-words text-[13px] leading-5 font-medium text-foreground">
-        {name}
+      <span
+        dir={name ? "auto" : undefined}
+        className="min-w-0 flex-1 break-words text-[13px] leading-5 font-medium text-foreground [unicode-bidi:isolate]"
+      >
+        {displayName}
       </span>
       {typeof requestCount === "number" ? (
         <span className="shrink-0 text-[13px] leading-5 text-muted-foreground">
-          {requestCount} {requestCount === 1 ? "request" : "requests"}
+          {t("Tickets.list.count", { count: requestCount })}
         </span>
       ) : null}
     </div>
@@ -85,35 +91,46 @@ function RequesterRow({ ticket }: { ticket: StaffTicketDetail }) {
 // as "Emma Hartley" always render in full at phone width; they wrap
 // instead of ellipsising.
 export function TicketSummary({ ticket }: { ticket: StaffTicketDetail }) {
+  const t = useTranslations();
+  const statusT = useTranslations("Tickets.queueStatus");
+  const priorityT = useTranslations("Tickets.queuePriority");
   const status = QUEUE_STATUS[ticket.status];
   const priority = QUEUE_PRIORITY[ticket.priority];
   const PriorityIcon = priority.icon;
+  const assignee = assigneeName(ticket);
 
   return (
     <section
-      aria-label="Ticket summary"
+      aria-label={t("Tickets.staffDetail.summaryLabel")}
       data-ticket-summary
       className="grid shrink-0 grid-cols-[minmax(0,1.1fr)_minmax(0,0.8fr)_minmax(0,1.5fr)] gap-3 border-y border-border bg-card px-4 py-2 md:mb-6 md:px-8 xl:hidden"
     >
       <div className="flex min-w-0 flex-col gap-1">
-        <span className={CAPTION}>Assignee</span>
+        <span className={CAPTION}>
+          {t("Tickets.staffDetail.fact.assignee")}
+        </span>
         <span className="flex min-h-6 min-w-0 items-center gap-2">
-          {ticket.assignee ? (
+          {assignee ? (
             <span
               aria-hidden="true"
               className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-container text-[13px] leading-5 font-medium text-foreground"
             >
-              {initials(ticket.assignee.displayName)}
+              {initials(assignee)}
             </span>
           ) : null}
-          <span className="min-w-0 text-base leading-6 break-words text-foreground">
-            {assigneeName(ticket)}
+          <span
+            dir={assignee ? "auto" : undefined}
+            className="min-w-0 text-base leading-6 break-words text-foreground [unicode-bidi:isolate]"
+          >
+            {assignee ?? t("Common.assignee.unassigned")}
           </span>
         </span>
       </div>
 
       <div className="flex min-w-0 flex-col gap-1">
-        <span className={CAPTION}>Priority</span>
+        <span className={CAPTION}>
+          {t("Tickets.staffDetail.fact.priority")}
+        </span>
         <span
           className={cn(
             "inline-flex h-6 min-w-0 items-center gap-1 font-medium whitespace-nowrap",
@@ -121,12 +138,12 @@ export function TicketSummary({ ticket }: { ticket: StaffTicketDetail }) {
           )}
         >
           <PriorityIcon aria-hidden="true" className="size-3 shrink-0" />
-          <span className="truncate">{priority.label}</span>
+          <span className="truncate">{priorityT(ticket.priority)}</span>
         </span>
       </div>
 
       <div className="flex min-w-0 flex-col gap-1">
-        <span className={CAPTION}>Status</span>
+        <span className={CAPTION}>{t("Tickets.staffDetail.fact.status")}</span>
         <span
           className={cn(
             "inline-flex min-h-6 min-w-0 items-center gap-2 font-medium",
@@ -137,7 +154,7 @@ export function TicketSummary({ ticket }: { ticket: StaffTicketDetail }) {
             aria-hidden="true"
             className="size-1.5 shrink-0 rounded-full bg-current"
           />
-          <span className="min-w-0">{status.label}</span>
+          <span className="min-w-0">{statusT(ticket.status)}</span>
         </span>
       </div>
     </section>
@@ -179,19 +196,30 @@ export function TicketDetailsBody({
   attachments,
   variant = "rail",
 }: TicketDetailsBodyProps) {
+  const t = useTranslations("Tickets.staffDetail.fact");
   const statusFact = (
-    <Fact key="status" idPrefix={idPrefix} name="status" label="Status">
+    <Fact key="status" idPrefix={idPrefix} name="status" label={t("status")}>
       {statusControl}
       {closeAction ? <div className="mt-2">{closeAction}</div> : null}
     </Fact>
   );
   const priorityFact = (
-    <Fact key="priority" idPrefix={idPrefix} name="priority" label="Priority">
+    <Fact
+      key="priority"
+      idPrefix={idPrefix}
+      name="priority"
+      label={t("priority")}
+    >
       {priorityControl}
     </Fact>
   );
   const assigneeFact = (
-    <Fact key="assignee" idPrefix={idPrefix} name="assignee" label="Assignee">
+    <Fact
+      key="assignee"
+      idPrefix={idPrefix}
+      name="assignee"
+      label={t("assignee")}
+    >
       {assigneeControl}
     </Fact>
   );
@@ -204,12 +232,12 @@ export function TicketDetailsBody({
     <div data-ticket-details-body className="divide-y divide-border">
       {orderedFacts}
 
-      <Fact idPrefix={idPrefix} name="requester" label="Requester">
+      <Fact idPrefix={idPrefix} name="requester" label={t("requester")}>
         <RequesterRow ticket={ticket} />
       </Fact>
 
       {attachments && attachments.length > 0 ? (
-        <Fact idPrefix={idPrefix} name="attachments" label="Attachments">
+        <Fact idPrefix={idPrefix} name="attachments" label={t("attachments")}>
           <div data-ticket-attachments className="divide-y divide-border">
             {attachments.map((attachment) => (
               <AttachmentRow key={attachment.id} attachment={attachment} />

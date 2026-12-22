@@ -139,6 +139,115 @@ test.describe("Phase 3 slice 3 Arabic attachments on mobile", () => {
   });
 });
 
+test.describe("Phase 3 slice 7 Arabic staff tickets on mobile", () => {
+  let run: Run;
+  let owner: E2eUser;
+  let customer: E2eUser;
+  let orgSlug: string;
+  let organizationId: string;
+
+  const STAFF_NAME = "Sami Staff";
+
+  test.beforeEach(async ({ run: fixture }) => {
+    run = fixture;
+    owner = await run.createUser("ar-mobile-staff", STAFF_NAME);
+    customer = await run.createUser(
+      "ar-mobile-staff-customer",
+      "Cara Customer",
+    );
+    orgSlug = `e2e-${run.id}-ar-mobile-staff`;
+    organizationId = await run.seedOrganization({
+      name: `E2E ${run.id} Arabic Mobile Staff`,
+      slug: orgSlug,
+      members: [
+        { userId: owner.id, role: "owner" },
+        { userId: customer.id, role: "customer" },
+      ],
+    });
+    await run.seedTicket({
+      organizationId,
+      number: 1,
+      customerUserId: customer.id,
+      subject: "Mobile staff ticket",
+      status: "open",
+      priority: "high",
+      assigneeUserId: owner.id,
+    });
+  });
+
+  test("the staff queue sheet and ticket summary are Arabic with 44px targets", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await run.signIn(request, page.context(), owner);
+    await setLocale(page.context(), baseURL, "ar");
+    const width = page.viewportSize()?.width ?? 390;
+
+    await page.goto(`/o/${orgSlug}/tickets`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: t("Tickets.queue.title") }),
+    ).toBeVisible();
+
+    const filters = page.getByRole("button", {
+      name: t("Tickets.queue.toolbar.filters"),
+    });
+    const filtersBox = await filters.boundingBox();
+    expect(filtersBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await filters.tap();
+    const sheet = page.getByRole("dialog", {
+      name: t("Tickets.queue.toolbar.filters"),
+    });
+    await expect(sheet).toBeVisible();
+    for (const legend of [
+      t("Tickets.queue.toolbar.statusLegend"),
+      t("Tickets.queue.toolbar.priorityLegend"),
+      t("Tickets.queue.toolbar.assigneeLegend"),
+    ]) {
+      await expect(sheet.getByRole("group", { name: legend })).toBeVisible();
+    }
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+
+    await expectNoEnglishLeak(page, {
+      allow: [STAFF_NAME, "Cara Customer", "SS", "CC", "Mobile staff ticket"],
+      exclude: ["[data-counts-freshness]"],
+    });
+    await expectNoHorizontalOverflow(page, width);
+    await expectNoBlockingAxe(page);
+
+    await page.goto(`/o/${orgSlug}/tickets/1`);
+    await expect(page.locator("[data-ticket-summary]")).toBeVisible();
+    const details = page.getByRole("button", {
+      name: t("Tickets.staffDetail.ticketDetails"),
+    });
+    const detailsBox = await details.boundingBox();
+    expect(detailsBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await details.tap();
+    const detailsSheet = page.getByRole("dialog", {
+      name: t("Tickets.staffDetail.ticketDetails"),
+    });
+    await expect(detailsSheet).toBeVisible();
+    await expect(
+      detailsSheet.getByText(t("Tickets.staffDetail.fact.requester"), {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      detailsSheet.getByRole("radio", {
+        name: t("Tickets.queueStatus.open"),
+      }),
+    ).toBeChecked();
+
+    await expectNoEnglishLeak(page, {
+      allow: [STAFF_NAME, "Cara Customer", "SS", "CC", "Mobile staff ticket"],
+      exclude: ["[data-history-event]"],
+    });
+    await expectNoHorizontalOverflow(page, width);
+    await expectNoBlockingAxe(page);
+  });
+});
+
 test.describe("Phase 3 slice 5 Arabic notifications on mobile", () => {
   let run: Run;
   let customer: E2eUser;

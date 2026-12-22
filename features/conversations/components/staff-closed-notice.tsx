@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 
 // A closed ticket keeps its thread readable and replaces the composer with
 // the frame's full-width bottom panel. The long reopen copy shows at md and
@@ -7,6 +8,8 @@ import type { ReactNode } from "react";
 // full-width on phone. StaffClosedNoticeLive owns the action and the polite
 // status around it.
 export function StaffClosedNotice({ children }: { children?: ReactNode }) {
+  const t = useTranslations("Conversations.staff.closed");
+
   return (
     <section
       data-staff-closed-notice
@@ -20,17 +23,11 @@ export function StaffClosedNotice({ children }: { children?: ReactNode }) {
             tabIndex={-1}
             className="text-base leading-6 font-semibold text-foreground outline-none"
           >
-            This ticket is closed
+            {t("title")}
           </p>
           <p className="mt-1 text-base leading-[1.65] text-muted-foreground">
-            <span className="max-md:hidden">
-              Customers and staff cannot reply until the ticket is reopened.
-              Reopening returns it to the queue with its history intact.
-            </span>
-            <span className="md:hidden">
-              Customers and staff cannot reply. Reopening returns it to the
-              queue with its history intact.
-            </span>
+            <span className="max-md:hidden">{t("body")}</span>
+            <span className="md:hidden">{t("bodyShort")}</span>
           </p>
         </div>
         {children ? (

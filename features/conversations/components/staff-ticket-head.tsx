@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { cn } from "cn";
 import { badgeVariants } from "@/components/ui/badge";
 import { QUEUE_STATUS } from "@/features/tickets/components/queue-labels";
 import type { StaffTicketDetail } from "@/features/tickets/queries";
+import { directionForIntlLocale } from "@/lib/i18n/locale";
 import { BackToQueue } from "./back-to-queue";
 
 // P-10's compact staff head: the key line carries the back link, the ticket
@@ -25,7 +27,11 @@ export function StaffTicketHead({
   detailsAction?: ReactNode;
   changeStatusAction?: ReactNode;
 }) {
+  const t = useTranslations("Tickets.queueStatus");
+  const locale = useLocale();
+  const rtl = directionForIntlLocale(locale) === "rtl";
   const status = QUEUE_STATUS[ticket.status];
+  const ticketKey = `TCK-${ticket.number}`;
 
   return (
     <header className="mb-0 flex flex-none flex-col px-4 pt-2 pb-3 md:mb-5 md:px-8 md:pt-8 md:pb-0 xl:mb-6">
@@ -37,7 +43,7 @@ export function StaffTicketHead({
           </>
         ) : null}
         <span className="text-[13px] leading-5 font-variant-numeric tabular-nums text-muted-foreground">
-          TCK-{ticket.number}
+          {rtl ? <bdi dir="ltr">{ticketKey}</bdi> : ticketKey}
         </span>
         {changeStatusAction || detailsAction ? (
           <div className="ms-auto flex shrink-0 items-center gap-2">
@@ -53,7 +59,10 @@ export function StaffTicketHead({
         ) : null}
       </div>
       <div className="mt-1 flex min-w-0 items-center gap-4 xl:mt-2 xl:min-h-9">
-        <h1 className="line-clamp-2 min-w-0 text-[22px] leading-[30px] font-semibold text-balance text-foreground md:line-clamp-1 xl:line-clamp-none">
+        <h1
+          dir={rtl ? "auto" : undefined}
+          className="line-clamp-2 min-w-0 text-[22px] leading-[30px] font-semibold text-balance text-foreground [unicode-bidi:isolate] md:line-clamp-1 xl:line-clamp-none"
+        >
           {ticket.subject}
         </h1>
         <span
@@ -67,7 +76,7 @@ export function StaffTicketHead({
             aria-hidden="true"
             className="size-1.5 shrink-0 rounded-full bg-current"
           />
-          {status.label}
+          {t(ticket.status)}
         </span>
       </div>
     </header>

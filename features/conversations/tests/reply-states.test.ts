@@ -484,8 +484,7 @@ describe("P-10 ticket details", () => {
     );
     expect(longAssignee).toContain("Emma Hartley");
     const assigneeLabel =
-      /<span class="([^"]*)">Emma Hartley<\/span>/.exec(longAssignee)?.[1] ??
-      "";
+      /<span ([^>]*)>Emma Hartley<\/span>/.exec(longAssignee)?.[1] ?? "";
     expect(assigneeLabel).not.toBe("");
     expect(assigneeLabel).not.toContain("truncate");
     expect(assigneeLabel).toContain("break-words");

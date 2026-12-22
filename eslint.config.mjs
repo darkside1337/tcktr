@@ -76,6 +76,23 @@ const sliceSixFiles = [
   "features/account/components/**/*.{ts,tsx}",
 ];
 
+// Slice 7: the staff queue and ticket surfaces, the conversation thread and
+// its assignee/status/priority controls. Shared chrome they render
+// (PageHeader, RowMenu, QuietAction) takes its copy as props and is unchanged,
+// so it is not listed here.
+const sliceSevenFiles = [
+  "app/o/**/tickets/**/*.{ts,tsx}",
+  "features/tickets/components/queue-*.{ts,tsx}",
+  "features/conversations/components/staff-*.{ts,tsx}",
+  "features/conversations/components/ticket-details*.{ts,tsx}",
+  "features/conversations/components/assignee-control*.{ts,tsx}",
+  "features/conversations/components/status-control*.{ts,tsx}",
+  "features/conversations/components/priority-control*.{ts,tsx}",
+  "features/conversations/components/back-to-queue.tsx",
+  "features/conversations/components/ticket-mutation-notice.tsx",
+  "features/conversations/components/status-action-live.tsx",
+];
+
 const config = [
   {
     ignores: [
@@ -134,6 +151,7 @@ const config = [
       ...sliceFourFiles,
       ...sliceFiveFiles,
       ...sliceSixFiles,
+      ...sliceSevenFiles,
     ],
     plugins: { i18next },
     rules: {

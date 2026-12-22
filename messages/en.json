@@ -31,6 +31,9 @@
     "accountLine": {
       "signedInAs": "Signed in as"
     },
+    "assignee": {
+      "unassigned": "Unassigned"
+    },
     "relativeTime": {
       "justNow": "just now"
     },
@@ -84,6 +87,7 @@
     },
     "actions": {
       "close": "Close",
+      "cancel": "Cancel",
       "signOut": "Sign out",
       "signingOut": "Signing out…",
       "signIn": "Sign in",
@@ -404,6 +408,31 @@
       "notSentBody": "This reply was saved when your session ended.",
       "savedAt": "Saved {day} at {time}",
       "goToQueue": "Go to the queue"
+    },
+    "staff": {
+      "thread": {
+        "loadEarlier": "Load earlier messages"
+      },
+      "controls": {
+        "agentReason": "Only owners and admins can reassign another teammate's ticket.",
+        "staffListFailedTitle": "The staff list could not be loaded",
+        "staffListFailedBody": "Nothing has changed. Try again.",
+        "priorityClosedReason": "Priority cannot be changed while the ticket is closed.",
+        "assigned": "Assigned to {name}",
+        "unassigned": "Ticket unassigned",
+        "statusChanged": "Status changed to {status}",
+        "priorityChanged": "Priority changed to {priority}"
+      },
+      "closed": {
+        "title": "This ticket is closed",
+        "body": "Customers and staff cannot reply until the ticket is reopened. Reopening returns it to the queue with its history intact.",
+        "bodyShort": "Customers and staff cannot reply. Reopening returns it to the queue with its history intact.",
+        "reopen": "Reopen ticket"
+      },
+      "actions": {
+        "changeStatus": "Change status",
+        "closeTicket": "Close ticket"
+      }
     }
   },
   "Tickets": {
@@ -519,6 +548,78 @@
       "title": "You''ve joined {organizationName}",
       "customerBody": "Your requests are now available.",
       "staffBody": "You can start working the queue."
+    },
+    "queue": {
+      "title": "Queue",
+      "count": "{count, plural, one {1 ticket} other {# tickets}}",
+      "unavailable": "Tickets unavailable",
+      "sectionLabel": "Ticket queue",
+      "resultsHeading": "Tickets",
+      "inviteCustomer": "Invite a customer",
+      "inviteReason": "Only owners and admins can invite customers.",
+      "toolbar": {
+        "statusLabel": "Filter by status",
+        "priorityLabel": "Filter by priority",
+        "assigneeLabel": "Filter by assignee",
+        "allStatuses": "All statuses",
+        "allPriorities": "All priorities",
+        "anyone": "Anyone",
+        "formerAssignee": "Former assignee",
+        "filters": "Filters",
+        "sortedByLastActivity": "Sorted by last activity",
+        "statusLegend": "Status",
+        "priorityLegend": "Priority",
+        "assigneeLegend": "Assignee"
+      },
+      "empty": {
+        "noneTitle": "No tickets yet",
+        "noneDescription": "Invite a customer and their first request will appear here.",
+        "noMatchesTitle": "No tickets match these filters",
+        "noMatchesDescription": "Try fewer filters, or clear them to see every ticket.",
+        "clearFilters": "Clear filters"
+      },
+      "loading": {
+        "label": "Ticket list",
+        "announcement": "Loading tickets"
+      },
+      "failure": {
+        "title": "The queue could not be loaded",
+        "explanation": "Your search and filters are still applied. Nothing has changed.",
+        "note": "If this keeps happening, tell an administrator."
+      }
+    },
+    "queueStatus": {
+      "open": "Open",
+      "in_progress": "In progress",
+      "waiting_for_customer": "Waiting for customer",
+      "resolved": "Resolved",
+      "closed": "Closed"
+    },
+    "queuePriority": {
+      "low": "Low",
+      "normal": "Normal",
+      "high": "High",
+      "urgent": "Urgent"
+    },
+    "staffDetail": {
+      "conversation": "Conversation",
+      "ticketContext": "Ticket context",
+      "ticketDetails": "Ticket details",
+      "closeTicketDetails": "Close ticket details",
+      "summaryLabel": "Ticket summary",
+      "fact": {
+        "assignee": "Assignee",
+        "priority": "Priority",
+        "status": "Status",
+        "requester": "Requester",
+        "attachments": "Attachments"
+      },
+      "change": "Change",
+      "changeLabel": "Change {label}",
+      "failure": {
+        "title": "The ticket could not be loaded",
+        "explanation": "Nothing has changed. Try again."
+      }
     }
   },
   "Invitations": {

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { canChangeAssignee } from "@/lib/permissions/matrix";
 import type { StaffRole } from "@/lib/permissions/roles";
 import {
@@ -101,6 +102,9 @@ function priorityControl(
 // assignee PersonRow (initials avatar plus name), the priority glyph plus
 // word, and the status dot plus word.
 function RailAssigneeValue({ ticket }: { ticket: StaffTicketDetail }) {
+  const t = useTranslations();
+  const name = assigneeName(ticket);
+
   return (
     <span className="flex min-w-0 items-center gap-2">
       {ticket.assignee ? (
@@ -111,14 +115,18 @@ function RailAssigneeValue({ ticket }: { ticket: StaffTicketDetail }) {
           {initials(ticket.assignee.displayName)}
         </span>
       ) : null}
-      <span className="truncate text-[13px] leading-5 font-medium text-foreground">
-        {assigneeName(ticket)}
+      <span
+        dir={name ? "auto" : undefined}
+        className="truncate text-[13px] leading-5 font-medium text-foreground [unicode-bidi:isolate]"
+      >
+        {name ?? t("Common.assignee.unassigned")}
       </span>
     </span>
   );
 }
 
 function RailPriorityValue({ ticket }: { ticket: StaffTicketDetail }) {
+  const t = useTranslations("Tickets.queuePriority");
   const priority = QUEUE_PRIORITY[ticket.priority];
   const PriorityIcon = priority.icon;
 
@@ -130,12 +138,13 @@ function RailPriorityValue({ ticket }: { ticket: StaffTicketDetail }) {
       )}
     >
       <PriorityIcon aria-hidden="true" className="size-3 shrink-0" />
-      {priority.label}
+      {t(ticket.priority)}
     </span>
   );
 }
 
 function RailStatusValue({ ticket }: { ticket: StaffTicketDetail }) {
+  const t = useTranslations("Tickets.queueStatus");
   const status = QUEUE_STATUS[ticket.status];
 
   return (
@@ -149,7 +158,7 @@ function RailStatusValue({ ticket }: { ticket: StaffTicketDetail }) {
         aria-hidden="true"
         className="size-1.5 shrink-0 rounded-full bg-current"
       />
-      {status.label}
+      {t(ticket.status)}
     </span>
   );
 }
@@ -176,6 +185,7 @@ export function TicketRail({
   const [editing, setEditing] = useState<RailSection | null>(null);
   const railRef = useRef<HTMLElement>(null);
   const previousEditing = useRef<RailSection | null>(null);
+  const t = useTranslations();
   const closed = ticket.status === "closed";
   const previousClosed = useRef(closed);
   const [previousClosedState, setPreviousClosedState] = useState(closed);
@@ -260,7 +270,7 @@ export function TicketRail({
               onClick={() => setEditing(null)}
               className={CHANGE_ACTION}
             >
-              Cancel
+              {t("Common.actions.cancel")}
             </button>
           </div>
         </div>
@@ -278,11 +288,11 @@ export function TicketRail({
               {...(name === "status"
                 ? { "data-change-status-edit": true }
                 : {})}
-              aria-label={`Change ${label}`}
+              aria-label={t("Tickets.staffDetail.changeLabel", { label })}
               onClick={() => setEditing(name)}
               className={CHANGE_ACTION}
             >
-              Change
+              {t("Tickets.staffDetail.change")}
             </button>
           ) : null}
         </div>
@@ -294,7 +304,7 @@ export function TicketRail({
   return (
     <aside
       ref={railRef}
-      aria-label="Ticket context"
+      aria-label={t("Tickets.staffDetail.ticketContext")}
       data-ticket-rail
       onKeyDown={(event) => {
         if (event.key === "Escape" && editing) {
@@ -310,21 +320,21 @@ export function TicketRail({
         attachments={attachments}
         assigneeControl={railSection(
           "assignee",
-          "Assignee",
+          t("Tickets.staffDetail.fact.assignee"),
           <RailAssigneeValue ticket={ticket} />,
           assigneeControl(ticket, assignment, "rail"),
           canChangeAssigneeHere,
         )}
         priorityControl={railSection(
           "priority",
-          "Priority",
+          t("Tickets.staffDetail.fact.priority"),
           <RailPriorityValue ticket={ticket} />,
           priorityControl(ticket, assignment, "rail"),
           !closed,
         )}
         statusControl={railSection(
           "status",
-          "Status",
+          t("Tickets.staffDetail.fact.status"),
           <RailStatusValue ticket={ticket} />,
           statusControl(ticket, assignment, "rail"),
           !closed,
@@ -360,10 +370,12 @@ export function TicketDetailsAction({
   assignment: AssignmentProps;
   attachments?: readonly AttachmentSummary[];
 }) {
+  const t = useTranslations("Tickets.staffDetail");
+
   return (
     <Dialog.Root>
       <Dialog.Trigger className="inline-flex h-11 items-center rounded-md text-[13px] leading-5 font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-        Ticket details
+        {t("ticketDetails")}
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/60 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
@@ -373,10 +385,10 @@ export function TicketDetailsAction({
           </div>
           <div className="flex h-11 shrink-0 items-center justify-between gap-2 px-6 md:h-16">
             <Dialog.Title className="text-[22px] leading-[30px] font-semibold text-foreground">
-              Ticket details
+              {t("ticketDetails")}
             </Dialog.Title>
             <Dialog.Close
-              aria-label="Close ticket details"
+              aria-label={t("closeTicketDetails")}
               className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <XIcon aria-hidden="true" className="size-4" />

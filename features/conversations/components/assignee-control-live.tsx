@@ -11,6 +11,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import type { StaffRole } from "@/lib/permissions/roles";
+import { useTranslations } from "next-intl";
 import { assignTicketAction } from "@/features/tickets/actions";
 import {
   ASSIGNEE_UNASSIGNED,
@@ -29,6 +30,7 @@ function successAnnouncement(
   state: AssignTicketActionState,
   version: number,
   accepted: string,
+  t: ReturnType<typeof useTranslations<"Conversations.staff.controls">>,
 ): string {
   if (state.status !== "updated") {
     return "";
@@ -44,8 +46,10 @@ function successAnnouncement(
     return "";
   }
   return state.assignee
-    ? `Assigned to ${state.assignee.displayName}`
-    : "Ticket unassigned";
+    ? t("assigned", {
+        name: state.assignee.displayName,
+      })
+    : t("unassigned");
 }
 
 export type AssigneeControlLiveProps = {
@@ -84,6 +88,7 @@ export function AssigneeControlLive({
     assignTicketAction,
     INITIAL_STATE,
   );
+  const t = useTranslations("Conversations.staff.controls");
   const accepted = currentAssignee?.userId ?? ASSIGNEE_UNASSIGNED;
   const [value, setValue] = useState(accepted);
   const [notice, setNotice] = useState<AssignmentNotice | null>(null);
@@ -185,7 +190,7 @@ export function AssigneeControlLive({
 
   const announcement = notice
     ? ""
-    : successAnnouncement(state, version, accepted);
+    : successAnnouncement(state, version, accepted, t);
 
   const signInHref = `/login?reason=session-expired&next=${encodeURIComponent(
     reviewHref,

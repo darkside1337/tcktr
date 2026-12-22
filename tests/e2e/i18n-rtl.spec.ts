@@ -204,7 +204,10 @@ test.describe("Phase 1 forced RTL", () => {
 
     await expectDocumentDirection(page, "rtl");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Queue" }),
+      page.getByRole("heading", {
+        level: 1,
+        name: pseudo("Tickets.queue.title"),
+      }),
     ).toBeVisible();
     await expectNoHorizontalOverflow(page, 1440);
 

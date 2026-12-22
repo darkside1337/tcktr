@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { ClearTicketDrafts } from "@/lib/drafts/clear-ticket-drafts";
 import { StaffClosedNotice } from "./staff-closed-notice";
@@ -30,6 +31,7 @@ export function StaffClosedNoticeLive({
   reviewHref,
   children,
 }: StaffClosedNoticeLiveProps) {
+  const t = useTranslations();
   const {
     rootRef,
     formRef,
@@ -42,7 +44,9 @@ export function StaffClosedNoticeLive({
   } = useTicketStatusAction({
     closed,
     targetStatus: "open",
-    successAnnouncement: "Status changed to Open",
+    successAnnouncement: t("Conversations.staff.controls.statusChanged", {
+      status: t("Tickets.queueStatus.open"),
+    }),
     focusTargetId: "reply-body-public",
     reviewHref,
     reviewSelector: "[data-staff-closed-notice-review]",
@@ -74,7 +78,7 @@ export function StaffClosedNoticeLive({
                 aria-busy={pending || undefined}
                 className="max-md:w-full [@media(pointer:coarse)]:h-11"
               >
-                Reopen ticket
+                {t("Conversations.staff.closed.reopen")}
               </Button>
             </form>
           </StaffClosedNotice>

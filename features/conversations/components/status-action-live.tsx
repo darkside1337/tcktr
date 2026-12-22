@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import type { TicketStatus } from "@/features/tickets/schemas";
 import { MutationNotice } from "./ticket-mutation-notice";
 import { useTicketStatusAction } from "./use-ticket-status-action";
@@ -28,6 +29,7 @@ export function StatusActionLive({
   version,
   reviewHref,
 }: StatusActionLiveProps) {
+  const t = useTranslations();
   const {
     rootRef,
     formRef,
@@ -40,7 +42,9 @@ export function StatusActionLive({
   } = useTicketStatusAction({
     closed: status === "closed",
     targetStatus: "closed",
-    successAnnouncement: "Status changed to Closed",
+    successAnnouncement: t("Conversations.staff.controls.statusChanged", {
+      status: t("Tickets.queueStatus.closed"),
+    }),
     focusTargetId: "staff-closed-title",
     reviewHref,
     reviewSelector: "[data-status-action-review]",
@@ -65,7 +69,7 @@ export function StatusActionLive({
             aria-busy={pending || undefined}
             className={QUIET_ACTION}
           >
-            Close ticket
+            {t("Conversations.staff.actions.closeTicket")}
           </button>
         </form>
       ) : null}
@@ -102,6 +106,7 @@ export function RailCloseTicketAction({
   version,
   reviewHref,
 }: StatusActionLiveProps) {
+  const t = useTranslations();
   const {
     rootRef,
     formRef,
@@ -114,7 +119,9 @@ export function RailCloseTicketAction({
   } = useTicketStatusAction({
     closed: status === "closed",
     targetStatus: "closed",
-    successAnnouncement: "Status changed to Closed",
+    successAnnouncement: t("Conversations.staff.controls.statusChanged", {
+      status: t("Tickets.queueStatus.closed"),
+    }),
     focusTargetId: "staff-closed-title",
     reviewHref,
     reviewSelector: "[data-status-action-review]",
@@ -135,7 +142,7 @@ export function RailCloseTicketAction({
             aria-busy={pending || undefined}
             className={QUIET_ACTION}
           >
-            Close ticket
+            {t("Conversations.staff.actions.closeTicket")}
           </button>
         </form>
       ) : null}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useTranslations } from "next-intl";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { useThreadPagination } from "./use-thread-pagination";
 import type { ThreadMessage } from "@/features/conversations/queries";
@@ -49,6 +50,7 @@ export function StaffThread({
   });
   const controlWasShown = useRef(hasMore);
   const entries = visibleThreadEntries(messages, events, hasMore);
+  const t = useTranslations("Conversations.staff.thread");
 
   useEffect(() => {
     if (controlWasShown.current && !hasMore) {
@@ -83,7 +85,7 @@ export function StaffThread({
             }}
             className="inline-flex h-11 items-center rounded-md text-[13px] leading-5 font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:opacity-60"
           >
-            Load earlier messages
+            {t("loadEarlier")}
           </button>
         </div>
       ) : null}

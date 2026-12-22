@@ -8,6 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { getVerifiedClaims } from "@/lib/auth/server";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import { isAdministratorRole, isStaffRole } from "@/lib/permissions/roles";
+import type { MessageValues } from "@/lib/i18n/error-message";
 import {
   resolveOrganization,
   type ResolvedOrganization,
@@ -51,27 +52,30 @@ type TicketsPageProps = {
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
-function retryAction(href: string) {
+function retryAction(href: string, label: string) {
   return (
     <Link
       href={href}
       className="inline-flex h-9 items-center justify-center rounded-full border border-input px-4 text-[13px] leading-5 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
     >
-      Try again
+      {label}
     </Link>
   );
 }
 
-function QueueFailure({ retryHref }: { retryHref: string }) {
+async function QueueFailure({ retryHref }: { retryHref: string }) {
+  const t = await getTranslations("Tickets.queue.failure");
+  const common = await getTranslations("Common.actions");
+
   return (
     <div className="flex min-h-[336px] flex-1 items-center justify-center">
       <StateSurface
         size="inline"
         icon="alert"
-        title="The queue could not be loaded"
-        explanation="Your search and filters are still applied. Nothing has changed."
-        actions={retryAction(retryHref)}
-        note="If this keeps happening, tell an administrator."
+        title={t("title")}
+        explanation={t("explanation")}
+        actions={retryAction(retryHref, common("tryAgain"))}
+        note={t("note")}
       />
     </div>
   );
@@ -120,10 +124,12 @@ function DisabledAction({
   );
 }
 
-function ticketCountLabel(summary: TicketSummary | null): string {
-  if (!summary) return "Tickets unavailable";
-  if (summary.total === 1) return "1 ticket";
-  return `${summary.total} tickets`;
+function ticketCountLabel(
+  summary: TicketSummary | null,
+  t: (key: "count" | "unavailable", values?: MessageValues) => string,
+): string {
+  if (!summary) return t("unavailable");
+  return t("count", { count: summary.total });
 }
 
 async function readSummary(
@@ -154,6 +160,7 @@ async function QueueResults({
   inviteAction: React.ReactNode;
 }) {
   const retryHref = buildQueueHref(organizationSlug, filters);
+  const t = await getTranslations("Tickets.queue");
 
   let result;
   try {
@@ -178,7 +185,7 @@ async function QueueResults({
   return (
     <div className="min-h-0 flex-1" aria-busy="false">
       <h3 id="queue-list-heading" className="sr-only">
-        Tickets
+        {t("resultsHeading")}
       </h3>
       <ul aria-labelledby="queue-list-heading" className="m-0 list-none p-0">
         {result.rows.map((ticket) => (
@@ -262,6 +269,7 @@ async function StaffTickets({
 }) {
   const filters = parseQueueSearchParams(searchParams);
   const organization = resolved.organization;
+  const t = await getTranslations("Tickets.queue");
 
   if (resolved.requestedSlug !== organization.slug) {
     // The canonical address keeps the whole filter state, not just the slug.
@@ -285,7 +293,7 @@ async function StaffTickets({
     redirect(buildQueueHref(organization.slug, { ...filters, page: lastPage }));
   }
 
-  const countLabel = ticketCountLabel(summary);
+  const countLabel = ticketCountLabel(summary, t);
   const inviteAction = isAdministratorRole(resolved.membership.role) ? (
     <Link
       href={`/o/${organization.slug}/invitations`}
@@ -293,13 +301,13 @@ async function StaffTickets({
         className: "max-md:w-full [@media(pointer:coarse)]:h-11",
       })}
     >
-      Invite a customer
+      {t("inviteCustomer")}
     </Link>
   ) : (
     <DisabledAction
       id="queue-invite-reason"
-      label="Invite a customer"
-      reason="Only owners and admins can invite customers."
+      label={t("inviteCustomer")}
+      reason={t("inviteReason")}
       align="center"
     />
   );
@@ -310,7 +318,7 @@ async function StaffTickets({
         <JoinedNotice audience="staff" organizationName={organization.name} />
       </Suspense>
 
-      <PageHeader title="Queue" meta={countLabel} />
+      <PageHeader title={t("title")} meta={countLabel} />
 
       {summary && countsRevision ? (
         <CountsFreshness
@@ -326,7 +334,7 @@ async function StaffTickets({
         className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card max-md:-mx-4 max-md:rounded-none max-md:border-x-0 max-md:border-b-0"
       >
         <h2 id="queue-heading" className="sr-only">
-          Ticket queue
+          {t("sectionLabel")}
         </h2>
 
         <QueueToolbar

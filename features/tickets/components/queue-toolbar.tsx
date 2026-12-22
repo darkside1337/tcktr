@@ -3,6 +3,7 @@
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal } from "lucide-react";
+import { useTranslations } from "next-intl";
 import {
   Sheet,
   SheetContent,
@@ -27,7 +28,6 @@ import {
   readQueueFilterForm,
   submitFilters,
 } from "./filter-select";
-import { QUEUE_PRIORITY, QUEUE_STATUS } from "./queue-labels";
 import { SearchField } from "./search-field";
 
 type QueueToolbarProps = {
@@ -38,29 +38,15 @@ type QueueToolbarProps = {
 
 type StaffAssignee = QueueToolbarProps["assignees"][number];
 
-const STATUS_CHOICES: { value: TicketStatus | ""; label: string }[] = [
-  { value: "", label: "All statuses" },
-  ...TICKET_STATUSES.map((status) => ({
-    value: status,
-    label: QUEUE_STATUS[status].label,
-  })),
-];
-
-const PRIORITY_CHOICES: { value: TicketPriority | ""; label: string }[] = [
-  { value: "", label: "All priorities" },
-  ...TICKET_PRIORITIES.map((priority) => ({
-    value: priority,
-    label: QUEUE_PRIORITY[priority].label,
-  })),
-];
-
 function assigneeChoices(
   assignees: StaffAssignee[],
-  current?: string,
+  current: string | undefined,
+  t: ReturnType<typeof useTranslations<"Tickets.queue.toolbar">>,
+  unassignedLabel: string,
 ): { value: string; label: string }[] {
   const choices = [
-    { value: "", label: "Anyone" },
-    { value: "unassigned", label: "Unassigned" },
+    { value: "", label: t("anyone") },
+    { value: "unassigned", label: unassignedLabel },
     ...assignees.map((assignee) => ({
       value: assignee.userId,
       label: assignee.displayName,
@@ -75,7 +61,7 @@ function assigneeChoices(
     current !== "unassigned" &&
     !assignees.some((assignee) => assignee.userId === current)
   ) {
-    choices.push({ value: current, label: "Former assignee" });
+    choices.push({ value: current, label: t("formerAssignee") });
   }
 
   return choices;
@@ -121,8 +107,28 @@ export function QueueToolbar({
   assignees,
 }: QueueToolbarProps) {
   const router = useRouter();
+  const t = useTranslations("Tickets.queue.toolbar");
+  const statusT = useTranslations("Tickets.queueStatus");
+  const priorityT = useTranslations("Tickets.queuePriority");
+  const unassignedLabel = useTranslations("Common.assignee")("unassigned");
   const sheetHref = (overrides: Partial<QueueFilters>) =>
     buildQueueHref(organizationSlug, { ...filters, ...overrides, page: 1 });
+
+  const statusChoices: { value: TicketStatus | ""; label: string }[] = [
+    { value: "", label: t("allStatuses") },
+    ...TICKET_STATUSES.map((status) => ({
+      value: status,
+      label: statusT(status),
+    })),
+  ];
+
+  const priorityChoices: { value: TicketPriority | ""; label: string }[] = [
+    { value: "", label: t("allPriorities") },
+    ...TICKET_PRIORITIES.map((priority) => ({
+      value: priority,
+      label: priorityT(priority),
+    })),
+  ];
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     submitFilters(event, organizationSlug, readQueueFilterForm, (href) =>
@@ -150,59 +156,69 @@ export function QueueToolbar({
         <FilterSelect
           id="queue-filter-status"
           name="status"
-          label="Filter by status"
+          label={t("statusLabel")}
           defaultValue={filters.status ?? ""}
-          options={STATUS_CHOICES}
+          options={statusChoices}
           className="md:w-[120px]"
         />
         <FilterSelect
           id="queue-filter-priority"
           name="priority"
-          label="Filter by priority"
+          label={t("priorityLabel")}
           defaultValue={filters.priority ?? ""}
-          options={PRIORITY_CHOICES}
+          options={priorityChoices}
           className="md:w-[121px]"
         />
         <FilterSelect
           id="queue-filter-assignee"
           name="assignee"
-          label="Filter by assignee"
+          label={t("assigneeLabel")}
           defaultValue={filters.assignee ?? ""}
-          options={assigneeChoices(assignees, filters.assignee)}
+          options={assigneeChoices(
+            assignees,
+            filters.assignee,
+            t,
+            unassignedLabel,
+          )}
           className="md:w-[98px]"
         />
       </div>
 
       <p className="ms-auto hidden text-[13px] leading-5 whitespace-nowrap text-muted-foreground md:block">
-        Sorted by last activity
+        {t("sortedByLastActivity")}
       </p>
 
       <div className="flex shrink-0 items-center gap-2 md:hidden">
         <Sheet>
           <SheetTrigger className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-control bg-card px-4 text-[13px] leading-5 font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11">
             <SlidersHorizontal aria-hidden="true" className="size-3.5" />
-            Filters
+            {t("filters")}
           </SheetTrigger>
           <SheetContent side="bottom" className="max-h-[80svh] gap-0">
             <SheetHeader>
-              <SheetTitle>Filters</SheetTitle>
+              <SheetTitle>{t("filters")}</SheetTitle>
             </SheetHeader>
             <div className="mt-4 flex flex-col gap-4 overflow-y-auto">
               <FilterGroup
-                legend="Status"
-                options={STATUS_CHOICES}
+                legend={t("statusLegend")}
+                options={statusChoices}
                 current={filters.status ?? ""}
                 hrefFor={(value) => sheetHref({ status: value || undefined })}
               />
               <FilterGroup
-                legend="Priority"
-                options={PRIORITY_CHOICES}
+                legend={t("priorityLegend")}
+                options={priorityChoices}
                 current={filters.priority ?? ""}
                 hrefFor={(value) => sheetHref({ priority: value || undefined })}
               />
               <FilterGroup
-                legend="Assignee"
-                options={assigneeChoices(assignees, filters.assignee)}
+                legend={t("assigneeLegend")}
+                options={assigneeChoices(
+                  assignees,
+                  filters.assignee,
+                  t,
+                  unassignedLabel,
+                )}
                 current={filters.assignee ?? ""}
                 hrefFor={(value) => sheetHref({ assignee: value || undefined })}
               />

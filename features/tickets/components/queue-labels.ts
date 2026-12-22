@@ -19,6 +19,10 @@ export const QUEUE_STATUS: Record<
   closed: { label: "Closed", className: "text-status-closed" },
 };
 
+// Staff UI reads the Tickets.queueStatus / Tickets.queuePriority namespaces,
+// keyed by the TicketStatus / TicketPriority values. The English map above
+// stays for non-UI callers (audit event lines) that the audit slice owns.
+
 // A priority glyph is any component accepting SVG props, so the Lucide
 // chevrons/dash and the custom filled urgent circle share one render shape:
 // callers pass only `aria-hidden` and `className` (sized by the caller).

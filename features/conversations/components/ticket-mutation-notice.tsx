@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import type { TicketMutationNotice } from "@/features/tickets/schemas";
 
@@ -25,6 +26,8 @@ export function MutationNotice({
   signInHref,
   reviewAttribute,
 }: MutationNoticeProps) {
+  const t = useTranslations();
+
   return (
     <InlineNotice title={notice.title}>
       {notice.body ? `${notice.body} ` : null}
@@ -34,12 +37,12 @@ export function MutationNotice({
           href={reviewHref}
           className={NOTICE_LINK}
         >
-          Review the latest
+          {t("Conversations.composer.reviewLatest")}
         </a>
       ) : null}
       {notice.action === "sign-in" ? (
         <a href={signInHref} className={NOTICE_LINK}>
-          Sign in
+          {t("Common.actions.signIn")}
         </a>
       ) : null}
     </InlineNotice>
