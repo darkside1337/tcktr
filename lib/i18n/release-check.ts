@@ -1,7 +1,8 @@
 // Equal en/ar values are only acceptable when there is nothing to translate:
 // brand names, the example slug, and strings made only of ICU placeholders,
-// rich-text tags, digits and punctuation. Matching is case-sensitive so no
-// lowercase word or slug slips through by accident.
+// rich-text tags, digits and punctuation. Blank values are never acceptable:
+// an empty leaf is a catalog defect, not an untranslatable string. Matching is
+// case-sensitive so no lowercase word or slug slips through by accident.
 export const RELEASE_ALLOWLIST = ["Tcktr", "Google", "northwind"] as const;
 
 const ICU_PLACEHOLDER = /\{[^{}]*\}/g;
@@ -9,6 +10,9 @@ const RICH_TAG = /<\/?[A-Za-z][^<>]*>/g;
 const UNICODE_LETTER = /\p{L}/u;
 
 export function isAllowedEqualValue(value: string): boolean {
+  // Whitespace-only values leave no letters after placeholder erasure, so they
+  // must be rejected before the no-letter allow path.
+  if (value.trim().length === 0) return false;
   if ((RELEASE_ALLOWLIST as readonly string[]).includes(value)) return true;
   // Only argument-only placeholders (`{name}`) are erased. Plural/select
   // bodies carry translatable copy, so they stay visible to the letter check;

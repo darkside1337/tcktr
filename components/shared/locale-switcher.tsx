@@ -29,6 +29,10 @@ export function LocaleSwitcher({ locale, label }: LocaleSwitcherProps) {
         window.location.reload();
         return;
       }
+    } catch {
+      // A rejected action (network or server failure) leaves the current
+      // locale in place; swallow it so the event handler cannot leak an
+      // unhandled rejection.
     } finally {
       setPending(null);
     }
@@ -58,7 +62,7 @@ export function LocaleSwitcher({ locale, label }: LocaleSwitcherProps) {
             name="locale"
             value={option.locale}
             checked={locale === option.locale}
-            onChange={() => choose(option.locale)}
+            onChange={() => void choose(option.locale)}
             disabled={pending !== null}
             className="sr-only"
           />

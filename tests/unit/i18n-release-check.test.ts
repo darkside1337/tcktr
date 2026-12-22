@@ -54,6 +54,18 @@ describe("collectReleaseViolations", () => {
     expect(isAllowedEqualValue("123")).toBe(true);
   });
 
+  it("reports equal blank or whitespace-only values instead of allowing them", () => {
+    const en = { Common: { empty: "", spaces: "   ", tabs: "\n\t" } };
+
+    expect(collectReleaseViolations(en, structuredClone(en), {})).toEqual([
+      expect.stringContaining("Common.empty"),
+      expect.stringContaining("Common.spaces"),
+      expect.stringContaining("Common.tabs"),
+    ]);
+    expect(isAllowedEqualValue("")).toBe(false);
+    expect(isAllowedEqualValue("   ")).toBe(false);
+  });
+
   it("does not allow arbitrary lowercase words or slugs", () => {
     expect(isAllowedEqualValue("save")).toBe(false);
     expect(isAllowedEqualValue("northwind-2")).toBe(false);
