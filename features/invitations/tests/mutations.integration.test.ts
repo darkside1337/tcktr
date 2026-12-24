@@ -516,6 +516,20 @@ describe("createInvitation", () => {
     );
   });
 
+  it("locks the actor profile before the rate limit or insert", async () => {
+    const outcome = await runUnderActorProfileLock(ids.admin, () =>
+      createInvitation(claimsFor(ids.admin), ids.orgA, {
+        email: "create.actor.profile@example.test",
+        role: "customer",
+      }),
+    );
+
+    expect(outcome.status).toBe("resolved");
+    if (outcome.status === "resolved") {
+      run.track("invitations", outcome.value.invitationId);
+    }
+  });
+
   it("lets an active admin create and keeps exactly one pending row per address", async () => {
     const email = "admin-created@example.test";
     const created = await createInvitation(claimsFor(ids.admin), ids.orgA, {

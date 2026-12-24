@@ -240,6 +240,7 @@ export async function createInvitation(
     return await withUserTransaction(verifiedClaims, async (tx) => {
       const userId = await currentUserId(tx);
       await requireAdministrator(tx, target);
+      await lockActorProfile(tx, userId);
 
       const organizations = await tx.execute<{ id: string }>(
         sql`select id from public.organizations where id = ${target}`,
