@@ -4,12 +4,26 @@ const mocks = vi.hoisted(() => ({
   getClaims: vi.fn(),
   getUser: vi.fn(),
   signOut: vi.fn(),
+  cacheStores: [] as Array<Map<string, Promise<unknown>>>,
 }));
 
-// React's cache needs a server renderer; identity keeps one client per call
-// in tests, which is all these cases need.
+// React's cache needs a server renderer, so mirror its request-local memo map.
+// Clearing the stores in beforeEach starts a new request.
 vi.mock("react", () => ({
-  cache: (fn: unknown) => fn,
+  cache: (fn: (...args: unknown[]) => unknown) => {
+    const store = new Map<string, Promise<unknown>>();
+    mocks.cacheStores.push(store);
+    return (...args: unknown[]) => {
+      const key = JSON.stringify(args);
+      if (!store.has(key)) {
+        store.set(
+          key,
+          Promise.resolve().then(() => fn(...args)),
+        );
+      }
+      return store.get(key);
+    };
+  },
 }));
 
 vi.mock("next/headers", () => ({
@@ -41,6 +55,9 @@ const env = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  for (const store of mocks.cacheStores) {
+    store.clear();
+  }
   process.env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:54321";
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_test";
 });
@@ -124,6 +141,37 @@ describe("getVerifiedClaims", () => {
 
     await expect(getVerifiedClaims()).resolves.toBeNull();
   });
+
+  it("calls getClaims once per request across repeated calls", async () => {
+    mocks.getClaims.mockResolvedValue({
+      data: { claims: { sub: "user-1" } },
+      error: null,
+    });
+
+    const [first, second] = await Promise.all([
+      getVerifiedClaims(),
+      getVerifiedClaims(),
+    ]);
+
+    expect(first).toEqual({ sub: "user-1", claims: { sub: "user-1" } });
+    expect(second).toEqual(first);
+    expect(mocks.getClaims).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not cache claims across requests", async () => {
+    mocks.getClaims.mockResolvedValue({
+      data: { claims: { sub: "user-1" } },
+      error: null,
+    });
+
+    await getVerifiedClaims();
+    for (const store of mocks.cacheStores) {
+      store.clear();
+    }
+    await getVerifiedClaims();
+
+    expect(mocks.getClaims).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("getVerifiedUser", () => {
@@ -141,6 +189,33 @@ describe("getVerifiedUser", () => {
     });
 
     await expect(getVerifiedUser()).resolves.toBeNull();
+  });
+
+  it("calls getUser once per request across repeated calls", async () => {
+    const user = { id: "user-1" };
+    mocks.getUser.mockResolvedValue({ data: { user }, error: null });
+
+    const [first, second] = await Promise.all([
+      getVerifiedUser(),
+      getVerifiedUser(),
+    ]);
+
+    expect(first).toBe(user);
+    expect(second).toBe(user);
+    expect(mocks.getUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not cache the user across requests", async () => {
+    const user = { id: "user-1" };
+    mocks.getUser.mockResolvedValue({ data: { user }, error: null });
+
+    await getVerifiedUser();
+    for (const store of mocks.cacheStores) {
+      store.clear();
+    }
+    await getVerifiedUser();
+
+    expect(mocks.getUser).toHaveBeenCalledTimes(2);
   });
 });
 

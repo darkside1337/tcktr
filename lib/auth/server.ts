@@ -32,26 +32,28 @@ const getServerSupabaseClient = cache(async () => {
   return createServerSupabaseClient(await cookies());
 });
 
-export async function getVerifiedClaims(): Promise<VerifiedClaims | null> {
-  const supabase = await getServerSupabaseClient();
-  const { data } = await supabase.auth.getClaims();
-  const claims = data?.claims;
+export const getVerifiedClaims = cache(
+  async (): Promise<VerifiedClaims | null> => {
+    const supabase = await getServerSupabaseClient();
+    const { data } = await supabase.auth.getClaims();
+    const claims = data?.claims;
 
-  if (!claims || typeof claims.sub !== "string" || claims.sub === "") {
-    return null;
-  }
+    if (!claims || typeof claims.sub !== "string" || claims.sub === "") {
+      return null;
+    }
 
-  return {
-    sub: claims.sub,
-    claims: Object.fromEntries(Object.entries(claims)),
-  };
-}
+    return {
+      sub: claims.sub,
+      claims: Object.fromEntries(Object.entries(claims)),
+    };
+  },
+);
 
-export async function getVerifiedUser(): Promise<User | null> {
+export const getVerifiedUser = cache(async (): Promise<User | null> => {
   const supabase = await getServerSupabaseClient();
   const { data } = await supabase.auth.getUser();
   return data.user ?? null;
-}
+});
 
 export async function requireUser(): Promise<User> {
   const user = await getVerifiedUser();
