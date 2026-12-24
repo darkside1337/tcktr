@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { AuthShell } from "@/components/shared/auth-shell";
+import { AccountBackLink } from "@/features/account/components/account-back-link";
 
 export function AccountView({
   profile,
@@ -26,6 +27,7 @@ export function AccountView({
         data-account-page
         className="flex flex-col gap-6 outline-none"
       >
+        <AccountBackLink />
         <div className="flex flex-col gap-2">
           <h1 className="text-[22px] leading-[30px] font-semibold text-foreground">
             {t("page.title")}

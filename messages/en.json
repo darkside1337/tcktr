@@ -120,7 +120,8 @@
   "Account": {
     "page": {
       "title": "Profile and account",
-      "lead": "Your profile and the organisations you belong to."
+      "lead": "Your profile and the organisations you belong to.",
+      "back": "Back to organisations"
     },
     "profile": {
       "title": "Profile",

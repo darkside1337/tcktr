@@ -65,6 +65,9 @@ describe("P-19 account page composition", () => {
     expect(html).toContain('id="auth-card"');
     expect(html).toContain("Profile and account");
     expect(html).toContain("Your profile and the organisations you belong to.");
+    expect(html.indexOf("Back to organisations")).toBeLessThan(
+      html.indexOf("Profile and account"),
+    );
 
     const profile = html.indexOf('data-slot="profile"');
     const appearance = html.indexOf('data-slot="appearance"');
@@ -74,6 +77,22 @@ describe("P-19 account page composition", () => {
     expect(appearance).toBeGreaterThan(profile);
     expect(organisations).toBeGreaterThan(appearance);
     expect(account).toBeGreaterThan(organisations);
+  });
+
+  it("renders the back link to /organisations with the coarse target and RTL arrow", () => {
+    const html = render(AccountView, {
+      profile: createElement("div", { "data-slot": "profile" }),
+      appearance: createElement("div", { "data-slot": "appearance" }),
+      organisations: createElement("div", { "data-slot": "organisations" }),
+      account: createElement("div", { "data-slot": "account" }),
+    });
+
+    expect(html).toContain("Back to organisations");
+    expect(html).toContain('href="/organisations"');
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).toContain("rtl:rotate-180");
+    expect(html).toContain("focus-visible:outline-ring");
+    expect(html).toContain("[@media(pointer:coarse)]:h-11");
   });
 
   it("renders the Profile section controls, read-only email and helper copy", () => {

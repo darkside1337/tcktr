@@ -1282,6 +1282,11 @@ test.describe("Phase 3 slice 6 Arabic account", () => {
       await expect(
         page.getByRole("link", { name: t("Account.section.delete") }),
       ).toHaveAttribute("href", "/account/delete");
+      const back = page.getByRole("link", {
+        name: t("Account.page.back"),
+      });
+      await expect(back).toBeVisible();
+      await expect(back).toHaveAttribute("href", "/organisations");
 
       await expectArabicScreen(page, width, {
         allow: ["RM"],
