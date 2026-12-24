@@ -166,6 +166,62 @@ afterEach(() => {
 });
 
 describe("useNotifications markAll", () => {
+  it("marks loaded rows in scope read immediately when marking all", async () => {
+    const orgRow = {
+      ...STALE_UNREAD_ROW,
+      id: "n-org",
+      organizationId: "org-1",
+      readAt: null,
+    };
+    const otherRow = {
+      ...STALE_UNREAD_ROW,
+      id: "n-other",
+      organizationId: "org-2",
+      readAt: null,
+    };
+
+    mocks.fetchNotifications.mockResolvedValueOnce([orgRow, otherRow]);
+    // Post-markAll refresh.
+    mocks.fetchNotifications.mockResolvedValue([]);
+
+    const action = deferred<number>();
+    mocks.markAllNotificationsReadAction.mockReturnValue(action.promise);
+
+    const view = renderHook(() =>
+      useNotifications({
+        userId: "u1",
+        initialUnreadCount: 2,
+        organizationId: "org-1",
+        pageSize: 30,
+      }),
+    );
+
+    await vi.advanceTimersByTimeAsync(200);
+
+    const mounted = view.rerender();
+    expect(mounted.notifications.map((n: any) => n.id)).toEqual([
+      "n-org",
+      "n-other",
+    ]);
+
+    const markAllPromise = mounted.markAll();
+
+    const pending = view.rerender();
+    expect(
+      pending.notifications.map((n: any) => [n.id, n.readAt !== null]),
+    ).toEqual([
+      ["n-org", true],
+      ["n-other", false],
+    ]);
+    expect(pending.unreadCount).toBe(2);
+    expect(pending.organizationUnreadCount).toBe(1);
+
+    action.resolve(1);
+    await markAllPromise;
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
   it("does not let a stale in-flight list response overwrite mark-all state", async () => {
     // Mount refresh is in flight (stale relative to the mark-all action).
     const staleList = deferred<any[]>();

@@ -75,6 +75,12 @@ function bodyErrorFor(state: ReplyActionState): string | undefined {
   return state.status === "error" ? state.fieldErrors.body : undefined;
 }
 
+export function replyBodyErrorVisibility(
+  state: ReplyActionState,
+): ReplyVisibility | undefined {
+  return state.status === "error" ? state.values.visibility : undefined;
+}
+
 function isConflictState(state: ReplyActionState): boolean {
   return state.status === "error" && state.code === "conflict";
 }
@@ -83,6 +89,13 @@ function isExpiredState(
   state: ReplyActionState,
 ): state is Extract<ReplyActionState, { status: "error" }> {
   return state.status === "error" && state.code === "unauthenticated";
+}
+
+export function showReplyAttachmentSessionNotice(
+  state: ReplyActionState,
+  sessionExpired: boolean,
+): boolean {
+  return sessionExpired && state.status !== "sent";
 }
 
 type ReplyNoticesProps = {
@@ -123,7 +136,10 @@ function replyNotices({
   sessionExpired,
   t,
 }: ReplyNoticesProps) {
-  const sessionNotice = sessionExpired ? (
+  const sessionNotice = showReplyAttachmentSessionNotice(
+    state,
+    sessionExpired,
+  ) ? (
     <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />
   ) : null;
   if (state.status === "error") {
@@ -426,6 +442,7 @@ export function ReplyComposerLive({
             held={held}
             heldByUploads={anyPanelUploading}
             bodyError={bodyErrorFor(state)}
+            bodyErrorVisibility={replyBodyErrorVisibility(state)}
             attachmentFiles={{
               public: publicUploads.files,
               internal: internalUploads.files,

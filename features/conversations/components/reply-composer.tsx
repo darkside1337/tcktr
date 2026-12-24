@@ -22,6 +22,7 @@ export type ReplyComposerProps = {
   held?: boolean;
   heldByUploads?: boolean;
   bodyError?: string;
+  bodyErrorVisibility?: ReplyVisibility;
   notice?: ReactNode;
   attachmentFiles?: Partial<Record<ReplyVisibility, AttachmentFileState[]>>;
   attachmentNotices?: Partial<Record<ReplyVisibility, string | null>>;
@@ -37,6 +38,20 @@ export type ReplyComposerProps = {
   onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   textareaRefs?: Partial<Record<ReplyVisibility, Ref<HTMLTextAreaElement>>>;
 };
+
+export function bodyErrorForPanelVisibility(
+  bodyError: string | undefined,
+  bodyErrorVisibility: ReplyVisibility | undefined,
+  panel: ReplyVisibility,
+): string | undefined {
+  if (!bodyError) {
+    return undefined;
+  }
+  if (bodyErrorVisibility && bodyErrorVisibility !== panel) {
+    return undefined;
+  }
+  return bodyError;
+}
 
 const TABS: { value: ReplyVisibility; labelKey: MessageKey }[] = [
   { value: "public", labelKey: "Conversations.composer.tabs.public" },
@@ -81,6 +96,7 @@ export function ReplyComposer({
   held = false,
   heldByUploads = false,
   bodyError,
+  bodyErrorVisibility,
   notice,
   attachmentFiles = {},
   attachmentNotices = {},
@@ -148,6 +164,11 @@ export function ReplyComposer({
 
       {TABS.map((tab) => {
         const selected = active === tab.value;
+        const panelBodyError = bodyErrorForPanelVisibility(
+          bodyError,
+          bodyErrorVisibility,
+          tab.value,
+        );
         return (
           <div
             key={tab.value}
@@ -172,9 +193,9 @@ export function ReplyComposer({
                 onDraftChange?.(tab.value, event.target.value)
               }
               onKeyDown={onKeyDown}
-              aria-invalid={bodyError ? true : undefined}
+              aria-invalid={panelBodyError ? true : undefined}
               aria-describedby={
-                bodyError ? `reply-body-error-${tab.value}` : undefined
+                panelBodyError ? `reply-body-error-${tab.value}` : undefined
               }
               placeholder={t("Conversations.composer.placeholder")}
               className={cn(
@@ -182,13 +203,13 @@ export function ReplyComposer({
                 tab.value === "internal" && "bg-muted",
               )}
             />
-            {bodyError ? (
+            {panelBodyError ? (
               <p
                 id={`reply-body-error-${tab.value}`}
                 role="alert"
                 className="mt-2 text-[13px] leading-5 text-error"
               >
-                {bodyError}
+                {panelBodyError}
               </p>
             ) : null}
           </div>

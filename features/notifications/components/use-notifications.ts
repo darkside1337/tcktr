@@ -240,6 +240,16 @@ export function useNotifications({
     // cannot resolve afterwards and resurrect the read state.
     inFlight.current?.abort();
     latestRequest.current += 1;
+    const readAt = new Date().toISOString();
+    // Optimistic: mirror markOne for loaded rows in scope so they render read
+    // immediately; the re-query below settles the authoritative state.
+    setNotifications((rows) =>
+      rows.map((row) =>
+        row.organizationId === organizationId && row.readAt === null
+          ? { ...row, readAt }
+          : row,
+      ),
+    );
     try {
       const marked = await markAllNotificationsReadAction(organizationId);
       // Mark-all is organisation-scoped while the count is user-global:

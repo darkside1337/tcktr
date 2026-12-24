@@ -78,6 +78,13 @@ function isExpiredState(
   return state.status === "error" && state.code === "unauthenticated";
 }
 
+export function showRequestAttachmentSessionNotice(
+  state: ReplyActionState,
+  sessionExpired: boolean,
+): boolean {
+  return sessionExpired && state.status !== "sent";
+}
+
 type RequestNoticesProps = {
   state: ReplyActionState;
   reviewHref: string;
@@ -94,7 +101,10 @@ function requestNotices({
   sessionExpired,
   t,
 }: RequestNoticesProps) {
-  const sessionNotice = sessionExpired ? (
+  const sessionNotice = showRequestAttachmentSessionNotice(
+    state,
+    sessionExpired,
+  ) ? (
     <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />
   ) : null;
   if (state.status === "error") {
