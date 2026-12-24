@@ -6,7 +6,6 @@ import {
   type VerifiedClaims,
 } from "@/lib/db/with-user-transaction";
 import {
-  AttachmentRejectedError,
   ConflictError,
   ForbiddenError,
   NotFoundError,
@@ -21,10 +20,7 @@ import type { TicketStatus } from "@/features/tickets/schemas";
 import type { ThreadMessage } from "./queries";
 import { replyInputSchema, type ReplyInput } from "./schemas";
 import { replyValidationCode } from "./messages";
-import {
-  attachmentRejectionFromFailure,
-  bindAttachmentsInTransaction,
-} from "@/features/attachments/mutations";
+import { bindAttachmentsInTransaction } from "@/features/attachments/mutations";
 import { getMessageAttachmentSummaries } from "@/features/attachments/queries";
 import type { AttachmentSummary } from "@/features/attachments/schemas";
 import { fanOutTicketNotifications } from "@/features/notifications/mutations";
@@ -372,12 +368,9 @@ export async function createReply(
     // ticket lock makes this backstop effectively unreachable, as it is for
     // ticket creation; the failed transaction is aborted, so the reread needs
     // a fresh one.
+    // Attachment 23514 failures are mapped inside bindAttachmentsInTransaction;
+    // other 23514s must surface as-is.
     const failure = postgresFailure(error);
-    if (failure.code === "23514") {
-      throw new AttachmentRejectedError(
-        attachmentRejectionFromFailure(failure),
-      );
-    }
     if (
       failure.code === "23505" &&
       failure.constraint === "messages_idempotency_idx"

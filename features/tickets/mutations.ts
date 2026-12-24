@@ -7,7 +7,6 @@ import {
   type VerifiedClaims,
 } from "@/lib/db/with-user-transaction";
 import {
-  AttachmentRejectedError,
   ConflictError,
   ForbiddenError,
   IneligibleAssigneeError,
@@ -42,10 +41,7 @@ import {
 } from "./schemas";
 import { canTransitionStatus } from "./domain/transitions";
 import { fieldErrorCodesFromIssues, type TicketsErrorCode } from "./messages";
-import {
-  attachmentRejectionFromFailure,
-  bindAttachmentsInTransaction,
-} from "@/features/attachments/mutations";
+import { bindAttachmentsInTransaction } from "@/features/attachments/mutations";
 import { getMessageAttachmentSummaries } from "@/features/attachments/queries";
 import type { AttachmentSummary } from "@/features/attachments/schemas";
 import { fanOutTicketNotifications } from "@/features/notifications/mutations";
@@ -437,12 +433,9 @@ export async function createTicket(
   } catch (error) {
     // Only the ticket's idempotency index proves a concurrent winner. A
     // (organisation, number) collision is a bug and is never mapped to replay.
+    // Attachment 23514 failures are mapped inside bindAttachmentsInTransaction;
+    // other 23514s must surface as-is.
     const failure = postgresFailure(error);
-    if (failure.code === "23514") {
-      throw new AttachmentRejectedError(
-        attachmentRejectionFromFailure(failure),
-      );
-    }
     if (
       failure.code === "23505" &&
       failure.constraint === "tickets_idempotency_idx"
