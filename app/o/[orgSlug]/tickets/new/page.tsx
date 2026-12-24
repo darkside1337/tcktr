@@ -19,7 +19,7 @@ export default async function NewTicketPage({
     searchParams,
   ]);
 
-  const { organization } = await requireCustomerPage(
+  const { claims, organization } = await requireCustomerPage(
     orgSlug,
     "/new",
     rawSearchParams,
@@ -38,6 +38,7 @@ export default async function NewTicketPage({
       <CreateTicketForm
         organizationSlug={organization.slug}
         idempotencyKey={idempotencyKey}
+        viewerId={claims.sub}
       />
     </div>
   );

@@ -5,6 +5,7 @@
 
 export const DRAFT_STORAGE_PREFIX = "tcktr:draft:v1";
 export const PENDING_STORAGE_PREFIX = "tcktr:pending:v1";
+export const CREATE_TICKET_STORAGE_PREFIX = "tcktr:create-ticket:v1";
 
 const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -19,6 +20,18 @@ export type DraftScope = {
 
 export type SavedDraft = {
   body: string;
+  savedAt: string;
+};
+
+export type CreateTicketDraftScope = {
+  viewerId: string;
+  orgSlug: string;
+};
+
+export type SavedCreateTicketDraft = {
+  subject: string;
+  description: string;
+  idempotencyKey: string;
   savedAt: string;
 };
 
@@ -48,6 +61,14 @@ function pendingKey(scope: DraftScope): string {
     encodeURIComponent(scope.orgSlug),
     encodeURIComponent(scope.ticketId),
     scope.visibility,
+  ].join(":");
+}
+
+function createTicketKey(scope: CreateTicketDraftScope): string {
+  return [
+    CREATE_TICKET_STORAGE_PREFIX,
+    encodeURIComponent(scope.viewerId),
+    encodeURIComponent(scope.orgSlug),
   ].join(":");
 }
 
@@ -142,6 +163,114 @@ export function clearDraft(scope: DraftScope): void {
   }
   try {
     storage.removeItem(draftKey(scope));
+  } catch {
+    // Nothing to recover: the next read simply finds no usable draft.
+  }
+}
+
+function parseCreateTicketDraft(raw: string): SavedCreateTicketDraft | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const { subject, description, idempotencyKey, savedAt } = value as {
+    subject?: unknown;
+    description?: unknown;
+    idempotencyKey?: unknown;
+    savedAt?: unknown;
+  };
+  if (typeof subject !== "string" || typeof description !== "string") {
+    return null;
+  }
+  if (subject.trim().length === 0 && description.trim().length === 0) {
+    return null;
+  }
+  if (typeof idempotencyKey !== "string" || idempotencyKey.length === 0) {
+    return null;
+  }
+  if (typeof savedAt !== "string" || !Number.isFinite(Date.parse(savedAt))) {
+    return null;
+  }
+  return { subject, description, idempotencyKey, savedAt };
+}
+
+export function readCreateTicketDraft(
+  scope: CreateTicketDraftScope,
+): SavedCreateTicketDraft | null {
+  const storage = sessionStorageOrNull();
+  if (!storage) {
+    return null;
+  }
+
+  const key = createTicketKey(scope);
+  let raw: string | null;
+  try {
+    raw = storage.getItem(key);
+  } catch {
+    return null;
+  }
+  if (raw === null) {
+    return null;
+  }
+
+  const draft = parseCreateTicketDraft(raw);
+  if (!draft || Date.now() - Date.parse(draft.savedAt) > DRAFT_TTL_MS) {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // A failing remove must not break the form either.
+    }
+    return null;
+  }
+  return draft;
+}
+
+export function writeCreateTicketDraft(
+  scope: CreateTicketDraftScope,
+  draft: { subject: string; description: string; idempotencyKey: string },
+  savedAt: string = new Date().toISOString(),
+): void {
+  const storage = sessionStorageOrNull();
+  if (!storage) {
+    return;
+  }
+
+  const key = createTicketKey(scope);
+  try {
+    if (
+      (draft.subject.trim().length === 0 &&
+        draft.description.trim().length === 0) ||
+      draft.idempotencyKey.length === 0
+    ) {
+      storage.removeItem(key);
+      return;
+    }
+    storage.setItem(
+      key,
+      JSON.stringify({
+        subject: draft.subject,
+        description: draft.description,
+        idempotencyKey: draft.idempotencyKey,
+        savedAt,
+      }),
+    );
+  } catch {
+    // Storage can be full or disabled; losing a draft must never block a submit.
+  }
+}
+
+export function clearCreateTicketDraft(scope: CreateTicketDraftScope): void {
+  const storage = sessionStorageOrNull();
+  if (!storage) {
+    return;
+  }
+  try {
+    storage.removeItem(createTicketKey(scope));
   } catch {
     // Nothing to recover: the next read simply finds no usable draft.
   }
@@ -266,7 +395,8 @@ export function clearAllDrafts(): void {
       const key = storage.key(index);
       if (
         key?.startsWith(`${DRAFT_STORAGE_PREFIX}:`) ||
-        key?.startsWith(`${PENDING_STORAGE_PREFIX}:`)
+        key?.startsWith(`${PENDING_STORAGE_PREFIX}:`) ||
+        key?.startsWith(`${CREATE_TICKET_STORAGE_PREFIX}:`)
       ) {
         keys.push(key);
       }

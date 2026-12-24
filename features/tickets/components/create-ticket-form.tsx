@@ -17,6 +17,11 @@ import { AttachmentHiddenInputs } from "@/features/attachments/components/attach
 import { AttachmentSessionNotice } from "@/features/attachments/components/attachment-session-notice";
 import { useAttachmentUploads } from "@/features/attachments/components/use-attachment-uploads";
 import {
+  clearCreateTicketDraft,
+  readCreateTicketDraft,
+  writeCreateTicketDraft,
+} from "@/lib/drafts/session-drafts";
+import {
   createTicketAction,
   type CreateTicketActionState,
 } from "@/features/tickets/actions";
@@ -39,6 +44,7 @@ const SUBMIT_HELD_HELPER_ID = "ticket-submit-held-helper";
 type CreateTicketFormProps = {
   organizationSlug: string;
   idempotencyKey: string;
+  viewerId: string;
 };
 
 type SummaryEntry = { fieldId: string; label: string };
@@ -219,7 +225,9 @@ function TicketErrorRegion({
         />
       ) : null}
 
-      {state.status === "error" && !showSummary ? (
+      {state.status === "error" &&
+      !showSummary &&
+      state.code !== "unauthenticated" ? (
         <InlineNotice tone="error" title={state.notice} />
       ) : null}
     </>
@@ -289,6 +297,7 @@ function CreateTicketFormFooter({
 export function CreateTicketForm({
   organizationSlug,
   idempotencyKey,
+  viewerId,
 }: CreateTicketFormProps) {
   const [state, formAction, pending] = useActionState(
     createTicketAction,
@@ -296,11 +305,62 @@ export function CreateTicketForm({
   );
   const [subject, setSubject] = useState("");
   const [description, setDescription] = useState("");
+  const [idempotencyKeyState, setIdempotencyKeyState] =
+    useState(idempotencyKey);
   const [attachmentAnnouncement, setAttachmentAnnouncement] = useState("");
+  const expiredSavedState = useRef<CreateTicketActionState | null>(null);
   const uploads = useAttachmentUploads({
     orgSlug: organizationSlug,
     onAnnounce: setAttachmentAnnouncement,
   });
+
+  // Restore the draft kept across the sign-in round trip after mount; the
+  // server render never touches storage, and current typed state wins. The
+  // stored copy is consumed so a later visit starts clean.
+  useEffect(() => {
+    const scope = { viewerId, orgSlug: organizationSlug };
+    const saved = readCreateTicketDraft(scope);
+    if (!saved) {
+      return;
+    }
+    let cancelled = false;
+    // Storage is only readable after mount; defer the hydration-safe restore
+    // to a microtask rather than setting state synchronously in the effect.
+    queueMicrotask(() => {
+      if (cancelled) {
+        return;
+      }
+      clearCreateTicketDraft(scope);
+      setSubject((current) => current || saved.subject);
+      setDescription((current) => current || saved.description);
+      setIdempotencyKeyState((current) =>
+        current === idempotencyKey ? saved.idempotencyKey : current,
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewerId, organizationSlug, idempotencyKey]);
+
+  // A submit that lost its session returns the submitted values and key;
+  // persist exactly those so sign-in can return to this form with them.
+  useEffect(() => {
+    if (state.status !== "error" || state.code !== "unauthenticated") {
+      return;
+    }
+    if (expiredSavedState.current === state) {
+      return;
+    }
+    expiredSavedState.current = state;
+    writeCreateTicketDraft(
+      { viewerId, orgSlug: organizationSlug },
+      {
+        subject: state.values.subject,
+        description: state.values.description,
+        idempotencyKey: state.values.idempotencyKey || idempotencyKeyState,
+      },
+    );
+  }, [state, viewerId, organizationSlug, idempotencyKeyState]);
 
   const fieldErrors = state.status === "error" ? state.fieldErrors : {};
   // Rejected attachment rows never block submit and stay out of the hidden
@@ -309,7 +369,9 @@ export function CreateTicketForm({
   const hasRejectedAttachments = uploads.files.some(
     (file) => file.status === "rejected",
   );
-  const key = resolveIdempotencyKey(state, idempotencyKey);
+  const submitExpired =
+    state.status === "error" && state.code === "unauthenticated";
+  const key = resolveIdempotencyKey(state, idempotencyKeyState);
 
   return (
     <form
@@ -326,7 +388,9 @@ export function CreateTicketForm({
         {attachmentAnnouncement}
       </p>
 
-      <SessionExpiredNotice sessionExpired={uploads.sessionExpired} />
+      <SessionExpiredNotice
+        sessionExpired={uploads.sessionExpired || submitExpired}
+      />
 
       <TicketErrorRegion
         state={state}

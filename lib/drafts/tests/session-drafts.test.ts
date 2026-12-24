@@ -1,15 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearAllDrafts,
+  clearCreateTicketDraft,
   clearDraft,
   clearPendingSend,
+  CREATE_TICKET_STORAGE_PREFIX,
   DRAFT_STORAGE_PREFIX,
   hashBody,
   PENDING_STORAGE_PREFIX,
+  readCreateTicketDraft,
   readDraft,
   readPendingSend,
+  writeCreateTicketDraft,
   writeDraft,
   writePendingSend,
+  type CreateTicketDraftScope,
   type DraftScope,
 } from "@/lib/drafts/session-drafts";
 
@@ -386,5 +391,195 @@ describe("hashBody", () => {
   it("is stable for code points outside the BMP", () => {
     expect(hashBody("😀")).toBe(hashBody("😀"));
     expect(hashBody("😀")).not.toBe(hashBody("😁"));
+  });
+});
+
+const CREATE_TICKET_SCOPE: CreateTicketDraftScope = {
+  viewerId: "90000000-0000-4000-8000-000000000001",
+  orgSlug: "acme",
+};
+
+const CREATE_TICKET_DRAFT = {
+  subject: "Cannot export my report",
+  description: "The export button does nothing.",
+  idempotencyKey: "11111111-1111-4111-8111-111111111111",
+};
+
+function createTicketScope(
+  overrides: Partial<CreateTicketDraftScope> = {},
+): CreateTicketDraftScope {
+  return { ...CREATE_TICKET_SCOPE, ...overrides };
+}
+
+describe("create ticket draft", () => {
+  it("round-trips the allowlisted fields and separates viewer and organisation", () => {
+    writeCreateTicketDraft(createTicketScope(), CREATE_TICKET_DRAFT);
+
+    expect(readCreateTicketDraft(createTicketScope())).toMatchObject(
+      CREATE_TICKET_DRAFT,
+    );
+    expect(
+      readCreateTicketDraft(createTicketScope({ viewerId: "another-viewer" })),
+    ).toBeNull();
+    expect(
+      readCreateTicketDraft(createTicketScope({ orgSlug: "other-org" })),
+    ).toBeNull();
+  });
+
+  it("writes only viewer and organisation into the key and allowlisted fields into the value", () => {
+    const draftWithExtra = { ...CREATE_TICKET_DRAFT, extra: "must-not-store" };
+    writeCreateTicketDraft(createTicketScope(), draftWithExtra);
+
+    const key = storage.key(0) ?? "";
+    expect(key).toBe(
+      [
+        CREATE_TICKET_STORAGE_PREFIX,
+        encodeURIComponent(CREATE_TICKET_SCOPE.viewerId),
+        encodeURIComponent(CREATE_TICKET_SCOPE.orgSlug),
+      ].join(":"),
+    );
+    const stored = JSON.parse(storage.getItem(key) ?? "{}");
+    expect(Object.keys(stored).sort()).toEqual([
+      "description",
+      "idempotencyKey",
+      "savedAt",
+      "subject",
+    ]);
+  });
+
+  it("ignores unknown fields when reading a stored draft", () => {
+    writeCreateTicketDraft(createTicketScope(), CREATE_TICKET_DRAFT);
+    const key = storage.key(0) ?? "";
+    const stored = JSON.parse(storage.getItem(key) ?? "{}");
+    storage.setItem(key, JSON.stringify({ ...stored, extra: "ignored" }));
+
+    const saved = readCreateTicketDraft(createTicketScope());
+    expect(saved).toMatchObject(CREATE_TICKET_DRAFT);
+    expect(saved).not.toHaveProperty("extra");
+  });
+
+  it("returns null and deletes an expired draft", () => {
+    const savedAt = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+    writeCreateTicketDraft(createTicketScope(), CREATE_TICKET_DRAFT, savedAt);
+
+    expect(readCreateTicketDraft(createTicketScope())).toBeNull();
+    expect(storage.length).toBe(0);
+  });
+
+  it("keeps a draft inside the 24 hour window", () => {
+    const savedAt = new Date(Date.now() - 23 * 60 * 60 * 1000).toISOString();
+    writeCreateTicketDraft(createTicketScope(), CREATE_TICKET_DRAFT, savedAt);
+
+    expect(readCreateTicketDraft(createTicketScope())?.idempotencyKey).toBe(
+      CREATE_TICKET_DRAFT.idempotencyKey,
+    );
+  });
+
+  it("returns null for malformed JSON or an invalid shape", () => {
+    writeCreateTicketDraft(createTicketScope(), CREATE_TICKET_DRAFT);
+    const key = storage.key(0) ?? "";
+
+    storage.setItem(key, "not-json");
+    expect(readCreateTicketDraft(createTicketScope())).toBeNull();
+
+    const now = new Date().toISOString();
+    for (const candidate of [
+      { ...CREATE_TICKET_DRAFT, subject: 1, savedAt: now },
+      { ...CREATE_TICKET_DRAFT, description: null, savedAt: now },
+      { ...CREATE_TICKET_DRAFT, subject: " ", description: " ", savedAt: now },
+      { ...CREATE_TICKET_DRAFT, idempotencyKey: "", savedAt: now },
+      { ...CREATE_TICKET_DRAFT, savedAt: "not-a-date" },
+      { subject: "Only subject", savedAt: now },
+    ]) {
+      storage.setItem(key, JSON.stringify(candidate));
+      expect(readCreateTicketDraft(createTicketScope())).toBeNull();
+    }
+  });
+
+  it("removes the entry when both fields are empty or the key is missing", () => {
+    writeCreateTicketDraft(createTicketScope(), CREATE_TICKET_DRAFT);
+    writeCreateTicketDraft(createTicketScope(), {
+      subject: "   ",
+      description: " \n ",
+      idempotencyKey: CREATE_TICKET_DRAFT.idempotencyKey,
+    });
+    expect(storage.length).toBe(0);
+
+    writeCreateTicketDraft(createTicketScope(), CREATE_TICKET_DRAFT);
+    writeCreateTicketDraft(createTicketScope(), {
+      ...CREATE_TICKET_DRAFT,
+      idempotencyKey: "",
+    });
+    expect(storage.length).toBe(0);
+  });
+
+  it("never throws when storage access throws", () => {
+    const throwing = {
+      get length(): number {
+        throw new Error("storage disabled");
+      },
+      getItem() {
+        throw new Error("storage disabled");
+      },
+      setItem() {
+        throw new Error("storage disabled");
+      },
+      removeItem() {
+        throw new Error("storage disabled");
+      },
+      key() {
+        throw new Error("storage disabled");
+      },
+      clear() {
+        throw new Error("storage disabled");
+      },
+    } as unknown as Storage;
+    vi.stubGlobal("window", { sessionStorage: throwing });
+
+    expect(readCreateTicketDraft(createTicketScope())).toBeNull();
+    expect(() =>
+      writeCreateTicketDraft(createTicketScope(), CREATE_TICKET_DRAFT),
+    ).not.toThrow();
+    expect(() => clearCreateTicketDraft(createTicketScope())).not.toThrow();
+  });
+
+  it("is a no-op during server rendering", () => {
+    vi.stubGlobal("window", undefined);
+
+    expect(readCreateTicketDraft(createTicketScope())).toBeNull();
+    expect(() =>
+      writeCreateTicketDraft(createTicketScope(), CREATE_TICKET_DRAFT),
+    ).not.toThrow();
+    expect(() => clearCreateTicketDraft(createTicketScope())).not.toThrow();
+  });
+
+  it("clears one scope without touching another scope or reply drafts", () => {
+    writeCreateTicketDraft(createTicketScope(), CREATE_TICKET_DRAFT);
+    writeCreateTicketDraft(createTicketScope({ orgSlug: "other-org" }), {
+      ...CREATE_TICKET_DRAFT,
+      idempotencyKey: "22222222-2222-4222-8222-222222222222",
+    });
+    writeDraft(scope(), "Reply draft");
+
+    clearCreateTicketDraft(createTicketScope());
+
+    expect(readCreateTicketDraft(createTicketScope())).toBeNull();
+    expect(
+      readCreateTicketDraft(createTicketScope({ orgSlug: "other-org" }))
+        ?.idempotencyKey,
+    ).toBe("22222222-2222-4222-8222-222222222222");
+    expect(readDraft(scope())?.body).toBe("Reply draft");
+  });
+
+  it("clears create ticket drafts with all drafts but leaves unrelated keys", () => {
+    writeCreateTicketDraft(createTicketScope(), CREATE_TICKET_DRAFT);
+    storage.setItem("tcktr:other", "keep");
+    storage.setItem("unrelated", "keep");
+
+    clearAllDrafts();
+
+    expect(readCreateTicketDraft(createTicketScope())).toBeNull();
+    expect(storage.getItem("tcktr:other")).toBe("keep");
+    expect(storage.getItem("unrelated")).toBe("keep");
   });
 });

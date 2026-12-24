@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Menu } from "lucide-react";
 import {
@@ -48,6 +50,56 @@ function HeaderLockup() {
   );
 }
 
+function MobileNavigationSheet({
+  organizationName,
+  roleLabel,
+  navigation,
+}: Pick<AppHeaderProps, "organizationName" | "roleLabel" | "navigation">) {
+  const t = useTranslations("Common");
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger
+        aria-label={t("header.openNavigation")}
+        className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full text-foreground after:absolute after:-inset-1 after:rounded-full after:content-[''] hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:hidden"
+      >
+        <Menu aria-hidden="true" className="size-5" />
+      </SheetTrigger>
+      <SheetContent
+        side="inline-start"
+        closeLabel={t("actions.close")}
+        onClick={(event) => {
+          // Same-route links do not remount this keyed sheet, so close on the
+          // anchor itself as well as on pathname changes.
+          if (event.target instanceof Element && event.target.closest("a")) {
+            setOpen(false);
+          }
+        }}
+        className="w-[300px] gap-0 rounded-none border-y-0 border-s border-e-0 border-border p-0 data-[side=inline-start]:w-[300px]"
+      >
+        <SheetHeader className="gap-6 border-b border-border px-4 pt-6 pb-6">
+          <SheetTitle className="sr-only">{t("header.navigation")}</SheetTitle>
+          <Link
+            href="/"
+            aria-label={t("header.home")}
+            dir="ltr"
+            className="inline-flex w-max items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <HeaderLockup />
+          </Link>
+          <OrganisationSwitchLink
+            organizationName={organizationName}
+            roleLabel={roleLabel}
+            className="flex min-h-11 min-w-0 items-center gap-2 rounded-md px-2 text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          />
+        </SheetHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto">{navigation}</div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
 // Staff chrome. It owns only menu and sheet state; the organisation, role and
 // identity are presentation inputs from the layout.
 export function AppHeader({
@@ -59,43 +111,17 @@ export function AppHeader({
   notificationBell,
 }: AppHeaderProps) {
   const t = useTranslations("Common");
+  const pathname = usePathname();
 
   return (
     <header className="flex h-14 w-full shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-4 max-md:gap-1.5">
       <div className="flex min-w-0 items-center gap-4 max-md:gap-1.5">
-        <Sheet>
-          <SheetTrigger
-            aria-label={t("header.openNavigation")}
-            className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full text-foreground after:absolute after:-inset-1 after:rounded-full after:content-[''] hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:hidden"
-          >
-            <Menu aria-hidden="true" className="size-5" />
-          </SheetTrigger>
-          <SheetContent
-            side="inline-start"
-            closeLabel={t("actions.close")}
-            className="w-[300px] gap-0 rounded-none border-y-0 border-s border-e-0 border-border p-0 data-[side=inline-start]:w-[300px]"
-          >
-            <SheetHeader className="gap-6 border-b border-border px-4 pt-6 pb-6">
-              <SheetTitle className="sr-only">
-                {t("header.navigation")}
-              </SheetTitle>
-              <Link
-                href="/"
-                aria-label={t("header.home")}
-                dir="ltr"
-                className="inline-flex w-max items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                <HeaderLockup />
-              </Link>
-              <OrganisationSwitchLink
-                organizationName={organizationName}
-                roleLabel={roleLabel}
-                className="flex min-h-11 min-w-0 items-center gap-2 rounded-md px-2 text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              />
-            </SheetHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto">{navigation}</div>
-          </SheetContent>
-        </Sheet>
+        <MobileNavigationSheet
+          key={pathname}
+          organizationName={organizationName}
+          roleLabel={roleLabel}
+          navigation={navigation}
+        />
 
         <Link
           href="/"

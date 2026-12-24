@@ -283,4 +283,56 @@ test.describe("P-12 create and P-11 detail journey", () => {
       page.getByRole("heading", { level: 1, name: P21_HEADING }),
     ).toHaveCount(0);
   });
+
+  test("a create submit after the session ends keeps the draft and key across sign-in", async ({
+    page,
+    request,
+  }) => {
+    await run.signIn(request, page.context(), customer);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const path = `/o/${orgSlug}/tickets/new`;
+    await page.goto(path);
+
+    const subject = page.getByLabel("Subject (required)");
+    const description = page.getByLabel("Description (required)");
+    const draftSubject = "Draft subject across sign-in";
+    const draftDescription = "Draft description across sign-in.";
+    await subject.fill(draftSubject);
+    await description.fill(draftDescription);
+    const keyInput = page.locator('input[name="idempotencyKey"]');
+    const originalKey = await keyInput.inputValue();
+    expect(originalKey).not.toBe("");
+
+    await page.context().clearCookies();
+    await page.getByRole("button", { name: "Submit request" }).click();
+
+    const sessionNotice = page.getByText(
+      "Your session has expired. Sign in again and try again.",
+      { exact: true },
+    );
+    await expect(sessionNotice).toBeVisible();
+    await expect(sessionNotice).toHaveCount(1);
+    const next = encodeURIComponent(path);
+    await expect(
+      page.getByRole("link", { name: "Sign in", exact: true }),
+    ).toHaveAttribute("href", `/login?reason=session-expired&next=${next}`);
+    await expect(subject).toHaveValue(draftSubject);
+    await expect(description).toHaveValue(draftDescription);
+    await expect(keyInput).toHaveValue(originalKey);
+
+    await run.signIn(request, page.context(), customer);
+    await page.goto(path);
+
+    await expect(subject).toHaveValue(draftSubject);
+    await expect(description).toHaveValue(draftDescription);
+    await expect(page.locator('input[name="idempotencyKey"]')).toHaveValue(
+      originalKey,
+    );
+
+    await page.getByRole("button", { name: "Submit request" }).click();
+    await page.waitForURL(`**/o/${orgSlug}/tickets/1`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: draftSubject }),
+    ).toBeVisible();
+  });
 });

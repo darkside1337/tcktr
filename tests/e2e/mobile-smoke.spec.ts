@@ -143,4 +143,51 @@ test.describe("mobile smoke", () => {
     await expect(filtersSheet).toBeHidden();
     await expect(filtersTrigger).toBeFocused();
   });
+
+  test("the phone navigation sheet closes after in-organisation navigation", async ({
+    page,
+    request,
+    run,
+  }) => {
+    const owner = await run.createUser("mobile-nav-owner", "Mobile Nav Owner");
+    const orgSlug = `e2e-${run.id}-mobile-nav`;
+    await run.seedOrganization({
+      name: `E2E ${run.id} Mobile Nav`,
+      slug: orgSlug,
+      members: [{ userId: owner.id, role: "owner" }],
+    });
+    await run.signIn(request, page.context(), owner);
+    const response = await page.goto(`/o/${orgSlug}/tickets`);
+    expect(response?.status()).toBe(200);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Queue" }),
+    ).toBeVisible();
+
+    const navigationTrigger = page.getByRole("button", {
+      name: "Open navigation",
+    });
+    const navigationSheet = page.getByRole("dialog", { name: "Navigation" });
+
+    await navigationTrigger.tap();
+    await expect(navigationSheet).toBeVisible();
+    await navigationSheet
+      .getByRole("link", { name: "Members", exact: true })
+      .tap();
+    await page.waitForURL(`**/o/${orgSlug}/members`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Members" }),
+    ).toBeVisible();
+    await expect(navigationSheet).toBeHidden();
+
+    // A same-route link still closes the modal drawer.
+    await navigationTrigger.tap();
+    await expect(navigationSheet).toBeVisible();
+    await navigationSheet
+      .getByRole("link", { name: "Members", exact: true })
+      .tap();
+    await expect(navigationSheet).toBeHidden();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Members" }),
+    ).toBeVisible();
+  });
 });
