@@ -66,6 +66,14 @@ export function recoverDirtyGeneratedFiles(root = process.cwd()): void {
   const dirty = dirtyGeneratedFiles(root);
   if (dirty.length === 0) return;
   const fix = `git checkout -- ${dirty.join(" ")}`;
+  const autoRestore =
+    process.env.TCKTR_E2E_AUTO_RESTORE_GENERATED_FILES === "1";
+  if (!autoRestore) {
+    throw new Error(
+      `Tracked generated files contain non-default Next dist paths (${dirty.join(", ")}). ` +
+        `Restore them manually before starting Playwright: ${fix}`,
+    );
+  }
   const result = spawnSync("git", ["checkout", "--", ...dirty], {
     cwd: root,
     encoding: "utf8",
