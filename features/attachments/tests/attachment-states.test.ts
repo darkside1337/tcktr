@@ -748,6 +748,21 @@ describe("AttachmentField variants", () => {
     expect(uploadingHtml).toContain('aria-label="Remove contract-scan.pdf"');
   });
 
+  it("does not leave an invisible tabbable file input when the dropzone is hidden during upload", () => {
+    const html = renderToStaticMarkup(
+      field({
+        variant: "dropzone",
+        files: [baseRow({ key: "wip", status: "uploading", progress: 30 })],
+      }),
+    );
+
+    expect(html).not.toContain("data-attachment-dropzone");
+    const inputTag = /<input[^>]*type="file"[^>]*>/.exec(html)?.[0] ?? "";
+    // No visible dropzone label/carrier is rendered while uploading, so the
+    // sr-only input must not be a keyboard focus target.
+    expect(inputTag).toContain("disabled");
+  });
+
   it("defers focus after Remove until the removal renders, then falls back dropzone input, summary, composer input", () => {
     const frames: FrameRequestCallback[] = [];
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {

@@ -611,7 +611,7 @@ export function AttachmentField({
         isDropzone,
         showLimits,
         addLabel: resolvedAddLabel,
-        disabled,
+        disabled: disabled || (isDropzone && !showDropzone),
         onAddFiles,
       })}
 
