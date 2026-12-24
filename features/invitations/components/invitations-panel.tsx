@@ -171,6 +171,7 @@ export function InvitationsPanel({
       if (result.status === "success") {
         setRevokeTarget(null);
         setRevokeNotice(null);
+        setIssued(null);
         setRevokeSuccess(result.email);
         return;
       }

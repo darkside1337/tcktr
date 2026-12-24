@@ -297,6 +297,89 @@ test.describe("P-14 invitations", () => {
     await expect(copied).toHaveCount(0, { timeout: 5000 });
   });
 
+  test("revoking an invitation retires its issued link card", async ({
+    page,
+    request,
+  }) => {
+    const email = "dead.link@northwind.co";
+    await run.seedInvitation({
+      organizationId,
+      email,
+      role: "customer",
+      invitedBy: owner.id,
+    });
+    await run.signIn(request, page.context(), owner);
+    await open(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Resend so a fresh one-time link card is issued beside the list.
+    await openRowMenu(page, email);
+    await page
+      .getByRole("dialog", { name: `Actions for ${email}` })
+      .getByRole("button", { name: "Resend invitation" })
+      .click();
+    const resendConfirmation = page.getByRole("alertdialog", {
+      name: "Resend invitation?",
+    });
+    await resendConfirmation
+      .getByRole("button", { name: "Resend invitation" })
+      .click();
+    await expect(page.getByText("Invitation resent")).toBeVisible();
+    await expect(page.locator("[data-issued-link]")).toHaveCount(1);
+    await expect(page.getByLabel("Invitation link")).toBeVisible();
+    await expect(row(page, email)).toHaveCount(2);
+    await expect(row(page, email).filter({ hasText: "Pending" })).toHaveCount(
+      1,
+    );
+    await expect(row(page, email).filter({ hasText: "Revoked" })).toHaveCount(
+      1,
+    );
+
+    const pendingRow = row(page, email).filter({ hasText: "Pending" });
+    const revokeConfirmation = page.getByRole("alertdialog", {
+      name: "Revoke Dead Link's invitation?",
+    });
+
+    // Cancelling the revoke leaves the invitation valid, so its one-time
+    // link must be preserved.
+    await pendingRow
+      .getByRole("button", { name: `Actions for ${email}` })
+      .click();
+    await page
+      .getByRole("dialog", { name: `Actions for ${email}` })
+      .getByRole("button", { name: "Revoke" })
+      .click();
+    await expect(revokeConfirmation).toBeVisible();
+    await revokeConfirmation.getByRole("button", { name: "Cancel" }).click();
+    await expect(revokeConfirmation).toBeHidden();
+    await expect(page.locator("[data-issued-link]")).toHaveCount(1);
+    await expect(page.getByLabel("Invitation link")).toBeVisible();
+
+    // Confirming the revoke retires the now-dead link card beside the notice.
+    await pendingRow
+      .getByRole("button", { name: `Actions for ${email}` })
+      .click();
+    await page
+      .getByRole("dialog", { name: `Actions for ${email}` })
+      .getByRole("button", { name: "Revoke" })
+      .click();
+    await expect(revokeConfirmation).toBeVisible();
+    await revokeConfirmation
+      .getByRole("button", { name: "Revoke invitation" })
+      .click();
+
+    await expect(
+      page.getByRole("status").filter({ hasText: "Invitation revoked" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        `The link for ${email} no longer works. The invitation stays in the list.`,
+      ),
+    ).toBeVisible();
+    await expect(page.locator("[data-issued-link]")).toHaveCount(0);
+    await expect(page.getByLabel("Invitation link")).toHaveCount(0);
+  });
+
   test("an agent gets P-23 in the staff shell with no form or live rail link", async ({
     page,
     request,
