@@ -43,6 +43,7 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/check-generated-files.mts
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm lint
@@ -77,6 +78,7 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/check-generated-files.mts
 
       # The security migration depends on the Supabase roles and schemas, so a
       # bare Postgres service container cannot host this suite.
