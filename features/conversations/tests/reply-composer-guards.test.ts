@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  hasAnyPanelUploadRows,
   hasAnyPanelUploading,
   shouldHoldReplySend,
 } from "../components/reply-composer-live";
 
 describe("reply composer upload guards", () => {
-  it("treats an inactive tab upload as held so it cannot be stranded by switching or sending", () => {
+  it("holds send while an inactive panel upload is still in flight", () => {
     expect(hasAnyPanelUploading({ public: false, internal: true })).toBe(true);
     expect(
       shouldHoldReplySend({
@@ -17,28 +16,9 @@ describe("reply composer upload guards", () => {
     ).toBe(true);
   });
 
-  it("blocks tab switching while either panel has active upload rows/files", () => {
-    expect(
-      hasAnyPanelUploadRows({
-        public: { uploading: false, hasFiles: false },
-        internal: { uploading: true, hasFiles: true },
-      }),
-    ).toBe(true);
-    expect(
-      hasAnyPanelUploadRows({
-        public: { uploading: false, hasFiles: true },
-        internal: { uploading: false, hasFiles: false },
-      }),
-    ).toBe(true);
-    expect(
-      hasAnyPanelUploadRows({
-        public: { uploading: false, hasFiles: false },
-        internal: { uploading: false, hasFiles: false },
-      }),
-    ).toBe(false);
-  });
-
-  it("does not hold when no panel is uploading and there is no conflict", () => {
+  it("does not hold send for finished upload rows (tab switching stays allowed; per-panel rows persist in UI state)", () => {
+    // Finished rows must not block send; they belong to their panel and are
+    // submitted/cleared only when that panel sends.
     expect(hasAnyPanelUploading({ public: false, internal: false })).toBe(
       false,
     );
@@ -49,5 +29,15 @@ describe("reply composer upload guards", () => {
         internalUploading: false,
       }),
     ).toBe(false);
+  });
+
+  it("holds send on conflict", () => {
+    expect(
+      shouldHoldReplySend({
+        conflict: true,
+        publicUploading: false,
+        internalUploading: false,
+      }),
+    ).toBe(true);
   });
 });

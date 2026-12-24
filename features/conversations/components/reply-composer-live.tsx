@@ -92,25 +92,11 @@ type ReplyNoticesProps = {
   t: MessageTranslator;
 };
 
-type PanelUploadState = { uploading: boolean; hasFiles: boolean };
-
 export function hasAnyPanelUploading(uploads: {
   public: boolean;
   internal: boolean;
 }): boolean {
   return uploads.public || uploads.internal;
-}
-
-export function hasAnyPanelUploadRows(panels: {
-  public: PanelUploadState;
-  internal: PanelUploadState;
-}): boolean {
-  return (
-    panels.public.uploading ||
-    panels.public.hasFiles ||
-    panels.internal.uploading ||
-    panels.internal.hasFiles
-  );
 }
 
 export function shouldHoldReplySend(input: {
@@ -225,16 +211,6 @@ export function ReplyComposerLive({
     public: publicUploads.uploading,
     internal: internalUploads.uploading,
   });
-  const anyPanelHasUploadRows = hasAnyPanelUploadRows({
-    public: {
-      uploading: publicUploads.uploading,
-      hasFiles: publicUploads.files.length > 0,
-    },
-    internal: {
-      uploading: internalUploads.uploading,
-      hasFiles: internalUploads.files.length > 0,
-    },
-  });
   const attachmentSessionExpired =
     publicUploads.sessionExpired || internalUploads.sessionExpired;
 
@@ -335,9 +311,9 @@ export function ReplyComposerLive({
   };
 
   function handleActiveChange(visibility: ReplyVisibility) {
-    if (anyPanelHasUploadRows) {
-      return;
-    }
+    // Tab switching is never blocked by upload rows. Per-panel drafts and
+    // attachment rows stay mounted in component state; a panel's files are
+    // only submitted/cleared when that panel sends.
     setActive(visibility);
   }
 
