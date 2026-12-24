@@ -807,16 +807,19 @@ async function collect(client: pg.Client) {
     `)
   ).rows;
 
+  // Namespace 0 rows are the global defaults (no IN SCHEMA): they govern
+  // postgres-created functions in every schema, private included, and the
+  // built-in PUBLIC EXECUTE default can only be revoked there.
   const privateDefaultPrivileges = (
     await client.query(`
       select pg_get_userbyid(d.defaclrole) as owner,
-             n.nspname as schema,
+             coalesce(n.nspname, 'global') as schema,
              d.defaclobjtype as object_type,
              (aclexplode(d.defaclacl)).grantee::regrole::text as grantee,
              (aclexplode(d.defaclacl)).privilege_type as privilege
       from pg_default_acl d
-      join pg_namespace n on n.oid = d.defaclnamespace
-      where n.nspname = 'private'
+      left join pg_namespace n on n.oid = d.defaclnamespace
+      where d.defaclnamespace = 0 or n.nspname = 'private'
       order by 1, 2, 3, 4, 5
     `)
   ).rows;
@@ -1131,13 +1134,15 @@ function assertChecks(
     }
   }
 
+  const deniedDefaultFunctionGrantees = [...deniedRoles, "tcktr_app"];
   for (const row of data.privateDefaultPrivileges) {
     if (
       row.object_type === "f" &&
-      (row.grantee === "tcktr_app" || row.grantee === "PUBLIC")
+      row.privilege === "EXECUTE" &&
+      deniedDefaultFunctionGrantees.includes(row.grantee)
     ) {
       failures.push(
-        `grants: default ${row.privilege} on functions in private for ${row.owner} must not be granted to ${row.grantee}`,
+        `grants: default ${row.privilege} on functions in ${row.schema} for ${row.owner} must not be granted to ${row.grantee}`,
       );
     }
   }
@@ -1541,6 +1546,7 @@ function assertChecks(
       })),
     ),
     privateTableGrants: sorted(privateTableGrants),
+    privateDefaultPrivileges: sorted(data.privateDefaultPrivileges),
     constraints: sorted(
       constraints.map((constraint) => ({
         schema: constraint.schema,
@@ -1575,6 +1581,7 @@ function assertChecks(
     reachableTables: data.reachableTables.length,
     reachableFunctions: data.reachableFunctions.length,
     privateTables: privateTables.length,
+    privateDefaultPrivileges: data.privateDefaultPrivileges.length,
     storagePolicies: data.storagePolicies.length,
     realtimePolicies: data.realtimePolicies.length,
   };
@@ -1845,6 +1852,32 @@ try {
       );
     }
 
+    // (f) A global default EXECUTE grant on future functions. Exercises the
+    // namespace-0 rows; the finally revoke restores the exact baseline row
+    // the R4 migration recorded ({postgres=X/postgres}).
+    let defaultPrivilegesMutated!: Awaited<ReturnType<typeof run>>;
+    let defaultPrivilegesFailure = false;
+    let defaultPrivilegesSnapshotFailure = false;
+    try {
+      await client.query(
+        "alter default privileges for role postgres grant execute on functions to authenticated",
+      );
+      defaultPrivilegesMutated = await run(client);
+      defaultPrivilegesFailure = defaultPrivilegesMutated.failures.some(
+        (failure) =>
+          failure.includes("default") &&
+          failure.includes("authenticated") &&
+          failure.includes("global"),
+      );
+      defaultPrivilegesSnapshotFailure = defaultPrivilegesMutated.failures.some(
+        (failure) => failure.includes("snapshot:"),
+      );
+    } finally {
+      await client.query(
+        "alter default privileges for role postgres revoke execute on functions from authenticated",
+      );
+    }
+
     report(mutated.failures);
     report(definerMutated.failures);
     report(privateGrantMutated.failures);
@@ -1853,6 +1886,7 @@ try {
     report(reachabilityMutated.failures);
     report(roleMutated.failures);
     report(policyMutated.failures);
+    report(defaultPrivilegesMutated.failures);
 
     const rejected =
       mutated.failures.length > 0 &&
@@ -1868,7 +1902,9 @@ try {
       reachabilitySnapshotFailure &&
       roleBypassRlsFailure &&
       roleSnapshotFailure &&
-      policyBodyFailure;
+      policyBodyFailure &&
+      defaultPrivilegesFailure &&
+      defaultPrivilegesSnapshotFailure;
     if (!rejected) {
       console.error(
         "db gate: selftest FAILED — the gate did not reject the mutated schema",

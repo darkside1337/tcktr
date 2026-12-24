@@ -631,6 +631,127 @@ describe("private.accept_invitation profile lock", () => {
   });
 });
 
+describe("private.accept_invitation membership lock", () => {
+  it("waits on the membership row lock before deciding, and writes nothing when it times out", async () => {
+    const seeded = await seedInvitation({
+      key: "accept-membership-lock",
+      role: "customer",
+      membership: { role: "customer", status: "active" },
+    });
+    const before = await membershipRows(seeded.organizationId, seeded.user.id);
+    const lock = new pg.Client({ connectionString: directDatabaseUrl });
+    await lock.connect();
+
+    try {
+      await lock.query("begin");
+      await lock.query(
+        "select id from public.memberships where organization_id = $1 and user_id = $2 for update",
+        [seeded.organizationId, seeded.user.id],
+      );
+
+      const error = await withUserTransaction(
+        claimsFor(seeded.user.id),
+        async (tx) => {
+          await tx.execute(sql`set local lock_timeout = '150ms'`);
+          return tx.execute<AcceptRow>(
+            sql`select * from private.accept_invitation(${seeded.tokenHash})`,
+            "objects",
+          );
+        },
+      ).catch((caught: unknown) => caught);
+
+      expect(postgresError(error).code).toBe("55P03");
+    } finally {
+      await lock.query("rollback").catch(() => undefined);
+      await lock.end();
+    }
+
+    expect(await membershipRows(seeded.organizationId, seeded.user.id)).toEqual(
+      before,
+    );
+    expect((await invitationRow(seeded.invitationId)).accepted_at).toBeNull();
+    expect(await auditRowsFor(seeded.invitationId)).toHaveLength(0);
+  });
+
+  it("rejects with membership_role_conflict when a removed membership is reactivated concurrently", async () => {
+    const seeded = await seedInvitation({
+      key: "accept-removed-race",
+      role: "admin",
+      membership: { role: "customer", status: "removed" },
+    });
+    const membershipId = (
+      await membershipRows(seeded.organizationId, seeded.user.id)
+    )[0].id;
+    const lock = new pg.Client({ connectionString: directDatabaseUrl });
+    await lock.connect();
+    let committed = false;
+    let outcomePromise:
+      Promise<{ rows: AcceptRow[] | null; error: unknown }> | undefined;
+
+    try {
+      await lock.query("begin");
+      // Holds the membership row lock; role stays customer (admin reactivate).
+      await lock.query(
+        "update public.memberships set status = 'active' where id = $1",
+        [membershipId],
+      );
+
+      outcomePromise = callAccept(seeded.tokenHash, seeded.user.id).then(
+        (rows) => ({ rows, error: null }),
+        (error: unknown) => ({ rows: null, error }),
+      );
+
+      // Deterministic sync: wait until the accept backend is blocked on a lock.
+      const deadline = Date.now() + 10_000;
+      let blocked = false;
+      while (Date.now() < deadline) {
+        const probe = await postgres.query(
+          `select 1 from pg_stat_activity
+            where wait_event_type = 'Lock'
+              and query like '%accept_invitation%'`,
+        );
+        if (probe.rows.length > 0) {
+          blocked = true;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      if (!blocked) {
+        throw new Error(
+          "accept backend never blocked on the membership lock within 10s",
+        );
+      }
+
+      await lock.query("commit");
+      committed = true;
+
+      const outcome = await outcomePromise;
+      expect(postgresError(outcome.error).code).toBe("23514");
+      expect(postgresError(outcome.error).message).toContain(
+        "membership_role_conflict",
+      );
+    } finally {
+      if (!committed) {
+        await lock.query("rollback").catch(() => undefined);
+      }
+      await lock.end();
+      await outcomePromise?.catch(() => undefined);
+    }
+
+    const memberships = await membershipRows(
+      seeded.organizationId,
+      seeded.user.id,
+    );
+    expect(memberships).toHaveLength(1);
+    expect(memberships[0]).toMatchObject({
+      role: "customer",
+      status: "active",
+    });
+    expect((await invitationRow(seeded.invitationId)).accepted_at).toBeNull();
+    expect(await auditRowsFor(seeded.invitationId)).toHaveLength(0);
+  });
+});
+
 describe("private.accept_invitation membership matrix", () => {
   it("reuses an active membership with the same role without duplicating it", async () => {
     const seeded = await seedInvitation({
