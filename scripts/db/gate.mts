@@ -807,6 +807,20 @@ async function collect(client: pg.Client) {
     `)
   ).rows;
 
+  const privateDefaultPrivileges = (
+    await client.query(`
+      select pg_get_userbyid(d.defaclrole) as owner,
+             n.nspname as schema,
+             d.defaclobjtype as object_type,
+             (aclexplode(d.defaclacl)).grantee::regrole::text as grantee,
+             (aclexplode(d.defaclacl)).privilege_type as privilege
+      from pg_default_acl d
+      join pg_namespace n on n.oid = d.defaclnamespace
+      where n.nspname = 'private'
+      order by 1, 2, 3, 4, 5
+    `)
+  ).rows;
+
   const constraints = (
     await client.query(`
       select n.nspname as schema,
@@ -886,6 +900,7 @@ async function collect(client: pg.Client) {
     privateTables,
     privatePolicies,
     privateTableGrants,
+    privateDefaultPrivileges,
     constraints,
     protectedRelations,
     storageBucket,
@@ -1113,6 +1128,17 @@ function assertChecks(
     const row = schemaPrivilege(role, "private");
     if (row?.usage) {
       failures.push(`grants: ${role} must not have USAGE on schema private`);
+    }
+  }
+
+  for (const row of data.privateDefaultPrivileges) {
+    if (
+      row.object_type === "f" &&
+      (row.grantee === "tcktr_app" || row.grantee === "PUBLIC")
+    ) {
+      failures.push(
+        `grants: default ${row.privilege} on functions in private for ${row.owner} must not be granted to ${row.grantee}`,
+      );
     }
   }
 
