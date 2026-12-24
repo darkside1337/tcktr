@@ -864,6 +864,42 @@ describe("private.accept_invitation membership matrix", () => {
     ]);
   });
 
+  it("rejects a customer invitation for a removed member with a closed assigned ticket", async () => {
+    const seeded = await seedInvitation({
+      key: "removed-closed-ticket-customer",
+      role: "customer",
+      membership: { role: "agent", status: "active" },
+    });
+    await seedAssignedTicket(seeded.organizationId, seeded.user.id, "closed");
+    await postgres.query(
+      `update public.memberships set status = 'removed'
+        where organization_id = $1 and user_id = $2`,
+      [seeded.organizationId, seeded.user.id],
+    );
+    const membershipsBefore = await membershipRows(
+      seeded.organizationId,
+      seeded.user.id,
+    );
+
+    const error = await callAccept(seeded.tokenHash, seeded.user.id).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(postgresError(error).code).toBe("23514");
+    expect(postgresError(error).message).toContain(
+      "membership_has_assigned_tickets",
+    );
+    expect(await membershipRows(seeded.organizationId, seeded.user.id)).toEqual(
+      membershipsBefore,
+    );
+    expect(membershipsBefore[0]).toMatchObject({
+      role: "agent",
+      status: "removed",
+    });
+    expect((await invitationRow(seeded.invitationId)).accepted_at).toBeNull();
+    expect(await auditRowsFor(seeded.invitationId)).toHaveLength(0);
+  });
+
   it.each(["admin", "agent", "customer"] as const)(
     "creates an active %s membership with the invited role",
     async (role) => {

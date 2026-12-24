@@ -136,6 +136,18 @@ async function currentUserId(tx: DbTransaction): Promise<string> {
   return id;
 }
 
+async function lockActorProfile(
+  tx: DbTransaction,
+  userId: string,
+): Promise<void> {
+  // Lock order: actor profile -> membership -> ticket -> counter.
+  await tx.execute(
+    sql`select 1 from public.profiles p
+         where p.id = ${userId}::uuid
+         for update`,
+  );
+}
+
 type ActiveActorRow = {
   role: string;
   status: string;
@@ -403,6 +415,7 @@ export async function createTicket(
   try {
     return await withUserTransaction(verifiedClaims, async (tx) => {
       const customerUserId = await currentUserId(tx);
+      await lockActorProfile(tx, customerUserId);
       if (!(await isActiveCustomer(tx, target.data))) {
         throw new ForbiddenError();
       }
@@ -484,20 +497,19 @@ type AssignmentTargetRow = {
   is_deleted: boolean | null;
 };
 
-// The target's membership and profile row serves both the no-op display name
-// and the change path's eligibility and display name.
-async function readAssignmentMember(
+// The locked target membership row serves both the no-op display name and the
+// change path's eligibility and display name.
+async function lockAssignmentMember(
   tx: DbTransaction,
   organizationId: string,
   userId: string,
 ): Promise<AssignmentTargetRow | null> {
   const rows = await tx.execute<AssignmentTargetRow>(
-    sql`select m.role, m.status, p.display_name, p.is_deleted
-          from public.memberships m
-          left join public.profiles p on p.id = m.user_id
-         where m.organization_id = ${organizationId}
-           and m.user_id = ${userId}
-         limit 1`,
+    sql`select role, status, display_name, is_deleted
+          from private.lock_membership_for_assignment(
+            ${organizationId}::uuid,
+            ${userId}::uuid
+          )`,
     "objects",
   );
   return rows[0] ?? null;
@@ -512,6 +524,16 @@ export async function assignTicketInTransaction(
   { organizationId, ticketId, input }: AssignTicketTransactionInput,
 ): Promise<AssignmentResult> {
   const { userId, actor } = await readActiveActor(tx, organizationId);
+  await lockActorProfile(tx, userId);
+
+  const targetUserId =
+    input.assigneeUserId === ASSIGNEE_UNASSIGNED ? null : input.assigneeUserId;
+  // Lock the target membership before the ticket so assignment serializes
+  // with P-23/P-7 membership transitions (profile -> membership -> ticket).
+  const targetMember =
+    targetUserId === null
+      ? null
+      : await lockAssignmentMember(tx, organizationId, targetUserId);
 
   // The row lock serializes concurrent assignment attempts on this ticket.
   const ticketRows = await tx.execute<AssignmentTicketRow>(
@@ -528,8 +550,6 @@ export async function assignTicketInTransaction(
   }
 
   const currentAssignee = ticket.assignee_user_id;
-  const targetUserId =
-    input.assigneeUserId === ASSIGNEE_UNASSIGNED ? null : input.assigneeUserId;
 
   const allowed = canChangeAssignee({
     actor: {
@@ -547,13 +567,6 @@ export async function assignTicketInTransaction(
   if (ticket.version !== input.version) {
     throw new ConflictError({ code: "assign_version_conflict" });
   }
-
-  // Read the target once, after the version check so a stale submission still
-  // reports the conflict first. Unassigning has no target to read.
-  const targetMember =
-    targetUserId === null
-      ? null
-      : await readAssignmentMember(tx, organizationId, targetUserId);
 
   if (targetUserId === currentAssignee) {
     if (currentAssignee === null) {
@@ -695,6 +708,7 @@ export async function updateTicketInTransaction(
   },
 ): Promise<TicketUpdateResult> {
   const { userId, actor } = await readActiveActor(tx, organizationId);
+  await lockActorProfile(tx, userId);
 
   const ticketRows = await tx.execute<TicketUpdateTicketRow>(
     sql`select t.id, t.status, t.priority, t.version, t.resolved_at, t.closed_at

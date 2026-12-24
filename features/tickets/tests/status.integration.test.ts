@@ -4,7 +4,11 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { PgDialect } from "drizzle-orm/pg-core";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { getPool } from "@/lib/db/client";
+import {
+  configureTestPool,
+  getPool,
+  resetTestPoolConfig,
+} from "@/lib/db/client";
 import {
   withUserTransaction,
   type DbTransaction,
@@ -22,10 +26,15 @@ import { createIntegrationRun } from "@/tests/support/integration-run";
 import { createReply } from "@/features/conversations/mutations";
 import type { ReplyInput } from "@/features/conversations/schemas";
 import {
+  assignTicket,
   updateTicket,
   updateTicketInTransaction,
 } from "@/features/tickets/mutations";
-import { claimsFor } from "@/tests/support/attachments";
+import {
+  claimsFor,
+  sqlState,
+  waitForApplicationLock,
+} from "@/tests/support/attachments";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -37,6 +46,7 @@ if (!databaseUrl || !directDatabaseUrl) {
 }
 
 const run = createIntegrationRun("ticket-status");
+const APP_NAME = `ticket-status-${run.id}`;
 const RESOLVED_SENTINEL = "2026-12-02T09:00:00.000Z";
 const CLOSED_SENTINEL = "2026-12-02T10:00:00.000Z";
 const SEEDED_CREATED_AT = "2026-12-01T10:00:00Z";
@@ -136,6 +146,7 @@ type TicketStateRow = {
   version: number;
   organization_id: string;
   customer_user_id: string;
+  assignee_user_id: string | null;
   resolved_at: Date | null;
   closed_at: Date | null;
   updated_at: Date;
@@ -155,6 +166,18 @@ type AuditRow = {
 
 function iso(value: Date | null): string | null {
   return value === null ? null : new Date(value).toISOString();
+}
+
+function pgMessage(error: unknown): string {
+  const messages: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 6 && current; depth += 1) {
+    if (typeof current !== "object" || current === null) break;
+    const message = (current as { message?: unknown }).message;
+    if (typeof message === "string") messages.push(message);
+    current = (current as { cause?: unknown }).cause;
+  }
+  return messages.join(" | ");
 }
 
 function replyInput({
@@ -278,6 +301,7 @@ async function resetFixture(): Promise<void> {
 }
 
 beforeAll(async () => {
+  configureTestPool({ max: 1, applicationName: APP_NAME });
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
 
@@ -347,13 +371,17 @@ beforeEach(async () => {
 afterAll(async () => {
   await run.cleanup({ db: postgres });
   await postgres?.end();
-  await getPool().end();
+  try {
+    await getPool().end();
+  } finally {
+    resetTestPoolConfig();
+  }
 });
 
 async function ticketState(ticketId: string): Promise<TicketStateRow> {
   const result = await postgres.query<TicketStateRow>(
     `select status, priority, version, organization_id, customer_user_id,
-            resolved_at, closed_at, updated_at
+            assignee_user_id, resolved_at, closed_at, updated_at
        from public.tickets where id = $1`,
     [ticketId],
   );
@@ -1194,5 +1222,298 @@ describe("updateTicket concurrency and atomicity", () => {
       expect(await ticketState(ids.ticketAtomic)).toEqual(before);
       expect(await auditRowsFor(ids.ticketAtomic)).toHaveLength(0);
     }
+  });
+});
+
+async function seedTicketWithAssignee(input: {
+  id: string;
+  number: number;
+  status: "resolved" | "closed";
+  assigneeUserId: string | null;
+  trusted?: boolean;
+}): Promise<void> {
+  run.track("tickets", input.id);
+  if (input.trusted) {
+    await postgres.query("begin");
+    try {
+      await postgres.query("set local session_replication_role = replica");
+      await postgres.query(
+        `insert into public.tickets
+           (id, organization_id, number, customer_user_id, subject, status,
+            priority, version, assignee_user_id, created_at, updated_at,
+            resolved_at, closed_at)
+         values ($1, $2, $3, $4, 'Assignee lifecycle ticket', $5, 'normal', 1,
+                 $6, '2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z',
+                 '2026-12-02T09:00:00Z',
+                 case when $5 = 'closed' then '2026-12-02T10:00:00Z'::timestamptz else null end)`,
+        [
+          input.id,
+          ids.orgA,
+          input.number,
+          ids.customerA,
+          input.status,
+          input.assigneeUserId,
+        ],
+      );
+      await postgres.query("commit");
+    } catch (error) {
+      await postgres.query("rollback").catch(() => undefined);
+      throw error;
+    }
+    return;
+  }
+  await postgres.query(
+    `insert into public.tickets
+       (id, organization_id, number, customer_user_id, subject, status,
+        priority, version, assignee_user_id, created_at, updated_at,
+        resolved_at, closed_at)
+     values ($1, $2, $3, $4, 'Assignee lifecycle ticket', $5, 'normal', 1,
+             $6, '2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z',
+             '2026-12-02T09:00:00Z',
+             case when $5 = 'closed' then '2026-12-02T10:00:00Z'::timestamptz else null end)`,
+    [
+      input.id,
+      ids.orgA,
+      input.number,
+      ids.customerA,
+      input.status,
+      input.assigneeUserId,
+    ],
+  );
+}
+
+describe("closed ticket reopen assignee validation", () => {
+  it("rejects reopening a closed ticket assigned to a suspended or removed member", async () => {
+    const assignees = [
+      [ids.suspendedA, "suspended"],
+      [ids.removedA, "removed"],
+    ] as const;
+
+    for (const [index, [assigneeId, status]] of assignees.entries()) {
+      const ticketId = run.uuid();
+      await seedTicketWithAssignee({
+        id: ticketId,
+        number: 50 + index,
+        status: "closed",
+        assigneeUserId: assigneeId,
+        trusted: true,
+      });
+
+      const error = await updateTicket(
+        claimsFor(ids.adminA),
+        ids.orgA,
+        ticketId,
+        statusInput("open", 1),
+      ).catch((caught: unknown) => caught);
+
+      expect(sqlState(error), status).toBe("23514");
+      expect(pgMessage(error), status).toContain(
+        "ticket assignee must be an active staff member",
+      );
+      expect(await ticketState(ticketId)).toMatchObject({
+        status: "closed",
+        assignee_user_id: assigneeId,
+        version: 1,
+      });
+      expect(await auditRowsFor(ticketId)).toHaveLength(0);
+    }
+  });
+
+  it("allows closing and reopening a ticket whose assignee is active staff", async () => {
+    const ticketId = run.uuid();
+    await seedTicketWithAssignee({
+      id: ticketId,
+      number: 60,
+      status: "resolved",
+      assigneeUserId: ids.agentA,
+    });
+
+    const closed = await updateTicket(
+      claimsFor(ids.adminA),
+      ids.orgA,
+      ticketId,
+      statusInput("closed", 1),
+    );
+    expect(closed.version).toBe(2);
+
+    const reopened = await updateTicket(
+      claimsFor(ids.adminA),
+      ids.orgA,
+      ticketId,
+      statusInput("open", 2),
+    );
+    expect(reopened.version).toBe(3);
+
+    const state = await ticketState(ticketId);
+    expect(state).toMatchObject({
+      status: "open",
+      assignee_user_id: ids.agentA,
+      version: 3,
+      resolved_at: null,
+      closed_at: null,
+    });
+  });
+
+  it("unassigns a removed member from a closed ticket and then reopens it", async () => {
+    const ticketId = run.uuid();
+    await seedTicketWithAssignee({
+      id: ticketId,
+      number: 61,
+      status: "closed",
+      assigneeUserId: ids.removedA,
+      trusted: true,
+    });
+
+    const unassigned = await assignTicket(
+      claimsFor(ids.adminA),
+      ids.orgA,
+      ticketId,
+      { assigneeUserId: "unassigned", version: 1 },
+    );
+    expect(unassigned).toEqual({ assignee: null, version: 2, changed: true });
+
+    const reopened = await updateTicket(
+      claimsFor(ids.adminA),
+      ids.orgA,
+      ticketId,
+      statusInput("open", 2),
+    );
+    expect(reopened).toEqual({
+      status: "open",
+      priority: "normal",
+      version: 3,
+      changed: true,
+    });
+    expect(await ticketState(ticketId)).toMatchObject({
+      status: "open",
+      assignee_user_id: null,
+      version: 3,
+      resolved_at: null,
+      closed_at: null,
+    });
+  });
+});
+
+describe("customer lifecycle timestamp guard", () => {
+  it("rejects a customer setting resolved_at or closed_at while reopening", async () => {
+    const cases = [
+      { resolvedAt: "2026-12-03T09:00:00Z", closedAt: null },
+      { resolvedAt: null, closedAt: "2026-12-03T10:00:00Z" },
+      {
+        resolvedAt: "2026-12-03T09:00:00Z",
+        closedAt: "2026-12-03T10:00:00Z",
+      },
+    ];
+
+    for (const lifecycle of cases) {
+      const before = await ticketState(ids.ticketResolved);
+      const error = await withUserTransaction(
+        claimsFor(ids.customerA),
+        async (tx) => {
+          await tx.execute(sql`
+            update public.tickets
+               set status = 'open',
+                   resolved_at = ${lifecycle.resolvedAt}::timestamptz,
+                   closed_at = ${lifecycle.closedAt}::timestamptz,
+                   version = version + 1
+             where id = ${ids.ticketResolved}
+          `);
+          await tx.execute(sql`
+            insert into public.messages
+              (organization_id, ticket_id, author_user_id, visibility, body)
+            values (
+              ${ids.orgA}, ${ids.ticketResolved}, ${ids.customerA},
+              'public', 'Customer reopen attempt'
+            )
+          `);
+          await tx.execute(sql`
+            insert into public.audit_events
+              (organization_id, ticket_id, actor_user_id, actor_type,
+               entity_type, entity_id, event_type, payload)
+            values (
+              ${ids.orgA}, ${ids.ticketResolved}, ${ids.customerA}, 'user',
+              'ticket', ${ids.ticketResolved}, 'ticket.status_changed',
+              jsonb_build_object(
+                'from_status', 'resolved',
+                'to_status', 'open'
+              )
+            )
+          `);
+        },
+      ).catch((caught: unknown) => caught);
+
+      expect(sqlState(error)).toBe("42501");
+      expect(pgMessage(error)).toContain(
+        "only active staff may set resolution or closure timestamps",
+      );
+      expect(await ticketState(ids.ticketResolved)).toEqual(before);
+      expect(await messageCount(ids.ticketResolved)).toBe(0);
+      expect(await auditRowsFor(ids.ticketResolved)).toHaveLength(0);
+    }
+  });
+});
+
+describe("updateTicket actor profile lock order", () => {
+  it("waits on the caller profile row before locking the ticket", async () => {
+    const lock = new pg.Client({ connectionString: directDatabaseUrl });
+    await lock.connect();
+    let settled = false;
+    let mutation:
+      | Promise<
+          | {
+              status: "resolved";
+              value: Awaited<ReturnType<typeof updateTicket>>;
+            }
+          | { status: "rejected"; error: unknown }
+        >
+      | undefined;
+
+    try {
+      await lock.query("begin");
+      await lock.query(
+        "select id from public.profiles where id = $1 for update",
+        [ids.ownerA],
+      );
+      mutation = updateTicket(
+        claimsFor(ids.ownerA),
+        ids.orgA,
+        ids.ticketOpen,
+        statusInput("in_progress", 1),
+      ).then(
+        (value) => {
+          settled = true;
+          return { status: "resolved" as const, value };
+        },
+        (error: unknown) => {
+          settled = true;
+          return { status: "rejected" as const, error };
+        },
+      );
+
+      await waitForApplicationLock(postgres, APP_NAME, () => settled);
+      const waiting = await postgres.query<{ query: string }>(
+        `select query from pg_stat_activity
+          where application_name = $1
+            and wait_event_type = 'Lock'
+          order by query_start desc
+          limit 1`,
+        [APP_NAME],
+      );
+      expect(waiting.rows[0]?.query.toLowerCase()).toContain("public.profiles");
+    } finally {
+      await lock.query("rollback").catch(() => undefined);
+      await lock.end();
+    }
+
+    const outcome = await mutation!;
+    expect(outcome).toEqual({
+      status: "resolved",
+      value: {
+        status: "in_progress",
+        priority: "normal",
+        version: 2,
+        changed: true,
+      },
+    });
   });
 });

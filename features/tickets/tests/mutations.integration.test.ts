@@ -9,7 +9,11 @@ import {
   expect,
   it,
 } from "vitest";
-import { getPool } from "@/lib/db/client";
+import {
+  configureTestPool,
+  getPool,
+  resetTestPoolConfig,
+} from "@/lib/db/client";
 import {
   withUserTransaction,
   type DbTransaction,
@@ -26,7 +30,7 @@ import {
   createTicket,
   insertTicketWithInitialMessage,
 } from "@/features/tickets/mutations";
-import { claimsFor } from "@/tests/support/attachments";
+import { claimsFor, waitForApplicationLock } from "@/tests/support/attachments";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -38,6 +42,7 @@ if (!databaseUrl || !directDatabaseUrl) {
 }
 
 const run = createIntegrationRun("mut");
+const APP_NAME = `ticket-mutations-${run.id}`;
 
 let postgres: pg.Client;
 let slugCounter = 0;
@@ -176,6 +181,7 @@ async function clearRateLimitCounters(
 }
 
 beforeAll(async () => {
+  configureTestPool({ max: 1, applicationName: APP_NAME });
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
 });
@@ -193,7 +199,11 @@ afterAll(async () => {
     await run.cleanup({ db: postgres });
   } finally {
     await postgres?.end();
-    await getPool().end();
+    try {
+      await getPool().end();
+    } finally {
+      resetTestPoolConfig();
+    }
   }
 });
 
@@ -585,5 +595,63 @@ describe("createTicket", () => {
       [organizationId],
     );
     expect(rows.rows[0].total).toBe("0");
+  });
+
+  it("waits on the caller profile row lock before writing any ticket, message or audit row", async () => {
+    const { organizationId, customerId } = await seedWorkspace(1);
+    const lock = new pg.Client({ connectionString: directDatabaseUrl });
+    await lock.connect();
+    let settled = false;
+    let mutation:
+      | Promise<
+          | {
+              status: "resolved";
+              value: Awaited<ReturnType<typeof createTicket>>;
+            }
+          | { status: "rejected"; error: unknown }
+        >
+      | undefined;
+
+    try {
+      await lock.query("begin");
+      await lock.query(
+        "select id from public.profiles where id = $1 for update",
+        [customerId],
+      );
+      mutation = createTicket(claimsFor(customerId), organizationId, {
+        subject: "Profile lock order",
+        description: "Waits on the actor profile before the ticket",
+        idempotencyKey: run.uuid(),
+      }).then(
+        (value) => {
+          settled = true;
+          return { status: "resolved" as const, value };
+        },
+        (error: unknown) => {
+          settled = true;
+          return { status: "rejected" as const, error };
+        },
+      );
+
+      await waitForApplicationLock(postgres, APP_NAME, () => settled);
+      const waiting = await postgres.query<{ query: string }>(
+        `select query from pg_stat_activity
+          where application_name = $1
+            and wait_event_type = 'Lock'
+          order by query_start desc
+          limit 1`,
+        [APP_NAME],
+      );
+      expect(waiting.rows[0]?.query.toLowerCase()).toContain("public.profiles");
+    } finally {
+      await lock.query("rollback").catch(() => undefined);
+      await lock.end();
+    }
+
+    const outcome = await mutation!;
+    expect(outcome.status).toBe("resolved");
+    if (outcome.status === "resolved") {
+      run.track("tickets", outcome.value.id);
+    }
   });
 });

@@ -263,6 +263,8 @@ describe("coded mutation errors", () => {
     arrange([
       [{ id: USER_ID }],
       [{ role: "admin", status: "active" }],
+      [],
+      [],
       [TICKET_ROW],
     ]);
 
@@ -282,6 +284,7 @@ describe("coded mutation errors", () => {
     arrange([
       [{ id: USER_ID }],
       [{ role: "agent", status: "active" }],
+      [],
       [TICKET_ROW],
     ]);
 
@@ -302,7 +305,7 @@ describe("coded mutation errors", () => {
     arrange([
       [{ id: USER_ID }],
       [{ role: "admin", status: "active" }],
-      [TICKET_ROW],
+      [],
       [
         {
           role: "customer",
@@ -311,6 +314,7 @@ describe("coded mutation errors", () => {
           is_deleted: false,
         },
       ],
+      [TICKET_ROW],
     ]);
 
     const error = await capture(
@@ -328,6 +332,7 @@ describe("coded mutation errors", () => {
     arrange([
       [{ id: USER_ID }],
       [{ role: "agent", status: "active" }],
+      [],
       [TICKET_ROW],
     ]);
 

@@ -3,7 +3,11 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { PgDialect } from "drizzle-orm/pg-core";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getPool } from "@/lib/db/client";
+import {
+  configureTestPool,
+  getPool,
+  resetTestPoolConfig,
+} from "@/lib/db/client";
 import {
   withUserTransaction,
   type DbTransaction,
@@ -26,7 +30,7 @@ import {
   assignTicketInTransaction,
 } from "@/features/tickets/mutations";
 import { listAssignableStaff } from "@/features/tickets/queries";
-import { claimsFor } from "@/tests/support/attachments";
+import { claimsFor, waitForApplicationLock } from "@/tests/support/attachments";
 
 const databaseUrl = process.env.DATABASE_URL;
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -38,6 +42,7 @@ if (!databaseUrl || !directDatabaseUrl) {
 }
 
 const run = createIntegrationRun("ticket-assignment");
+const APP_NAME = `ticket-assignment-${run.id}`;
 const SEEDED_UPDATED_AT = "2026-12-01T11:00:00.000Z";
 
 let postgres: pg.Client;
@@ -81,6 +86,8 @@ const ids = {
   ticketAtomic: run.uuid(),
   ticketProfileDeleted: run.uuid(),
   ticketOrgB: run.uuid(),
+  ticketAssignProfileLock: run.uuid(),
+  ticketMembershipRace: run.uuid(),
 } as const;
 
 const profileIds = [
@@ -151,6 +158,7 @@ function ticket(
 }
 
 beforeAll(async () => {
+  configureTestPool({ max: 1, applicationName: APP_NAME });
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
 
@@ -248,6 +256,8 @@ beforeAll(async () => {
     ticket(ids.ticketRace, 20),
     ticket(ids.ticketAtomic, 21),
     ticket(ids.ticketProfileDeleted, 22),
+    ticket(ids.ticketAssignProfileLock, 23),
+    ticket(ids.ticketMembershipRace, 24),
     ticket(ids.ticketOrgB, 1, {
       organization_id: ids.orgB,
       customer_user_id: ids.orgBCustomer,
@@ -295,9 +305,16 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await run.cleanup({ db: postgres });
-  await postgres?.end();
-  await getPool().end();
+  try {
+    await run.cleanup({ db: postgres });
+  } finally {
+    await postgres?.end();
+    try {
+      await getPool().end();
+    } finally {
+      resetTestPoolConfig();
+    }
+  }
 });
 
 async function ticketState(ticketId: string) {
@@ -1072,5 +1089,143 @@ describe("assignment atomicity", () => {
     });
     expect(new Date(state.updated_at).toISOString()).toBe(SEEDED_UPDATED_AT);
     expect(await auditRowsFor(ids.ticketAtomic)).toHaveLength(0);
+  });
+});
+
+type LockedOutcome<T> =
+  { status: "resolved"; value: T } | { status: "rejected"; error: unknown };
+
+async function runUnderActorProfileLock<T>(
+  profileId: string,
+  runMutation: () => Promise<T>,
+): Promise<LockedOutcome<T>> {
+  const lock = new pg.Client({ connectionString: directDatabaseUrl });
+  await lock.connect();
+  let settled = false;
+  let mutation: Promise<LockedOutcome<T>> | undefined;
+  let outcome: LockedOutcome<T> | undefined;
+
+  try {
+    await lock.query("begin");
+    await lock.query(
+      "select id from public.profiles where id = $1 for update",
+      [profileId],
+    );
+    mutation = runMutation().then(
+      (value) => {
+        settled = true;
+        return { status: "resolved" as const, value };
+      },
+      (error: unknown) => {
+        settled = true;
+        return { status: "rejected" as const, error };
+      },
+    );
+    await waitForApplicationLock(postgres, APP_NAME, () => settled);
+    const waiting = await postgres.query<{ query: string }>(
+      `select query from pg_stat_activity
+        where application_name = $1
+          and wait_event_type = 'Lock'
+        order by query_start desc
+        limit 1`,
+      [APP_NAME],
+    );
+    expect(waiting.rows[0]?.query.toLowerCase()).toContain("public.profiles");
+  } finally {
+    await lock.query("rollback").catch(() => undefined);
+    await lock.end();
+    outcome = await mutation;
+  }
+
+  return outcome!;
+}
+
+describe("assignment actor profile lock order", () => {
+  it("waits on the caller profile row before locking the target membership or ticket", async () => {
+    const outcome = await runUnderActorProfileLock(ids.adminA, () =>
+      assignTicket(
+        claimsFor(ids.adminA),
+        ids.orgA,
+        ids.ticketAssignProfileLock,
+        assignmentInput(ids.agentA, 1),
+      ),
+    );
+
+    expect(outcome).toEqual({
+      status: "resolved",
+      value: {
+        assignee: { userId: ids.agentA, displayName: "Aaron Agent" },
+        version: 2,
+        changed: true,
+      },
+    });
+  });
+});
+
+describe("assignment target membership serialization", () => {
+  it("waits on the target membership lock before the ticket and rejects after a concurrent suspension commits", async () => {
+    const lock = new pg.Client({ connectionString: directDatabaseUrl });
+    await lock.connect();
+    let settled = false;
+    let assignment:
+      | Promise<LockedOutcome<Awaited<ReturnType<typeof assignTicket>>>>
+      | undefined;
+
+    try {
+      await lock.query("begin");
+      const suspended = await lock.query(
+        `update public.memberships
+            set status = 'suspended'
+          where organization_id = $1
+            and user_id = $2
+            and role = 'agent'
+            and status = 'active'`,
+        [ids.orgA, ids.agentB],
+      );
+      expect(suspended.rowCount).toBe(1);
+
+      assignment = assignTicket(
+        claimsFor(ids.adminA),
+        ids.orgA,
+        ids.ticketMembershipRace,
+        assignmentInput(ids.agentB, 1),
+      ).then(
+        (value) => {
+          settled = true;
+          return { status: "resolved" as const, value };
+        },
+        (error: unknown) => {
+          settled = true;
+          return { status: "rejected" as const, error };
+        },
+      );
+
+      await waitForApplicationLock(postgres, APP_NAME, () => settled);
+      const waiting = await postgres.query<{ query: string }>(
+        `select query from pg_stat_activity
+          where application_name = $1
+            and wait_event_type = 'Lock'
+          order by query_start desc
+          limit 1`,
+        [APP_NAME],
+      );
+      expect(waiting.rows[0]?.query.toLowerCase() ?? "").toContain(
+        "lock_membership_for_assignment",
+      );
+      await lock.query("commit");
+    } finally {
+      await lock.query("rollback").catch(() => undefined);
+      await lock.end();
+    }
+
+    const outcome = await assignment!;
+    expect(outcome.status).toBe("rejected");
+    if (outcome.status === "rejected") {
+      expect(outcome.error).toBeInstanceOf(IneligibleAssigneeError);
+    }
+    expect(await ticketState(ids.ticketMembershipRace)).toMatchObject({
+      assignee_user_id: null,
+      version: 1,
+    });
   });
 });

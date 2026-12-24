@@ -1064,3 +1064,62 @@ describe("createReply concurrency and atomicity", () => {
     expect(await auditRowsFor(workspace.waitingTicketId)).toHaveLength(0);
   });
 });
+
+describe("insertReply actor profile lock order", () => {
+  it("waits on the caller profile row before locking the ticket or rate limit", async () => {
+    const workspace = await seedWorkspace();
+    const lock = new pg.Client({ connectionString: directDatabaseUrl });
+    await lock.connect();
+    let settled = false;
+    let mutation:
+      | Promise<
+          | {
+              status: "resolved";
+              value: Awaited<ReturnType<typeof createReply>>;
+            }
+          | { status: "rejected"; error: unknown }
+        >
+      | undefined;
+
+    try {
+      await lock.query("begin");
+      await lock.query(
+        "select id from public.profiles where id = $1 for update",
+        [workspace.customerAId],
+      );
+      mutation = createReply(
+        claimsFor(workspace.customerAId),
+        workspace.organizationId,
+        workspace.openTicketId,
+        replyInput({ body: "Profile lock reply" }),
+      ).then(
+        (value) => {
+          settled = true;
+          return { status: "resolved" as const, value };
+        },
+        (error: unknown) => {
+          settled = true;
+          return { status: "rejected" as const, error };
+        },
+      );
+
+      await waitForApplicationLock(postgres, APP_NAME, () => settled);
+      const waiting = await postgres.query<{ query: string }>(
+        `select query from pg_stat_activity
+          where application_name = $1
+            and wait_event_type = 'Lock'
+          order by query_start desc
+          limit 1`,
+        [APP_NAME],
+      );
+      expect(waiting.rows[0]?.query.toLowerCase()).toContain("public.profiles");
+    } finally {
+      await lock.query("rollback").catch(() => undefined);
+      await lock.end();
+    }
+
+    const outcome = await mutation!;
+    expect(outcome.status).toBe("resolved");
+    expect(await messageCount(workspace.openTicketId)).toBe(1);
+  });
+});

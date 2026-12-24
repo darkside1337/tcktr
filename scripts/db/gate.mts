@@ -60,7 +60,7 @@ const expectedTablePrivileges: Record<string, string[]> = {
   messages: ["INSERT", "SELECT"],
   message_attachments: ["INSERT", "SELECT", "UPDATE"],
   audit_events: ["INSERT", "SELECT"],
-  notifications: ["SELECT", "UPDATE"],
+  notifications: ["SELECT"],
 };
 
 const expectedPolicies = [
@@ -119,6 +119,7 @@ const expectedFunctions = [
   "is_active_admin_or_owner",
   "is_active_customer",
   "is_active_staff",
+  "lock_membership_for_assignment",
   "my_active_admin_or_owner_org_ids",
   "my_active_customer_org_ids",
   "my_active_staff_org_ids",
@@ -1033,6 +1034,22 @@ function assertChecks(
         `grants: tcktr_app on public.${table} has [${actual.join(", ")}], expected [${expected.join(", ")}]`,
       );
     }
+  }
+  const notificationUpdateColumns = data.columnGrants
+    .filter(
+      (row) =>
+        row.grantee === "tcktr_app" &&
+        row.table === "notifications" &&
+        row.privilege === "UPDATE",
+    )
+    .map((row) => row.column)
+    .sort();
+  if (
+    JSON.stringify(notificationUpdateColumns) !== JSON.stringify(["read_at"])
+  ) {
+    failures.push(
+      `grants: tcktr_app UPDATE on public.notifications columns is [${notificationUpdateColumns.join(", ")}], expected [read_at]`,
+    );
   }
   for (const row of data.tableGrants) {
     // SPEC §8.9: authenticated may SELECT notifications, and nothing else.

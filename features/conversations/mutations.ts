@@ -102,6 +102,18 @@ async function currentUserId(tx: DbTransaction): Promise<string> {
   return id;
 }
 
+async function lockActorProfile(
+  tx: DbTransaction,
+  userId: string,
+): Promise<void> {
+  // Lock order: actor profile -> membership -> ticket -> counter.
+  await tx.execute(
+    sql`select 1 from public.profiles p
+         where p.id = ${userId}::uuid
+         for update`,
+  );
+}
+
 async function readAuthor(tx: DbTransaction): Promise<ReplyAuthor> {
   const rows = await tx.execute<ReplyProfileRow>(
     sql`select p.display_name, p.is_deleted
@@ -176,6 +188,7 @@ export async function insertReply(
   { organizationId, ticketId, input }: ReplyTransactionInput,
 ): Promise<PostedReply> {
   const userId = await currentUserId(tx);
+  await lockActorProfile(tx, userId);
 
   // The row lock serializes a reply with a concurrent close. Locally the
   // request pool is max 1, so the race test uses a second direct connection.
