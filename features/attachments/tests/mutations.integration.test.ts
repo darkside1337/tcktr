@@ -15,6 +15,7 @@ import { getPool } from "@/lib/db/client";
 import { withUserTransaction } from "@/lib/db/with-user-transaction";
 import {
   AttachmentRejectedError,
+  ConflictError,
   ForbiddenError,
   NotFoundError,
   QuotaExceededError,
@@ -872,8 +873,10 @@ describe("verifyAttachmentUpload", () => {
         },
       ),
     );
-    expect(missingError).toBeInstanceOf(Error);
-    expect(missingError).not.toBeInstanceOf(AttachmentRejectedError);
+    expect(missingError).toBeInstanceOf(NotFoundError);
+    expect((missingError as NotFoundError).code).toBe(
+      "uploaded_file_not_found",
+    );
     expect(deleteC).toHaveBeenCalled();
     expect((await attachmentRow(missing.attachmentId))?.status).toBe(
       "reclaimed",
@@ -1088,7 +1091,7 @@ describe("removeAttachmentUpload", () => {
   it("keeps the row expired and quota held after a delete failure until the reaper reclaims it", async () => {
     const ws = await seedWorkspace();
     const created = await createIntent(ws, ws.customerAId, { sizeBytes: 12 });
-    await expect(
+    const removalError = await failureOf(
       removeAttachmentUpload(
         claimsFor(ws.customerAId),
         ws.orgId,
@@ -1099,7 +1102,9 @@ describe("removeAttachmentUpload", () => {
           }),
         },
       ),
-    ).rejects.toThrow("Attachment removal failed");
+    );
+    expect(removalError).toBeInstanceOf(ConflictError);
+    expect((removalError as ConflictError).code).toBe("removal_failed");
     expect((await attachmentRow(created.attachmentId))?.status).toBe("expired");
     expect(await quotaOf(postgres, ws.orgId)).toBe(12);
 

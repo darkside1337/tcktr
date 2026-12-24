@@ -504,6 +504,23 @@ describe("removeAttachmentUploadAction", () => {
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 
+  it("maps coded removal storage failure to the remove-failed response", async () => {
+    mocks.removeAttachmentUpload.mockRejectedValue(
+      new ConflictError({ code: "removal_failed" }),
+    );
+    expect(
+      await removeAttachmentUploadAction({
+        orgSlug: "northwind",
+        attachmentId: ATTACHMENT_ID,
+      }),
+    ).toEqual({
+      status: "error",
+      code: "failed",
+      notice: NOTICES.remove,
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
   it("parses malformed input before auth", async () => {
     for (const input of [
       null,

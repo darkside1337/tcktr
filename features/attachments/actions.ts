@@ -175,6 +175,13 @@ function mapRemoveError(
     };
   }
   if (error instanceof ConflictError) {
+    if (error.code === "removal_failed") {
+      return {
+        status: "error",
+        code: "failed",
+        notice: attachmentMessage(t, "remove_failed"),
+      };
+    }
     return {
       status: "error",
       code: "conflict",

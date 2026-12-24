@@ -436,7 +436,9 @@ export async function verifyAttachmentUpload(
     return discardAndThrow(new AttachmentRejectedError("size"));
   }
   if (inspection.status === "missing") {
-    return discardAndThrow(new Error("The uploaded file could not be found"));
+    return discardAndThrow(
+      new NotFoundError({ code: "uploaded_file_not_found" }),
+    );
   }
 
   const verified = await withUserTransaction(claims, async (tx) => {
@@ -562,7 +564,7 @@ export async function removeAttachmentUpload(
   } catch {
     // The row stays 'expired' with its quota held, so the reaper retries the
     // delete and reclaims it later.
-    throw new Error("Attachment removal failed");
+    throw new ConflictError({ code: "removal_failed" });
   }
 
   await withUserTransaction(claims, async (tx) => {
