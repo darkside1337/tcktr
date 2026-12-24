@@ -979,7 +979,7 @@ describe("validation mirror: customer reply pairs and priority", () => {
       const before = await ticketState(ticketId);
       await runAs(ids.customerA, [
         {
-          sql: "update public.tickets set status = 'open', version = $1 where id = $2",
+          sql: "update public.tickets set status = 'open', resolved_at = null, closed_at = null, version = $1 where id = $2",
           params: [before.version + 1, ticketId],
         },
         publicMessageStep(ticketId, ids.customerA),
