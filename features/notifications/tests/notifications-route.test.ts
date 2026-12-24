@@ -93,6 +93,19 @@ describe("GET /api/notifications", () => {
     expect(mocks.getUnreadCounts).not.toHaveBeenCalled();
   });
 
+  it("returns a generic no-store 500 when requireUser throws unexpectedly", async () => {
+    mocks.requireUser.mockRejectedValue(new Error("auth backend unavailable"));
+
+    const response = await get();
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "internal_error" });
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.headers.get("pragma")).toBe("no-cache");
+    expect(mocks.listNotifications).not.toHaveBeenCalled();
+    expect(mocks.getUnreadCounts).not.toHaveBeenCalled();
+  });
+
   it("rejects a malformed limit, cursor, organisation or resource", async () => {
     for (const search of [
       "?limit=0",

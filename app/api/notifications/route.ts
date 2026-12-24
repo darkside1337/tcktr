@@ -35,14 +35,7 @@ export async function GET(request: Request): Promise<NextResponse> {
 
   try {
     await requireUser();
-  } catch (error) {
-    if (error instanceof UnauthenticatedError) {
-      return json({ error: "unauthenticated" }, 401);
-    }
-    throw error;
-  }
 
-  try {
     if (resource === "counts") {
       const rawOrganization = url.searchParams.get("organizationId");
       let organizationId: string | undefined;
@@ -82,7 +75,10 @@ export async function GET(request: Request): Promise<NextResponse> {
     }
 
     return json(await listNotifications(parsed.data));
-  } catch {
+  } catch (error) {
+    if (error instanceof UnauthenticatedError) {
+      return json({ error: "unauthenticated" }, 401);
+    }
     return json({ error: "internal_error" }, 500);
   }
 }
