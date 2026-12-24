@@ -302,6 +302,33 @@ describe("updateMemberRole", () => {
     expect(await membershipAudit(ws.membershipIds.agent)).toHaveLength(0);
   });
 
+  it("returns ConflictError(member_changed) for a stale same-role request and rolls back the audit", async () => {
+    const ws = await seedWorkspace();
+    // Concurrent actor already promoted the target to admin; stale UI submits same role.
+    await postgres.query(
+      "update public.memberships set role = 'admin' where id = $1",
+      [ws.membershipIds.agent],
+    );
+
+    await expect(
+      updateMemberRole(claimsFor(ws.ownerId), {
+        organizationId: ws.orgId,
+        membershipId: ws.membershipIds.agent,
+        role: "admin",
+        expectedRole: "agent",
+      }),
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(error).toBeInstanceOf(ConflictError);
+      expect((error as ConflictError).code).toBe("member_changed");
+      return true;
+    });
+    expect(await membershipRow(ws.membershipIds.agent)).toEqual({
+      role: "admin",
+      status: "active",
+    });
+    expect(await membershipAudit(ws.membershipIds.agent)).toHaveLength(0);
+  });
+
   it("returns ConflictError(member_changed) for a stale expectedRole and rolls back the audit", async () => {
     const ws = await seedWorkspace();
     await expect(
