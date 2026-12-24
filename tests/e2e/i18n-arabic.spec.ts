@@ -2270,7 +2270,13 @@ test.describe("Phase 3 slice 8 Arabic dashboard", () => {
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       await checkResponse;
 
-      const time = page.locator("[data-counts-freshness] time").first();
+      // Wait for the stale notice to render before reading its timestamp; queue
+      // row <time> elements also live under the freshness wrapper.
+      const staleNotice = page.locator(
+        '[data-stale-counts][data-stale="true"]',
+      );
+      await expect(staleNotice).toBeVisible();
+      const time = staleNotice.locator("time").first();
       await expect(time).toBeVisible();
       const dateTime = (await time.getAttribute("datetime")) ?? "";
       const displayed = (await time.textContent()) ?? "";
