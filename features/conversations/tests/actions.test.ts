@@ -143,6 +143,10 @@ describe("replyAction success", () => {
       "/o/[orgSlug]/tickets/[ticketNumber]",
       "page",
     );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith(
+      "/o/[orgSlug]/tickets",
+      "page",
+    );
   });
 
   it("returns the reopened flag for a reply that reopened the ticket", async () => {

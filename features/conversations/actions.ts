@@ -29,6 +29,7 @@ import {
   type ReplyVisibility,
 } from "./schemas";
 
+const TICKETS_PATH = "/o/[orgSlug]/tickets";
 const TICKET_DETAIL_PATH = "/o/[orgSlug]/tickets/[ticketNumber]";
 
 export type ReplyActionState =
@@ -247,6 +248,7 @@ export async function replyAction(
   }
 
   revalidatePath(TICKET_DETAIL_PATH, "page");
+  revalidatePath(TICKETS_PATH, "page");
   return {
     status: "sent",
     messageId: posted.message.id,
