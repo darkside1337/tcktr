@@ -4,6 +4,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -147,6 +148,36 @@ describe("findStaleIntegrationRunDirs", () => {
     expect(stale).toEqual([deadDir]);
     expect(stale).not.toContain(liveDir);
     expect(stale).not.toContain(inProgressDir);
+  });
+
+  it("treats an old directory with a live owner PID as stale (PID reuse guard)", () => {
+    const root = makeRoot();
+    const dir = join(root, "old-live");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "owner.pid"), `${process.pid}\n`);
+    const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    utimesSync(dir, old, old);
+
+    expect(findStaleIntegrationRunDirs(root)).toEqual([dir]);
+  });
+
+  it("keeps a fresh directory with a live owner PID", () => {
+    const root = makeRoot();
+    const dir = join(root, "fresh-live");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "owner.pid"), `${process.pid}\n`);
+
+    expect(findStaleIntegrationRunDirs(root)).toEqual([]);
+  });
+
+  it("keeps a directory with no owner PID as not stale", () => {
+    const root = makeRoot();
+    const dir = join(root, "missing-owner");
+    mkdirSync(dir, { recursive: true });
+    const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    utimesSync(dir, old, old);
+
+    expect(findStaleIntegrationRunDirs(root)).toEqual([]);
   });
 
   it("treats a missing root as nothing to sweep", () => {

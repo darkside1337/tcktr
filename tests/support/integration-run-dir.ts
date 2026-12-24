@@ -6,6 +6,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
   type Dirent,
 } from "node:fs";
@@ -15,6 +16,12 @@ import { dirname, join } from "node:path";
 export const INTEGRATION_RUN_DIR_ENV = "TCKTR_INTEGRATION_RUN_DIR";
 export const INTEGRATION_RUNS_ROOT = join(".test-runs", "integration");
 export const INTEGRATION_OWNER_FILE = "owner.pid";
+export const INTEGRATION_RUN_DIR_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+export type IntegrationRunDirStaleOptions = {
+  nowMs?: number;
+  maxAgeMs?: number;
+};
 
 // Resolve only: config sets the env so workers inherit a stable per-invocation
 // path, but it must not create directories (unit-only runs have no integration
@@ -85,14 +92,27 @@ export function isIntegrationRunDirLive(dir: string): boolean {
   return isProcessAlive(pid);
 }
 
-function isIntegrationRunDirStale(dir: string): boolean {
+function isIntegrationRunDirStale(
+  dir: string,
+  options: IntegrationRunDirStaleOptions = {},
+): boolean {
   const pid = readIntegrationRunOwnerPid(dir);
   if (pid === undefined) {
     // Owner missing means the directory is mid-creation (or was staged
     // incompletely); never sweep it as a dead run.
     return false;
   }
-  return !isProcessAlive(pid);
+  if (!isProcessAlive(pid)) {
+    return true;
+  }
+  const maxAgeMs = options.maxAgeMs ?? INTEGRATION_RUN_DIR_MAX_AGE_MS;
+  const nowMs = options.nowMs ?? Date.now();
+  try {
+    const ageMs = nowMs - statSync(dir).mtimeMs;
+    return ageMs > maxAgeMs;
+  } catch {
+    return false;
+  }
 }
 
 function parseStagingDirPid(name: string): number | undefined {
@@ -107,7 +127,10 @@ function parseStagingDirPid(name: string): number | undefined {
 // Only directories count: a stray file (e.g. a legacy flat marker) is not a
 // run directory and is handled by the marker sweep separately. Temp staging
 // dirs (.tmp-*) are classified separately so live creations are never swept.
-export function findStaleIntegrationRunDirs(root: string): string[] {
+export function findStaleIntegrationRunDirs(
+  root: string,
+  options: IntegrationRunDirStaleOptions = {},
+): string[] {
   let entries: Dirent[];
   try {
     entries = readdirSync(root, { withFileTypes: true });
@@ -118,7 +141,7 @@ export function findStaleIntegrationRunDirs(root: string): string[] {
   return entries
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith(".tmp-"))
     .map((entry) => join(root, entry.name))
-    .filter((dir) => isIntegrationRunDirStale(dir));
+    .filter((dir) => isIntegrationRunDirStale(dir, options));
 }
 
 // Stale temp staging dirs left by ensureIntegrationRunDir crashes. New staging
