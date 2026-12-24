@@ -21,6 +21,7 @@ import {
   writeDraft,
   writePendingSend,
 } from "@/lib/drafts/session-drafts";
+import { createIdempotencyKey } from "@/lib/idempotency-key";
 import { AttachmentHiddenInputs } from "@/features/attachments/components/attachment-hidden-inputs";
 import { AttachmentSessionNotice } from "@/features/attachments/components/attachment-session-notice";
 import {
@@ -90,6 +91,41 @@ type ReplyNoticesProps = {
   sessionExpired: boolean;
   t: MessageTranslator;
 };
+
+type PanelUploadState = { uploading: boolean; hasFiles: boolean };
+
+export function hasAnyPanelUploading(uploads: {
+  public: boolean;
+  internal: boolean;
+}): boolean {
+  return uploads.public || uploads.internal;
+}
+
+export function hasAnyPanelUploadRows(panels: {
+  public: PanelUploadState;
+  internal: PanelUploadState;
+}): boolean {
+  return (
+    panels.public.uploading ||
+    panels.public.hasFiles ||
+    panels.internal.uploading ||
+    panels.internal.hasFiles
+  );
+}
+
+export function shouldHoldReplySend(input: {
+  conflict: boolean;
+  publicUploading: boolean;
+  internalUploading: boolean;
+}): boolean {
+  return (
+    input.conflict ||
+    hasAnyPanelUploading({
+      public: input.publicUploading,
+      internal: input.internalUploading,
+    })
+  );
+}
 
 // Conflict is a warning panel above the composer whose solid primary is
 // the screen's only primary while Send reply is held. Other send errors
@@ -185,7 +221,20 @@ export function ReplyComposerLive({
     [publicUploads, internalUploads],
   );
   const activeUploads = uploadsByVisibility[active];
-  const activePanelUploading = activeUploads.uploading;
+  const anyPanelUploading = hasAnyPanelUploading({
+    public: publicUploads.uploading,
+    internal: internalUploads.uploading,
+  });
+  const anyPanelHasUploadRows = hasAnyPanelUploadRows({
+    public: {
+      uploading: publicUploads.uploading,
+      hasFiles: publicUploads.files.length > 0,
+    },
+    internal: {
+      uploading: internalUploads.uploading,
+      hasFiles: internalUploads.files.length > 0,
+    },
+  });
   const attachmentSessionExpired =
     publicUploads.sessionExpired || internalUploads.sessionExpired;
 
@@ -221,7 +270,7 @@ export function ReplyComposerLive({
         keyOverrides[visibility] = pending.key;
       } else {
         clearPendingSend(scope);
-        keyOverrides[visibility] = crypto.randomUUID();
+        keyOverrides[visibility] = createIdempotencyKey();
       }
     }
     setDrafts(restored);
@@ -229,7 +278,11 @@ export function ReplyComposerLive({
   }, [viewerId, orgSlug, ticketId]);
 
   const conflict = isConflictState(state);
-  const held = conflict || activePanelUploading;
+  const held = shouldHoldReplySend({
+    conflict,
+    publicUploading: publicUploads.uploading,
+    internalUploading: internalUploads.uploading,
+  });
 
   // The status renders straight from the action state, so it is announced as
   // soon as the action resolves.
@@ -258,7 +311,7 @@ export function ReplyComposerLive({
     });
     setIdempotencyKeys((current) => ({
       ...current,
-      [state.visibility]: crypto.randomUUID(),
+      [state.visibility]: createIdempotencyKey(),
     }));
     const entries = document.querySelectorAll<HTMLElement>(
       "[data-message-entry]",
@@ -282,6 +335,9 @@ export function ReplyComposerLive({
   };
 
   function handleActiveChange(visibility: ReplyVisibility) {
+    if (anyPanelHasUploadRows) {
+      return;
+    }
     setActive(visibility);
   }
 
@@ -294,7 +350,7 @@ export function ReplyComposerLive({
       clearPendingSend(scope);
       setIdempotencyKeys((current) => ({
         ...current,
-        [visibility]: crypto.randomUUID(),
+        [visibility]: createIdempotencyKey(),
       }));
     }
   }
@@ -392,7 +448,7 @@ export function ReplyComposerLive({
             drafts={drafts}
             pending={pending}
             held={held}
-            heldByUploads={activePanelUploading}
+            heldByUploads={anyPanelUploading}
             bodyError={bodyErrorFor(state)}
             attachmentFiles={{
               public: publicUploads.files,

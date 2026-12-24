@@ -20,6 +20,7 @@ import {
   writeDraft,
   writePendingSend,
 } from "@/lib/drafts/session-drafts";
+import { createIdempotencyKey } from "@/lib/idempotency-key";
 import { AttachmentHiddenInputs } from "@/features/attachments/components/attachment-hidden-inputs";
 import { AttachmentSessionNotice } from "@/features/attachments/components/attachment-session-notice";
 import { useAttachmentUploads } from "@/features/attachments/components/use-attachment-uploads";
@@ -184,7 +185,7 @@ export function RequestComposerLive({
         keyOverride = pending.key;
       } else {
         clearPendingSend(scope);
-        keyOverride = crypto.randomUUID();
+        keyOverride = createIdempotencyKey();
       }
     }
     setDraft(restored);
@@ -220,7 +221,7 @@ export function RequestComposerLive({
       ticketId,
       visibility: "public",
     });
-    setIdempotencyKey(crypto.randomUUID());
+    setIdempotencyKey(createIdempotencyKey());
     const entries = document.querySelectorAll<HTMLElement>(
       "[data-message-entry]",
     );
@@ -263,7 +264,7 @@ export function RequestComposerLive({
     const pending = readPendingSend(scope);
     if (pending && pending.bodyHash !== hashBody(value)) {
       clearPendingSend(scope);
-      setIdempotencyKey(crypto.randomUUID());
+      setIdempotencyKey(createIdempotencyKey());
     }
   }
 
