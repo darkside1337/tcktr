@@ -230,6 +230,7 @@ describe("P-14 revoke confirmation and success copy", () => {
     const html = renderToStaticMarkup(
       createElement(InvitationLinkCard, {
         issued: {
+          id: "9a900000-0000-4000-8000-000000000001",
           kind: "created",
           link: "https://app.tcktr.com/invite/abc",
           email: "grace.tan@northwind.co",
@@ -270,6 +271,7 @@ describe("P-14 revoke confirmation and success copy", () => {
     const both = renderToStaticMarkup(
       createElement(InvitationResultColumn, {
         issued: {
+          id: "9a900000-0000-4000-8000-000000000002",
           kind: "resent",
           link: "https://app.tcktr.com/invite/abc",
           email: "grace.tan@northwind.co",

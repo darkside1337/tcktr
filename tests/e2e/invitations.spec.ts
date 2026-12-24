@@ -380,6 +380,69 @@ test.describe("P-14 invitations", () => {
     await expect(page.getByLabel("Invitation link")).toHaveCount(0);
   });
 
+  test("revoking another invitation preserves an issued link card", async ({
+    page,
+    request,
+  }) => {
+    const issuedEmail = "keep.link@northwind.co";
+    const revokedEmail = "other.person@northwind.co";
+    await run.seedInvitation({
+      organizationId,
+      email: issuedEmail,
+      role: "customer",
+      invitedBy: owner.id,
+    });
+    await run.seedInvitation({
+      organizationId,
+      email: revokedEmail,
+      role: "customer",
+      invitedBy: owner.id,
+    });
+    await run.signIn(request, page.context(), owner);
+    await open(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await openRowMenu(page, issuedEmail);
+    await page
+      .getByRole("dialog", { name: `Actions for ${issuedEmail}` })
+      .getByRole("button", { name: "Resend invitation" })
+      .click();
+    const resendConfirmation = page.getByRole("alertdialog", {
+      name: "Resend invitation?",
+    });
+    await resendConfirmation
+      .getByRole("button", { name: "Resend invitation" })
+      .click();
+    await expect(page.getByText("Invitation resent")).toBeVisible();
+    const linkInput = page.getByLabel("Invitation link");
+    const issuedLink = await linkInput.inputValue();
+    await expect(page.locator("[data-issued-link]")).toHaveCount(1);
+
+    await openRowMenu(page, revokedEmail);
+    await page
+      .getByRole("dialog", { name: `Actions for ${revokedEmail}` })
+      .getByRole("button", { name: "Revoke" })
+      .click();
+    const revokeConfirmation = page.getByRole("alertdialog", {
+      name: "Revoke Other Person's invitation?",
+    });
+    await revokeConfirmation
+      .getByRole("button", { name: "Revoke invitation" })
+      .click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Invitation revoked" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        `The link for ${revokedEmail} no longer works. The invitation stays in the list.`,
+      ),
+    ).toBeVisible();
+
+    await expect(page.locator("[data-issued-link]")).toHaveCount(1);
+    await expect(linkInput).toBeVisible();
+    await expect(linkInput).toHaveValue(issuedLink);
+  });
+
   test("an agent gets P-23 in the staff shell with no form or live rail link", async ({
     page,
     request,

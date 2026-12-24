@@ -58,6 +58,7 @@ export function InvitationCreateForm({
       const result = await createInvitationAction(prev, formData);
       if (result.status === "success") {
         showIssuedLink({
+          id: result.invitation.id,
           kind: "created",
           link: result.link,
           email: result.invitation.email,

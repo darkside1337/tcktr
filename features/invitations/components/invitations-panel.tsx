@@ -35,6 +35,7 @@ import type { InvitationRole } from "@/features/invitations/schemas";
 import { RevokeInvitationDialog } from "./revoke-invitation-dialog";
 
 export type IssuedInvitationLink = {
+  id: string;
   kind: "created" | "resent";
   link: string;
   email: string;
@@ -143,6 +144,7 @@ export function InvitationsPanel({
         setResendTarget(null);
         setResendNotice(null);
         showIssuedLink({
+          id: result.invitation.id,
           kind: "resent",
           link: result.link,
           email: result.invitation.email,
@@ -161,9 +163,10 @@ export function InvitationsPanel({
   function confirmRevoke() {
     if (!revokeTarget || revoking) return;
 
+    const revokedId = revokeTarget.id;
     const formData = new FormData();
     formData.set("organizationId", organizationId);
-    formData.set("invitationId", revokeTarget.id);
+    formData.set("invitationId", revokedId);
 
     startRevokeTransition(async () => {
       const result = await revokeInvitationAction(IDLE_REVOKE, formData);
@@ -171,7 +174,7 @@ export function InvitationsPanel({
       if (result.status === "success") {
         setRevokeTarget(null);
         setRevokeNotice(null);
-        setIssued(null);
+        setIssued((current) => (current?.id === revokedId ? null : current));
         setRevokeSuccess(result.email);
         return;
       }
