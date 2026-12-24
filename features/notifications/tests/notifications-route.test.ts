@@ -110,6 +110,17 @@ describe("GET /api/notifications", () => {
     expect(mocks.getUnreadCounts).not.toHaveBeenCalled();
   });
 
+  it("returns a generic no-store 500 when a post-auth read throws unexpectedly", async () => {
+    mocks.listNotifications.mockRejectedValue(new Error("db unavailable"));
+
+    const response = await get();
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "internal_error" });
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.headers.get("pragma")).toBe("no-cache");
+  });
+
   it("marks every response no-store", async () => {
     const ok = await get();
     expect(ok.headers.get("cache-control")).toContain("no-store");

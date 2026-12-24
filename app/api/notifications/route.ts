@@ -42,42 +42,47 @@ export async function GET(request: Request): Promise<NextResponse> {
     throw error;
   }
 
-  if (resource === "counts") {
-    const rawOrganization = url.searchParams.get("organizationId");
-    let organizationId: string | undefined;
-    if (rawOrganization !== null) {
-      const parsed = organizationIdSchema.safeParse(rawOrganization);
-      if (!parsed.success) {
-        return json({ error: "invalid_request" }, 400);
+  try {
+    if (resource === "counts") {
+      const rawOrganization = url.searchParams.get("organizationId");
+      let organizationId: string | undefined;
+      if (rawOrganization !== null) {
+        const parsed = organizationIdSchema.safeParse(rawOrganization);
+        if (!parsed.success) {
+          return json({ error: "invalid_request" }, 400);
+        }
+        organizationId = parsed.data;
       }
-      organizationId = parsed.data;
+      return json(await getUnreadCounts(organizationId));
     }
-    return json(await getUnreadCounts(organizationId));
-  }
 
-  if (resource !== "list") {
-    return json({ error: "invalid_request" }, 400);
-  }
+    if (resource !== "list") {
+      return json({ error: "invalid_request" }, 400);
+    }
 
-  const rawLimit = url.searchParams.get("limit");
-  const limit = rawLimit === null ? NOTIFICATIONS_PAGE_SIZE : Number(rawLimit);
-  const beforeCreatedAt = url.searchParams.get("beforeCreatedAt");
-  const beforeId = url.searchParams.get("beforeId");
-  // A cursor is both halves or neither: a partial one would silently restart
-  // from the newest row.
-  if ((beforeCreatedAt === null) !== (beforeId === null)) {
-    return json({ error: "invalid_request" }, 400);
-  }
-  const parsed = listNotificationsInputSchema.safeParse({
-    limit,
-    before:
-      beforeCreatedAt === null || beforeId === null
-        ? undefined
-        : { createdAt: beforeCreatedAt, id: beforeId },
-  });
-  if (!parsed.success) {
-    return json({ error: "invalid_request" }, 400);
-  }
+    const rawLimit = url.searchParams.get("limit");
+    const limit =
+      rawLimit === null ? NOTIFICATIONS_PAGE_SIZE : Number(rawLimit);
+    const beforeCreatedAt = url.searchParams.get("beforeCreatedAt");
+    const beforeId = url.searchParams.get("beforeId");
+    // A cursor is both halves or neither: a partial one would silently restart
+    // from the newest row.
+    if ((beforeCreatedAt === null) !== (beforeId === null)) {
+      return json({ error: "invalid_request" }, 400);
+    }
+    const parsed = listNotificationsInputSchema.safeParse({
+      limit,
+      before:
+        beforeCreatedAt === null || beforeId === null
+          ? undefined
+          : { createdAt: beforeCreatedAt, id: beforeId },
+    });
+    if (!parsed.success) {
+      return json({ error: "invalid_request" }, 400);
+    }
 
-  return json(await listNotifications(parsed.data));
+    return json(await listNotifications(parsed.data));
+  } catch {
+    return json({ error: "internal_error" }, 500);
+  }
 }
