@@ -94,14 +94,16 @@ function isExpiredState(
 export function showReplyAttachmentSessionNotice(
   state: ReplyActionState,
   sessionExpired: boolean,
+  sentHandled: boolean,
 ): boolean {
-  return sessionExpired && state.status !== "sent";
+  return sessionExpired && (state.status !== "sent" || sentHandled);
 }
 
 type ReplyNoticesProps = {
   state: ReplyActionState;
   reviewHref: string;
   sessionExpired: boolean;
+  sentHandled: boolean;
   t: MessageTranslator;
 };
 
@@ -134,11 +136,13 @@ function replyNotices({
   state,
   reviewHref,
   sessionExpired,
+  sentHandled,
   t,
 }: ReplyNoticesProps) {
   const sessionNotice = showReplyAttachmentSessionNotice(
     state,
     sessionExpired,
+    sentHandled,
   ) ? (
     <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />
   ) : null;
@@ -201,6 +205,8 @@ export function ReplyComposerLive({
   const internalRef = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const handledState = useRef<ReplyActionState | null>(null);
+  const [handledSentState, setHandledSentState] =
+    useState<ReplyActionState | null>(null);
   const expiredSaved = useRef(false);
   const draftsRef = useRef(drafts);
 
@@ -285,6 +291,7 @@ export function ReplyComposerLive({
       return;
     }
     handledState.current = state;
+    setHandledSentState(state);
     const sentUploads = uploadsByVisibility[state.visibility];
     sentUploads.clearLocal();
     setAttachmentAnnouncement("");
@@ -469,6 +476,7 @@ export function ReplyComposerLive({
               state,
               reviewHref,
               sessionExpired: attachmentSessionExpired,
+              sentHandled: handledSentState === state,
               t,
             })}
           />

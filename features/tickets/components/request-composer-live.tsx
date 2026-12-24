@@ -81,14 +81,16 @@ function isExpiredState(
 export function showRequestAttachmentSessionNotice(
   state: ReplyActionState,
   sessionExpired: boolean,
+  sentHandled: boolean,
 ): boolean {
-  return sessionExpired && state.status !== "sent";
+  return sessionExpired && (state.status !== "sent" || sentHandled);
 }
 
 type RequestNoticesProps = {
   state: ReplyActionState;
   reviewHref: string;
   sessionExpired: boolean;
+  sentHandled: boolean;
   t: MessageTranslator;
 };
 
@@ -99,11 +101,13 @@ function requestNotices({
   state,
   reviewHref,
   sessionExpired,
+  sentHandled,
   t,
 }: RequestNoticesProps) {
   const sessionNotice = showRequestAttachmentSessionNotice(
     state,
     sessionExpired,
+    sentHandled,
   ) ? (
     <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />
   ) : null;
@@ -163,6 +167,8 @@ export function RequestComposerLive({
   const formRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const handledState = useRef<ReplyActionState | null>(null);
+  const [handledSentState, setHandledSentState] =
+    useState<ReplyActionState | null>(null);
   const expiredSaved = useRef(false);
   const draftRef = useRef(draft);
 
@@ -216,6 +222,7 @@ export function RequestComposerLive({
       return;
     }
     handledState.current = state;
+    setHandledSentState(state);
     uploads.clearLocal();
     setAttachmentAnnouncement("");
     setDraft("");
@@ -364,6 +371,7 @@ export function RequestComposerLive({
               state,
               reviewHref,
               sessionExpired: uploads.sessionExpired,
+              sentHandled: handledSentState === state,
               t,
             })}
           />

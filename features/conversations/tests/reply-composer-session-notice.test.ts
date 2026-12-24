@@ -19,20 +19,33 @@ const errorState: Extract<ReplyActionState, { status: "error" }> = {
 
 describe("reply composer attachment session notice", () => {
   it("shows the session-expired notice on idle and error states", () => {
-    expect(showReplyAttachmentSessionNotice({ status: "idle" }, true)).toBe(
+    expect(
+      showReplyAttachmentSessionNotice({ status: "idle" }, true, false),
+    ).toBe(true);
+    expect(showReplyAttachmentSessionNotice(errorState, true, false)).toBe(
       true,
     );
-    expect(showReplyAttachmentSessionNotice(errorState, true)).toBe(true);
   });
 
-  it("suppresses the session-expired notice after a sent reply", () => {
-    expect(showReplyAttachmentSessionNotice(sentState, true)).toBe(false);
+  it("suppresses the session-expired notice on the first sent render before handled", () => {
+    expect(showReplyAttachmentSessionNotice(sentState, true, false)).toBe(
+      false,
+    );
+  });
+
+  it("shows a new session-expired notice after the sent state was handled", () => {
+    expect(showReplyAttachmentSessionNotice(sentState, true, true)).toBe(true);
   });
 
   it("shows nothing when the session is not expired", () => {
-    expect(showReplyAttachmentSessionNotice({ status: "idle" }, false)).toBe(
+    expect(
+      showReplyAttachmentSessionNotice({ status: "idle" }, false, false),
+    ).toBe(false);
+    expect(showReplyAttachmentSessionNotice(sentState, false, false)).toBe(
       false,
     );
-    expect(showReplyAttachmentSessionNotice(sentState, false)).toBe(false);
+    expect(showReplyAttachmentSessionNotice(sentState, false, true)).toBe(
+      false,
+    );
   });
 });

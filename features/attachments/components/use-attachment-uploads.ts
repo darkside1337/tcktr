@@ -629,6 +629,9 @@ export function useAttachmentUploads({
     abortAll();
     busyOpsRef.current.clear();
     updateDraftNotice(null);
+    if (mountedRef.current) {
+      setSessionExpired(false);
+    }
     commit([]);
   }
 
