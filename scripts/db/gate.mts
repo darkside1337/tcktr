@@ -807,19 +807,22 @@ async function collect(client: pg.Client) {
     `)
   ).rows;
 
-  // Namespace 0 rows are the global defaults (no IN SCHEMA): they govern
-  // postgres-created functions in every schema, private included, and the
-  // built-in PUBLIC EXECUTE default can only be revoked there.
-  const privateDefaultPrivileges = (
+  // Every default ACL row, including namespace 0 (global defaults). The app
+  // schemas are asserted explicitly below; the rest are snapshotted so a
+  // schema-scoped default grant cannot change without a deliberate snapshot
+  // update. aclexplode maps PUBLIC (grantee OID 0) to the synthetic '-' with
+  // regrole output, so name it explicitly.
+  const defaultPrivileges = (
     await client.query(`
       select pg_get_userbyid(d.defaclrole) as owner,
              coalesce(n.nspname, 'global') as schema,
              d.defaclobjtype as object_type,
-             (aclexplode(d.defaclacl)).grantee::regrole::text as grantee,
-             (aclexplode(d.defaclacl)).privilege_type as privilege
+             case when a.grantee = 0 then 'PUBLIC'
+                  else pg_get_userbyid(a.grantee) end as grantee,
+             a.privilege_type as privilege
       from pg_default_acl d
       left join pg_namespace n on n.oid = d.defaclnamespace
-      where d.defaclnamespace = 0 or n.nspname = 'private'
+      cross join lateral aclexplode(d.defaclacl) a
       order by 1, 2, 3, 4, 5
     `)
   ).rows;
@@ -903,7 +906,7 @@ async function collect(client: pg.Client) {
     privateTables,
     privatePolicies,
     privateTableGrants,
-    privateDefaultPrivileges,
+    defaultPrivileges,
     constraints,
     protectedRelations,
     storageBucket,
@@ -1135,10 +1138,13 @@ function assertChecks(
   }
 
   const deniedDefaultFunctionGrantees = [...deniedRoles, "tcktr_app"];
-  for (const row of data.privateDefaultPrivileges) {
+  const appDefaultPrivilegeSchemas = new Set(["global", "private", "public"]);
+  for (const row of data.defaultPrivileges) {
     if (
+      row.owner === "postgres" &&
       row.object_type === "f" &&
       row.privilege === "EXECUTE" &&
+      appDefaultPrivilegeSchemas.has(row.schema) &&
       deniedDefaultFunctionGrantees.includes(row.grantee)
     ) {
       failures.push(
@@ -1546,7 +1552,7 @@ function assertChecks(
       })),
     ),
     privateTableGrants: sorted(privateTableGrants),
-    privateDefaultPrivileges: sorted(data.privateDefaultPrivileges),
+    defaultPrivileges: sorted(data.defaultPrivileges),
     constraints: sorted(
       constraints.map((constraint) => ({
         schema: constraint.schema,
@@ -1581,7 +1587,7 @@ function assertChecks(
     reachableTables: data.reachableTables.length,
     reachableFunctions: data.reachableFunctions.length,
     privateTables: privateTables.length,
-    privateDefaultPrivileges: data.privateDefaultPrivileges.length,
+    defaultPrivileges: data.defaultPrivileges.length,
     storagePolicies: data.storagePolicies.length,
     realtimePolicies: data.realtimePolicies.length,
   };
@@ -1878,6 +1884,32 @@ try {
       );
     }
 
+    // (g) A schema-scoped default EXECUTE grant to PUBLIC. Exercises the
+    // public schema and the OID-0 PUBLIC grantee mapping; the finally revoke
+    // restores the exact baseline ACL.
+    let publicDefaultMutated!: Awaited<ReturnType<typeof run>>;
+    let publicDefaultFailure = false;
+    let publicDefaultSnapshotFailure = false;
+    try {
+      await client.query(
+        "alter default privileges for role postgres in schema public grant execute on functions to public",
+      );
+      publicDefaultMutated = await run(client);
+      publicDefaultFailure = publicDefaultMutated.failures.some(
+        (failure) =>
+          failure.includes("default EXECUTE") &&
+          failure.includes("in public") &&
+          failure.includes("PUBLIC"),
+      );
+      publicDefaultSnapshotFailure = publicDefaultMutated.failures.some(
+        (failure) => failure.includes("snapshot:"),
+      );
+    } finally {
+      await client.query(
+        "alter default privileges for role postgres in schema public revoke execute on functions from public",
+      );
+    }
+
     report(mutated.failures);
     report(definerMutated.failures);
     report(privateGrantMutated.failures);
@@ -1887,6 +1919,7 @@ try {
     report(roleMutated.failures);
     report(policyMutated.failures);
     report(defaultPrivilegesMutated.failures);
+    report(publicDefaultMutated.failures);
 
     const rejected =
       mutated.failures.length > 0 &&
@@ -1904,7 +1937,9 @@ try {
       roleSnapshotFailure &&
       policyBodyFailure &&
       defaultPrivilegesFailure &&
-      defaultPrivilegesSnapshotFailure;
+      defaultPrivilegesSnapshotFailure &&
+      publicDefaultFailure &&
+      publicDefaultSnapshotFailure;
     if (!rejected) {
       console.error(
         "db gate: selftest FAILED — the gate did not reject the mutated schema",

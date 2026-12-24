@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "hash": "0e31beaee574260f67acdfe770472a9a75badebf0879aa9fb0b42a189f1bbac1",
+  "hash": "dceb5ec40d3f75d883251e4bb519db79bc8eebf3e6b623b0941df934c9ba55a8",
   "counts": {
     "tables": 10,
     "policies": 23,
@@ -13,7 +13,7 @@
     "reachableTables": 28,
     "reachableFunctions": 237,
     "privateTables": 2,
-    "privateDefaultPrivileges": 1,
+    "defaultPrivileges": 313,
     "storagePolicies": 2,
     "realtimePolicies": 1
   },
