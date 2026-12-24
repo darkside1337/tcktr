@@ -135,6 +135,7 @@ async function MembersList({
           pageCount={page.pageCount}
           pageSize={MEMBER_PAGE_SIZE}
           noun={t("Members.paginationNoun")}
+          emptySummary={t("Members.paginationEmpty")}
           hrefForPage={(target) =>
             buildMemberListHref(organizationSlug, { ...filters, page: target })
           }

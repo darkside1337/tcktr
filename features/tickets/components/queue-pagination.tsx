@@ -12,6 +12,9 @@ type QueuePaginationProps = {
   // P-09 passes the translated "requests" noun; the staff queue keeps its
   // existing "No tickets" / "… of N" wording by omitting it.
   noun?: string;
+  // A pre-resolved empty-state summary for nouns whose grammar does not fit
+  // the shared noun template (e.g. human masculine plurals in Arabic).
+  emptySummary?: string;
   // P-09 shows only the arrows and the range summary; the current page stays
   // available to assistive technology as the aria-current marker.
   compact?: boolean;
@@ -90,6 +93,7 @@ export function QueuePagination({
   hrefForPage,
   pageSize,
   noun,
+  emptySummary,
   compact = false,
 }: QueuePaginationProps) {
   const t = useTranslations("Common.pagination");
@@ -99,7 +103,7 @@ export function QueuePagination({
   const resolvedNoun = noun ?? t("tickets");
   let summary: string;
   if (total === 0) {
-    summary = t("noItems", { noun: resolvedNoun });
+    summary = emptySummary ?? t("noItems", { noun: resolvedNoun });
   } else if (noun) {
     summary = t("rangeWithNoun", { start, end, total, noun });
   } else {

@@ -230,6 +230,7 @@
     "count": "{count, plural, one {# member} other {# members}}",
     "invite": "Invite member",
     "paginationNoun": "members",
+    "paginationEmpty": "No members",
     "table": {
       "member": "Member",
       "role": "Role",
