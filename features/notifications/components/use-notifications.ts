@@ -236,6 +236,10 @@ export function useNotifications({
       return;
     }
     setMarkingAll(true);
+    // A mark-all is newer than any read already in flight, so stale responses
+    // cannot resolve afterwards and resurrect the read state.
+    inFlight.current?.abort();
+    latestRequest.current += 1;
     try {
       const marked = await markAllNotificationsReadAction(organizationId);
       // Mark-all is organisation-scoped while the count is user-global:
