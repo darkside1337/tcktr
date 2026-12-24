@@ -1451,6 +1451,52 @@ describe("customer lifecycle timestamp guard", () => {
       expect(await auditRowsFor(ids.ticketResolved)).toHaveLength(0);
     }
   });
+
+  it("rejects a customer reopen that leaves stale lifecycle timestamps", async () => {
+    const before = await ticketState(ids.ticketResolved);
+    expect(iso(before.resolved_at)).not.toBeNull();
+
+    const error = await withUserTransaction(
+      claimsFor(ids.customerA),
+      async (tx) => {
+        await tx.execute(sql`
+          update public.tickets
+             set status = 'open',
+                 version = version + 1
+           where id = ${ids.ticketResolved}
+        `);
+        await tx.execute(sql`
+          insert into public.messages
+            (organization_id, ticket_id, author_user_id, visibility, body)
+          values (
+            ${ids.orgA}, ${ids.ticketResolved}, ${ids.customerA},
+            'public', 'Customer reopen leaving stale resolution'
+          )
+        `);
+        await tx.execute(sql`
+          insert into public.audit_events
+            (organization_id, ticket_id, actor_user_id, actor_type,
+             entity_type, entity_id, event_type, payload)
+          values (
+            ${ids.orgA}, ${ids.ticketResolved}, ${ids.customerA}, 'user',
+            'ticket', ${ids.ticketResolved}, 'ticket.status_changed',
+            jsonb_build_object(
+              'from_status', 'resolved',
+              'to_status', 'open'
+            )
+          )
+        `);
+      },
+    ).catch((caught: unknown) => caught);
+
+    expect(sqlState(error)).toBe("42501");
+    expect(pgMessage(error)).toContain(
+      "only active staff may set resolution or closure timestamps",
+    );
+    expect(await ticketState(ids.ticketResolved)).toEqual(before);
+    expect(await messageCount(ids.ticketResolved)).toBe(0);
+    expect(await auditRowsFor(ids.ticketResolved)).toHaveLength(0);
+  });
 });
 
 describe("updateTicket actor profile lock order", () => {
