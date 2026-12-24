@@ -109,6 +109,18 @@ async function requireAdministrator(
   }
 }
 
+async function lockActorProfile(
+  tx: DbTransaction,
+  userId: string,
+): Promise<void> {
+  // Lock order: caller profile row first, then invitation/membership row locks.
+  await tx.execute(
+    sql`select 1 from public.profiles p
+         where p.id = ${userId}::uuid
+         for update`,
+  );
+}
+
 function parseOrThrow<T>(schema: ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
@@ -302,6 +314,7 @@ export async function regenerateInvitation(
     return await withUserTransaction(verifiedClaims, async (tx) => {
       const userId = await currentUserId(tx);
       await requireAdministrator(tx, target.organizationId);
+      await lockActorProfile(tx, userId);
 
       const existing = await tx.execute<{
         id: string;
@@ -384,6 +397,7 @@ export async function revokeInvitation(
   return withUserTransaction(verifiedClaims, async (tx) => {
     const userId = await currentUserId(tx);
     await requireAdministrator(tx, target.organizationId);
+    await lockActorProfile(tx, userId);
 
     const existing = await tx.execute<{
       id: string;

@@ -124,6 +124,56 @@ async function invitationAuditCount(organizationId: string): Promise<number> {
   return Number(result.rows[0].total);
 }
 
+type ActorProfileLockOutcome<T> =
+  { status: "resolved"; value: T } | { status: "rejected"; error: unknown };
+
+// Holds the actor's profile row and requires the mutation to wait on that
+// profile lock, not on the target row or the audit insert's profile FK.
+async function runUnderActorProfileLock<T>(
+  profileId: string,
+  runMutation: () => Promise<T>,
+): Promise<ActorProfileLockOutcome<T>> {
+  const lock = new pg.Client({ connectionString: directDatabaseUrl });
+  await lock.connect();
+  let settled = false;
+  let mutation: Promise<ActorProfileLockOutcome<T>> | undefined;
+  let outcome: ActorProfileLockOutcome<T> | undefined;
+
+  try {
+    await lock.query("begin");
+    await lock.query(
+      "select id from public.profiles where id = $1 for update",
+      [profileId],
+    );
+    mutation = runMutation().then(
+      (value) => {
+        settled = true;
+        return { status: "resolved" as const, value };
+      },
+      (error: unknown) => {
+        settled = true;
+        return { status: "rejected" as const, error };
+      },
+    );
+    await waitForApplicationLock(postgres, APP_NAME, () => settled);
+    const waiting = await postgres.query<{ query: string }>(
+      `select query from pg_stat_activity
+        where application_name = $1
+          and wait_event_type = 'Lock'
+        order by query_start desc
+        limit 1`,
+      [APP_NAME],
+    );
+    expect(waiting.rows[0]?.query.toLowerCase()).toContain("public.profiles");
+  } finally {
+    await lock.query("rollback").catch(() => undefined);
+    await lock.end();
+    outcome = await mutation;
+  }
+
+  return outcome!;
+}
+
 async function clearRateLimitCounters(
   userIds: readonly string[],
 ): Promise<void> {
@@ -632,6 +682,25 @@ describe("regenerateInvitation", () => {
     await expect(
       regenerateInvitation(claimsFor(ids.owner), ids.orgA, seeded.invitationId),
     ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("locks the actor profile before the invitation row or audit", async () => {
+    const seeded = await seedRevokeInvitation({
+      email: "regenerate.actor.profile@example.test",
+      role: "customer",
+      invitedBy: ids.owner,
+    });
+    const outcome = await runUnderActorProfileLock(ids.admin, () =>
+      regenerateInvitation(claimsFor(ids.admin), ids.orgA, seeded.invitationId),
+    );
+
+    expect(outcome.status).toBe("resolved");
+    if (outcome.status === "resolved") {
+      run.track("invitations", outcome.value.invitationId);
+    }
+    expect(
+      (await invitationRow(seeded.invitationId)).revoked_at,
+    ).not.toBeNull();
   });
 
   it("refuses an accepted or already revoked invitation", async () => {
@@ -1156,6 +1225,22 @@ async function seedRevokeInvitation(
 }
 
 describe("revokeInvitation", () => {
+  it("locks the actor profile before the invitation row or audit", async () => {
+    const seeded = await seedRevokeInvitation({
+      email: "revoke.actor.profile@example.test",
+      role: "customer",
+      invitedBy: ids.owner,
+    });
+    const outcome = await runUnderActorProfileLock(ids.admin, () =>
+      revokeInvitation(claimsFor(ids.admin), ids.orgA, seeded.invitationId),
+    );
+
+    expect(outcome.status).toBe("resolved");
+    expect(
+      (await invitationRow(seeded.invitationId)).revoked_at,
+    ).not.toBeNull();
+  });
+
   it("revokes a pending invitation and writes one org-level invitation.revoked audit event", async () => {
     const seeded = await seedRevokeInvitation({
       email: "revoke.pending@example.test",

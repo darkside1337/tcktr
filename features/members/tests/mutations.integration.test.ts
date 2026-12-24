@@ -16,7 +16,7 @@ import {
   updateMemberStatus,
 } from "@/features/members/mutations";
 import { parseMemberListSearchParams } from "@/features/members/schemas";
-import { claimsFor } from "@/tests/support/attachments";
+import { claimsFor, waitForApplicationLock } from "@/tests/support/attachments";
 
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 const run = createIntegrationRun("member-mutations");
@@ -181,6 +181,55 @@ async function ticketStates(ticketIds: readonly string[]) {
   return new Map(result.rows.map((row) => [row.id, row]));
 }
 
+type ActorProfileLockOutcome<T> =
+  { status: "resolved"; value: T } | { status: "rejected"; error: unknown };
+
+// Holds the actor's profile row and requires the mutation to wait on that
+// profile lock, not on the target row or the audit insert's profile FK.
+async function runUnderActorProfileLock<T>(
+  profileId: string,
+  runMutation: () => Promise<T>,
+): Promise<ActorProfileLockOutcome<T>> {
+  const lock = new pg.Client({ connectionString: directDatabaseUrl });
+  await lock.connect();
+  let settled = false;
+  let mutation: Promise<ActorProfileLockOutcome<T>> | undefined;
+  let outcome: ActorProfileLockOutcome<T> | undefined;
+
+  try {
+    await lock.query("begin");
+    await lock.query(
+      "select id from public.profiles where id = $1 for update",
+      [profileId],
+    );
+    mutation = runMutation().then(
+      (value) => {
+        settled = true;
+        return { status: "resolved" as const, value };
+      },
+      (error: unknown) => {
+        settled = true;
+        return { status: "rejected" as const, error };
+      },
+    );
+    await waitForApplicationLock(postgres, "tcktr", () => settled);
+    const waiting = await postgres.query<{ query: string }>(
+      `select query from pg_stat_activity
+        where application_name = 'tcktr'
+          and wait_event_type = 'Lock'
+        order by query_start desc
+        limit 1`,
+    );
+    expect(waiting.rows[0]?.query.toLowerCase()).toContain("public.profiles");
+  } finally {
+    await lock.query("rollback").catch(() => undefined);
+    await lock.end();
+    outcome = await mutation;
+  }
+
+  return outcome!;
+}
+
 beforeAll(async () => {
   postgres = new pg.Client({ connectionString: directDatabaseUrl });
   await postgres.connect();
@@ -281,6 +330,24 @@ describe("updateMemberRole", () => {
     });
   });
 
+  it("locks the actor profile before the target membership or audit", async () => {
+    const ws = await seedWorkspace();
+    const outcome = await runUnderActorProfileLock(ws.adminId, () =>
+      updateMemberRole(claimsFor(ws.adminId), {
+        organizationId: ws.orgId,
+        membershipId: ws.membershipIds.admin,
+        role: "agent",
+        expectedRole: "admin",
+      }),
+    );
+
+    expect(outcome.status).toBe("resolved");
+    expect(await membershipRow(ws.membershipIds.admin)).toEqual({
+      role: "agent",
+      status: "active",
+    });
+  });
+
   it("rejects a no-op same-role request before audit and leaves the membership unchanged", async () => {
     const ws = await seedWorkspace();
     await expect(
@@ -348,6 +415,24 @@ describe("updateMemberRole", () => {
       status: "active",
     });
     expect(await membershipAudit(ws.membershipIds.agent)).toHaveLength(0);
+  });
+
+  it("locks the actor profile before the target membership or audit on status changes", async () => {
+    const ws = await seedWorkspace();
+    const outcome = await runUnderActorProfileLock(ws.adminId, () =>
+      updateMemberStatus(claimsFor(ws.adminId), {
+        organizationId: ws.orgId,
+        membershipId: ws.membershipIds.admin,
+        action: "suspend",
+        expectedStatus: "active",
+      }),
+    );
+
+    expect(outcome.status).toBe("resolved");
+    expect(await membershipRow(ws.membershipIds.admin)).toEqual({
+      role: "admin",
+      status: "suspended",
+    });
   });
 
   it("forbids owner targets, non-admin actors and cross-organisation targets", async () => {

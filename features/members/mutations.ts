@@ -74,6 +74,18 @@ async function currentUserId(tx: DbTransaction): Promise<string> {
   return id;
 }
 
+async function lockActorProfile(
+  tx: DbTransaction,
+  userId: string,
+): Promise<void> {
+  // Lock order: caller profile row first, then invitation/membership row locks.
+  await tx.execute(
+    sql`select 1 from public.profiles p
+         where p.id = ${userId}::uuid
+         for update`,
+  );
+}
+
 async function requireAdministratorActor(
   tx: DbTransaction,
   organizationId: string,
@@ -196,6 +208,7 @@ export async function updateMemberRole(
       parsed.organizationId,
       userId,
     );
+    await lockActorProfile(tx, userId);
     const target = await loadTarget(
       tx,
       parsed.organizationId,
@@ -297,6 +310,7 @@ export async function updateMemberStatus(
       parsed.organizationId,
       userId,
     );
+    await lockActorProfile(tx, userId);
     const target = await loadTarget(
       tx,
       parsed.organizationId,
