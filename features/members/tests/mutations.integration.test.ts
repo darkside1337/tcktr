@@ -281,6 +281,27 @@ describe("updateMemberRole", () => {
     });
   });
 
+  it("rejects a no-op same-role request before audit and leaves the membership unchanged", async () => {
+    const ws = await seedWorkspace();
+    await expect(
+      updateMemberRole(claimsFor(ws.ownerId), {
+        organizationId: ws.orgId,
+        membershipId: ws.membershipIds.agent,
+        role: "agent",
+        expectedRole: "agent",
+      }),
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(error).toBeInstanceOf(ValidationError);
+      expect((error as ValidationError).code).toBe("role_change_not_allowed");
+      return true;
+    });
+    expect(await membershipRow(ws.membershipIds.agent)).toEqual({
+      role: "agent",
+      status: "active",
+    });
+    expect(await membershipAudit(ws.membershipIds.agent)).toHaveLength(0);
+  });
+
   it("returns ConflictError(member_changed) for a stale expectedRole and rolls back the audit", async () => {
     const ws = await seedWorkspace();
     await expect(

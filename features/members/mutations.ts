@@ -207,6 +207,11 @@ export async function updateMemberRole(
       role: target.role as OrganizationRole,
       status: target.status as MembershipStatus,
     };
+    if (target.role === parsed.role) {
+      throw new ValidationError({
+        code: memberErrorCode("role_change_not_allowed"),
+      });
+    }
     if (!canChangeMemberRole(actor, targetFacts)) {
       throw new ValidationError({
         code: memberErrorCode("role_change_not_allowed"),
