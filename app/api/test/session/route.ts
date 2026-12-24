@@ -49,28 +49,32 @@ export async function POST(request: Request) {
     return json(404, { error: "Not found" });
   }
 
-  let body: unknown;
   try {
-    body = await request.json();
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return json(400, { error: "Invalid request" });
+    }
+
+    const parsed = bodySchema.safeParse(body);
+    if (!parsed.success) {
+      return json(400, { error: "Invalid request" });
+    }
+
+    const cookieStore = await cookies();
+    const supabase = createServerSupabaseClient(cookieStore);
+    const { error } = await supabase.auth.signInWithPassword({
+      email: parsed.data.email,
+      password: parsed.data.password,
+    });
+
+    if (error) {
+      return json(401, { error: "Could not create the test session." });
+    }
+
+    return json(200, { ok: true });
   } catch {
-    return json(400, { error: "Invalid request" });
+    return json(500, { error: "Internal server error" });
   }
-
-  const parsed = bodySchema.safeParse(body);
-  if (!parsed.success) {
-    return json(400, { error: "Invalid request" });
-  }
-
-  const cookieStore = await cookies();
-  const supabase = createServerSupabaseClient(cookieStore);
-  const { error } = await supabase.auth.signInWithPassword({
-    email: parsed.data.email,
-    password: parsed.data.password,
-  });
-
-  if (error) {
-    return json(401, { error: "Could not create the test session." });
-  }
-
-  return json(200, { ok: true });
 }
