@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getVerifiedClaims } from "@/lib/auth/server";
 import { getVisibleAvatarPathForClaims } from "@/features/account/queries";
 import { createAvatarSignedUrl } from "@/lib/storage";
+import { logError } from "@/lib/observability/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,10 @@ export async function GET(
       status: 302,
       headers: { "Cache-Control": "private, no-store" },
     });
-  } catch {
+  } catch (error) {
+    await logError("api.avatars.failed", error, {
+      route: "/api/avatars/[userId]",
+    });
     return notFoundResponse();
   }
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getVerifiedClaims } from "@/lib/auth/server";
 import { getAttachmentDownload } from "@/features/attachments/queries";
+import { logError } from "@/lib/observability/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,10 @@ export async function GET(
       status: 302,
       headers: { "Cache-Control": "no-store" },
     });
-  } catch {
+  } catch (error) {
+    await logError("api.attachments.download.failed", error, {
+      route: "/api/attachments/[attachmentId]/download",
+    });
     return notFoundResponse();
   }
 }

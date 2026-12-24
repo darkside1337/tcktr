@@ -12,7 +12,9 @@ import {
   UnauthenticatedError,
   ValidationError,
   VersionConflictError,
+  isCodedError,
 } from "@/lib/observability/errors";
+import { logError } from "@/lib/observability/logger";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
 import { getActionTranslator } from "@/lib/i18n/server";
 import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
@@ -240,6 +242,11 @@ export async function replyAction(
       );
     }
 
+    if (!isCodedError(error)) {
+      await logError("action.conversations.reply.failed", error, {
+        action: "replyAction",
+      });
+    }
     return errorState(
       "unknown",
       values,

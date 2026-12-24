@@ -10,7 +10,9 @@ import {
   NotFoundError,
   QuotaExceededError,
   UnauthenticatedError,
+  isCodedError,
 } from "@/lib/observability/errors";
+import { logError } from "@/lib/observability/logger";
 import { getActionTranslator } from "@/lib/i18n/server";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
 import { organizationSlugSchema } from "@/features/organizations/schemas";
@@ -265,6 +267,11 @@ export async function requestAttachmentUploadAction(input: {
       droppedAttachmentIds: created.droppedAttachmentIds,
     };
   } catch (error) {
+    if (!isCodedError(error)) {
+      await logError("action.attachments.upload_request.failed", error, {
+        action: "requestAttachmentUploadAction",
+      });
+    }
     return mapUploadError(t, error);
   }
 }
@@ -286,6 +293,11 @@ export async function verifyAttachmentUploadAction(input: {
     );
     return { status: "uploaded", attachment: summary };
   } catch (error) {
+    if (!isCodedError(error)) {
+      await logError("action.attachments.upload_verify.failed", error, {
+        action: "verifyAttachmentUploadAction",
+      });
+    }
     return mapVerifyError(t, error);
   }
 }
@@ -307,6 +319,11 @@ export async function removeAttachmentUploadAction(input: {
     );
     return { status: "removed" };
   } catch (error) {
+    if (!isCodedError(error)) {
+      await logError("action.attachments.upload_remove.failed", error, {
+        action: "removeAttachmentUploadAction",
+      });
+    }
     return mapRemoveError(t, error);
   }
 }

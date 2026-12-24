@@ -13,7 +13,9 @@ import {
   UnauthenticatedError,
   ValidationError,
   VersionConflictError,
+  isCodedError,
 } from "@/lib/observability/errors";
+import { logError } from "@/lib/observability/logger";
 import {
   resolveOrganizationForClaims,
   type ResolvedOrganization,
@@ -195,6 +197,11 @@ export async function createTicketAction(
       );
     }
 
+    if (!isCodedError(error)) {
+      await logError("action.tickets.create.failed", error, {
+        action: "createTicketAction",
+      });
+    }
     return errorState(
       "unknown",
       values,
@@ -279,6 +286,11 @@ export async function assignTicketAction(
       };
     }
 
+    if (!isCodedError(error)) {
+      await logError("action.tickets.assign.failed", error, {
+        action: "assignTicketAction",
+      });
+    }
     return {
       status: "error",
       code: "failed",
@@ -363,6 +375,11 @@ export async function updateTicketAction(
         code: "unauthenticated",
         notice: resolveTicketNotice(t, "unauthenticated"),
       };
+    }
+    if (!isCodedError(error)) {
+      await logError("action.tickets.update.failed", error, {
+        action: "updateTicketAction",
+      });
     }
     return {
       status: "error",

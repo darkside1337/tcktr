@@ -1,6 +1,8 @@
 "use server";
 
 import { getVerifiedClaims } from "@/lib/auth/server";
+import { isCodedError } from "@/lib/observability/errors";
+import { logError } from "@/lib/observability/logger";
 import { isStaffRole } from "@/lib/permissions/roles";
 import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
 import { organizationSlugSchema } from "@/features/organizations/schemas";
@@ -39,7 +41,12 @@ export async function checkTicketCountsRevisionAction(
     );
 
     return result ? { revision: result.revision } : null;
-  } catch {
+  } catch (error) {
+    if (!isCodedError(error)) {
+      await logError("action.dashboard.counts_revision.failed", error, {
+        action: "checkTicketCountsRevisionAction",
+      });
+    }
     return null;
   }
 }

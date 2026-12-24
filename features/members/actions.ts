@@ -14,7 +14,9 @@ import {
   NotFoundError,
   UnauthenticatedError,
   ValidationError,
+  isCodedError,
 } from "@/lib/observability/errors";
+import { logError } from "@/lib/observability/logger";
 import {
   updateMemberRole,
   updateMemberStatus,
@@ -147,6 +149,11 @@ export async function changeMemberRoleAction(
     revalidatePath(MEMBERS_PATH, "page");
     return { status: "success", member, message: "role_changed" };
   } catch (error) {
+    if (!isCodedError(error)) {
+      await logError("action.members.change_role.failed", error, {
+        action: "changeMemberRoleAction",
+      });
+    }
     return mapMemberError(t, error, values);
   }
 }
@@ -185,6 +192,11 @@ export async function changeMemberStatusAction(
       message: STATUS_MESSAGES[parsed.data.action],
     };
   } catch (error) {
+    if (!isCodedError(error)) {
+      await logError("action.members.change_status.failed", error, {
+        action: "changeMemberStatusAction",
+      });
+    }
     return mapMemberError(t, error, values);
   }
 }

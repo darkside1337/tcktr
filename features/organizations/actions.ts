@@ -15,7 +15,9 @@ import {
   ProfileDeletedError,
   UnauthenticatedError,
   ValidationError,
+  isCodedError,
 } from "@/lib/observability/errors";
+import { logError } from "@/lib/observability/logger";
 import {
   createOrganization,
   updateOrganization,
@@ -168,6 +170,11 @@ export async function createOrganizationAction(
       );
     }
 
+    if (!isCodedError(error)) {
+      await logError("action.organizations.create.failed", error, {
+        action: "createOrganizationAction",
+      });
+    }
     return errorState(
       "unknown",
       values,
@@ -302,6 +309,11 @@ export async function updateOrganizationAction(
       );
     }
 
+    if (!isCodedError(error)) {
+      await logError("action.organizations.update.failed", error, {
+        action: "updateOrganizationAction",
+      });
+    }
     return updateErrorState(
       "unknown",
       values,

@@ -11,6 +11,15 @@ import {
 export const INVITE_RETURN_COOKIE = "tcktr_invite_return";
 const INVITE_RETURN_MAX_AGE = 15 * 60;
 const INVITE_PATH_PREFIX = "/invite/";
+const REQUEST_ID_HEADER = "x-request-id";
+
+function withRequestId(
+  response: NextResponse,
+  requestId: string,
+): NextResponse {
+  response.headers.set(REQUEST_ID_HEADER, requestId);
+  return response;
+}
 
 // One token-shape rule for the proxy and the callback: a same-origin
 // controller path on /invite/<token>, where the token passes the schema the
@@ -44,9 +53,13 @@ function verifiedSubject(claims: unknown): boolean {
 // boundary: pages, actions and queries re-verify identity and membership.
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  // Fresh per request; overwrite any caller-supplied value so logs cannot be
+  // joined under an attacker-chosen correlation id.
+  const requestId = crypto.randomUUID();
+  request.headers.set(REQUEST_ID_HEADER, requestId);
 
   if (!shouldRefreshSession(pathname)) {
-    return NextResponse.next();
+    return withRequestId(NextResponse.next({ request }), requestId);
   }
 
   // The not-found boundary cannot receive params, so the request path rides a
@@ -54,7 +67,7 @@ export async function proxy(request: NextRequest) {
   request.headers.set("x-tcktr-pathname", pathname);
 
   const invitePath = inviteReturnPath(pathname);
-  let response = NextResponse.next({ request });
+  let response = withRequestId(NextResponse.next({ request }), requestId);
 
   const supabase = createServerClient(
     getSupabaseUrl(),
@@ -68,7 +81,7 @@ export async function proxy(request: NextRequest) {
             request.cookies.set(name, value);
           }
 
-          response = NextResponse.next({ request });
+          response = withRequestId(NextResponse.next({ request }), requestId);
 
           for (const { name, value, options } of cookiesToSet) {
             response.cookies.set(name, value, options);
@@ -98,7 +111,10 @@ export async function proxy(request: NextRequest) {
     });
 
     if (!verifiedSubject(data?.claims)) {
-      const login = NextResponse.redirect(new URL("/login", request.url));
+      const login = withRequestId(
+        NextResponse.redirect(new URL("/login", request.url)),
+        requestId,
+      );
 
       // Carry any session-refresh cookies and the no-store headers onto the
       // redirect; a replaced response must never drop them.

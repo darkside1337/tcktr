@@ -13,7 +13,9 @@ import {
   RateLimitError,
   UnauthenticatedError,
   ValidationError,
+  isCodedError,
 } from "@/lib/observability/errors";
+import { logError } from "@/lib/observability/logger";
 import { errorCodeOrFallback } from "@/lib/i18n/error-message";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
 import { getActionTranslator } from "@/lib/i18n/server";
@@ -339,6 +341,12 @@ export async function createInvitationAction(
       );
     }
 
+    if (!isCodedError(error)) {
+      await logError("action.invitations.create.failed", error, {
+        action: "createInvitationAction",
+      });
+    }
+
     const mapped = mapInvitationError(t, error, {
       unauthenticated: "sessionExpired",
       conflict: (conflict): InvitationErrorMapping<"conflict"> =>
@@ -443,6 +451,12 @@ export async function regenerateInvitationAction(
       );
     }
 
+    if (!isCodedError(error)) {
+      await logError("action.invitations.regenerate.failed", error, {
+        action: "regenerateInvitationAction",
+      });
+    }
+
     const mapped = mapInvitationError(t, error, {
       unauthenticated: "sessionExpired",
       conflict: (conflict): InvitationErrorMapping<"conflict"> => ({
@@ -525,6 +539,12 @@ export async function revokeInvitationAction(
       parsed.data.invitationId,
     );
   } catch (error) {
+    if (!isCodedError(error)) {
+      await logError("action.invitations.revoke.failed", error, {
+        action: "revokeInvitationAction",
+      });
+    }
+
     const mapped = mapInvitationError(t, error, {
       unauthenticated: "sessionExpired",
       conflict: (): InvitationErrorMapping<"conflict"> => ({
@@ -618,6 +638,12 @@ export async function acceptInvitationAction(
         token,
         resolveInvitationsMessage(t, "profileDeleted"),
       );
+    }
+
+    if (!isCodedError(error)) {
+      await logError("action.invitations.accept.failed", error, {
+        action: "acceptInvitationAction",
+      });
     }
 
     const mapped = mapInvitationError(t, error, {

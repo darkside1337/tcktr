@@ -14,7 +14,9 @@ import {
   NotFoundError,
   UnauthenticatedError,
   ValidationError,
+  isCodedError,
 } from "@/lib/observability/errors";
+import { logError } from "@/lib/observability/logger";
 import {
   ACCOUNT_DELETED_LOGIN_REASON,
   AccountDeletionIncompleteError,
@@ -141,6 +143,11 @@ export async function updateProfileAction(
         values,
       };
     }
+    if (!isCodedError(error)) {
+      await logError("action.account.profile_update.failed", error, {
+        action: "updateProfileAction",
+      });
+    }
     return {
       status: "error",
       code: "unknown",
@@ -210,6 +217,11 @@ export async function uploadAvatarAction(
     revalidatePath("/account");
     return { status: "success", avatarUrl: uploaded.avatarUrl };
   } catch (error) {
+    if (!isCodedError(error)) {
+      await logError("action.account.avatar_upload.failed", error, {
+        action: "uploadAvatarAction",
+      });
+    }
     return avatarActionError(t, error);
   }
 }
@@ -222,6 +234,11 @@ export async function removeAvatarAction(): Promise<AvatarActionState> {
     revalidatePath("/account");
     return { status: "success", avatarUrl: null };
   } catch (error) {
+    if (!isCodedError(error)) {
+      await logError("action.account.avatar_remove.failed", error, {
+        action: "removeAvatarAction",
+      });
+    }
     return avatarActionError(t, error);
   }
 }
@@ -322,6 +339,11 @@ export async function deleteAccountAction(
         notice: resolveAccountMessage(t, code),
       };
     }
+    if (!isCodedError(error)) {
+      await logError("action.account.delete.failed", error, {
+        action: "deleteAccountAction",
+      });
+    }
     return {
       status: "error",
       code: "unknown",
@@ -332,8 +354,11 @@ export async function deleteAccountAction(
     if (shouldRedirect) {
       try {
         await signOutCurrentSession();
-      } catch {
+      } catch (error) {
         // Best-effort: account deletion already committed; always redirect.
+        await logError("action.account.sign_out.failed", error, {
+          action: "deleteAccountAction",
+        });
       }
       redirect(`/login?reason=${ACCOUNT_DELETED_LOGIN_REASON}`);
     }

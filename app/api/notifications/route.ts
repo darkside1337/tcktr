@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/server";
 import { UnauthenticatedError } from "@/lib/observability/errors";
+import { logError } from "@/lib/observability/logger";
 import { organizationIdSchema } from "@/features/organizations/schemas";
 import {
   getUnreadCounts,
@@ -79,6 +80,9 @@ export async function GET(request: Request): Promise<NextResponse> {
     if (error instanceof UnauthenticatedError) {
       return json({ error: "unauthenticated" }, 401);
     }
+    await logError("api.notifications.failed", error, {
+      route: "/api/notifications",
+    });
     return json({ error: "internal_error" }, 500);
   }
 }

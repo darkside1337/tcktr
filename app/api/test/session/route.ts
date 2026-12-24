@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createServerSupabaseClient } from "@/lib/auth/server";
 import { assertLocalValue } from "@/lib/db/local-url";
+import { logError } from "@/lib/observability/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -74,7 +75,10 @@ export async function POST(request: Request) {
     }
 
     return json(200, { ok: true });
-  } catch {
+  } catch (error) {
+    await logError("api.test.session.failed", error, {
+      route: "/api/test/session",
+    });
     return json(500, { error: "Internal server error" });
   }
 }
