@@ -5,6 +5,7 @@ import { createServerClient } from "@supabase/ssr";
 import type { User } from "@supabase/supabase-js";
 import { getSupabasePublishableKey, getSupabaseUrl } from "./env";
 import { UnauthenticatedError } from "@/lib/observability/errors";
+import { logError } from "@/lib/observability/logger";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 
 export type ServerCookieStore = Awaited<ReturnType<typeof cookies>>;
@@ -69,7 +70,8 @@ export async function signOutCurrentSession(): Promise<void> {
   try {
     const supabase = await getServerSupabaseClient();
     await supabase.auth.signOut();
-  } catch {
+  } catch (error) {
     // Intentionally swallowed: the caller still lands on the deleted notice.
+    await logError("auth.session.sign_out.failed", error);
   }
 }

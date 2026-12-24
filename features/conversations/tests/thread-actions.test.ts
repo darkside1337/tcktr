@@ -7,9 +7,13 @@ const mocks = vi.hoisted(() => ({
   listPublicMessages: vi.fn(),
   listThreadMessages: vi.fn(),
   revalidatePath: vi.fn(),
+  logError: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
+vi.mock("@/lib/observability/logger", () => ({
+  logError: mocks.logError,
+}));
 vi.mock("@/lib/auth/server", () => ({
   requireUser: mocks.requireUser,
 }));
@@ -188,8 +192,9 @@ describe("loadEarlierRepliesAction", () => {
     expect(mocks.resolveOrganizationForClaims).not.toHaveBeenCalled();
   });
 
-  it("maps query failures to a retryable unknown error", async () => {
-    mocks.listPublicMessages.mockRejectedValue(new Error("database down"));
+  it("maps query failures to a retryable unknown error and logs them", async () => {
+    const failure = new Error("database down");
+    mocks.listPublicMessages.mockRejectedValue(failure);
 
     const result = await loadEarlierRepliesAction({
       orgSlug: "northwind",
@@ -202,5 +207,10 @@ describe("loadEarlierRepliesAction", () => {
       code: "unknown",
       notice: "Earlier replies could not be loaded. Try again.",
     });
+    expect(mocks.logError).toHaveBeenCalledWith(
+      "action.conversations.load_earlier.failed",
+      failure,
+      { action: "loadEarlierRepliesAction" },
+    );
   });
 });

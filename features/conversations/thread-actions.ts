@@ -4,7 +4,9 @@ import { requireUser } from "@/lib/auth/server";
 import {
   UnauthenticatedError,
   ForbiddenError,
+  isCodedError,
 } from "@/lib/observability/errors";
+import { logError } from "@/lib/observability/logger";
 import { isStaffRole } from "@/lib/permissions/roles";
 import { getActionTranslator } from "@/lib/i18n/server";
 import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
@@ -109,6 +111,11 @@ export async function loadEarlierRepliesAction(
     }
     if (error instanceof ForbiddenError) {
       return failure("forbidden", conversationMessage(t, "thread_forbidden"));
+    }
+    if (!isCodedError(error)) {
+      await logError("action.conversations.load_earlier.failed", error, {
+        action: "loadEarlierRepliesAction",
+      });
     }
     return failure("unknown", conversationMessage(t, "thread_failure"));
   }

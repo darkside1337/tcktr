@@ -354,11 +354,8 @@ export async function deleteAccountAction(
     if (shouldRedirect) {
       try {
         await signOutCurrentSession();
-      } catch (error) {
+      } catch {
         // Best-effort: account deletion already committed; always redirect.
-        await logError("action.account.sign_out.failed", error, {
-          action: "deleteAccountAction",
-        });
       }
       redirect(`/login?reason=${ACCOUNT_DELETED_LOGIN_REASON}`);
     }

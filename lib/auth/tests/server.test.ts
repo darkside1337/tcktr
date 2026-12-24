@@ -4,7 +4,12 @@ const mocks = vi.hoisted(() => ({
   getClaims: vi.fn(),
   getUser: vi.fn(),
   signOut: vi.fn(),
+  logError: vi.fn(),
   cacheStores: [] as Array<Map<string, Promise<unknown>>>,
+}));
+
+vi.mock("@/lib/observability/logger", () => ({
+  logError: mocks.logError,
 }));
 
 // React's cache needs a server renderer, so mirror its request-local memo map.
@@ -235,5 +240,18 @@ describe("requireUser", () => {
 
     await expect(requireUser()).rejects.toBeInstanceOf(UnauthenticatedError);
     await expect(requireUser()).rejects.toThrow("Authentication required");
+  });
+});
+
+describe("signOutCurrentSession", () => {
+  it("logs a failed best-effort sign-out and still resolves", async () => {
+    const failure = new Error("sign out unavailable");
+    mocks.signOut.mockRejectedValueOnce(failure);
+
+    await expect(signOutCurrentSession()).resolves.toBeUndefined();
+    expect(mocks.logError).toHaveBeenCalledWith(
+      "auth.session.sign_out.failed",
+      failure,
+    );
   });
 });
