@@ -23,18 +23,23 @@ export function displayNameForUser(user: ProfileUser): string {
 }
 
 // Drizzle wraps driver failures, so the SQLSTATE lives on the cause chain.
-function postgresErrorCode(error: unknown): string | undefined {
+function postgresErrorInfo(error: unknown): { code?: string; message: string } {
   let current: unknown = error;
   for (let depth = 0; depth < 5 && current; depth += 1) {
-    if (typeof current === "object" && current !== null && "code" in current) {
-      const code = (current as { code?: unknown }).code;
-      if (typeof code === "string") {
-        return code;
+    if (typeof current === "object" && current !== null) {
+      const record = current as { code?: unknown; message?: unknown };
+      const code = typeof record.code === "string" ? record.code : undefined;
+      const message = typeof record.message === "string" ? record.message : "";
+      if (code) {
+        return { code, message };
       }
     }
     current = current instanceof Error ? current.cause : undefined;
   }
-  return undefined;
+  return {
+    code: undefined,
+    message: error instanceof Error ? error.message : "",
+  };
 }
 
 // Keyed by primitive arguments so repeat calls in one request share the work.
@@ -48,7 +53,8 @@ const ensureProfileFor = cache(async (userId: string, displayName: string) => {
     );
   } catch (error) {
     // P-1's definer raises profile_deleted for an anonymised profile.
-    if (postgresErrorCode(error) === "42501") {
+    const pg = postgresErrorInfo(error);
+    if (pg.code === "42501" && pg.message.includes("profile_deleted")) {
       throw new ProfileDeletedError();
     }
     throw error;
