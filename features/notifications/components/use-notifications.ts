@@ -241,8 +241,11 @@ export function useNotifications({
     inFlight.current?.abort();
     latestRequest.current += 1;
     const readAt = new Date().toISOString();
-    // Optimistic: mirror markOne for loaded rows in scope so they render read
-    // immediately; the re-query below settles the authoritative state.
+    // Optimistic: mirror markOne for loaded in-scope unread rows so they render
+    // read immediately and the badge/count/mark-all state stays consistent.
+    const optimisticMarked = notifications.filter(
+      (row) => row.organizationId === organizationId && row.readAt === null,
+    ).length;
     setNotifications((rows) =>
       rows.map((row) =>
         row.organizationId === organizationId && row.readAt === null
@@ -250,14 +253,22 @@ export function useNotifications({
           : row,
       ),
     );
+    if (optimisticMarked > 0) {
+      setUnreadCount((count) => countAfterMarkAll(count, optimisticMarked));
+      setOrganizationUnreadCount((count) =>
+        countAfterMarkAll(count, optimisticMarked),
+      );
+    }
     try {
       const marked = await markAllNotificationsReadAction(organizationId);
       // Mark-all is organisation-scoped while the count is user-global:
-      // subtract exactly what the action changed (never below zero) from both
-      // totals, then let the re-query below settle the authoritative numbers.
-      if (marked > 0) {
-        setUnreadCount((count) => countAfterMarkAll(count, marked));
-        setOrganizationUnreadCount((count) => countAfterMarkAll(count, marked));
+      // adjust only the delta not already covered by the optimistic decrement
+      // (handles marked >, ==, or < optimistic, never below zero), then let the
+      // re-query below settle the authoritative numbers.
+      const delta = marked - optimisticMarked;
+      if (delta !== 0) {
+        setUnreadCount((count) => Math.max(0, count - delta));
+        setOrganizationUnreadCount((count) => Math.max(0, count - delta));
       }
     } catch {
       announcements.announce(t("live.markAllFailed"));
@@ -265,7 +276,7 @@ export function useNotifications({
       setMarkingAll(false);
       void refresh({ announce: false });
     }
-  }, [announcements, markingAll, organizationId, refresh, t]);
+  }, [announcements, markingAll, notifications, organizationId, refresh, t]);
 
   // One channel per mounted bell. HeaderActions can mount more than once in a
   // page (bar and phone drawer), so the topic carries a unique instance id

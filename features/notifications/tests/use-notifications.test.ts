@@ -213,13 +213,19 @@ describe("useNotifications markAll", () => {
       ["n-org", true],
       ["n-other", false],
     ]);
-    expect(pending.unreadCount).toBe(2);
-    expect(pending.organizationUnreadCount).toBe(1);
+    // Optimistic: the loaded in-scope unread row's count is decremented at once.
+    expect(pending.unreadCount).toBe(1);
+    expect(pending.organizationUnreadCount).toBe(0);
 
     action.resolve(1);
     await markAllPromise;
     await Promise.resolve();
     await Promise.resolve();
+
+    // Final reconciliation: refresh settles the authoritative counts.
+    const settled = view.rerender();
+    expect(settled.unreadCount).toBe(0);
+    expect(settled.organizationUnreadCount).toBe(0);
   });
 
   it("does not let a stale in-flight list response overwrite mark-all state", async () => {
