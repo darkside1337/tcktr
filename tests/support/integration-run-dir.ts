@@ -92,6 +92,19 @@ export function isIntegrationRunDirLive(dir: string): boolean {
   return isProcessAlive(pid);
 }
 
+function exceedsMaxAge(
+  dir: string,
+  options: IntegrationRunDirStaleOptions = {},
+): boolean {
+  const maxAgeMs = options.maxAgeMs ?? INTEGRATION_RUN_DIR_MAX_AGE_MS;
+  const nowMs = options.nowMs ?? Date.now();
+  try {
+    return nowMs - statSync(dir).mtimeMs > maxAgeMs;
+  } catch {
+    return false;
+  }
+}
+
 function isIntegrationRunDirStale(
   dir: string,
   options: IntegrationRunDirStaleOptions = {},
@@ -105,14 +118,7 @@ function isIntegrationRunDirStale(
   if (!isProcessAlive(pid)) {
     return true;
   }
-  const maxAgeMs = options.maxAgeMs ?? INTEGRATION_RUN_DIR_MAX_AGE_MS;
-  const nowMs = options.nowMs ?? Date.now();
-  try {
-    const ageMs = nowMs - statSync(dir).mtimeMs;
-    return ageMs > maxAgeMs;
-  } catch {
-    return false;
-  }
+  return exceedsMaxAge(dir, options);
 }
 
 function parseStagingDirPid(name: string): number | undefined {
@@ -146,8 +152,12 @@ export function findStaleIntegrationRunDirs(
 
 // Stale temp staging dirs left by ensureIntegrationRunDir crashes. New staging
 // dirs encode the creating PID in their name; a dead PID means the creator is
-// gone. Live-PID and ownerless/legacy-name dirs without proof of death are kept.
-export function findStaleIntegrationStagingDirs(root: string): string[] {
+// gone. Live-PID dirs are kept unless past max age (PID may have been reused);
+// ownerless/legacy-name dirs without proof of death are kept.
+export function findStaleIntegrationStagingDirs(
+  root: string,
+  options: IntegrationRunDirStaleOptions = {},
+): string[] {
   let entries: Dirent[];
   try {
     entries = readdirSync(root, { withFileTypes: true });
@@ -161,9 +171,12 @@ export function findStaleIntegrationStagingDirs(root: string): string[] {
       const dir = join(root, entry.name);
       const pid = parseStagingDirPid(entry.name);
       if (pid !== undefined) {
-        return isProcessAlive(pid) ? [] : [dir];
+        if (!isProcessAlive(pid)) {
+          return [dir];
+        }
+        return exceedsMaxAge(dir, options) ? [dir] : [];
       }
       // Legacy name with no encoded PID: only sweep when owner.pid proves death.
-      return isIntegrationRunDirStale(dir) ? [dir] : [];
+      return isIntegrationRunDirStale(dir, options) ? [dir] : [];
     });
 }

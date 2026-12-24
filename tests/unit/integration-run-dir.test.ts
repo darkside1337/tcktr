@@ -16,6 +16,7 @@ import {
   INTEGRATION_RUNS_ROOT,
   ensureIntegrationRunDir,
   findStaleIntegrationRunDirs,
+  findStaleIntegrationStagingDirs,
   integrationRunDir,
   isIntegrationRunDirLive,
 } from "@/tests/support/integration-run-dir";
@@ -184,5 +185,44 @@ describe("findStaleIntegrationRunDirs", () => {
     expect(
       findStaleIntegrationRunDirs(join(tmpdir(), "tcktr-missing-int-root")),
     ).toEqual([]);
+  });
+});
+
+describe("findStaleIntegrationStagingDirs", () => {
+  it("treats an old staging dir with a live encoded PID as stale (PID reuse guard)", () => {
+    const root = makeRoot();
+    const dir = join(
+      root,
+      `.tmp-${process.pid}-11111111-2222-3333-4444-555555555555`,
+    );
+    mkdirSync(dir, { recursive: true });
+    const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    utimesSync(dir, old, old);
+
+    expect(findStaleIntegrationStagingDirs(root)).toEqual([dir]);
+  });
+
+  it("keeps a fresh staging dir with a live encoded PID", () => {
+    const root = makeRoot();
+    const dir = join(
+      root,
+      `.tmp-${process.pid}-11111111-2222-3333-4444-555555555555`,
+    );
+    mkdirSync(dir, { recursive: true });
+
+    expect(findStaleIntegrationStagingDirs(root)).toEqual([]);
+  });
+
+  it("treats an old staging dir with a dead encoded PID as stale", () => {
+    const root = makeRoot();
+    const dir = join(
+      root,
+      ".tmp-999999999-11111111-2222-3333-4444-555555555555",
+    );
+    mkdirSync(dir, { recursive: true });
+    const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    utimesSync(dir, old, old);
+
+    expect(findStaleIntegrationStagingDirs(root)).toEqual([dir]);
   });
 });
