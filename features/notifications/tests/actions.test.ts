@@ -28,8 +28,6 @@ const user = {
 };
 const ORGANIZATION_ID = "b1100000-0000-4000-8000-000000000001";
 const NOTIFICATION_ID = "b1200000-0000-4000-8000-000000000001";
-const SESSION_EXPIRED_NOTICE =
-  "Your session has expired. Sign in again and try again.";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -40,7 +38,10 @@ beforeEach(() => {
 
 describe("markNotificationReadAction", () => {
   it("rejects a malformed id before requiring a session", async () => {
-    expect(await markNotificationReadAction("not-a-uuid")).toBe(false);
+    expect(await markNotificationReadAction("not-a-uuid")).toEqual({
+      status: "ok",
+      changed: false,
+    });
     expect(mocks.requireUser).not.toHaveBeenCalled();
     expect(mocks.markNotificationRead).not.toHaveBeenCalled();
   });
@@ -48,7 +49,10 @@ describe("markNotificationReadAction", () => {
   it("returns the mutation's changed flag without revalidating the layout", async () => {
     // ADR-0026: the bell reconciles from its own RLS re-query, so a read mark
     // must not purge the whole client cache through `revalidatePath("/")`.
-    expect(await markNotificationReadAction(NOTIFICATION_ID)).toBe(true);
+    expect(await markNotificationReadAction(NOTIFICATION_ID)).toEqual({
+      status: "ok",
+      changed: true,
+    });
     expect(mocks.markNotificationRead).toHaveBeenCalledWith(NOTIFICATION_ID);
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
 
@@ -56,20 +60,29 @@ describe("markNotificationReadAction", () => {
     mocks.requireUser.mockResolvedValue(user);
     mocks.markNotificationRead.mockResolvedValue(false);
 
-    expect(await markNotificationReadAction(NOTIFICATION_ID)).toBe(false);
+    expect(await markNotificationReadAction(NOTIFICATION_ID)).toEqual({
+      status: "ok",
+      changed: false,
+    });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 });
 
 describe("markAllNotificationsReadAction", () => {
   it("rejects a malformed organisation id before requiring a session", async () => {
-    expect(await markAllNotificationsReadAction("not-a-uuid")).toBe(0);
+    expect(await markAllNotificationsReadAction("not-a-uuid")).toEqual({
+      status: "ok",
+      marked: 0,
+    });
     expect(mocks.requireUser).not.toHaveBeenCalled();
     expect(mocks.markAllNotificationsRead).not.toHaveBeenCalled();
   });
 
   it("returns the marked count without revalidating the layout", async () => {
-    expect(await markAllNotificationsReadAction(ORGANIZATION_ID)).toBe(1);
+    expect(await markAllNotificationsReadAction(ORGANIZATION_ID)).toEqual({
+      status: "ok",
+      marked: 1,
+    });
     expect(mocks.markAllNotificationsRead).toHaveBeenCalledWith(
       ORGANIZATION_ID,
     );
@@ -79,19 +92,22 @@ describe("markAllNotificationsReadAction", () => {
     mocks.requireUser.mockResolvedValue(user);
     mocks.markAllNotificationsRead.mockResolvedValue(0);
 
-    expect(await markAllNotificationsReadAction(ORGANIZATION_ID)).toBe(0);
+    expect(await markAllNotificationsReadAction(ORGANIZATION_ID)).toEqual({
+      status: "ok",
+      marked: 0,
+    });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 
-  it("surfaces the session notice for both mark actions", async () => {
+  it("returns a serializable session-expired result for both mark actions", async () => {
     mocks.requireUser.mockRejectedValue(new UnauthenticatedError());
 
-    await expect(markNotificationReadAction(NOTIFICATION_ID)).rejects.toThrow(
-      SESSION_EXPIRED_NOTICE,
-    );
-    await expect(
-      markAllNotificationsReadAction(ORGANIZATION_ID),
-    ).rejects.toThrow(SESSION_EXPIRED_NOTICE);
+    expect(await markNotificationReadAction(NOTIFICATION_ID)).toEqual({
+      status: "unauthenticated",
+    });
+    expect(await markAllNotificationsReadAction(ORGANIZATION_ID)).toEqual({
+      status: "unauthenticated",
+    });
     expect(mocks.markNotificationRead).not.toHaveBeenCalled();
     expect(mocks.markAllNotificationsRead).not.toHaveBeenCalled();
   });

@@ -264,7 +264,7 @@ describe("useNotifications markAll", () => {
     // Post-markAll refresh.
     mocks.fetchNotifications.mockResolvedValue([]);
 
-    const action = deferred<number>();
+    const action = deferred<{ status: "ok"; marked: number }>();
     mocks.markAllNotificationsReadAction.mockReturnValue(action.promise);
 
     const view = renderHook(() =>
@@ -297,7 +297,7 @@ describe("useNotifications markAll", () => {
     expect(pending.unreadCount).toBe(1);
     expect(pending.organizationUnreadCount).toBe(0);
 
-    action.resolve(1);
+    action.resolve({ status: "ok", marked: 1 });
     await markAllPromise;
     await Promise.resolve();
     await Promise.resolve();
@@ -315,7 +315,7 @@ describe("useNotifications markAll", () => {
     // The refresh triggered by markAll's finally block resolves immediately.
     mocks.fetchNotifications.mockResolvedValue([]);
 
-    const action = deferred<number>();
+    const action = deferred<{ status: "ok"; marked: number }>();
     mocks.markAllNotificationsReadAction.mockReturnValue(action.promise);
 
     const view = renderHook(() =>
@@ -343,7 +343,7 @@ describe("useNotifications markAll", () => {
     expect(reactState[1]).toBe(5);
     expect(reactState[2]).toBe(0);
 
-    action.resolve(2);
+    action.resolve({ status: "ok", marked: 2 });
     await markAllPromise;
     await Promise.resolve();
     await Promise.resolve();
@@ -370,7 +370,7 @@ describe("useNotifications markAll", () => {
     mocks.fetchNotifications
       .mockResolvedValueOnce([orgRow, otherRow])
       .mockRejectedValueOnce(new Error("refresh failed"));
-    const action = deferred<number>();
+    const action = deferred<{ status: "ok"; marked: number }>();
     mocks.markAllNotificationsReadAction.mockReturnValue(action.promise);
 
     const view = renderHook(() =>
@@ -415,6 +415,43 @@ describe("useNotifications markAll", () => {
     expect(settled.status).toBe("error");
     expect(settled.announcement).toBe("live.markAllFailed");
   });
+
+  it("rolls back and announces session expiry when mark-all returns unauthenticated", async () => {
+    const orgRow = {
+      ...STALE_UNREAD_ROW,
+      id: "n-org",
+      organizationId: "org-1",
+      readAt: null,
+    };
+    mocks.fetchNotifications
+      .mockResolvedValueOnce([orgRow])
+      .mockRejectedValueOnce(new Error("refresh failed"));
+    const action = deferred<{ status: "unauthenticated" }>();
+    mocks.markAllNotificationsReadAction.mockReturnValue(action.promise);
+
+    const view = renderHook(() =>
+      useNotifications({
+        userId: "u1",
+        initialUnreadCount: 1,
+        organizationId: "org-1",
+        pageSize: 30,
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(200);
+    const mounted = view.rerender();
+    const markAllPromise = mounted.markAll();
+    action.resolve({ status: "unauthenticated" });
+    await markAllPromise;
+    await Promise.resolve();
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const settled = view.rerender();
+    expect(settled.notifications[0].readAt).toBeNull();
+    expect(settled.unreadCount).toBe(1);
+    expect(settled.organizationUnreadCount).toBe(1);
+    expect(settled.announcement).toBe("Errors.sessionExpired");
+  });
 });
 
 describe("useNotifications markOne", () => {
@@ -422,7 +459,7 @@ describe("useNotifications markOne", () => {
     mocks.fetchNotifications
       .mockResolvedValueOnce([STALE_UNREAD_ROW])
       .mockRejectedValueOnce(new Error("refresh failed"));
-    const action = deferred<boolean>();
+    const action = deferred<{ status: "ok"; changed: boolean }>();
     mocks.markNotificationReadAction.mockReturnValue(action.promise);
 
     const view = renderHook(() =>
@@ -456,6 +493,37 @@ describe("useNotifications markOne", () => {
     expect(settled.organizationUnreadCount).toBe(1);
     expect(settled.status).toBe("error");
     expect(settled.announcement).toBe("live.markAllFailed");
+  });
+
+  it("rolls back and announces session expiry when mark-one returns unauthenticated", async () => {
+    mocks.fetchNotifications
+      .mockResolvedValueOnce([STALE_UNREAD_ROW])
+      .mockRejectedValueOnce(new Error("refresh failed"));
+    const action = deferred<{ status: "unauthenticated" }>();
+    mocks.markNotificationReadAction.mockReturnValue(action.promise);
+
+    const view = renderHook(() =>
+      useNotifications({
+        userId: "u1",
+        initialUnreadCount: 1,
+        organizationId: "org-1",
+        pageSize: 30,
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(200);
+    const mounted = view.rerender();
+    const markOnePromise = mounted.markOne("n1");
+    action.resolve({ status: "unauthenticated" });
+    await markOnePromise;
+    await Promise.resolve();
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const settled = view.rerender();
+    expect(settled.notifications[0].readAt).toBeNull();
+    expect(settled.unreadCount).toBe(1);
+    expect(settled.organizationUnreadCount).toBe(1);
+    expect(settled.announcement).toBe("Errors.sessionExpired");
   });
 });
 

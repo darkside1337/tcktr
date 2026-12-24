@@ -183,7 +183,10 @@ describe("fan-out notification ids", () => {
     });
     mocks.getVerifiedClaims.mockResolvedValue(claimsFor(ids.assignee));
 
-    expect(await markNotificationReadAction(notification.id)).toBe(true);
+    expect(await markNotificationReadAction(notification.id)).toEqual({
+      status: "ok",
+      changed: true,
+    });
     const updated = await postgres.query<{ read_at: Date | null }>(
       "select read_at from public.notifications where id = $1",
       [notification.id],
@@ -193,7 +196,10 @@ describe("fan-out notification ids", () => {
     // does not purge the layout through revalidatePath.
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
 
-    expect(await markNotificationReadAction(notification.id)).toBe(false);
+    expect(await markNotificationReadAction(notification.id)).toEqual({
+      status: "ok",
+      changed: false,
+    });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 });

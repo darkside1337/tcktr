@@ -2,21 +2,26 @@
 
 import { requireUser } from "@/lib/auth/server";
 import { UnauthenticatedError } from "@/lib/observability/errors";
-import { getActionTranslator } from "@/lib/i18n/server";
 import { organizationIdSchema } from "@/features/organizations/schemas";
 import { markAllNotificationsRead, markNotificationRead } from "./mutations";
 import { notificationIdSchema } from "./schemas";
 
-// Input is parsed before any session lookup. The action signatures carry the
-// plain value, so a missing session surfaces as the standard notice error.
-async function requireSession(): Promise<void> {
+export type MarkNotificationReadActionResult =
+  { status: "ok"; changed: boolean } | { status: "unauthenticated" };
+
+export type MarkAllNotificationsReadActionResult =
+  { status: "ok"; marked: number } | { status: "unauthenticated" };
+
+// Input is parsed before any session lookup. Missing sessions return a
+// serializable result so the client can show the session notice; thrown
+// Server Action errors lose their class/digest across the boundary.
+async function requireSession(): Promise<boolean> {
   try {
     await requireUser();
+    return true;
   } catch (error) {
     if (error instanceof UnauthenticatedError) {
-      // The sanctioned seam: actions never call getTranslations directly.
-      const t = await getActionTranslator();
-      throw new UnauthenticatedError(t("Notifications.Errors.sessionExpired"));
+      return false;
     }
     throw error;
   }
@@ -27,24 +32,36 @@ async function requireSession(): Promise<void> {
 // behind each other. These mutations stay actions; they deliberately do not
 // revalidate the layout, because the bell reconciles from its own RLS re-query
 // (ADR-0026).
-export async function markNotificationReadAction(id: string): Promise<boolean> {
+export async function markNotificationReadAction(
+  id: string,
+): Promise<MarkNotificationReadActionResult> {
   const parsed = notificationIdSchema.safeParse(id);
   if (!parsed.success) {
-    return false;
+    return { status: "ok", changed: false };
   }
 
-  await requireSession();
-  return markNotificationRead(parsed.data);
+  if (!(await requireSession())) {
+    return { status: "unauthenticated" };
+  }
+  return {
+    status: "ok",
+    changed: await markNotificationRead(parsed.data),
+  };
 }
 
 export async function markAllNotificationsReadAction(
   organizationId: string,
-): Promise<number> {
+): Promise<MarkAllNotificationsReadActionResult> {
   const parsed = organizationIdSchema.safeParse(organizationId);
   if (!parsed.success) {
-    return 0;
+    return { status: "ok", marked: 0 };
   }
 
-  await requireSession();
-  return markAllNotificationsRead(parsed.data);
+  if (!(await requireSession())) {
+    return { status: "unauthenticated" };
+  }
+  return {
+    status: "ok",
+    marked: await markAllNotificationsRead(parsed.data),
+  };
 }

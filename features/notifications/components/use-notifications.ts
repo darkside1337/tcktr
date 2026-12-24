@@ -6,7 +6,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { useLocale, useTranslations } from "next-intl";
 import { createBrowserSupabaseClient } from "@/lib/auth/browser";
 import { isRtlLocale } from "@/lib/i18n/locale";
-import { UnauthenticatedError } from "@/lib/observability/errors";
 import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
@@ -197,17 +196,6 @@ export function useNotifications({
   // Leaving the screen stops the read it started.
   useEffect(() => () => inFlight.current?.abort(), []);
 
-  const announceFailure = useCallback(
-    (error: unknown) => {
-      announcements.announce(
-        error instanceof UnauthenticatedError
-          ? t("Errors.sessionExpired")
-          : t("live.markAllFailed"),
-      );
-    },
-    [announcements, t],
-  );
-
   const markOne = useCallback(
     async (id: string) => {
       const target = notificationsRef.current.find((row) => row.id === id);
@@ -240,48 +228,60 @@ export function useNotifications({
         ),
       );
 
+      const rollback = () => {
+        if (appliedRefresh.current !== refreshVersion) {
+          return;
+        }
+        setNotifications((rows) =>
+          rows.map((row) =>
+            row.id === id && row.readAt === optimisticReadAt
+              ? { ...row, readAt: target.readAt }
+              : row,
+          ),
+        );
+        const removedUnread =
+          previousUnread - countAfterMarkAll(previousUnread, 1);
+        if (removedUnread > 0) {
+          setUnreadCount((count) => count + removedUnread);
+        }
+        const removedOrganizationUnread =
+          previousOrganizationUnread -
+          organizationCountAfterMarkOne(
+            previousOrganizationUnread,
+            target.organizationId,
+            organizationId,
+          );
+        if (removedOrganizationUnread > 0) {
+          setOrganizationUnreadCount(
+            (count) => count + removedOrganizationUnread,
+          );
+        }
+      };
+
       try {
-        const changed = await markNotificationReadAction(id);
+        const result = await markNotificationReadAction(id);
+        if (result.status === "unauthenticated") {
+          rollback();
+          announcements.announce(t("Errors.sessionExpired"));
+          void refresh({ announce: false });
+          return;
+        }
         // A revoked member's UPDATE is filtered by RLS: no error, zero rows.
-        if (!changed) {
+        if (!result.changed) {
           void refresh({ announce: false });
         }
-      } catch (error) {
-        if (appliedRefresh.current === refreshVersion) {
-          setNotifications((rows) =>
-            rows.map((row) =>
-              row.id === id && row.readAt === optimisticReadAt
-                ? { ...row, readAt: target.readAt }
-                : row,
-            ),
-          );
-          const removedUnread =
-            previousUnread - countAfterMarkAll(previousUnread, 1);
-          if (removedUnread > 0) {
-            setUnreadCount((count) => count + removedUnread);
-          }
-          const removedOrganizationUnread =
-            previousOrganizationUnread -
-            organizationCountAfterMarkOne(
-              previousOrganizationUnread,
-              target.organizationId,
-              organizationId,
-            );
-          if (removedOrganizationUnread > 0) {
-            setOrganizationUnreadCount(
-              (count) => count + removedOrganizationUnread,
-            );
-          }
-        }
-        announceFailure(error);
+      } catch {
+        rollback();
+        announcements.announce(t("live.markAllFailed"));
         void refresh({ announce: false });
       }
     },
     [
-      announceFailure,
+      announcements,
       organizationId,
       organizationUnreadCount,
       refresh,
+      t,
       unreadCount,
     ],
   );
@@ -317,52 +317,63 @@ export function useNotifications({
         countAfterMarkAll(count, optimisticMarked),
       );
     }
-    try {
-      const marked = await markAllNotificationsReadAction(organizationId);
-      // Mark-all is organisation-scoped while the count is user-global:
-      // adjust only the delta not already covered by the optimistic decrement
-      // (handles marked >, ==, or < optimistic, never below zero), then let the
-      // re-query below settle the authoritative numbers.
-      const delta = marked - optimisticMarked;
-      if (delta !== 0) {
-        setUnreadCount((count) => Math.max(0, count - delta));
-        setOrganizationUnreadCount((count) => Math.max(0, count - delta));
+    const rollback = () => {
+      if (appliedRefresh.current !== refreshVersion) {
+        return;
       }
-    } catch (error) {
-      if (appliedRefresh.current === refreshVersion) {
-        setNotifications((rows) =>
-          rows.map((row) =>
-            row.organizationId === organizationId && row.readAt === readAt
-              ? { ...row, readAt: null }
-              : row,
-          ),
+      setNotifications((rows) =>
+        rows.map((row) =>
+          row.organizationId === organizationId && row.readAt === readAt
+            ? { ...row, readAt: null }
+            : row,
+        ),
+      );
+      const removedUnread =
+        previousUnread - countAfterMarkAll(previousUnread, optimisticMarked);
+      if (removedUnread > 0) {
+        setUnreadCount((count) => count + removedUnread);
+      }
+      const removedOrganizationUnread =
+        previousOrganizationUnread -
+        countAfterMarkAll(previousOrganizationUnread, optimisticMarked);
+      if (removedOrganizationUnread > 0) {
+        setOrganizationUnreadCount(
+          (count) => count + removedOrganizationUnread,
         );
-        const removedUnread =
-          previousUnread - countAfterMarkAll(previousUnread, optimisticMarked);
-        if (removedUnread > 0) {
-          setUnreadCount((count) => count + removedUnread);
-        }
-        const removedOrganizationUnread =
-          previousOrganizationUnread -
-          countAfterMarkAll(previousOrganizationUnread, optimisticMarked);
-        if (removedOrganizationUnread > 0) {
-          setOrganizationUnreadCount(
-            (count) => count + removedOrganizationUnread,
-          );
+      }
+    };
+
+    try {
+      const result = await markAllNotificationsReadAction(organizationId);
+      if (result.status === "unauthenticated") {
+        rollback();
+        announcements.announce(t("Errors.sessionExpired"));
+      } else {
+        // Mark-all is organisation-scoped while the count is user-global:
+        // adjust only the delta not already covered by the optimistic decrement
+        // (handles marked >, ==, or < optimistic, never below zero), then let the
+        // re-query below settle the authoritative numbers.
+        const delta = result.marked - optimisticMarked;
+        if (delta !== 0) {
+          setUnreadCount((count) => Math.max(0, count - delta));
+          setOrganizationUnreadCount((count) => Math.max(0, count - delta));
         }
       }
-      announceFailure(error);
+    } catch {
+      rollback();
+      announcements.announce(t("live.markAllFailed"));
     } finally {
       setMarkingAll(false);
       void refresh({ announce: false });
     }
   }, [
-    announceFailure,
+    announcements,
     markingAll,
     notifications,
     organizationId,
     organizationUnreadCount,
     refresh,
+    t,
     unreadCount,
   ]);
 
