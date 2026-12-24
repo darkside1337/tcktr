@@ -123,6 +123,22 @@ describe("GET /api/notifications", () => {
     expect(mocks.getUnreadCounts).not.toHaveBeenCalled();
   });
 
+  it("rejects a limit above the server maximum without reading", async () => {
+    for (const search of ["?limit=101", "?limit=100000000"]) {
+      const response = await get(search);
+      expect(response.status, search).toBe(400);
+    }
+    expect(mocks.listNotifications).not.toHaveBeenCalled();
+    expect(mocks.getUnreadCounts).not.toHaveBeenCalled();
+  });
+
+  it("passes the boundary limit through", async () => {
+    const response = await get("?limit=100");
+
+    expect(response.status).toBe(200);
+    expect(mocks.listNotifications).toHaveBeenCalledWith({ limit: 100 });
+  });
+
   it("returns a generic no-store 500 when a post-auth read throws unexpectedly", async () => {
     mocks.listNotifications.mockRejectedValue(new Error("db unavailable"));
 

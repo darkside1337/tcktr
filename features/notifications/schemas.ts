@@ -4,7 +4,8 @@ import { z } from "zod";
 // actions and the read Route Handler share these parsers.
 
 // One newest page for the bell; the read Route Handler defaults to it when a
-// caller omits `limit`.
+// caller omits `limit`. The schema caps `limit` at 100 so a caller cannot
+// materialize their entire history in one response.
 export const NOTIFICATIONS_PAGE_SIZE = 30;
 
 // Keyset cursor: the last row already rendered, so a page boundary never
@@ -18,7 +19,7 @@ export const notificationCursorSchema = z.object({
 export type NotificationCursor = z.infer<typeof notificationCursorSchema>;
 
 export const listNotificationsInputSchema = z.object({
-  limit: z.number().int().positive(),
+  limit: z.number().int().positive().max(100),
   before: notificationCursorSchema.optional(),
 });
 
