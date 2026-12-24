@@ -32,6 +32,8 @@ import { createIntegrationRun } from "@/tests/support/integration-run";
 import { listThreadMessages } from "@/features/conversations/queries";
 import { createReply, insertReply } from "@/features/conversations/mutations";
 import type { ReplyInput } from "@/features/conversations/schemas";
+import { listTickets } from "@/features/tickets/queries";
+import { parseQueueSearchParams } from "@/features/tickets/schemas";
 import { claimsFor, waitForApplicationLock } from "@/tests/support/attachments";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -518,6 +520,56 @@ describe("createReply by a customer", () => {
         payload: { from_status: fromStatus, to_status: "open" },
       });
     }
+  });
+
+  it("advances updated_at and list ordering when a customer reply reopens a ticket", async () => {
+    const workspace = await seedWorkspace();
+    const before = await ticketState(workspace.resolvedTicketId);
+
+    const result = await createReply(
+      claimsFor(workspace.customerAId),
+      workspace.organizationId,
+      workspace.resolvedTicketId,
+      replyInput({ body: "Customer reopening reply" }),
+    );
+
+    expect(result.reopened).toBe(true);
+
+    const state = await ticketState(workspace.resolvedTicketId);
+    expect(state.status).toBe("open");
+    expect(state.version).toBe(2);
+    expect(state.resolved_at).toBeNull();
+    expect(new Date(state.updated_at).getTime()).toBeGreaterThan(
+      new Date(before.updated_at).getTime(),
+    );
+
+    const audit = await auditRowsFor(workspace.resolvedTicketId);
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toEqual({
+      organization_id: workspace.organizationId,
+      ticket_id: workspace.resolvedTicketId,
+      actor_user_id: workspace.customerAId,
+      actor_type: "user",
+      entity_type: "ticket",
+      entity_id: workspace.resolvedTicketId,
+      event_type: "ticket.status_changed",
+      payload: { from_status: "resolved", to_status: "open" },
+    });
+
+    const list = await listTickets(
+      claimsFor(workspace.customerAId),
+      workspace.organizationId,
+      parseQueueSearchParams({}),
+    );
+    const reopenedIndex = list.rows.findIndex(
+      (row) => row.id === workspace.resolvedTicketId,
+    );
+    const untouchedIndex = list.rows.findIndex(
+      (row) => row.id === workspace.closedTicketId,
+    );
+    expect(reopenedIndex).toBeGreaterThanOrEqual(0);
+    expect(untouchedIndex).toBeGreaterThanOrEqual(0);
+    expect(reopenedIndex).toBeLessThan(untouchedIndex);
   });
 
   it("rejects a customer's internal note", async () => {
