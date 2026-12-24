@@ -5,8 +5,18 @@ export const NOTIFICATIONS_REALTIME_TABLE = "notifications";
 export const NOTIFICATIONS_REALTIME_CHANNEL = "notifications";
 export const NOTIFICATIONS_REALTIME_FILTER_PREFIX = "recipient_user_id=eq.";
 
+let instanceSequence = 0;
+
 export function notificationsRealtimeFilter(userId: string): string {
   return `${NOTIFICATIONS_REALTIME_FILTER_PREFIX}${userId}`;
+}
+
+// Fresh per effect setup: cleanup removes the previous channel asynchronously,
+// so a deterministic id (tree position/useId) would ask client.channel() for a
+// channel that is still leaving and subscribe() would silently no-op.
+export function notificationsRealtimeInstanceId(): string {
+  instanceSequence += 1;
+  return `i${instanceSequence.toString(36)}`;
 }
 
 // Private-channel topic family: the realtime.messages policy only authorizes

@@ -1,18 +1,12 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useLocale, useTranslations } from "next-intl";
 import { createBrowserSupabaseClient } from "@/lib/auth/browser";
 import { isRtlLocale } from "@/lib/i18n/locale";
+import { UnauthenticatedError } from "@/lib/observability/errors";
 import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
@@ -26,6 +20,7 @@ import type { NotificationDto } from "@/features/notifications/queries";
 import {
   NOTIFICATIONS_REALTIME_TABLE,
   notificationsRealtimeFilter,
+  notificationsRealtimeInstanceId,
   notificationsRealtimeTopic,
 } from "@/features/notifications/realtime";
 import { NOTIFICATIONS_PAGE_SIZE } from "@/features/notifications/schemas";
@@ -72,6 +67,13 @@ function notificationClient(): SupabaseClient {
   return browserClient;
 }
 
+let lastOptimisticReadAt = 0;
+
+function nextOptimisticReadAt(): string {
+  lastOptimisticReadAt = Math.max(Date.now(), lastOptimisticReadAt + 1);
+  return new Date(lastOptimisticReadAt).toISOString();
+}
+
 // Owns the bell's client state: the RLS re-query, the identifier-only Realtime
 // subscription and the mark actions. The event payload is never read past its
 // arrival: every event only triggers a re-query, and nothing renders from it.
@@ -115,6 +117,9 @@ export function useNotifications({
   // later one, and duplicate or out-of-order events are idempotent because
   // each of them is just one more full re-query.
   const latestRequest = useRef(0);
+  // Incremented whenever a successful re-query applies authoritative state so
+  // a failed optimistic action does not roll back over that newer state.
+  const appliedRefresh = useRef(0);
   // The read in flight, so a newer trigger (or a mark-read) can abort it
   // instead of letting two requests and their server queries overlap.
   const inFlight = useRef<AbortController | null>(null);
@@ -145,6 +150,7 @@ export function useNotifications({
         if (!isCurrentNotificationRequest(request, latestRequest.current)) {
           return;
         }
+        appliedRefresh.current += 1;
         setNotifications(rows);
         setStatus("ready");
         setUnreadCount(counts.total);
@@ -191,12 +197,28 @@ export function useNotifications({
   // Leaving the screen stops the read it started.
   useEffect(() => () => inFlight.current?.abort(), []);
 
+  const announceFailure = useCallback(
+    (error: unknown) => {
+      announcements.announce(
+        error instanceof UnauthenticatedError
+          ? t("Errors.sessionExpired")
+          : t("live.markAllFailed"),
+      );
+    },
+    [announcements, t],
+  );
+
   const markOne = useCallback(
     async (id: string) => {
       const target = notificationsRef.current.find((row) => row.id === id);
       if (!target || target.readAt !== null) {
         return;
       }
+
+      const refreshVersion = appliedRefresh.current;
+      const previousUnread = unreadCount;
+      const previousOrganizationUnread = organizationUnreadCount;
+      const optimisticReadAt = nextOptimisticReadAt();
 
       // Optimistic: a mark-read has an immediate local effect and no conflict.
       // It is also newer than any refresh already in flight, so those
@@ -206,7 +228,7 @@ export function useNotifications({
       latestRequest.current += 1;
       setNotifications((rows) =>
         rows.map((row) =>
-          row.id === id ? { ...row, readAt: new Date().toISOString() } : row,
+          row.id === id ? { ...row, readAt: optimisticReadAt } : row,
         ),
       );
       setUnreadCount((count) => countAfterMarkAll(count, 1));
@@ -224,11 +246,44 @@ export function useNotifications({
         if (!changed) {
           void refresh({ announce: false });
         }
-      } catch {
+      } catch (error) {
+        if (appliedRefresh.current === refreshVersion) {
+          setNotifications((rows) =>
+            rows.map((row) =>
+              row.id === id && row.readAt === optimisticReadAt
+                ? { ...row, readAt: target.readAt }
+                : row,
+            ),
+          );
+          const removedUnread =
+            previousUnread - countAfterMarkAll(previousUnread, 1);
+          if (removedUnread > 0) {
+            setUnreadCount((count) => count + removedUnread);
+          }
+          const removedOrganizationUnread =
+            previousOrganizationUnread -
+            organizationCountAfterMarkOne(
+              previousOrganizationUnread,
+              target.organizationId,
+              organizationId,
+            );
+          if (removedOrganizationUnread > 0) {
+            setOrganizationUnreadCount(
+              (count) => count + removedOrganizationUnread,
+            );
+          }
+        }
+        announceFailure(error);
         void refresh({ announce: false });
       }
     },
-    [organizationId, refresh],
+    [
+      announceFailure,
+      organizationId,
+      organizationUnreadCount,
+      refresh,
+      unreadCount,
+    ],
   );
 
   const markAll = useCallback(async () => {
@@ -240,7 +295,10 @@ export function useNotifications({
     // cannot resolve afterwards and resurrect the read state.
     inFlight.current?.abort();
     latestRequest.current += 1;
-    const readAt = new Date().toISOString();
+    const refreshVersion = appliedRefresh.current;
+    const previousUnread = unreadCount;
+    const previousOrganizationUnread = organizationUnreadCount;
+    const readAt = nextOptimisticReadAt();
     // Optimistic: mirror markOne for loaded in-scope unread rows so they render
     // read immediately and the badge/count/mark-all state stays consistent.
     const optimisticMarked = notifications.filter(
@@ -270,21 +328,53 @@ export function useNotifications({
         setUnreadCount((count) => Math.max(0, count - delta));
         setOrganizationUnreadCount((count) => Math.max(0, count - delta));
       }
-    } catch {
-      announcements.announce(t("live.markAllFailed"));
+    } catch (error) {
+      if (appliedRefresh.current === refreshVersion) {
+        setNotifications((rows) =>
+          rows.map((row) =>
+            row.organizationId === organizationId && row.readAt === readAt
+              ? { ...row, readAt: null }
+              : row,
+          ),
+        );
+        const removedUnread =
+          previousUnread - countAfterMarkAll(previousUnread, optimisticMarked);
+        if (removedUnread > 0) {
+          setUnreadCount((count) => count + removedUnread);
+        }
+        const removedOrganizationUnread =
+          previousOrganizationUnread -
+          countAfterMarkAll(previousOrganizationUnread, optimisticMarked);
+        if (removedOrganizationUnread > 0) {
+          setOrganizationUnreadCount(
+            (count) => count + removedOrganizationUnread,
+          );
+        }
+      }
+      announceFailure(error);
     } finally {
       setMarkingAll(false);
       void refresh({ announce: false });
     }
-  }, [announcements, markingAll, notifications, organizationId, refresh, t]);
+  }, [
+    announceFailure,
+    markingAll,
+    notifications,
+    organizationId,
+    organizationUnreadCount,
+    refresh,
+    unreadCount,
+  ]);
 
-  // One channel per mounted bell. HeaderActions can mount more than once in a
-  // page (bar and phone drawer), so the topic carries a unique instance id
-  // instead of the shared constant alone.
-  const instanceId = useId();
+  // HeaderActions can mount more than once in a page (bar and phone drawer),
+  // so each subscription gets a fresh topic suffix. The suffix must also change
+  // on effect re-run/remount because the previous channel is still leaving.
   useEffect(() => {
     const client = notificationClient();
-    const topic = notificationsRealtimeTopic(userId, instanceId);
+    const topic = notificationsRealtimeTopic(
+      userId,
+      notificationsRealtimeInstanceId(),
+    );
     // Private: the realtime.messages policy authorizes only this user's topic.
     const channel = client.channel(topic, { config: { private: true } });
     // Mark-all updates every unread row, and each UPDATE is its own event:
@@ -372,7 +462,7 @@ export function useNotifications({
       data.subscription.unsubscribe();
       void client.removeChannel(channel);
     };
-  }, [instanceId, refresh, userId]);
+  }, [refresh, userId]);
 
   const retry = useCallback(() => {
     void refresh();

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   NOTIFICATIONS_REALTIME_CHANNEL,
+  notificationsRealtimeInstanceId,
   notificationsRealtimeTopic,
 } from "@/features/notifications/realtime";
 
@@ -24,5 +25,21 @@ describe("notificationsRealtimeTopic", () => {
     expect(notificationsRealtimeTopic(userId, "«r2»")).toBe(
       `notifications-${userId}-r2`,
     );
+  });
+});
+
+describe("notificationsRealtimeInstanceId", () => {
+  const userId = "6f1c2f7e-8a1b-4c3d-9e0f-1a2b3c4d5e6f";
+
+  it("returns a fresh suffix for every subscription", () => {
+    const ids = Array.from({ length: 4 }, () =>
+      notificationsRealtimeInstanceId(),
+    );
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) {
+      expect(notificationsRealtimeTopic(userId, id)).toMatch(
+        new RegExp(`^notifications-${userId}-[a-zA-Z0-9_-]+$`),
+      );
+    }
   });
 });

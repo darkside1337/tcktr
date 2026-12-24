@@ -62,14 +62,17 @@ export async function markAllNotificationsRead(
   }
 
   const rows = await withUserTransaction(claims, (tx) =>
-    tx.execute<{ id: string }>(
-      sql`update public.notifications
-             set read_at = now()
-           where organization_id = ${organizationId}
-             and read_at is null
-          returning id`,
+    tx.execute<{ count: number }>(
+      sql`with updated as (
+             update public.notifications
+                set read_at = now()
+              where organization_id = ${organizationId}
+                and read_at is null
+           returning 1
+           )
+           select count(*)::int as count from updated`,
       "objects",
     ),
   );
-  return rows.length;
+  return rows[0]?.count ?? 0;
 }

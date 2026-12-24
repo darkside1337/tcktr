@@ -197,3 +197,31 @@ describe("fan-out notification ids", () => {
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 });
+
+describe("markAllNotificationsRead count query", () => {
+  it("returns the count from the update without materialising every id", async () => {
+    const execute = vi.fn().mockResolvedValue([{ count: 3 }]);
+    mocks.getVerifiedClaims.mockResolvedValue(claimsFor(ids.assignee));
+
+    vi.resetModules();
+    vi.doMock("@/lib/db/with-user-transaction", () => ({
+      withUserTransaction: async (
+        _claims: unknown,
+        fn: (tx: { execute: typeof execute }) => Promise<unknown>,
+      ) => fn({ execute }),
+    }));
+
+    try {
+      const { markAllNotificationsRead } =
+        await import("@/features/notifications/mutations");
+      expect(await markAllNotificationsRead(ids.organization)).toBe(3);
+      expect(execute).toHaveBeenCalledTimes(1);
+
+      execute.mockResolvedValueOnce([]);
+      expect(await markAllNotificationsRead(ids.organization)).toBe(0);
+    } finally {
+      vi.doUnmock("@/lib/db/with-user-transaction");
+      vi.resetModules();
+    }
+  });
+});

@@ -4,26 +4,48 @@ type SetState<T> = (value: T | ((prev: T) => T)) => void;
 
 const reactState: unknown[] = [];
 const reactRefs: Array<{ current: unknown }> = [];
+const reactCallbacks: Array<{ value: unknown; deps?: readonly unknown[] }> = [];
+const reactMemos: Array<{ value: unknown; deps?: readonly unknown[] }> = [];
+const reactEffects: Array<{
+  deps?: readonly unknown[];
+  cleanup?: () => void;
+}> = [];
 let reactCursor = 0;
 let reactRefCursor = 0;
+let reactCallbackCursor = 0;
+let reactMemoCursor = 0;
 let effectCursor = 0;
-const effectSeen = new Set<number>();
-const cleanups: Array<() => void> = [];
+
+function depsEqual(
+  previous: readonly unknown[] | undefined,
+  next: readonly unknown[] | undefined,
+): boolean {
+  return (
+    previous !== undefined &&
+    next !== undefined &&
+    previous.length === next.length &&
+    previous.every((value, index) => Object.is(value, next[index]))
+  );
+}
 
 function resetReact() {
   reactState.length = 0;
   reactRefs.length = 0;
-  effectSeen.clear();
-  cleanups.length = 0;
+  reactCallbacks.length = 0;
+  reactMemos.length = 0;
+  reactEffects.length = 0;
 }
 
 function renderHook<T>(render: () => T): {
   result: () => T;
   rerender: () => T;
+  unmount: () => void;
 } {
   const run = () => {
     reactCursor = 0;
     reactRefCursor = 0;
+    reactCallbackCursor = 0;
+    reactMemoCursor = 0;
     effectCursor = 0;
     return render();
   };
@@ -34,8 +56,18 @@ function renderHook<T>(render: () => T): {
       current = run();
       return current;
     },
+    unmount: () => {
+      for (let index = reactEffects.length - 1; index >= 0; index -= 1) {
+        reactEffects[index]?.cleanup?.();
+        if (reactEffects[index]) {
+          reactEffects[index].cleanup = undefined;
+        }
+      }
+    },
   };
 }
+
+const intl = vi.hoisted(() => ({ t: (key: string) => key }));
 
 vi.mock("react", () => ({
   useState: (initial: unknown) => {
@@ -60,15 +92,36 @@ vi.mock("react", () => ({
     }
     return reactRefs[index];
   },
-  useCallback: (fn: unknown) => fn,
-  useEffect: (fn: () => void | (() => void)) => {
-    const index = effectCursor++;
-    if (effectSeen.has(index)) return;
-    effectSeen.add(index);
-    const cleanup = fn();
-    if (typeof cleanup === "function") cleanups.push(cleanup);
+  useCallback: (fn: unknown, deps?: readonly unknown[]) => {
+    const index = reactCallbackCursor++;
+    const previous = reactCallbacks[index];
+    if (previous && depsEqual(previous.deps, deps)) {
+      return previous.value;
+    }
+    reactCallbacks[index] = { value: fn, deps };
+    return fn;
   },
-  useMemo: (fn: () => unknown) => fn(),
+  useEffect: (fn: () => void | (() => void), deps?: readonly unknown[]) => {
+    const index = effectCursor++;
+    const previous = reactEffects[index];
+    if (previous && depsEqual(previous.deps, deps)) return;
+    previous?.cleanup?.();
+    const cleanup = fn();
+    reactEffects[index] = {
+      deps,
+      cleanup: typeof cleanup === "function" ? cleanup : undefined,
+    };
+  },
+  useMemo: (fn: () => unknown, deps?: readonly unknown[]) => {
+    const index = reactMemoCursor++;
+    const previous = reactMemos[index];
+    if (previous && depsEqual(previous.deps, deps)) {
+      return previous.value;
+    }
+    const value = fn();
+    reactMemos[index] = { value, deps };
+    return value;
+  },
   useId: () => ":test:",
 }));
 
@@ -78,7 +131,7 @@ vi.mock("react-dom", () => ({
 
 vi.mock("next-intl", () => ({
   useLocale: () => "en",
-  useTranslations: () => (key: string) => key,
+  useTranslations: () => intl.t,
 }));
 
 vi.mock("@/lib/i18n/locale", () => ({
@@ -91,6 +144,12 @@ const mocks = vi.hoisted(() => ({
   markNotificationReadAction: vi.fn(),
   fetchNotifications: vi.fn(),
   fetchUnreadCounts: vi.fn(),
+  channel: vi.fn(),
+  removeChannel: vi.fn(),
+  getSession: vi.fn(),
+  onAuthStateChange: vi.fn(),
+  setAuth: vi.fn(),
+  unsubscribe: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/browser", () => ({
@@ -105,12 +164,6 @@ vi.mock("@/features/notifications/actions", () => ({
 vi.mock("@/features/notifications/client-reads", () => ({
   fetchNotifications: mocks.fetchNotifications,
   fetchUnreadCounts: mocks.fetchUnreadCounts,
-}));
-
-vi.mock("@/features/notifications/realtime", () => ({
-  NOTIFICATIONS_REALTIME_TABLE: "notifications",
-  notificationsRealtimeFilter: () => "recipient_user_id=eq.u1",
-  notificationsRealtimeTopic: () => "topic",
 }));
 
 import { useNotifications } from "@/features/notifications/components/use-notifications";
@@ -138,25 +191,52 @@ const STALE_UNREAD_ROW = {
 };
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   vi.useFakeTimers();
   resetReact();
 
-  const channel = {
-    on: vi.fn().mockReturnThis(),
-    subscribe: vi.fn().mockReturnThis(),
-  };
-  mocks.createBrowserSupabaseClient.mockReturnValue({
-    channel: vi.fn(() => channel),
-    auth: {
-      getSession: vi.fn().mockResolvedValue({ data: { session: null } }),
-      onAuthStateChange: vi.fn(() => ({
-        data: { subscription: { unsubscribe: vi.fn() } },
-      })),
-    },
-    realtime: { setAuth: vi.fn() },
-    removeChannel: vi.fn(),
+  const channels = new Map<string, unknown>();
+  mocks.channel.mockImplementation((topic: string) => {
+    const existing = channels.get(topic);
+    if (existing) return existing;
+    const channel = {
+      topic,
+      leaving: false,
+      subscribed: false,
+      on: vi.fn(),
+      subscribe: vi.fn(),
+    };
+    channel.on.mockReturnValue(channel);
+    channel.subscribe.mockImplementation(() => {
+      if (!channel.leaving) {
+        channel.subscribed = true;
+      }
+      return channel;
+    });
+    channels.set(topic, channel);
+    return channel;
   });
+  mocks.removeChannel.mockImplementation(async (channel: unknown) => {
+    const leaving = channel as { topic: string; leaving: boolean };
+    leaving.leaving = true;
+    await Promise.resolve();
+    if (channels.get(leaving.topic) === channel) {
+      channels.delete(leaving.topic);
+    }
+  });
+  mocks.getSession.mockResolvedValue({ data: { session: null } });
+  mocks.onAuthStateChange.mockReturnValue({
+    data: { subscription: { unsubscribe: mocks.unsubscribe } },
+  });
+  mocks.createBrowserSupabaseClient.mockImplementation(() => ({
+    channel: mocks.channel,
+    auth: {
+      getSession: mocks.getSession,
+      onAuthStateChange: mocks.onAuthStateChange,
+    },
+    realtime: { setAuth: mocks.setAuth },
+    removeChannel: mocks.removeChannel,
+  }));
 
   mocks.fetchUnreadCounts.mockResolvedValue({ total: 0, organization: 0 });
 });
@@ -272,5 +352,152 @@ describe("useNotifications markAll", () => {
     expect(after.notifications).toEqual([]);
     expect(after.unreadCount).toBe(0);
     expect(after.organizationUnreadCount).toBe(0);
+  });
+
+  it("restores loaded rows and counts and announces when mark-all and its refresh reject", async () => {
+    const orgRow = {
+      ...STALE_UNREAD_ROW,
+      id: "n-org",
+      organizationId: "org-1",
+      readAt: null,
+    };
+    const otherRow = {
+      ...STALE_UNREAD_ROW,
+      id: "n-other",
+      organizationId: "org-2",
+      readAt: null,
+    };
+    mocks.fetchNotifications
+      .mockResolvedValueOnce([orgRow, otherRow])
+      .mockRejectedValueOnce(new Error("refresh failed"));
+    const action = deferred<number>();
+    mocks.markAllNotificationsReadAction.mockReturnValue(action.promise);
+
+    const view = renderHook(() =>
+      useNotifications({
+        userId: "u1",
+        initialUnreadCount: 5,
+        organizationId: "org-1",
+        pageSize: 30,
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(200);
+    const mounted = view.rerender();
+    expect(mounted.unreadCount).toBe(2);
+    expect(mounted.organizationUnreadCount).toBe(1);
+
+    const markAllPromise = mounted.markAll();
+    const optimistic = view.rerender();
+    expect(
+      optimistic.notifications.map((n: any) => [n.id, n.readAt !== null]),
+    ).toEqual([
+      ["n-org", true],
+      ["n-other", false],
+    ]);
+    expect(optimistic.unreadCount).toBe(1);
+    expect(optimistic.organizationUnreadCount).toBe(0);
+
+    action.reject(new Error("action failed"));
+    await markAllPromise;
+    await Promise.resolve();
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const settled = view.rerender();
+    expect(
+      settled.notifications.map((n: any) => [n.id, n.readAt !== null]),
+    ).toEqual([
+      ["n-org", false],
+      ["n-other", false],
+    ]);
+    expect(settled.unreadCount).toBe(2);
+    expect(settled.organizationUnreadCount).toBe(1);
+    expect(settled.status).toBe("error");
+    expect(settled.announcement).toBe("live.markAllFailed");
+  });
+});
+
+describe("useNotifications markOne", () => {
+  it("restores the row and counts and announces when mark-one and its refresh reject", async () => {
+    mocks.fetchNotifications
+      .mockResolvedValueOnce([STALE_UNREAD_ROW])
+      .mockRejectedValueOnce(new Error("refresh failed"));
+    const action = deferred<boolean>();
+    mocks.markNotificationReadAction.mockReturnValue(action.promise);
+
+    const view = renderHook(() =>
+      useNotifications({
+        userId: "u1",
+        initialUnreadCount: 1,
+        organizationId: "org-1",
+        pageSize: 30,
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(200);
+    const mounted = view.rerender();
+    expect(mounted.unreadCount).toBe(1);
+    expect(mounted.organizationUnreadCount).toBe(1);
+
+    const markOnePromise = mounted.markOne("n1");
+    const optimistic = view.rerender();
+    expect(optimistic.notifications[0].readAt).not.toBeNull();
+    expect(optimistic.unreadCount).toBe(0);
+    expect(optimistic.organizationUnreadCount).toBe(0);
+
+    action.reject(new Error("action failed"));
+    await markOnePromise;
+    await Promise.resolve();
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const settled = view.rerender();
+    expect(settled.notifications[0].readAt).toBeNull();
+    expect(settled.unreadCount).toBe(1);
+    expect(settled.organizationUnreadCount).toBe(1);
+    expect(settled.status).toBe("error");
+    expect(settled.announcement).toBe("live.markAllFailed");
+  });
+});
+
+describe("useNotifications Realtime subscriptions", () => {
+  it("gives each effect setup a fresh channel topic instead of reusing a leaving channel", async () => {
+    mocks.fetchNotifications.mockResolvedValue([]);
+    let organizationId: string | undefined = "org-1";
+    const view = renderHook(() =>
+      useNotifications({
+        userId: "u1",
+        initialUnreadCount: 0,
+        organizationId,
+        pageSize: 30,
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(mocks.channel).toHaveBeenCalledTimes(1);
+    const firstTopic = mocks.channel.mock.calls[0][0];
+    const firstChannel = mocks.channel.mock.results[0].value as {
+      leaving: boolean;
+      subscribed: boolean;
+    };
+    expect(firstTopic).toMatch(/^notifications-u1-/);
+    expect(firstChannel.subscribed).toBe(true);
+
+    organizationId = "org-2";
+    view.rerender();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(mocks.removeChannel).toHaveBeenCalledWith(firstChannel);
+    expect(firstChannel.leaving).toBe(true);
+    expect(mocks.channel).toHaveBeenCalledTimes(2);
+    const secondTopic = mocks.channel.mock.calls[1][0];
+    const secondChannel = mocks.channel.mock.results[1].value as {
+      leaving: boolean;
+      subscribed: boolean;
+    };
+    expect(secondTopic).toMatch(/^notifications-u1-/);
+    expect(secondTopic).not.toBe(firstTopic);
+    expect(secondChannel).not.toBe(firstChannel);
+    expect(secondChannel.leaving).toBe(false);
+    expect(secondChannel.subscribed).toBe(true);
   });
 });
