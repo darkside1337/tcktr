@@ -55,6 +55,15 @@ describe("RevealCard", () => {
     expect(html).toContain("max-[720px]:ms-0");
     expect(html).toContain("max-[720px]:*:w-full");
 
+    const sectionTag = html.match(/<section[^>]*>/)?.[0] ?? "";
+    expect(sectionTag).toContain("gap-4");
+    expect(sectionTag).toContain("max-[720px]:gap-2");
+    expect(sectionTag).not.toContain("gap-3");
+    const factsGrid = html.match(/<div class="grid[^"]*">/)?.[0] ?? "";
+    expect(factsGrid).toContain("gap-4");
+    expect(factsGrid).toContain("pt-4");
+    expect(factsGrid).toContain("max-[720px]:gap-2");
+
     const testLink = html.indexOf("See the RLS policy test");
     const adrLink = html.indexOf("Read the visibility decision");
     const action = html.indexOf("Continue as Priya");

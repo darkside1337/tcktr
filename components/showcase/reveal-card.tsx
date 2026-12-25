@@ -54,7 +54,7 @@ export function RevealCard({
   return (
     <section
       aria-labelledby="tk-reveal-title"
-      className={`flex w-full flex-col gap-3 rounded-xl border border-border bg-surface-container p-6 font-sans text-on-surface max-[720px]:gap-2 max-[720px]:p-4${className ? ` ${className}` : ""}`}
+      className={`flex w-full flex-col gap-4 rounded-xl border border-border bg-surface-container p-6 font-sans text-on-surface max-[720px]:gap-2 max-[720px]:p-4${className ? ` ${className}` : ""}`}
     >
       <p className="text-[13px] leading-5 font-medium text-on-surface-variant">
         {t("Demo.reveal.kicker")}
@@ -69,7 +69,7 @@ export function RevealCard({
         {resolvedBody}
       </p>
 
-      <div className="grid grid-cols-3 gap-3 border-t border-border pt-3 max-[720px]:grid-cols-1 max-[720px]:gap-2">
+      <div className="grid grid-cols-3 gap-4 border-t border-border pt-4 max-[720px]:grid-cols-1 max-[720px]:gap-2">
         {resolvedFacts.map((fact) => (
           <RevealFact key={fact.label} label={fact.label} value={fact.value} />
         ))}

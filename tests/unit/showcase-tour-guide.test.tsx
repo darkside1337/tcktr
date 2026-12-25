@@ -35,6 +35,10 @@ describe("TourGuide", () => {
     expect(html).toContain(en("Demo.tour.guided"));
     expect(html).toContain("Step 2 of 4 · Done");
 
+    expect(html).toContain("flex-wrap");
+    expect(html).toContain("max-[720px]:gap-x-1");
+    expect(html).toContain("max-[720px]:sr-only");
+
     expect(html.match(/data-bar="/g)).toHaveLength(4);
     expect(html.match(/data-filled="true"/g)).toHaveLength(2);
 

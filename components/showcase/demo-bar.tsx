@@ -116,7 +116,7 @@ export function DemoBar({
         inert={confirm ? true : undefined}
         className={cn(
           "flex min-h-[52px] w-full items-center justify-between gap-4 border-b border-border bg-surface-container px-6 py-2 font-sans text-[13px] leading-5 text-on-surface",
-          "max-[900px]:grid max-[900px]:min-h-0 max-[900px]:grid-cols-[auto_minmax(0,1fr)_auto] max-[900px]:grid-rows-[auto_auto] max-[900px]:items-center max-[900px]:gap-x-4 max-[900px]:gap-y-2 max-[900px]:px-4 max-[900px]:py-2",
+          "max-[900px]:grid max-[900px]:min-h-0 max-[900px]:grid-cols-[auto_minmax(0,1fr)_auto] max-[900px]:grid-rows-[auto_auto] max-[900px]:items-center max-[900px]:gap-x-2 max-[900px]:gap-y-2 max-[900px]:px-4 max-[900px]:py-2",
           className,
         )}
       >
@@ -132,7 +132,7 @@ export function DemoBar({
             aria-hidden="true"
             className="h-4 w-px flex-none bg-border max-[900px]:hidden"
           />
-          <p className="whitespace-nowrap text-on-surface-variant tabular-nums max-[900px]:col-start-2 max-[900px]:row-start-1">
+          <p className="min-w-0 whitespace-nowrap text-on-surface-variant tabular-nums max-[900px]:col-start-2 max-[900px]:row-start-1 max-[900px]:whitespace-normal">
             <time dateTime={timeIso} className="tabular-nums">
               {time}
             </time>
@@ -143,7 +143,7 @@ export function DemoBar({
             className="h-4 w-px flex-none bg-border max-[900px]:hidden"
           />
           <p className="hidden min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-on-surface-variant min-[1181px]:block max-[900px]:col-span-2 max-[900px]:col-start-1 max-[900px]:row-start-2 max-[900px]:block">
-            <span>{t("Demo.bar.youAre")} </span>
+            <span className="max-[900px]:hidden">{t("Demo.bar.youAre")} </span>
             <strong className="font-medium text-on-surface">{viewer}</strong>
             <span>{t("Demo.bar.roleSeparator")}</span>
             <span>{role}</span>
@@ -193,7 +193,7 @@ export function DemoBar({
             variant="ghost"
             disabled={pending}
             onClick={() => setConfirm("reset")}
-            className="h-9 min-w-9 rounded-full px-2 text-[13px] leading-5 font-medium text-on-surface-variant hover:bg-surface hover:text-on-surface pointer-coarse:min-w-11 max-[900px]:h-11 max-[900px]:min-w-11"
+            className="h-9 min-w-9 rounded-full px-2 text-[13px] leading-5 font-medium text-on-surface-variant hover:bg-surface hover:text-on-surface pointer-coarse:min-w-11 max-[900px]:h-11 max-[900px]:min-w-11 max-[900px]:px-1"
           >
             {t("Demo.bar.reset")}
           </Button>
@@ -206,7 +206,7 @@ export function DemoBar({
             variant="ghost"
             disabled={pending}
             onClick={() => setConfirm("exit")}
-            className="h-9 min-w-9 rounded-full px-2 text-[13px] leading-5 font-medium text-on-surface-variant hover:bg-surface hover:text-on-surface pointer-coarse:min-w-11 max-[900px]:h-11 max-[900px]:min-w-11"
+            className="h-9 min-w-9 rounded-full px-2 text-[13px] leading-5 font-medium text-on-surface-variant hover:bg-surface hover:text-on-surface pointer-coarse:min-w-11 max-[900px]:h-11 max-[900px]:min-w-11 max-[900px]:px-1"
           >
             {t("Demo.bar.exit")}
           </Button>
@@ -220,7 +220,7 @@ export function DemoBar({
         }}
       >
         {confirm ? (
-          <AlertDialogContent>
+          <AlertDialogContent className="data-[size=default]:max-w-[440px] max-[900px]:w-[calc(100%-3rem)]">
             <AlertDialogHeader>
               <AlertDialogTitle>
                 {confirm === "reset"
@@ -235,6 +235,7 @@ export function DemoBar({
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel
+                className="max-[900px]:h-11"
                 variant="ghost"
                 disabled={pending}
                 onClick={() => setConfirm(null)}
@@ -242,6 +243,7 @@ export function DemoBar({
                 {t("Common.actions.cancel")}
               </AlertDialogCancel>
               <AlertDialogAction
+                className="max-[900px]:h-11"
                 type="button"
                 variant="destructive"
                 disabled={pending}

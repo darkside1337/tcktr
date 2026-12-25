@@ -21,7 +21,7 @@ export function AccessLedger({ className }: AccessLedgerProps) {
         </p>
         <h2
           id="tk-ledger-title"
-          className="m-0 text-[22px] leading-[30px] font-semibold"
+          className="m-0 text-[22px] leading-[30px] font-semibold max-[720px]:text-[19px] max-[720px]:leading-[30px]"
         >
           {t("Demo.ledger.title")}
         </h2>

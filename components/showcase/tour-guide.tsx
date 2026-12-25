@@ -41,8 +41,8 @@ export function TourGuide({
       aria-labelledby="tk-tour-title"
       className={`flex w-full flex-col gap-1 rounded-xl border border-border bg-surface-container px-6 py-2 font-sans text-on-surface max-[720px]:px-4${className ? ` ${className}` : ""}`}
     >
-      <div className="flex min-h-6 items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-4">
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-4 gap-y-1 max-[720px]:gap-x-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 max-[720px]:gap-x-1">
           <span aria-hidden="true" className="inline-flex items-center gap-1">
             {BARS.map((bar) => (
               <span
@@ -54,8 +54,11 @@ export function TourGuide({
             ))}
           </span>
           <p className="text-[13px] leading-5 font-medium whitespace-nowrap text-on-surface-variant">
-            <span>{t("Demo.tour.guided")}</span>
-            <span aria-hidden="true"> · </span>
+            <span className="max-[720px]:sr-only">{t("Demo.tour.guided")}</span>
+            <span aria-hidden="true" className="max-[720px]:sr-only">
+              {" "}
+              ·{" "}
+            </span>
             <span>{stepLabel}</span>
           </p>
         </div>

@@ -16,6 +16,9 @@ describe("AccessLedger", () => {
     expect(html).toMatch(
       /<h2[^>]*id="tk-ledger-title"[^>]*>What each person sees<\/h2>/,
     );
+    const heading = html.match(/<h2[^>]*id="tk-ledger-title"[^>]*>/)?.[0] ?? "";
+    expect(heading).toContain("max-[720px]:text-[19px]");
+    expect(heading).toContain("max-[720px]:leading-[30px]");
     expect(html).toContain(en("Demo.ledger.kicker"));
     expect(html).toContain("<ul");
     expect(html.match(/<li/g)).toHaveLength(3);
