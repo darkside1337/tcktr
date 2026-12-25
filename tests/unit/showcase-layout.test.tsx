@@ -78,6 +78,7 @@ vi.mock("@/features/demo/components/demo-bar-host", async () => {
 
 import OrganizationLayout from "@/app/o/[orgSlug]/layout";
 import OrgNotFound from "@/app/o/[orgSlug]/not-found";
+import { isOrgChromeHidden } from "@/features/demo/components/org-p21-chrome";
 
 const ASSIGNMENT = {
   assignmentId: "assignment-1",
@@ -257,8 +258,25 @@ describe("organization layout demo wiring", () => {
     );
     expect(html).toContain("Go to organisations");
     expect(html).toContain("Sign in with another account");
+    expect(html).toMatch(
+      /<main[^>]*id="main-content"[^>]*data-shell="demo-recovery"/,
+    );
+    expect(html.match(/<main\b/g)).toHaveLength(1);
     expect(html).not.toContain("<header");
     expect(html).not.toContain("<aside");
     expect(mocks.notFound).not.toHaveBeenCalled();
+  });
+
+  it("scopes P-21 chrome suppression to the not-found pathname and restores it on navigation", () => {
+    expect(isOrgChromeHidden(null, "/o/harbour-supply")).toBe(false);
+    expect(
+      isOrgChromeHidden("/o/harbour-supply/tickets/1", "/o/harbour-supply"),
+    ).toBe(false);
+    expect(
+      isOrgChromeHidden(
+        "/o/harbour-supply/tickets/1",
+        "/o/harbour-supply/tickets/1",
+      ),
+    ).toBe(true);
   });
 });

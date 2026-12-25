@@ -76,13 +76,13 @@ export default async function OrganizationLayout({
       return (
         <div className="flex min-h-svh flex-col bg-background">
           {demoBar}
-          <div
+          <main
             id="main-content"
             data-shell="demo-recovery"
             className="flex min-h-0 flex-1 flex-col"
           >
             {children}
-          </div>
+          </main>
         </div>
       );
     }
