@@ -29,7 +29,11 @@ function SwitchPersonaForm({
       <Button
         type="submit"
         variant="secondary"
-        className={fullWidthOnPhone ? "h-11 max-[720px]:w-full" : "h-11"}
+        className={
+          fullWidthOnPhone
+            ? "h-11 border-control max-[720px]:w-full"
+            : "h-11 border-control"
+        }
       >
         {label}
       </Button>

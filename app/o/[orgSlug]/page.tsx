@@ -160,24 +160,33 @@ export default async function DashboardPage({
     : false;
   const t = await getTranslations("Dashboard");
 
+  const ownerGuide = ownerEvidence && activeDemo;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-8 p-4 max-md:pb-0 md:p-8">
-      <Suspense fallback={<PageHeader title={t("title")} />}>
-        <DashboardHeader load={load} />
-      </Suspense>
-      {ownerEvidence && activeDemo ? (
-        <div className="shrink-0">
+      <div className={ownerGuide ? "order-2 flex-none" : "contents"}>
+        <Suspense fallback={<PageHeader title={t("title")} />}>
+          <DashboardHeader load={load} />
+        </Suspense>
+      </div>
+      {ownerGuide ? (
+        <div className="order-1 shrink-0">
           <Step4Guide assignmentSlug={activeDemo.organizationSlug} />
         </div>
       ) : null}
-      <Suspense fallback={<DashboardLoading />}>
-        <DashboardContent
-          load={load}
-          organizationSlug={organization.slug}
-          viewerUserId={claims.sub}
-          canInvite={isAdministratorRole(role)}
-        />
-      </Suspense>
+      <div
+        className={
+          ownerGuide ? "order-3 flex min-h-0 flex-1 flex-col" : "contents"
+        }
+      >
+        <Suspense fallback={<DashboardLoading />}>
+          <DashboardContent
+            load={load}
+            organizationSlug={organization.slug}
+            viewerUserId={claims.sub}
+            canInvite={isAdministratorRole(role)}
+          />
+        </Suspense>
+      </div>
     </div>
   );
 }

@@ -112,6 +112,13 @@ describe("showcase lobby /", () => {
     expect(html).toMatch(/<strong[^>]*>Jordan<\/strong>/);
     expect(html).toContain(", support");
     expect(html).toMatch(/<strong[^>]*>See what Maya can&#x27;t\.<\/strong>/);
+    expect(html).toContain("text-[19px] leading-[30px]");
+    expect(html).not.toContain("text-balance text-[36px]");
+    expect(html).toContain("[@media(max-width:720px)]:[&amp;_h2]:text-[19px]");
+    expect(html).toContain("mb-2 inline-flex");
+    expect(html).toContain("mt-2 mb-0 text-[13px]");
+    expect(html).toContain("mt-6 grid w-full");
+    expect(html).toContain("md:pb-6");
 
     // Proof cards and cleanup wording.
     for (const copy of [
@@ -160,6 +167,10 @@ describe("showcase lobby /", () => {
       expect(html).toContain('aria-label="Project links"');
       expect(html).toContain("Skip to main content");
       expect(html).toContain("text-[36px] leading-[44px]");
+      expect(html).toContain("max-w-[560px] px-6 py-12 md:px-12");
+      expect(html).toContain("[&amp;&gt;p:first-of-type]:text-[19px]");
+      expect(html).toContain("[&amp;&gt;div]:mt-8");
+      expect(html).toContain("[&amp;&gt;p+p]:mt-6");
     },
   );
 
@@ -179,6 +190,7 @@ describe("showcase lobby /", () => {
     expect(paused).toContain(
       'href="https://github.com/darkside1337/tcktr/blob/main/docs/ARCHITECTURE.md"',
     );
+    expect(paused.match(/border-control/g)?.length).toBeGreaterThanOrEqual(2);
     expect(paused).not.toContain("/api/demo/start");
   });
 

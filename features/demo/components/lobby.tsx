@@ -64,7 +64,7 @@ function LobbyHeader() {
         href="/"
         aria-label={t("Demo.lobby.homeLabel")}
         dir="ltr"
-        className="inline-flex min-h-11 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus md:min-h-9"
+        className="inline-flex min-h-11 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
         <BrandLockup />
       </Link>
@@ -90,7 +90,7 @@ function LobbyFooter() {
   const t = useTranslations();
 
   return (
-    <footer className="mx-auto flex w-[calc(100%-3rem)] max-w-[1280px] flex-none flex-col items-start gap-3 border-t border-border py-4 pb-6 md:w-[calc(100%-10rem)] md:flex-row md:items-center md:justify-between md:gap-6 md:py-4 md:pb-5">
+    <footer className="mx-auto flex w-[calc(100%-3rem)] max-w-[1280px] flex-none flex-col items-start gap-3 border-t border-border py-4 pb-6 md:w-[calc(100%-10rem)] md:flex-row md:items-center md:justify-between md:gap-6 md:py-4 md:pb-6">
       <p className="m-0 text-[13px] leading-5 text-muted-foreground">
         {t("Demo.lobby.footer.tagline")}
       </p>
@@ -164,7 +164,7 @@ export function Lobby() {
         className="grid w-full items-center gap-6 md:grid-cols-[minmax(0,1fr)_520px] md:gap-16"
       >
         <div className="flex min-w-0 flex-col items-start">
-          <p className="mb-3 inline-flex items-center gap-2 text-[13px] leading-5 font-medium text-muted-foreground md:mb-4">
+          <p className="mb-2 inline-flex items-center gap-2 text-[13px] leading-5 font-medium text-muted-foreground md:mb-4">
             <span
               aria-hidden="true"
               className="size-1.5 flex-none rounded-full bg-success"
@@ -173,11 +173,11 @@ export function Lobby() {
           </p>
           <h1
             id="lobby-title"
-            className="m-0 max-w-[590px] text-balance text-[36px] leading-[44px] font-semibold text-foreground"
+            className="m-0 max-w-[590px] text-[36px] leading-[44px] font-semibold text-foreground"
           >
             {t("Demo.lobby.title")}
           </h1>
-          <p className="mt-4 mb-0 max-w-[590px] text-[18px] leading-7 text-muted-foreground">
+          <p className="mt-4 mb-0 max-w-[590px] text-[19px] leading-[30px] text-muted-foreground">
             {t("Demo.lobby.lead")}
           </p>
           <form
@@ -192,12 +192,12 @@ export function Lobby() {
               {t("Demo.lobby.cta")}
             </Button>
           </form>
-          <p className="mt-4 mb-0 text-[13px] leading-5 text-muted-foreground">
+          <p className="mt-2 mb-0 text-[13px] leading-5 text-muted-foreground md:mt-4">
             {t("Demo.lobby.caption")}
           </p>
           <ol
             aria-label={t("Demo.lobby.outlineLabel")}
-            className="mt-8 grid w-full list-none gap-3 border-t border-border p-0 pt-4 md:grid-cols-3 md:gap-4 md:ps-4"
+            className="mt-6 grid w-full list-none gap-3 border-t border-border p-0 pt-4 md:mt-8 md:grid-cols-3 md:gap-4 md:ps-4"
           >
             {outline.map((stop) => (
               <li key={stop.num} className="block min-w-0">
@@ -211,7 +211,7 @@ export function Lobby() {
             ))}
           </ol>
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 [@media(max-width:720px)]:[&_h2]:text-[19px] [@media(max-width:720px)]:[&_h2]:leading-[30px]">
           <AccessLedger />
         </div>
       </section>
@@ -238,6 +238,8 @@ export function Lobby() {
 
 export function LobbyUnavailable({ state }: { state: LobbyUnavailableState }) {
   const t = useTranslations();
+  const surfaceClassName =
+    "max-w-[560px] px-6 py-12 md:px-12 [&>p:first-of-type]:text-[19px] [&>p:first-of-type]:leading-[30px] [&>div]:mt-8 [&>p+p]:mt-6";
 
   if (state === "busy") {
     return (
@@ -249,6 +251,7 @@ export function LobbyUnavailable({ state }: { state: LobbyUnavailableState }) {
             title={t("Demo.states.busy.title")}
             explanation={t("Demo.states.busy.body")}
             note={t("Demo.states.busy.note")}
+            className={surfaceClassName}
             actions={
               <Link
                 href="/"
@@ -275,13 +278,14 @@ export function LobbyUnavailable({ state }: { state: LobbyUnavailableState }) {
             title={t("Demo.states.paused.title")}
             explanation={t("Demo.states.paused.body")}
             note={t("Demo.states.paused.note")}
+            className={surfaceClassName}
             actions={
               <>
                 <Link
                   href="/design-system"
                   className={buttonVariants({
                     variant: "secondary",
-                    className: "h-11 max-md:w-full",
+                    className: "h-11 border-control max-md:w-full",
                   })}
                 >
                   {t("Demo.states.paused.designSystem")}
@@ -290,7 +294,7 @@ export function LobbyUnavailable({ state }: { state: LobbyUnavailableState }) {
                   href={ARCHITECTURE_HREF}
                   className={buttonVariants({
                     variant: "secondary",
-                    className: "h-11 max-md:w-full",
+                    className: "h-11 border-control max-md:w-full",
                   })}
                 >
                   {t("Demo.states.paused.architecture")}
@@ -312,6 +316,7 @@ export function LobbyUnavailable({ state }: { state: LobbyUnavailableState }) {
           title={t("Demo.states.expired.title")}
           explanation={t("Demo.states.expired.body")}
           note={t("Demo.states.expired.note")}
+          className={surfaceClassName}
           actions={
             <form
               action="/api/demo/start"

@@ -417,6 +417,11 @@ describe("inline guide page wiring", () => {
     expect(html.indexOf("<h1>")).toBeLessThan(
       html.indexOf("Maya&#x27;s reply is in"),
     );
+    expect(html).toContain("order-1");
+    expect(html).toContain("order-2");
+    expect(html).not.toContain("h-[calc(100svh-3.5rem)]");
+    expect(html).toContain("[&amp;_[data-customer-thread]]:flex-none");
+    expect(html).toContain("[&amp;_[data-customer-thread]]:overflow-visible");
     expect(mocks.listThreadMessages).not.toHaveBeenCalled();
   });
 
@@ -431,6 +436,9 @@ describe("inline guide page wiring", () => {
     expect(html).not.toContain("Step 1 of 4 · Done");
     expect(html).not.toContain("FINANCE-INTERNAL-7Q2Z");
     expect(html).not.toContain('data-visibility="internal"');
+    expect(html).not.toContain("h-[calc(100svh-3.5rem)]");
+    expect(html).toContain("order-1");
+    expect(html).toContain("order-3");
     expect(mocks.listThreadMessages).not.toHaveBeenCalled();
   });
 
@@ -455,6 +463,11 @@ describe("inline guide page wiring", () => {
     expect(html).toContain("Assigned to yourself");
     expect(html).toContain("Replied publicly");
     expect(html).toContain("Added an internal note");
+    expect(html).not.toContain("h-[calc(100svh-3.5rem)]");
+    expect(html).toContain("order-1");
+    expect(html).toContain("order-5");
+    expect(html).toContain("[&amp;_[data-staff-thread]]:flex-none");
+    expect(html).toContain("[&amp;_[data-staff-thread]]:overflow-visible");
   });
 
   it("shows step 4 owner evidence on the dashboard from real queries and hides it on ?tour=free", async () => {
@@ -487,6 +500,8 @@ describe("inline guide page wiring", () => {
     expect(html).toContain("Explore freely");
     expect(html).toContain('href="/o/harbour-supply/tickets/1046"');
     expect(html).toContain('href="/o/harbour-supply?tour=free"');
+    expect(html).toContain("order-1");
+    expect(html).toContain("order-2");
 
     const free = renderToStaticMarkup(
       await DashboardPage({

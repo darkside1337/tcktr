@@ -192,6 +192,7 @@ describe("guided mission panels", () => {
         `<a[^>]*href="${tourFreeHref.replace(/\?/g, "\\?")}"[^>]*>Skip tour</a>`,
       ),
     );
+    expect(html).toContain("border-control");
   });
 
   it("renders step 2 with three ticked DoneSteps and POST switch to Maya", () => {
@@ -251,6 +252,7 @@ describe("guided mission panels", () => {
       /<form[^>]*action="\/api\/demo\/switch"[^>]*method="post"[^>]*>[\s\S]*?<input[^>]*name="persona"[^>]*value="owner"[\s\S]*?<button[^>]*type="submit"[^>]*>Continue as Priya<\/button>/,
     );
     expect(html).toContain("max-[720px]:w-full");
+    expect(html).toContain("border-control");
 
     const body = html.indexOf("The note you just saw as Jordan");
     const links = html.indexOf("See the RLS policy test");

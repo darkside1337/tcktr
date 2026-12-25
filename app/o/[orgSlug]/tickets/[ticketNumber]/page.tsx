@@ -106,6 +106,7 @@ function CustomerTicketDetail({
   guideTourFreeHref: string | null;
 }) {
   const t = useTranslations("Tickets.detail");
+  const hasGuide = Boolean(guideStep && guideTourFreeHref);
   // Bounded-height column, scoped to this route so the shared shell keeps
   // its page scroll for every other screen. Both shells use a fixed
   // h-14 (3.5rem) header, so the column is exactly the first viewport:
@@ -113,16 +114,27 @@ function CustomerTicketDetail({
   // pinned; from md up it is content-sized up to the same cap, so short
   // threads keep the composer in flow under the last message and long
   // threads cap with the thread scrolling internally instead of the
-  // footer painting over the last entry.
+  // footer painting over the last entry. Guided steps use natural page flow
+  // so the guide, thread and composer all stay readable; flex order places
+  // the guide first visually while keeping the ticket h1 before the guide h2
+  // in the DOM.
   return (
-    <div className="flex h-[calc(100svh-3.5rem)] min-h-0 flex-col md:h-auto md:max-h-[calc(100svh-3.5rem)] md:py-8">
-      <TicketHead
-        ticket={detail}
-        back={<BackToRequests organizationSlug={organizationSlug} />}
-      />
+    <div
+      className={
+        hasGuide
+          ? "flex min-h-0 flex-col md:py-8"
+          : "flex h-[calc(100svh-3.5rem)] min-h-0 flex-col md:h-auto md:max-h-[calc(100svh-3.5rem)] md:py-8"
+      }
+    >
+      <div className={hasGuide ? "order-2 flex-none" : "contents"}>
+        <TicketHead
+          ticket={detail}
+          back={<BackToRequests organizationSlug={organizationSlug} />}
+        />
+      </div>
 
       {guideStep && guideTourFreeHref ? (
-        <div className="shrink-0 px-4 pt-2 pb-3 md:px-0 md:pt-0 md:pb-4">
+        <div className="order-1 shrink-0 px-4 pt-2 pb-3 md:px-0 md:pt-0 md:pb-4">
           {guideStep === "step3" ? (
             <Step3Reveal />
           ) : (
@@ -133,7 +145,11 @@ function CustomerTicketDetail({
 
       <section
         aria-label={t("conversation")}
-        className="flex min-h-0 flex-1 flex-col px-4 pt-2 md:px-0 md:pt-3"
+        className={
+          hasGuide
+            ? "order-3 flex flex-col px-4 pt-2 md:px-0 md:pt-3 [&>div]:flex-none [&_[data-customer-thread]]:flex-none [&_[data-customer-thread]]:overflow-visible"
+            : "flex min-h-0 flex-1 flex-col px-4 pt-2 md:px-0 md:pt-3"
+        }
       >
         <CustomerThread
           orgSlug={organizationSlug}
@@ -145,7 +161,13 @@ function CustomerTicketDetail({
         />
       </section>
 
-      <div className="shrink-0 bg-background pt-3">
+      <div
+        className={
+          hasGuide
+            ? "order-4 shrink-0 bg-background pt-3"
+            : "shrink-0 bg-background pt-3"
+        }
+      >
         {detail.status === "closed" ? (
           <div className="px-4 pb-4 md:px-0 md:pb-0">
             <ClearTicketDrafts
@@ -223,6 +245,9 @@ function StaffTicketDetailView({
   // merged event lines, not a rail section.
   const ticketAttachments = messages.flatMap((message) => message.attachments);
   const t = useTranslations("Tickets.staffDetail");
+  const hasGuide = guideStep === "step2" && Boolean(guideTourFreeHref);
+  const expiredDesktopClasses =
+    "[&:has([data-reply-expired])_[data-change-status]]:xl:hidden [&:has([data-reply-expired])_[data-rail-change]]:xl:hidden [&:has([data-reply-expired])_[data-rail-close-ticket]]:xl:hidden [&:has([data-reply-expired])_[data-rail-editor]]:xl:hidden [&:has([data-reply-expired])_[data-staff-thread]]:xl:hidden [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:flex [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:min-h-0 [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:flex-1 [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:flex-col [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:justify-center [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:overflow-y-auto [&:has([data-reply-expired])_[data-reply-expired]]:xl:border-t-0";
 
   // Bounded-height column scoped to this route (see CustomerTicketDetail):
   // fixed at the first viewport below xl so the thread scrolls internally
@@ -234,44 +259,76 @@ function StaffTicketDetailView({
   // the centred state block and the head and rail lose their Change and
   // Close controls, reading as the frame's read-only rail. Below xl the
   // phone frame keeps its thread and summary strip, so nothing applies.
+  // Guided steps use natural page flow with flex order so the guide leads
+  // visually while the DOM keeps the ticket h1 before the guide h2.
   return (
-    <div className="flex h-[calc(100svh-3.5rem)] min-h-0 flex-col xl:h-auto xl:max-h-[calc(100svh-3.5rem)] [&:has([data-reply-expired])_[data-change-status]]:xl:hidden [&:has([data-reply-expired])_[data-rail-change]]:xl:hidden [&:has([data-reply-expired])_[data-rail-close-ticket]]:xl:hidden [&:has([data-reply-expired])_[data-rail-editor]]:xl:hidden [&:has([data-reply-expired])_[data-staff-thread]]:xl:hidden [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:flex [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:min-h-0 [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:flex-1 [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:flex-col [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:justify-center [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:overflow-y-auto [&:has([data-reply-expired])_[data-reply-expired]]:xl:border-t-0">
-      <StaffTicketHead
-        ticket={detail}
-        backHref={backHref}
-        changeStatusAction={
-          detail.status === "closed" ? undefined : <StaffChangeStatusTrigger />
-        }
-        detailsAction={
-          <TicketDetailsAction
-            ticket={detail}
-            assignment={assignment}
-            attachments={ticketAttachments}
-          />
-        }
-      />
+    <div
+      className={`${
+        hasGuide
+          ? "flex min-h-0 flex-col md:py-8"
+          : "flex h-[calc(100svh-3.5rem)] min-h-0 flex-col xl:h-auto xl:max-h-[calc(100svh-3.5rem)]"
+      } ${expiredDesktopClasses}`}
+    >
+      <div className={hasGuide ? "order-2 flex-none" : "contents"}>
+        <StaffTicketHead
+          ticket={detail}
+          backHref={backHref}
+          changeStatusAction={
+            detail.status === "closed" ? undefined : (
+              <StaffChangeStatusTrigger />
+            )
+          }
+          detailsAction={
+            <TicketDetailsAction
+              ticket={detail}
+              assignment={assignment}
+              attachments={ticketAttachments}
+            />
+          }
+        />
+      </div>
 
-      {guideStep === "step2" && guideTourFreeHref ? (
-        <div className="shrink-0 px-4 pt-2 pb-3 md:px-8 md:pt-0 md:pb-4">
+      {hasGuide && guideTourFreeHref ? (
+        <div className="order-1 shrink-0 px-4 pt-2 pb-3 md:px-8 md:pt-0 md:pb-4">
           <Step2Guide tourFreeHref={guideTourFreeHref} />
         </div>
       ) : null}
 
-      <TicketSummary ticket={detail} />
+      <div className={hasGuide ? "order-3 flex-none" : "contents"}>
+        <TicketSummary ticket={detail} />
+      </div>
 
-      <StatusActionLive
-        status={detail.status}
-        orgSlug={organizationSlug}
-        ticketId={detail.id}
-        version={detail.version}
-        reviewHref={reviewHref}
-      />
+      <div className={hasGuide ? "order-4 flex-none" : "contents"}>
+        <StatusActionLive
+          status={detail.status}
+          orgSlug={organizationSlug}
+          ticketId={detail.id}
+          version={detail.version}
+          reviewHref={reviewHref}
+        />
+      </div>
 
-      <div className="flex min-h-0 flex-1 flex-col px-0 md:px-8 md:pb-8">
-        <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
+      <div
+        className={
+          hasGuide
+            ? "order-5 flex flex-col px-0 md:px-8 md:pb-8"
+            : "flex min-h-0 flex-1 flex-col px-0 md:px-8 md:pb-8"
+        }
+      >
+        <div
+          className={
+            hasGuide
+              ? "grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_280px]"
+              : "grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_280px]"
+          }
+        >
           <section
             aria-label={t("conversation")}
-            className="flex min-h-0 flex-1 flex-col md:overflow-hidden md:rounded-xl md:border md:border-border md:bg-card"
+            className={
+              hasGuide
+                ? "flex flex-col md:rounded-xl md:border md:border-border md:bg-card [&_[data-staff-thread]]:flex-none [&_[data-staff-thread]]:overflow-visible"
+                : "flex min-h-0 flex-1 flex-col md:overflow-hidden md:rounded-xl md:border md:border-border md:bg-card"
+            }
           >
             <div className="hidden shrink-0 items-center border-b border-border px-6 py-2 xl:flex">
               <h2 className="text-base leading-6 font-semibold text-foreground">
