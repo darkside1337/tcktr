@@ -50,6 +50,8 @@ type RequestComposerLiveProps = {
   version: number;
   reviewHref: string;
   initialIdempotencyKey: string;
+  attachmentsOff?: boolean;
+  attachmentsOffLabel?: string;
 };
 
 function sendAnnouncementFor(
@@ -153,6 +155,8 @@ export function RequestComposerLive({
   version,
   reviewHref,
   initialIdempotencyKey,
+  attachmentsOff = false,
+  attachmentsOffLabel,
 }: RequestComposerLiveProps) {
   const [state, formAction, pending] = useActionState(
     replyAction,
@@ -211,7 +215,8 @@ export function RequestComposerLive({
   }, [viewerId, orgSlug, ticketId]);
 
   const conflict = isConflictState(state);
-  const held = conflict || uploads.uploading;
+  const uploading = !attachmentsOff && uploads.uploading;
+  const held = conflict || uploading;
 
   // The status renders straight from the action state, so it is announced as
   // soon as the action resolves.
@@ -354,8 +359,10 @@ export function RequestComposerLive({
             draft={draft}
             pending={pending}
             held={held}
-            heldByUploads={uploads.uploading}
+            heldByUploads={uploading}
             bodyError={bodyErrorFor(state)}
+            attachmentsOff={attachmentsOff}
+            attachmentsOffLabel={attachmentsOffLabel}
             attachmentFiles={uploads.files}
             attachmentNotice={uploads.draftNotice}
             attachmentsDisabled={pending || conflict}
@@ -370,7 +377,7 @@ export function RequestComposerLive({
             notice={requestNotices({
               state,
               reviewHref,
-              sessionExpired: uploads.sessionExpired,
+              sessionExpired: !attachmentsOff && uploads.sessionExpired,
               sentHandled: handledSentState === state,
               t,
             })}

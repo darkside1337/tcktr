@@ -57,6 +57,8 @@ type ReplyComposerLiveProps = {
   version: number;
   reviewHref: string;
   initialIdempotencyKeys: Record<ReplyVisibility, string>;
+  attachmentsOff?: boolean;
+  attachmentsOffLabel?: string;
 };
 
 function sendAnnouncementFor(
@@ -184,6 +186,8 @@ export function ReplyComposerLive({
   version,
   reviewHref,
   initialIdempotencyKeys,
+  attachmentsOff = false,
+  attachmentsOffLabel,
 }: ReplyComposerLiveProps) {
   const [state, formAction, pending] = useActionState(
     replyAction,
@@ -234,7 +238,8 @@ export function ReplyComposerLive({
     internal: internalUploads.uploading,
   });
   const attachmentSessionExpired =
-    publicUploads.sessionExpired || internalUploads.sessionExpired;
+    !attachmentsOff &&
+    (publicUploads.sessionExpired || internalUploads.sessionExpired);
 
   // Restore drafts saved before the sign-in round trip. This runs after mount,
   // so the server render and first paint never touch storage, and the existing
@@ -278,8 +283,8 @@ export function ReplyComposerLive({
   const conflict = isConflictState(state);
   const held = shouldHoldReplySend({
     conflict,
-    publicUploading: publicUploads.uploading,
-    internalUploading: internalUploads.uploading,
+    publicUploading: !attachmentsOff && publicUploads.uploading,
+    internalUploading: !attachmentsOff && internalUploads.uploading,
   });
 
   // The status renders straight from the action state, so it is announced as
@@ -447,9 +452,11 @@ export function ReplyComposerLive({
             drafts={drafts}
             pending={pending}
             held={held}
-            heldByUploads={anyPanelUploading}
+            heldByUploads={!attachmentsOff && anyPanelUploading}
             bodyError={bodyErrorFor(state)}
             bodyErrorVisibility={replyBodyErrorVisibility(state)}
+            attachmentsOff={attachmentsOff}
+            attachmentsOffLabel={attachmentsOffLabel}
             attachmentFiles={{
               public: publicUploads.files,
               internal: internalUploads.files,

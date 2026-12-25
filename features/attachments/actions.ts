@@ -21,6 +21,7 @@ import {
   type ResolvedOrganization,
 } from "@/lib/tenant/resolve-organization";
 import { parseAttachmentIntent } from "./domain/validation";
+import { isDemoEnabled, isDemoUploadsEnabled } from "@/lib/demo/config";
 import {
   createAttachmentUpload,
   removeAttachmentUpload,
@@ -51,6 +52,22 @@ function rejectionNotice(
       ? "not_ready_to_bind"
       : attachmentRejectionCode(error.reason);
   return attachmentMessage(t, code);
+}
+
+function uploadsBlockedByDemo(): boolean {
+  return isDemoEnabled() && !isDemoUploadsEnabled();
+}
+
+function uploadsBlockedResult(t: MessageTranslator): {
+  status: "error";
+  code: "forbidden";
+  notice: string;
+} {
+  return {
+    status: "error",
+    code: "forbidden",
+    notice: attachmentMessage(t, "upload_failed"),
+  };
 }
 
 function uploadFailure(t: MessageTranslator): AttachmentUploadActionResult {
@@ -224,6 +241,9 @@ export async function requestAttachmentUploadAction(input: {
 }): Promise<AttachmentUploadActionResult> {
   const t = await getActionTranslator();
   try {
+    if (uploadsBlockedByDemo()) {
+      return uploadsBlockedResult(t);
+    }
     if (!input || typeof input !== "object") {
       return uploadFailure(t);
     }
@@ -282,6 +302,9 @@ export async function verifyAttachmentUploadAction(input: {
 }): Promise<AttachmentVerifyActionResult> {
   const t = await getActionTranslator();
   try {
+    if (uploadsBlockedByDemo()) {
+      return uploadsBlockedResult(t);
+    }
     const resolved = await resolveAttachmentCaller(input);
     if (!resolved) {
       return verifyFailure(t);

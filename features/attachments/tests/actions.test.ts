@@ -15,9 +15,15 @@ const mocks = vi.hoisted(() => ({
   verifyAttachmentUpload: vi.fn(),
   removeAttachmentUpload: vi.fn(),
   revalidatePath: vi.fn(),
+  isDemoEnabled: vi.fn(),
+  isDemoUploadsEnabled: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
+vi.mock("@/lib/demo/config", () => ({
+  isDemoEnabled: mocks.isDemoEnabled,
+  isDemoUploadsEnabled: mocks.isDemoUploadsEnabled,
+}));
 vi.mock("@/lib/auth/server", () => ({
   requireUser: mocks.requireUser,
 }));
@@ -86,6 +92,8 @@ function validFile(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.isDemoEnabled.mockReturnValue(false);
+  mocks.isDemoUploadsEnabled.mockReturnValue(false);
   mocks.requireUser.mockResolvedValue(user);
   mocks.resolveOrganizationForClaims.mockResolvedValue(resolvedOrganization);
   mocks.createAttachmentUpload.mockResolvedValue({
@@ -95,6 +103,79 @@ beforeEach(() => {
   });
   mocks.verifyAttachmentUpload.mockResolvedValue(summary);
   mocks.removeAttachmentUpload.mockResolvedValue(undefined);
+});
+
+describe("demo upload-off gate", () => {
+  it("refuses request and verify under demo config before any mutation", async () => {
+    mocks.isDemoEnabled.mockReturnValue(true);
+    mocks.isDemoUploadsEnabled.mockReturnValue(false);
+
+    expect(
+      await requestAttachmentUploadAction({
+        orgSlug: "northwind",
+        file: validFile(),
+      }),
+    ).toEqual({
+      status: "error",
+      code: "forbidden",
+      notice: NOTICES.upload,
+    });
+    expect(
+      await verifyAttachmentUploadAction({
+        orgSlug: "northwind",
+        attachmentId: ATTACHMENT_ID,
+      }),
+    ).toEqual({
+      status: "error",
+      code: "forbidden",
+      notice: NOTICES.upload,
+    });
+
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.resolveOrganizationForClaims).not.toHaveBeenCalled();
+    expect(mocks.createAttachmentUpload).not.toHaveBeenCalled();
+    expect(mocks.verifyAttachmentUpload).not.toHaveBeenCalled();
+  });
+
+  it("keeps uploads working when demo explicitly enables them", async () => {
+    mocks.isDemoEnabled.mockReturnValue(true);
+    mocks.isDemoUploadsEnabled.mockReturnValue(true);
+
+    expect(
+      await requestAttachmentUploadAction({
+        orgSlug: "northwind",
+        file: validFile(),
+      }),
+    ).toMatchObject({ status: "upload", attachmentId: ATTACHMENT_ID });
+    expect(
+      await verifyAttachmentUploadAction({
+        orgSlug: "northwind",
+        attachmentId: ATTACHMENT_ID,
+      }),
+    ).toEqual({ status: "uploaded", attachment: summary });
+    expect(mocks.createAttachmentUpload).toHaveBeenCalledTimes(1);
+    expect(mocks.verifyAttachmentUpload).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves normal mode unchanged even when demo uploads are unset", async () => {
+    mocks.isDemoEnabled.mockReturnValue(false);
+    mocks.isDemoUploadsEnabled.mockReturnValue(false);
+
+    expect(
+      await requestAttachmentUploadAction({
+        orgSlug: "northwind",
+        file: validFile(),
+      }),
+    ).toMatchObject({ status: "upload", attachmentId: ATTACHMENT_ID });
+    expect(
+      await verifyAttachmentUploadAction({
+        orgSlug: "northwind",
+        attachmentId: ATTACHMENT_ID,
+      }),
+    ).toEqual({ status: "uploaded", attachment: summary });
+    expect(mocks.createAttachmentUpload).toHaveBeenCalledTimes(1);
+    expect(mocks.verifyAttachmentUpload).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("requestAttachmentUploadAction", () => {

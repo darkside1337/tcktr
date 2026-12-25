@@ -45,6 +45,8 @@ type CreateTicketFormProps = {
   organizationSlug: string;
   idempotencyKey: string;
   viewerId: string;
+  attachmentsOff?: boolean;
+  attachmentsOffLabel?: string;
 };
 
 type SummaryEntry = { fieldId: string; label: string };
@@ -298,6 +300,8 @@ export function CreateTicketForm({
   organizationSlug,
   idempotencyKey,
   viewerId,
+  attachmentsOff = false,
+  attachmentsOffLabel,
 }: CreateTicketFormProps) {
   const [state, formAction, pending] = useActionState(
     createTicketAction,
@@ -366,9 +370,8 @@ export function CreateTicketForm({
   // Rejected attachment rows never block submit and stay out of the hidden
   // ids, but on a failed submit they count as the Attachments field in the
   // error summary (frame P-12 error state).
-  const hasRejectedAttachments = uploads.files.some(
-    (file) => file.status === "rejected",
-  );
+  const hasRejectedAttachments =
+    !attachmentsOff && uploads.files.some((file) => file.status === "rejected");
   const submitExpired =
     state.status === "error" && state.code === "unauthenticated";
   const key = resolveIdempotencyKey(state, idempotencyKeyState);
@@ -383,7 +386,9 @@ export function CreateTicketForm({
     >
       <input type="hidden" name="orgSlug" value={organizationSlug} />
       <input type="hidden" name="idempotencyKey" value={key} />
-      <AttachmentHiddenInputs ids={uploads.hiddenIds} />
+      {attachmentsOff ? null : (
+        <AttachmentHiddenInputs ids={uploads.hiddenIds} />
+      )}
       <p role="status" aria-live="polite" className="sr-only">
         {attachmentAnnouncement}
       </p>
@@ -410,24 +415,35 @@ export function CreateTicketForm({
         error={fieldErrors.description}
       />
 
-      <AttachmentField
-        idPrefix="ticket-attachments"
-        variant="dropzone"
-        showLimits
-        files={uploads.files}
-        draftNotice={uploads.draftNotice}
-        disabled={pending}
-        onAddFiles={uploads.addFiles}
-        onRemove={(keyToRemove) => uploads.remove(keyToRemove)}
-        onRetry={(keyToRetry) => {
-          void uploads.retry(keyToRetry);
-        }}
-      />
+      {attachmentsOff ? (
+        attachmentsOffLabel ? (
+          <p
+            data-attachments-off
+            className="text-[13px] leading-5 text-muted-foreground"
+          >
+            {attachmentsOffLabel}
+          </p>
+        ) : null
+      ) : (
+        <AttachmentField
+          idPrefix="ticket-attachments"
+          variant="dropzone"
+          showLimits
+          files={uploads.files}
+          draftNotice={uploads.draftNotice}
+          disabled={pending}
+          onAddFiles={uploads.addFiles}
+          onRemove={(keyToRemove) => uploads.remove(keyToRemove)}
+          onRetry={(keyToRetry) => {
+            void uploads.retry(keyToRetry);
+          }}
+        />
+      )}
 
       <CreateTicketFormFooter
         organizationSlug={organizationSlug}
         pending={pending}
-        uploading={uploads.uploading}
+        uploading={!attachmentsOff && uploads.uploading}
       />
     </form>
   );

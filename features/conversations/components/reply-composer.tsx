@@ -27,6 +27,8 @@ export type ReplyComposerProps = {
   attachmentFiles?: Partial<Record<ReplyVisibility, AttachmentFileState[]>>;
   attachmentNotices?: Partial<Record<ReplyVisibility, string | null>>;
   attachmentsDisabled?: boolean;
+  attachmentsOff?: boolean;
+  attachmentsOffLabel?: string;
   onAddFiles?: (visibility: ReplyVisibility, files: File[]) => void;
   onRemoveAttachment?: (
     visibility: ReplyVisibility,
@@ -101,6 +103,8 @@ export function ReplyComposer({
   attachmentFiles = {},
   attachmentNotices = {},
   attachmentsDisabled = false,
+  attachmentsOff = false,
+  attachmentsOffLabel,
   onAddFiles,
   onRemoveAttachment,
   onRetryAttachment,
@@ -221,24 +225,35 @@ export function ReplyComposer({
         className="mt-3 flex flex-col gap-3 md:flex-row md:items-start md:justify-between"
       >
         <div className="min-w-0 flex-1">
-          {TABS.map((tab) => (
-            <div key={tab.value} hidden={active !== tab.value}>
-              <AttachmentField
-                idPrefix={`reply-attachments-${tab.value}`}
-                variant="composer"
-                addLabel={attachmentAttachFileLabel(t)}
-                showLimits={false}
-                files={attachmentFiles[tab.value] ?? []}
-                draftNotice={attachmentNotices[tab.value]}
-                disabled={attachmentsDisabled}
-                onAddFiles={(files) => onAddFiles?.(tab.value, files)}
-                onRemove={(key) => onRemoveAttachment?.(tab.value, key)}
-                onRetry={(key) => onRetryAttachment?.(tab.value, key)}
-              />
-            </div>
-          ))}
+          {attachmentsOff ? (
+            attachmentsOffLabel ? (
+              <p
+                data-attachments-off
+                className="text-[13px] leading-5 text-muted-foreground"
+              >
+                {attachmentsOffLabel}
+              </p>
+            ) : null
+          ) : (
+            TABS.map((tab) => (
+              <div key={tab.value} hidden={active !== tab.value}>
+                <AttachmentField
+                  idPrefix={`reply-attachments-${tab.value}`}
+                  variant="composer"
+                  addLabel={attachmentAttachFileLabel(t)}
+                  showLimits={false}
+                  files={attachmentFiles[tab.value] ?? []}
+                  draftNotice={attachmentNotices[tab.value]}
+                  disabled={attachmentsDisabled}
+                  onAddFiles={(files) => onAddFiles?.(tab.value, files)}
+                  onRemove={(key) => onRemoveAttachment?.(tab.value, key)}
+                  onRetry={(key) => onRetryAttachment?.(tab.value, key)}
+                />
+              </div>
+            ))
+          )}
         </div>
-        {heldByUploads ? (
+        {heldByUploads && !attachmentsOff ? (
           <div className="md:pt-2">
             <HeldHelper id={HELD_HELPER_ID} />
           </div>
@@ -247,7 +262,9 @@ export function ReplyComposer({
           type="submit"
           variant={held ? "held" : "default"}
           disabled={pending || held}
-          aria-describedby={heldByUploads ? HELD_HELPER_ID : undefined}
+          aria-describedby={
+            heldByUploads && !attachmentsOff ? HELD_HELPER_ID : undefined
+          }
           className="shrink-0 [@media(pointer:coarse)]:h-11 max-sm:w-full"
         >
           {pending && !held

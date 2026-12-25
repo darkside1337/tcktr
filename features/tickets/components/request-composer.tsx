@@ -21,6 +21,8 @@ export type RequestComposerProps = {
   attachmentFiles?: readonly AttachmentFileState[];
   attachmentNotice?: string | null;
   attachmentsDisabled?: boolean;
+  attachmentsOff?: boolean;
+  attachmentsOffLabel?: string;
   onAddFiles?: (files: File[]) => void;
   onRemoveAttachment?: (key: string) => void | Promise<void>;
   onRetryAttachment?: (key: string) => void;
@@ -47,6 +49,8 @@ export function RequestComposer({
   attachmentFiles = [],
   attachmentNotice,
   attachmentsDisabled = false,
+  attachmentsOff = false,
+  attachmentsOffLabel,
   onAddFiles,
   onRemoveAttachment,
   onRetryAttachment,
@@ -94,20 +98,31 @@ export function RequestComposer({
         className="mt-3 flex flex-col gap-3 md:flex-row md:items-start md:justify-between"
       >
         <div className="min-w-0 flex-1 [&_[data-attachment-field]]:flex-row [&_[data-attachment-field]]:flex-wrap [&_[data-attachment-field]]:items-center [&_[data-attachment-list]]:basis-full [&_[data-attachment-rejection]]:basis-full [&_[data-attachment-summary]]:basis-full">
-          <AttachmentField
-            idPrefix="request-attachments"
-            variant="composer"
-            addLabel={attachmentAddAttachmentLabel(t)}
-            showLimits
-            files={attachmentFiles}
-            draftNotice={attachmentNotice}
-            disabled={attachmentsDisabled}
-            onAddFiles={onAddFiles}
-            onRemove={onRemoveAttachment}
-            onRetry={onRetryAttachment}
-          />
+          {attachmentsOff ? (
+            attachmentsOffLabel ? (
+              <p
+                data-attachments-off
+                className="text-[13px] leading-5 text-muted-foreground"
+              >
+                {attachmentsOffLabel}
+              </p>
+            ) : null
+          ) : (
+            <AttachmentField
+              idPrefix="request-attachments"
+              variant="composer"
+              addLabel={attachmentAddAttachmentLabel(t)}
+              showLimits
+              files={attachmentFiles}
+              draftNotice={attachmentNotice}
+              disabled={attachmentsDisabled}
+              onAddFiles={onAddFiles}
+              onRemove={onRemoveAttachment}
+              onRetry={onRetryAttachment}
+            />
+          )}
         </div>
-        {heldByUploads ? (
+        {heldByUploads && !attachmentsOff ? (
           <div className="md:pt-2">
             <HeldHelper id={HELD_HELPER_ID} />
           </div>
@@ -116,7 +131,9 @@ export function RequestComposer({
           type="submit"
           variant={held ? "held" : "default"}
           disabled={pending || held}
-          aria-describedby={heldByUploads ? HELD_HELPER_ID : undefined}
+          aria-describedby={
+            heldByUploads && !attachmentsOff ? HELD_HELPER_ID : undefined
+          }
           className="shrink-0 [@media(pointer:coarse)]:h-11 max-sm:w-full"
         >
           {pending && !held
