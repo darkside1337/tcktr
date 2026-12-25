@@ -172,6 +172,7 @@ declare
   v_now timestamptz := now();
   v_org_id uuid;
   v_slug text;
+  v_slug_attempt integer;
   v_idle_expires_at timestamptz;
   v_expires_at timestamptz;
   v_profile_count integer;
@@ -231,7 +232,9 @@ begin
 
   -- Slug allocation and organisation creation are serialised so the base
   -- slug belongs to the first available sandbox and concurrent sandboxes get
-  -- a stable assignment-derived slug.
+  -- a stable assignment-derived slug. Both the current organisation slug and
+  -- the append-only slug history are probed: a renamed Harbour Supply keeps
+  -- its old slug in organization_slugs.
   perform pg_advisory_xact_lock(73310026);
 
   select count(*)::integer
@@ -243,14 +246,23 @@ begin
   end if;
 
   v_slug := 'harbour-supply';
-  if exists (select 1 from public.organizations o where o.slug = v_slug) then
-    v_slug := 'harbour-supply-' ||
-      substr(replace(p_assignment_id::text, '-', ''), 1, 8);
-    if exists (select 1 from public.organizations o where o.slug = v_slug) then
+  v_slug_attempt := 0;
+  while exists (select 1 from public.organizations o where o.slug = v_slug)
+     or exists (select 1 from public.organization_slugs s where s.slug = v_slug)
+  loop
+    v_slug_attempt := v_slug_attempt + 1;
+    if v_slug_attempt = 1 then
+      v_slug := 'harbour-supply-' ||
+        substr(replace(p_assignment_id::text, '-', ''), 1, 8);
+    elsif v_slug_attempt = 2 then
       v_slug := 'harbour-supply-' ||
         replace(p_assignment_id::text, '-', '');
+    else
+      v_slug := 'harbour-supply-' ||
+        replace(p_assignment_id::text, '-', '') || '-' ||
+        v_slug_attempt::text;
     end if;
-  end if;
+  end loop;
 
   insert into public.organizations (
     name,

@@ -3,7 +3,8 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIntegrationRun } from "@/tests/support/integration-run";
 import { requiredEnv } from "@/tests/support/env";
-import { sqlState } from "@/tests/support/attachments";
+import { claimsFor, sqlState } from "@/tests/support/attachments";
+import { updateOrganization } from "@/features/organizations/mutations";
 import {
   beginDemoPurge,
   claimDemoSlot,
@@ -612,51 +613,92 @@ describe("showcase seed and activate atomicity", () => {
     expect(sqlState(duplicate)).toBe("22023");
   });
 
-  it("rolls back the organisation insert when the slug registry write fails", async () => {
+  it("allocates a free fallback slug after a sandbox renames Harbour Supply", async () => {
     await cleanupSeeded();
     await cleanupDirect();
-    const blockerId = run.uuid();
-    const blockerSlug = run.slug("slug-blocker");
-    run.trackOrganization(blockerId);
-    await postgres.query(
-      "insert into public.organizations (id, name, slug) values ($1, 'Slug Blocker', $2)",
-      [blockerId, blockerSlug],
-    );
-    await postgres.query(
-      `insert into public.organization_slugs (slug, organization_id)
-       values ($1, $2), ('harbour-supply', $2)`,
-      [blockerSlug, blockerId],
-    );
+    const first = await seedAssignment("rename-first");
+    expect(first.organizationSlug).toBe("harbour-supply");
 
-    const claimed = await claimDemoSlot(freshHashes());
-    seededAssignments.push(claimed.assignmentId);
-    const before = await postgres.query<{ total: number }>(
-      "select count(*)::int as total from public.organizations where name = 'Harbour Supply'",
-    );
-    const personaIds = [run.uuid(), run.uuid(), run.uuid()];
-    const failure = await seedAndActivateDemoAssignment({
-      assignmentId: claimed.assignmentId,
-      personaUserIds: {
-        customer: personaIds[0]!,
-        agent: personaIds[1]!,
-        owner: personaIds[2]!,
+    const renamedSlug = run.slug("renamed-harbour");
+    const renamed = await updateOrganization(
+      claimsFor(first.priya.id),
+      first.organizationId,
+      {
+        name: "Harbour Supply",
+        slug: renamedSlug,
+        expectedSlug: "harbour-supply",
       },
-    }).catch((error: unknown) => error);
-    expect(sqlState(failure)).toBe("23505");
+    );
+    expect(renamed.slugChanged).toBe(true);
+    expect(renamed.slug).toBe(renamedSlug);
 
-    const after = await postgres.query<{ total: number }>(
-      "select count(*)::int as total from public.organizations where name = 'Harbour Supply'",
+    const history = await postgres.query<{
+      slug: string;
+      organization_id: string;
+    }>(
+      `select slug, organization_id
+         from public.organization_slugs
+        where organization_id = $1
+        order by slug`,
+      [first.organizationId],
     );
-    expect(after.rows[0]?.total).toBe(before.rows[0]?.total);
-    const assignment = await postgres.query<{ state: string }>(
-      "select state from private.demo_assignments where id = $1",
-      [claimed.assignmentId],
+    expect(history.rows.map((row) => row.slug).sort()).toEqual(
+      ["harbour-supply", renamedSlug].sort(),
     );
-    expect(assignment.rows[0]?.state).toBe("provisioning");
-    const profiles = await postgres.query<{ total: number }>(
-      "select count(*)::int as total from public.profiles where id = any($1::uuid[])",
-      [personaIds],
+
+    const fresh = await seedAssignment("rename-fresh");
+    expect(fresh.organizationSlug).not.toBe("harbour-supply");
+    expect(fresh.organizationSlug).not.toBe(renamedSlug);
+    expect(fresh.organizationSlug).not.toBe(first.organizationSlug);
+    expect(fresh.organizationSlug).toMatch(/^harbour-supply-[a-z0-9]+$/);
+
+    const assignments = await postgres.query<{
+      id: string;
+      state: string;
+      organization_id: string;
+    }>(
+      `select id, state, organization_id
+         from private.demo_assignments
+        where id = any($1::uuid[])
+        order by id`,
+      [[first.assignmentId, fresh.assignmentId]],
     );
-    expect(profiles.rows[0]?.total).toBe(0);
+    expect(assignments.rows).toHaveLength(2);
+    expect(assignments.rows.every((row) => row.state === "active")).toBe(true);
+    expect(new Set(assignments.rows.map((row) => row.organization_id))).toEqual(
+      new Set([first.organizationId, fresh.organizationId]),
+    );
+
+    const currentSlugs = await postgres.query<{ slug: string }>(
+      `select slug from public.organizations
+        where id = any($1::uuid[]) order by slug`,
+      [[first.organizationId, fresh.organizationId]],
+    );
+    expect(currentSlugs.rows.map((row) => row.slug).sort()).toEqual(
+      [renamedSlug, fresh.organizationSlug].sort(),
+    );
+    const registrySlugs = await postgres.query<{ slug: string }>(
+      `select slug from public.organization_slugs
+        where organization_id = any($1::uuid[]) order by slug`,
+      [[first.organizationId, fresh.organizationId]],
+    );
+    expect(registrySlugs.rows.map((row) => row.slug)).toContain(
+      fresh.organizationSlug,
+    );
+    expect(registrySlugs.rows.map((row) => row.slug)).toContain(
+      "harbour-supply",
+    );
+
+    await cleanupSeeded();
+    const remainingOrgs = await postgres.query<{ total: number }>(
+      "select count(*)::int as total from public.organizations where id = any($1::uuid[])",
+      [[first.organizationId, fresh.organizationId]],
+    );
+    expect(remainingOrgs.rows[0]?.total).toBe(0);
+    const remainingAssignments = await postgres.query<{ total: number }>(
+      "select count(*)::int as total from private.demo_assignments where id = any($1::uuid[])",
+      [[first.assignmentId, fresh.assignmentId]],
+    );
+    expect(remainingAssignments.rows[0]?.total).toBe(0);
   });
 });
