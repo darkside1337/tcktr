@@ -65,7 +65,7 @@ export function StateSurface({
         className={cn(
           "text-balance font-semibold text-foreground",
           size === "page"
-            ? "text-[34px] leading-[44px]"
+            ? "text-[36px] leading-[44px]"
             : "text-[22px] leading-[30px]",
         )}
       >

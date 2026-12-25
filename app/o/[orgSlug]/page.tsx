@@ -2,6 +2,9 @@ import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
+import { Step4Guide } from "@/features/demo/components/guide-panels";
+import { loadOwnerMissionEvidence } from "@/features/demo/components/owner-guide";
+import { getDemoRequestContext } from "@/features/demo/server/guard";
 import { isAdministratorRole, isStaffRole } from "@/lib/permissions/roles";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import { CountsFreshness } from "@/features/dashboard/components/counts-freshness";
@@ -22,6 +25,7 @@ export const dynamic = "force-dynamic";
 
 type DashboardPageProps = {
   params: Promise<{ orgSlug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 type SnapshotLoad =
@@ -117,7 +121,10 @@ async function DashboardContent({
   );
 }
 
-export default async function DashboardPage({ params }: DashboardPageProps) {
+export default async function DashboardPage({
+  params,
+  searchParams,
+}: DashboardPageProps) {
   const { orgSlug } = await params;
 
   const { claims, organization, role } = await requireOrganizationPage(
@@ -134,7 +141,23 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
     notFound();
   }
 
+  const [query, demo] = await Promise.all([
+    searchParams,
+    getDemoRequestContext(),
+  ]);
   const load = loadDashboardSnapshot(claims, organization.id);
+  const activeDemo =
+    demo.status === "active" &&
+    demo.assignment.organizationSlug === organization.slug
+      ? demo.assignment
+      : null;
+  const showOwnerGuide =
+    activeDemo !== null &&
+    claims.sub === activeDemo.personaUserIds.owner &&
+    query.tour !== "free";
+  const ownerEvidence = showOwnerGuide
+    ? await loadOwnerMissionEvidence(claims, organization.id)
+    : false;
   const t = await getTranslations("Dashboard");
 
   return (
@@ -142,6 +165,11 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
       <Suspense fallback={<PageHeader title={t("title")} />}>
         <DashboardHeader load={load} />
       </Suspense>
+      {ownerEvidence && activeDemo ? (
+        <div className="shrink-0">
+          <Step4Guide assignmentSlug={activeDemo.organizationSlug} />
+        </div>
+      ) : null}
       <Suspense fallback={<DashboardLoading />}>
         <DashboardContent
           load={load}

@@ -4,6 +4,9 @@ import { AppHeader } from "@/components/shared/app-header";
 import { CustomerHeader } from "@/components/shared/customer-header";
 import { HeaderActions } from "@/components/shared/header-actions";
 import { SidebarNav } from "@/components/shared/sidebar-nav";
+import { demoRemainingSeconds } from "@/features/demo/components/demo-bar-state";
+import { DemoBarHost } from "@/features/demo/components/demo-bar-host";
+import { getDemoRequestContext } from "@/features/demo/server/guard";
 import { NotificationBell } from "@/features/notifications/components/notification-bell";
 import { getUnreadCount } from "@/features/notifications/queries";
 import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
@@ -24,10 +27,15 @@ export default async function OrganizationLayout({
   children: React.ReactNode;
   params: Promise<{ orgSlug: string }>;
 }) {
-  const [{ orgSlug }, claims] = await Promise.all([
+  const [{ orgSlug }, claims, demo] = await Promise.all([
     params,
     getVerifiedClaims(),
+    getDemoRequestContext(),
   ]);
+
+  if (demo.status === "expired") {
+    redirect("/?demo=expired");
+  }
 
   // A signed-out visitor is not a membership failure: send them to sign in
   // with a safe return to this queue. The page can carry the full URL state.
@@ -35,6 +43,18 @@ export default async function OrganizationLayout({
     const next = encodeURIComponent(`/o/${orgSlug}/tickets`);
     redirect(`/login?next=${next}`);
   }
+
+  const activeAssignment =
+    demo.status === "active" && demo.assignment.organizationSlug === orgSlug
+      ? demo.assignment
+      : null;
+  const demoBar = activeAssignment ? (
+    <DemoBarHost
+      assignment={activeAssignment}
+      currentUserId={claims.sub}
+      initialRemainingSeconds={demoRemainingSeconds(activeAssignment)}
+    />
+  ) : null;
 
   // The membership lookup, the Auth user read and the bell's count are
   // independent. The count is user-global; RLS decides what it can see.
@@ -44,7 +64,27 @@ export default async function OrganizationLayout({
     getUnreadCount(),
   ]);
 
-  if (!resolved) {
+  const hasShellRole =
+    resolved !== null &&
+    (isStaffRole(resolved.membership.role) ||
+      resolved.membership.role === "customer");
+  if (!resolved || !hasShellRole) {
+    // A removed or suspended demo persona still needs the active sandbox
+    // ribbon (Reset) around the page's normal P-21 not-found surface.
+    if (activeAssignment) {
+      return (
+        <div className="flex min-h-svh flex-col bg-background">
+          {demoBar}
+          <div
+            id="main-content"
+            data-shell="demo-recovery"
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            {children}
+          </div>
+        </div>
+      );
+    }
     notFound();
   }
 
@@ -53,9 +93,6 @@ export default async function OrganizationLayout({
   // never resolves, so it stays P-21; staff and customers get their own shell.
   const isStaff = isStaffRole(resolved.membership.role);
   const isCustomer = resolved.membership.role === "customer";
-  if (!isStaff && !isCustomer) {
-    notFound();
-  }
 
   const fullName = user?.user_metadata?.full_name;
   const userName = typeof fullName === "string" ? fullName : undefined;
@@ -65,11 +102,13 @@ export default async function OrganizationLayout({
   const roleLabel = tAll(ROLE_LABEL_KEYS[resolved.membership.role]);
   // Mark-all is organisation-scoped, so the bell carries this organisation
   // only inside its route; the count and the list stay user-global.
+  const countTone = activeAssignment ? ("neutral" as const) : undefined;
   const notificationBell = (
     <NotificationBell
       userId={claims.sub}
       initialUnreadCount={unreadCount}
       organizationId={resolved.organization.id}
+      countTone={countTone}
     />
   );
 
@@ -82,6 +121,7 @@ export default async function OrganizationLayout({
         >
           {t("skipToRequests")}
         </a>
+        {demoBar}
         <CustomerHeader
           organizationName={resolved.organization.name}
           organizationSlug={organizationSlug}
@@ -101,6 +141,10 @@ export default async function OrganizationLayout({
     );
   }
 
+  if (!isStaff) {
+    notFound();
+  }
+
   const canManageOrganization = isAdministratorRole(resolved.membership.role);
 
   return (
@@ -111,6 +155,7 @@ export default async function OrganizationLayout({
       >
         {t("skipToMain")}
       </a>
+      {demoBar}
       <AppHeader
         organizationName={resolved.organization.name}
         roleLabel={roleLabel}

@@ -1379,6 +1379,79 @@
       "label": "Reply",
       "placeholder": "Write your message",
       "send": "Send reply"
+    },
+    "lobby": {
+      "skip": "Skip to main content",
+      "homeLabel": "Tcktr home",
+      "navLabel": "Project links",
+      "nav": {
+        "architecture": "Architecture",
+        "tests": "Tests",
+        "adrs": "ADRs",
+        "designSystem": "Design system"
+      },
+      "eyebrow": "Live demo · no sign-up",
+      "title": "Try a real helpdesk in ninety seconds.",
+      "lead": "You are Maya, Jordan and Priya in one private, seeded workspace. Reply as a customer, answer as support, then switch back and see what Maya never receives.",
+      "cta": "Take the 90-second tour",
+      "caption": "Every visit gets a fresh, temporary workspace.",
+      "outlineLabel": "Tour outline",
+      "outline": {
+        "stop1": {
+          "lead": "Reply as ",
+          "strong": "Maya",
+          "tail": ", the customer"
+        },
+        "stop2": {
+          "lead": "Answer as ",
+          "strong": "Jordan",
+          "tail": ", support"
+        },
+        "stop3": {
+          "lead": "Return to Maya. ",
+          "strong": "See what Maya can't."
+        }
+      },
+      "proof": {
+        "label": "What is real",
+        "realSessions": {
+          "title": "Real sessions",
+          "body": "Every persona is a separate Supabase Auth user with a real session. Nothing here is mocked."
+        },
+        "enforced": {
+          "title": "Enforced in the database",
+          "body": "Row-level security decides which rows each session can read. Internal notes never reach the customer's browser."
+        },
+        "disposable": {
+          "title": "Disposable by design",
+          "body": "Fresh identities and an organisation per visit; retired on Reset, Exit or expiry and removed by the cleanup sweep."
+        }
+      },
+      "footer": {
+        "tagline": "Next.js 16 · Supabase · Drizzle · PostgreSQL RLS",
+        "source": "View the source"
+      }
+    },
+    "states": {
+      "busy": {
+        "title": "All demos are busy",
+        "body": "Every live workspace is private while it runs. Try again in a short while.",
+        "note": "New workspaces open as others finish or expire.",
+        "retry": "Try again"
+      },
+      "paused": {
+        "title": "The live demo is paused",
+        "body": "The public sandbox is switched off right now. The architecture, tests and design system are still open.",
+        "note": "The live trial returns when the sandbox is switched back on.",
+        "designSystem": "Open the design system",
+        "architecture": "Read the architecture"
+      },
+      "expired": {
+        "title": "This workspace has expired",
+        "body": "Demo workspaces are short-lived. Start a fresh one to continue the tour.",
+        "note": "Nothing from the expired workspace is kept.",
+        "start": "Start a fresh tour"
+      }
     }
   }
 }

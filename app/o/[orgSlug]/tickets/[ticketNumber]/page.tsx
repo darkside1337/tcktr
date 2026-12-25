@@ -1,6 +1,19 @@
 import { notFound } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { getTranslations } from "next-intl/server";
 import { requireTicketPage } from "@/app/o/[orgSlug]/tickets/require-ticket-page";
+import {
+  Step1Guide,
+  Step2Guide,
+  Step3Reveal,
+} from "@/features/demo/components/guide-panels";
+import {
+  deriveCustomerGuideStep,
+  deriveStaffGuideStep,
+} from "@/features/demo/components/guide-state";
+import { DEMO_MISSION_TICKET } from "@/features/demo/domain";
+import { getDemoRequestContext } from "@/features/demo/server/guard";
+import { isDemoEnabled, isDemoUploadsEnabled } from "@/lib/demo/config";
 import { ReplyComposerLive } from "@/features/conversations/components/reply-composer-live";
 import type { ReplyVisibility } from "@/features/conversations/schemas";
 import { StaffThread } from "@/features/conversations/components/staff-thread";
@@ -72,6 +85,10 @@ function CustomerTicketDetail({
   initialIdempotencyKey,
   reviewHref,
   viewerId,
+  uploadsOff,
+  uploadsOffLabel,
+  guideStep,
+  guideTourFreeHref,
 }: {
   organizationSlug: string;
   organizationName: string;
@@ -83,6 +100,10 @@ function CustomerTicketDetail({
   initialIdempotencyKey: string;
   reviewHref: string;
   viewerId: string;
+  uploadsOff: boolean;
+  uploadsOffLabel: string;
+  guideStep: "step1" | "step3" | null;
+  guideTourFreeHref: string | null;
 }) {
   const t = useTranslations("Tickets.detail");
   // Bounded-height column, scoped to this route so the shared shell keeps
@@ -99,6 +120,16 @@ function CustomerTicketDetail({
         ticket={detail}
         back={<BackToRequests organizationSlug={organizationSlug} />}
       />
+
+      {guideStep && guideTourFreeHref ? (
+        <div className="shrink-0 px-4 pt-2 pb-3 md:px-0 md:pt-0 md:pb-4">
+          {guideStep === "step3" ? (
+            <Step3Reveal />
+          ) : (
+            <Step1Guide tourFreeHref={guideTourFreeHref} />
+          )}
+        </div>
+      ) : null}
 
       <section
         aria-label={t("conversation")}
@@ -141,6 +172,8 @@ function CustomerTicketDetail({
               version={detail.version}
               reviewHref={reviewHref}
               initialIdempotencyKey={initialIdempotencyKey}
+              attachmentsOff={uploadsOff}
+              attachmentsOffLabel={uploadsOffLabel}
             />
           </>
         )}
@@ -161,6 +194,10 @@ function StaffTicketDetailView({
   reviewHref,
   assignment,
   viewerId,
+  uploadsOff,
+  uploadsOffLabel,
+  guideStep,
+  guideTourFreeHref,
 }: {
   organizationSlug: string;
   detail: StaffTicketDetail;
@@ -173,6 +210,10 @@ function StaffTicketDetailView({
   reviewHref: string;
   assignment: AssignmentProps;
   viewerId: string;
+  uploadsOff: boolean;
+  uploadsOffLabel: string;
+  guideStep: "step2" | null;
+  guideTourFreeHref: string | null;
 }) {
   // The rail and sheet Attachments sections list available attachments from
   // the loaded thread pages in thread order; older pages add their attachments
@@ -209,6 +250,12 @@ function StaffTicketDetailView({
           />
         }
       />
+
+      {guideStep === "step2" && guideTourFreeHref ? (
+        <div className="shrink-0 px-4 pt-2 pb-3 md:px-8 md:pt-0 md:pb-4">
+          <Step2Guide tourFreeHref={guideTourFreeHref} />
+        </div>
+      ) : null}
 
       <TicketSummary ticket={detail} />
 
@@ -256,6 +303,8 @@ function StaffTicketDetailView({
                 version={detail.version}
                 reviewHref={reviewHref}
                 initialIdempotencyKeys={initialIdempotencyKeys}
+                attachmentsOff={uploadsOff}
+                attachmentsOffLabel={uploadsOffLabel}
               />
             </StaffClosedNoticeLive>
           </section>
@@ -301,6 +350,18 @@ export default async function TicketDetailPage({
   const from = typeof query.from === "string" ? query.from : undefined;
   const retryQuery = from ? `?from=${encodeURIComponent(from)}` : "";
   const retryHref = `/o/${organization.slug}/tickets/${ticketNumber}${retryQuery}`;
+  const [demo, demoT] = await Promise.all([
+    getDemoRequestContext(),
+    getTranslations("Demo"),
+  ]);
+  const uploadsOff = isDemoEnabled() && !isDemoUploadsEnabled();
+  const uploadsOffLabel = demoT("uploads.off");
+  const activeDemo =
+    demo.status === "active" &&
+    demo.assignment.organizationSlug === organization.slug
+      ? demo.assignment
+      : null;
+  const tourFree = query.tour === "free";
 
   if (role === "customer") {
     const customerRetryHref = `/o/${organization.slug}/tickets/${ticketNumber}`;
@@ -328,6 +389,16 @@ export default async function TicketDetailPage({
       return <RequestDetailFailure retryHref={customerRetryHref} />;
     }
 
+    const showGuide =
+      activeDemo !== null &&
+      claims.sub === activeDemo.personaUserIds.customer &&
+      detail.number === DEMO_MISSION_TICKET.number &&
+      !tourFree;
+    const guideStep = showGuide ? deriveCustomerGuideStep(page.messages) : null;
+    const guideTourFreeHref = activeDemo
+      ? `/o/${activeDemo.organizationSlug}/tickets/${detail.number}?tour=free`
+      : null;
+
     return (
       <CustomerTicketDetail
         organizationSlug={organization.slug}
@@ -340,6 +411,10 @@ export default async function TicketDetailPage({
         initialIdempotencyKey={replyIdempotencyKeys.public}
         reviewHref={customerRetryHref}
         viewerId={claims.sub}
+        uploadsOff={uploadsOff}
+        uploadsOffLabel={uploadsOffLabel}
+        guideStep={guideStep}
+        guideTourFreeHref={guideTourFreeHref}
       />
     );
   }
@@ -381,6 +456,16 @@ export default async function TicketDetailPage({
     staffListFailed = true;
   }
 
+  const showGuide =
+    activeDemo !== null &&
+    claims.sub === activeDemo.personaUserIds.agent &&
+    detail.number === DEMO_MISSION_TICKET.number &&
+    !tourFree;
+  const guideStep = showGuide ? deriveStaffGuideStep(messages, events) : null;
+  const guideTourFreeHref = activeDemo
+    ? `/o/${activeDemo.organizationSlug}/tickets/${detail.number}?tour=free`
+    : null;
+
   return (
     <StaffTicketDetailView
       organizationSlug={organization.slug}
@@ -393,6 +478,10 @@ export default async function TicketDetailPage({
       initialIdempotencyKeys={replyIdempotencyKeys}
       reviewHref={retryHref}
       viewerId={claims.sub}
+      uploadsOff={uploadsOff}
+      uploadsOffLabel={uploadsOffLabel}
+      guideStep={guideStep}
+      guideTourFreeHref={guideTourFreeHref}
       assignment={{
         orgSlug: organization.slug,
         assignableStaff,
