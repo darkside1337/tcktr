@@ -73,11 +73,11 @@ export function protectShowcaseGeneratedFiles(root = process.cwd()): void {
   const dirty = dirtyShowcaseGeneratedFiles(root);
   if (dirty.length > 0) {
     const fix = `git checkout -- ${dirty.join(" ")}`;
+    const message =
+      `Tracked generated files contain the showcase dist path (${dirty.join(", ")}). ` +
+      `Restore them before starting the showcase suite: ${fix}`;
     if (process.env.TCKTR_SHOWCASE_AUTO_RESTORE_GENERATED_FILES !== "1") {
-      throw new Error(
-        `Tracked generated files contain the showcase dist path (${dirty.join(", ")}). ` +
-          `Restore them before starting the showcase suite: ${fix}`,
-      );
+      throw new Error(message);
     }
     const result = spawnSync("git", ["checkout", "--", ...dirty], {
       cwd: root,
@@ -85,11 +85,7 @@ export function protectShowcaseGeneratedFiles(root = process.cwd()): void {
     });
     if (result.status !== 0 || dirtyShowcaseGeneratedFiles(root).length > 0) {
       const detail = result.stderr?.trim() || result.error?.message;
-      throw new Error(
-        `Tracked generated files contain the showcase dist path (${dirty.join(", ")}). ` +
-          `Restore them before starting the showcase suite: ${fix}` +
-          (detail ? ` (${detail})` : ""),
-      );
+      throw new Error(message + (detail ? ` (${detail})` : ""));
     }
   }
 

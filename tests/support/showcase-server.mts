@@ -3,6 +3,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 
 import { assertLocalValue } from "../../lib/db/local-url.ts";
+import {
+  SHOWCASE_BASE_URL,
+  SHOWCASE_DIST_DIR,
+  SHOWCASE_PORT,
+} from "./showcase-harness.ts";
 
 // Started by `playwright.showcase.config.ts` only when the showcase suite
 // actually runs; `--list` never executes this file. It reads `.env.test`
@@ -37,8 +42,8 @@ const env: NodeJS.ProcessEnv = {
   DEMO_UPLOADS_ENABLED: "0",
   E2E_TEST_AUTH: "1",
   I18N_ARABIC_ENABLED: "1",
-  NEXT_PUBLIC_APP_URL: "http://localhost:3102",
-  NEXT_DIST_DIR: ".test-runs/showcase/dist",
+  NEXT_PUBLIC_APP_URL: SHOWCASE_BASE_URL,
+  NEXT_DIST_DIR: SHOWCASE_DIST_DIR,
   NODE_ENV: "production",
 };
 
@@ -70,6 +75,6 @@ const startStatus = await run(pnpm, [
   "next",
   "start",
   "--port",
-  "3102",
+  SHOWCASE_PORT,
 ]);
 process.exit(startStatus);

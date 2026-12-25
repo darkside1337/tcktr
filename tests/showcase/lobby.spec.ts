@@ -1,4 +1,4 @@
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Response } from "@playwright/test";
 import { expectNoHorizontalOverflow } from "@/tests/support/rtl";
 import {
   activeAssignment,
@@ -178,16 +178,10 @@ test.describe("showcase lobby", () => {
 
       await setShowcaseViewport(page, "desktop");
       await page.goto(LOBBY_PATH);
-      const startResponses: Array<{
-        status: number;
-        headers: Record<string, string>;
-      }> = [];
-      const onResponse = (response: import("@playwright/test").Response) => {
+      const startResponseHeaders: Array<Record<string, string>> = [];
+      const onResponse = (response: Response) => {
         if (new URL(response.url()).pathname === "/api/demo/start") {
-          startResponses.push({
-            status: response.status(),
-            headers: response.headers(),
-          });
+          startResponseHeaders.push(response.headers());
         }
       };
       page.on("response", onResponse);
@@ -208,7 +202,7 @@ test.describe("showcase lobby", () => {
       await expect(
         page.getByRole("navigation", { name: "Project links" }),
       ).toBeVisible();
-      expect(startResponses.at(-1)?.headers["cache-control"] ?? "").toContain(
+      expect(startResponseHeaders.at(-1)?.["cache-control"] ?? "").toContain(
         "no-store",
       );
       const cookie = (await page.context().cookies()).find(

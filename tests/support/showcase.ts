@@ -7,6 +7,7 @@ import {
   type BrowserContext,
   type Locator,
   type Page,
+  type Response,
 } from "@playwright/test";
 import pg from "pg";
 import {
@@ -42,26 +43,24 @@ export function isDemoAssignmentSlug(slug: string): boolean {
   );
 }
 
+function decodeSlug(encoded: string): string {
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return encoded;
+  }
+}
+
 export function missionSlugFromPath(pathname: string): string | null {
   const match = new RegExp(
     `^/o/([^/]+)/tickets/${DEMO_MISSION_TICKET.number}$`,
   ).exec(pathname);
-  if (!match) return null;
-  try {
-    return decodeURIComponent(match[1]);
-  } catch {
-    return match[1];
-  }
+  return match ? decodeSlug(match[1]) : null;
 }
 
 function slugFromOrgPath(pathname: string): string | null {
   const match = /^\/o\/([^/]+)(?:\/|$)/.exec(pathname);
-  if (!match) return null;
-  try {
-    return decodeURIComponent(match[1]);
-  } catch {
-    return match[1];
-  }
+  return match ? decodeSlug(match[1]) : null;
 }
 
 function assignmentForSlug(slug: string): ShowcaseAssignment {
@@ -71,6 +70,28 @@ function assignmentForSlug(slug: string): ShowcaseAssignment {
     customerLanding: demoLandingPath("customer", slug),
     staffLanding: demoLandingPath("agent", slug),
   };
+}
+
+function assignmentFromMissionRedirect(
+  location: string | undefined,
+  action: "start" | "reset",
+): ShowcaseAssignment {
+  const pathname = new URL(location ?? "", SHOWCASE_BASE_URL).pathname;
+  const slug = missionSlugFromPath(pathname);
+  expect(
+    slug,
+    `${action} redirects to a Harbour Supply mission path (${pathname})`,
+  ).not.toBeNull();
+  if (!slug) {
+    throw new Error(`Unexpected ${action} redirect location: ${pathname}`);
+  }
+  expect(
+    isDemoAssignmentSlug(slug),
+    `${action} redirect slug is a Harbour Supply slug (${slug})`,
+  ).toBe(true);
+  const assignment = assignmentForSlug(slug);
+  expect(pathname).toBe(assignment.missionPath);
+  return assignment;
 }
 
 const pageAssignments = new WeakMap<Page, ShowcaseAssignment>();
@@ -247,6 +268,11 @@ export function demoOriginHeaders(): Record<string, string> {
   };
 }
 
+async function assignmentCookie(context: BrowserContext) {
+  const cookies = await context.cookies();
+  return cookies.find((candidate) => candidate.name === DEMO_COOKIE);
+}
+
 export function actionLocator(page: Page, name: string): Locator {
   return page
     .getByRole("button", { name, exact: true })
@@ -274,7 +300,7 @@ export async function startShowcase(page: Page): Promise<void> {
     status: number;
     headers: Record<string, string>;
   }> = [];
-  const onResponse = (response: import("@playwright/test").Response) => {
+  const onResponse = (response: Response) => {
     if (new URL(response.url()).pathname === "/api/demo/start") {
       starts.push({
         method: response.request().method(),
@@ -295,29 +321,17 @@ export async function startShowcase(page: Page): Promise<void> {
   expect(start, "the CTA POSTs to /api/demo/start").toBeDefined();
   expect(start?.method).toBe("POST");
   expect([302, 303, 307]).toContain(start?.status);
-  const location = new URL(start?.headers.location ?? "", SHOWCASE_BASE_URL)
-    .pathname;
-  const slug = missionSlugFromPath(location);
-  expect(
-    slug,
-    `start redirects to a Harbour Supply mission path (${location})`,
-  ).not.toBeNull();
-  if (!slug) throw new Error(`Unexpected start redirect location: ${location}`);
-  expect(
-    isDemoAssignmentSlug(slug),
-    `start redirect slug is a Harbour Supply slug (${slug})`,
-  ).toBe(true);
-  const assignment = assignmentForSlug(slug);
-  expect(location).toBe(assignment.missionPath);
+  const assignment = assignmentFromMissionRedirect(
+    start?.headers.location,
+    "start",
+  );
   expect(new URL(page.url()).pathname).toBe(assignment.missionPath);
   pageAssignments.set(page, assignment);
   expect(start?.headers["cache-control"] ?? "").toContain("no-store");
   await expect(
     page.getByRole("heading", { level: 1, name: MISSION_SUBJECT }),
   ).toBeVisible();
-  const cookie = (await page.context().cookies()).find(
-    (candidate) => candidate.name === DEMO_COOKIE,
-  );
+  const cookie = await assignmentCookie(page.context());
   expect(cookie, "the assignment cookie is set").toBeDefined();
 }
 
@@ -585,9 +599,7 @@ export async function openResetDialog(page: Page): Promise<Locator> {
 }
 
 export async function confirmReset(page: Page): Promise<void> {
-  const previousCookie = (await page.context().cookies()).find(
-    (candidate) => candidate.name === DEMO_COOKIE,
-  )?.value;
+  const previousCookie = (await assignmentCookie(page.context()))?.value;
   const dialog = await openResetDialog(page);
   const resetResponse = page.waitForResponse((response) => {
     const url = new URL(response.url());
@@ -602,28 +614,16 @@ export async function confirmReset(page: Page): Promise<void> {
   const response = await resetResponse;
   expect([302, 303, 307]).toContain(response.status());
   expect(response.headers()["cache-control"] ?? "").toContain("no-store");
-  const location = new URL(response.headers().location ?? "", SHOWCASE_BASE_URL)
-    .pathname;
-  const slug = missionSlugFromPath(location);
-  expect(
-    slug,
-    `reset redirects to a Harbour Supply mission path (${location})`,
-  ).not.toBeNull();
-  if (!slug) throw new Error(`Unexpected reset redirect location: ${location}`);
-  expect(
-    isDemoAssignmentSlug(slug),
-    `reset redirect slug is a Harbour Supply slug (${slug})`,
-  ).toBe(true);
-  const assignment = assignmentForSlug(slug);
-  expect(location).toBe(assignment.missionPath);
+  const assignment = assignmentFromMissionRedirect(
+    response.headers().location,
+    "reset",
+  );
   pageAssignments.set(page, assignment);
   await page.waitForURL((url) => url.pathname === assignment.missionPath);
   await expect(
     page.getByRole("heading", { level: 1, name: MISSION_SUBJECT }),
   ).toBeVisible();
-  const nextCookie = (await page.context().cookies()).find(
-    (candidate) => candidate.name === DEMO_COOKIE,
-  )?.value;
+  const nextCookie = (await assignmentCookie(page.context()))?.value;
   expect(nextCookie, "Reset issues a fresh assignment cookie").toBeDefined();
   expect(nextCookie).not.toBe(previousCookie);
 }
@@ -648,9 +648,7 @@ export async function confirmExit(page: Page): Promise<void> {
   await expect(
     page.getByRole("heading", { level: 1, name: LOBBY.title }),
   ).toBeVisible();
-  const cookie = (await page.context().cookies()).find(
-    (candidate) => candidate.name === DEMO_COOKIE,
-  );
+  const cookie = await assignmentCookie(page.context());
   expect(cookie, "Exit clears the assignment cookie").toBeUndefined();
 }
 
@@ -715,8 +713,7 @@ export async function expireActiveDemoAssignments(): Promise<void> {
 export async function cleanupContextAssignment(
   context: BrowserContext,
 ): Promise<void> {
-  const cookies = await context.cookies();
-  if (!cookies.some((candidate) => candidate.name === DEMO_COOKIE)) return;
+  if (!(await assignmentCookie(context))) return;
   try {
     await context.request.post("/api/demo/exit", {
       headers: demoOriginHeaders(),

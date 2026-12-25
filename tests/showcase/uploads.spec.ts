@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { box } from "@/tests/support/geometry";
 import { expectNoHorizontalOverflow } from "@/tests/support/rtl";
 import {
@@ -12,7 +13,7 @@ import {
   UPLOADS_OFF_COPY,
 } from "@/tests/support/showcase";
 
-async function expectUploadsOff(composer: import("@playwright/test").Locator) {
+async function expectUploadsOff(composer: Locator) {
   await expect(composer).toBeVisible();
   await expect(
     composer.getByText(UPLOADS_OFF_COPY, { exact: true }),
