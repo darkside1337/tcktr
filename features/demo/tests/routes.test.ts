@@ -160,6 +160,25 @@ describe("demo route guards", () => {
     }
   });
 
+  it("accepts a same-origin form POST whose Origin is null or absent", async () => {
+    mocks.start.mockResolvedValue({ status: "busy", location: "/?demo=busy" });
+    for (const origin of [undefined, "null"]) {
+      const headers: Record<string, string> = {
+        "sec-fetch-site": "same-origin",
+      };
+      if (origin !== undefined) headers.origin = origin;
+      const response = await startPost(
+        new Request("http://localhost:3000/api/demo/start", {
+          method: "POST",
+          headers,
+        }),
+      );
+      expect(response.status, String(origin)).toBe(303);
+      expect(response.headers.get("location")).toBe("/?demo=busy");
+    }
+    expect(mocks.start).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects missing or cross-origin POSTs with 403 no-store before provisioning", async () => {
     const requests = [
       { path: "/api/demo/start", handler: startPost },

@@ -59,9 +59,13 @@ export function isSameOriginDemoRequest(request: Request): boolean {
   const origin = request.headers.get("origin");
   const fetchSite = request.headers.get("sec-fetch-site");
   if (origin === null && fetchSite === null) return false;
-  if (origin !== null && origin !== expectedOrigin) return false;
   if (fetchSite !== null && fetchSite !== "same-origin") return false;
-  return true;
+  if (origin !== null && origin !== "null") {
+    return origin === expectedOrigin;
+  }
+  // Browser form POSTs protected by Referrer-Policy: no-referrer send
+  // Origin: null; the same-origin Sec-Fetch-Site signal is the evidence.
+  return fetchSite === "same-origin";
 }
 
 export async function parseDemoPersona(

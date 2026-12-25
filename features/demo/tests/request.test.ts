@@ -157,8 +157,32 @@ describe("demo request helpers", () => {
         "sec-fetch-site": "same-origin",
       }),
     ).toBe(true);
+    expect(
+      check({
+        origin: "null",
+        "sec-fetch-site": "same-origin",
+      }),
+    ).toBe(true);
+    expect(
+      check({
+        "sec-fetch-site": "same-origin",
+      }),
+    ).toBe(true);
+    expect(check({ origin: "null" })).toBe(false);
     expect(check({ origin: "https://evil.example" })).toBe(false);
+    expect(
+      check({
+        origin: "https://evil.example",
+        "sec-fetch-site": "same-origin",
+      }),
+    ).toBe(false);
     expect(check({ "sec-fetch-site": "cross-site" })).toBe(false);
+    expect(
+      check({
+        origin: "null",
+        "sec-fetch-site": "cross-site",
+      }),
+    ).toBe(false);
     expect(
       check({
         origin: "http://localhost:3000",
@@ -166,7 +190,6 @@ describe("demo request helpers", () => {
       }),
     ).toBe(false);
     expect(check({})).toBe(false);
-    expect(check({ origin: "null" })).toBe(false);
   });
 
   it("parses persona form and JSON bodies and rejects invalid input", async () => {
