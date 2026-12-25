@@ -1,0 +1,550 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  start: vi.fn(),
+  switchPersona: vi.fn(),
+  reset: vi.fn(),
+  exit: vi.fn(),
+  runSweep: vi.fn(),
+}));
+
+vi.mock("@/features/demo/server/service", () => ({
+  startDemoAssignment: mocks.start,
+  switchDemoPersona: mocks.switchPersona,
+  resetDemoAssignment: mocks.reset,
+  exitDemoAssignment: mocks.exit,
+}));
+vi.mock("@/features/demo/server/purge", () => ({
+  runDemoSweep: mocks.runSweep,
+}));
+
+import { GET as startGet, POST as startPost } from "@/app/api/demo/start/route";
+import {
+  PUT as startPut,
+  PATCH as startPatch,
+  DELETE as startDelete,
+} from "@/app/api/demo/start/route";
+import { PUT as switchPut } from "@/app/api/demo/switch/route";
+import { PUT as resetPut } from "@/app/api/demo/reset/route";
+import { PUT as exitPut } from "@/app/api/demo/exit/route";
+import { POST as switchPost } from "@/app/api/demo/switch/route";
+import { POST as resetPost } from "@/app/api/demo/reset/route";
+import { POST as exitPost } from "@/app/api/demo/exit/route";
+import {
+  GET as cronGet,
+  dynamic as cronDynamic,
+  maxDuration as cronMaxDuration,
+} from "@/app/api/cron/demo/route";
+import { DEMO_ASSIGNMENT_COOKIE } from "@/features/demo/server/cookies";
+
+const ORIGIN = "http://localhost:3000";
+const originalDemoEnabled = process.env.DEMO_ENABLED;
+const originalCronSecret = process.env.CRON_SECRET;
+
+const DEMO_COOKIE_WRITE = {
+  name: DEMO_ASSIGNMENT_COOKIE,
+  value: "demo-token",
+  options: {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    path: "/",
+    maxAge: 3600,
+    secure: false,
+  },
+};
+const AUTH_COOKIE_WRITE = {
+  name: "sb-127-auth-token",
+  value: "auth-value",
+  options: {
+    httpOnly: false,
+    sameSite: "lax" as const,
+    path: "/",
+    maxAge: 34560000,
+    secure: false,
+  },
+};
+
+function post(
+  path: string,
+  options: {
+    headers?: Record<string, string>;
+    body?: string;
+    omitOrigin?: boolean;
+  } = {},
+) {
+  const headers: Record<string, string> = {
+    ...(options.omitOrigin
+      ? {}
+      : { origin: ORIGIN, "sec-fetch-site": "same-origin" }),
+    ...options.headers,
+  };
+  return new Request(`http://localhost:3000${path}`, {
+    method: "POST",
+    headers,
+    body: options.body,
+  });
+}
+
+function requestCookies(response: Response): string {
+  return response.headers.getSetCookie().join("\n");
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  process.env.DEMO_ENABLED = "1";
+  process.env.CRON_SECRET = "test-cron-secret";
+  mocks.runSweep.mockResolvedValue({ reaped: 0, due: 0, purged: 0, failed: 0 });
+});
+
+afterEach(() => {
+  if (originalDemoEnabled === undefined) {
+    delete process.env.DEMO_ENABLED;
+  } else {
+    process.env.DEMO_ENABLED = originalDemoEnabled;
+  }
+  if (originalCronSecret === undefined) {
+    delete process.env.CRON_SECRET;
+  } else {
+    process.env.CRON_SECRET = originalCronSecret;
+  }
+  vi.restoreAllMocks();
+});
+
+describe("demo route guards", () => {
+  it("returns 404 no-store with no cookies or provisioning when DEMO_ENABLED is off", async () => {
+    delete process.env.DEMO_ENABLED;
+    const responses = await Promise.all([
+      startPost(post("/api/demo/start")),
+      switchPost(post("/api/demo/switch", { body: "persona=agent" })),
+      resetPost(post("/api/demo/reset")),
+      exitPost(post("/api/demo/exit")),
+    ]);
+
+    for (const response of responses) {
+      expect(response.status).toBe(404);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(response.headers.get("set-cookie")).toBeNull();
+      expect(await response.text()).toBe("");
+    }
+    expect(mocks.start).not.toHaveBeenCalled();
+    expect(mocks.switchPersona).not.toHaveBeenCalled();
+    expect(mocks.reset).not.toHaveBeenCalled();
+    expect(mocks.exit).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-POST methods with 405 no-store and no provisioning", async () => {
+    const response = await startGet(
+      new Request("http://localhost:3000/api/demo/start", { method: "GET" }),
+    );
+    expect(response.status).toBe(405);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.headers.get("allow")).toBe("POST");
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(mocks.start).not.toHaveBeenCalled();
+
+    for (const methodHandler of [
+      startGet,
+      startPut,
+      startPatch,
+      startDelete,
+      switchPut,
+      resetPut,
+      exitPut,
+    ]) {
+      const methodResponse = await methodHandler(
+        new Request("http://localhost:3000/api/demo/x", { method: "PUT" }),
+      );
+      expect(methodResponse.status).toBe(405);
+      expect(methodResponse.headers.get("cache-control")).toContain("no-store");
+      expect(methodResponse.headers.get("allow")).toBe("POST");
+    }
+  });
+
+  it("rejects missing or cross-origin POSTs with 403 no-store before provisioning", async () => {
+    const requests = [
+      { path: "/api/demo/start", handler: startPost },
+      { path: "/api/demo/switch", handler: switchPost, body: "persona=agent" },
+      { path: "/api/demo/reset", handler: resetPost },
+      { path: "/api/demo/exit", handler: exitPost },
+    ];
+    for (const { path, handler, body } of requests) {
+      for (const bad of [
+        post(path, { omitOrigin: true, body }),
+        post(path, {
+          headers: { origin: "https://evil.example" },
+          body,
+        }),
+        post(path, {
+          headers: { origin: ORIGIN, "sec-fetch-site": "cross-site" },
+          body,
+        }),
+      ]) {
+        const response = await handler(bad);
+        expect(response.status, path).toBe(403);
+        expect(response.headers.get("cache-control")).toContain("no-store");
+        expect(response.headers.get("set-cookie")).toBeNull();
+      }
+    }
+    expect(mocks.start).not.toHaveBeenCalled();
+    expect(mocks.switchPersona).not.toHaveBeenCalled();
+    expect(mocks.reset).not.toHaveBeenCalled();
+    expect(mocks.exit).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/demo/start", () => {
+  it("redirects busy starts to the lobby without cookies", async () => {
+    mocks.start.mockResolvedValue({ status: "busy", location: "/?demo=busy" });
+    const response = await startPost(post("/api/demo/start"));
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("/?demo=busy");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(mocks.start).toHaveBeenCalledWith({
+      ip: "unknown",
+      existingCookies: [],
+    });
+  });
+
+  it("passes derived IP and request cookies and emits 303 with all cookies", async () => {
+    mocks.start.mockResolvedValue({
+      status: "started",
+      assignment: {
+        assignmentId: "a1",
+        organizationId: "o1",
+        organizationSlug: "harbour-supply",
+        personaUserIds: { customer: "c", agent: "a", owner: "o" },
+        idleExpiresAt: "2026-12-25T22:00:00.000Z",
+        expiresAt: "2026-12-25T23:00:00.000Z",
+      },
+      location: "/o/harbour-supply/tickets/1046",
+      cookies: [DEMO_COOKIE_WRITE, AUTH_COOKIE_WRITE],
+    });
+    const response = await startPost(
+      post("/api/demo/start", {
+        headers: {
+          "x-forwarded-for": " 203.0.113.9 , 10.0.0.1",
+          cookie: "tcktr_demo_assignment=old; sb-127-auth-token=old",
+        },
+      }),
+    );
+    expect(mocks.start).toHaveBeenCalledWith({
+      ip: "203.0.113.9",
+      existingCookies: [
+        { name: "tcktr_demo_assignment", value: "old" },
+        { name: "sb-127-auth-token", value: "old" },
+      ],
+    });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(
+      "/o/harbour-supply/tickets/1046",
+    );
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const cookies = requestCookies(response);
+    expect(cookies).toContain("tcktr_demo_assignment=demo-token");
+    expect(cookies).toMatch(/HttpOnly/i);
+    expect(cookies).toMatch(/SameSite=lax/i);
+    expect(cookies).toContain("Path=/");
+    expect(cookies).toContain("sb-127-auth-token=auth-value");
+  });
+
+  it("returns generic no-store 500 and logs without sensitive request details", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    mocks.start.mockRejectedValue(
+      new Error(
+        "failed for demo-7c0f9a84-4b7c-4bb2-9eb3-2c4f1e4f7a10-customer@demo.invalid token=raw-secret-token ip=203.0.113.9",
+      ),
+    );
+    const response = await startPost(
+      post("/api/demo/start", {
+        headers: { "x-forwarded-for": "203.0.113.9" },
+      }),
+    );
+    expect(response.status).toBe(500);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(await response.json()).toEqual({ error: "Internal server error" });
+    const logged = JSON.stringify(consoleError.mock.calls);
+    expect(logged).not.toContain("demo.invalid");
+    expect(logged).not.toContain("raw-secret-token");
+    expect(logged).not.toContain("203.0.113.9");
+    expect(logged).toContain("api.demo.start.failed");
+  });
+});
+
+describe("POST /api/demo/switch", () => {
+  it("rejects invalid, missing and malformed persona bodies with 400", async () => {
+    for (const body of [
+      "persona=admin",
+      "",
+      JSON.stringify({ persona: "admin" }),
+      "{not-json",
+    ]) {
+      const response = await switchPost(
+        post("/api/demo/switch", {
+          headers: { "content-type": "application/json" },
+          body,
+        }),
+      );
+      expect(response.status).toBe(400);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(response.headers.get("set-cookie")).toBeNull();
+    }
+    expect(mocks.switchPersona).not.toHaveBeenCalled();
+  });
+
+  it("switches persona from form and JSON bodies, keeping the demo cookie untouched", async () => {
+    mocks.switchPersona.mockResolvedValue({
+      status: "switched",
+      persona: "agent",
+      location: "/o/harbour-supply",
+      cookies: [AUTH_COOKIE_WRITE],
+    });
+    const formResponse = await switchPost(
+      post("/api/demo/switch", {
+        headers: {
+          cookie: "tcktr_demo_assignment=raw-token; sb-127-auth-token=old",
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: "persona=agent",
+      }),
+    );
+    expect(mocks.switchPersona).toHaveBeenLastCalledWith({
+      token: "raw-token",
+      persona: "agent",
+      existingCookies: [
+        { name: "tcktr_demo_assignment", value: "raw-token" },
+        { name: "sb-127-auth-token", value: "old" },
+      ],
+    });
+    expect(formResponse.status).toBe(303);
+    expect(formResponse.headers.get("location")).toBe("/o/harbour-supply");
+    expect(formResponse.headers.get("cache-control")).toContain("no-store");
+    expect(requestCookies(formResponse)).toContain(
+      "sb-127-auth-token=auth-value",
+    );
+    expect(requestCookies(formResponse)).not.toContain(
+      "tcktr_demo_assignment=",
+    );
+
+    mocks.switchPersona.mockResolvedValueOnce({
+      status: "switched",
+      persona: "owner",
+      location: "/o/harbour-supply",
+      cookies: [AUTH_COOKIE_WRITE],
+    });
+    const jsonResponse = await switchPost(
+      post("/api/demo/switch", {
+        headers: {
+          cookie: "tcktr_demo_assignment=raw-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ persona: "owner" }),
+      }),
+    );
+    expect(mocks.switchPersona).toHaveBeenLastCalledWith({
+      token: "raw-token",
+      persona: "owner",
+      existingCookies: [{ name: "tcktr_demo_assignment", value: "raw-token" }],
+    });
+    expect(jsonResponse.status).toBe(303);
+  });
+
+  it("redirects expired or missing assignments to the expired lobby without minting", async () => {
+    mocks.switchPersona.mockResolvedValue({
+      status: "expired",
+      location: "/?demo=expired",
+    });
+    const response = await switchPost(
+      post("/api/demo/switch", { body: "persona=customer" }),
+    );
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("/?demo=expired");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(mocks.switchPersona).toHaveBeenCalledWith({
+      token: null,
+      persona: "customer",
+      existingCookies: [],
+    });
+  });
+});
+
+describe("POST /api/demo/reset and /api/demo/exit", () => {
+  it("maps reset busy, expired and started results", async () => {
+    mocks.reset.mockResolvedValueOnce({
+      status: "busy",
+      location: "/?demo=busy",
+    });
+    const busy = await resetPost(
+      post("/api/demo/reset", {
+        headers: { cookie: "tcktr_demo_assignment=token" },
+      }),
+    );
+    expect(busy.status).toBe(303);
+    expect(busy.headers.get("location")).toBe("/?demo=busy");
+    expect(busy.headers.get("set-cookie")).toBeNull();
+
+    mocks.reset.mockResolvedValueOnce({
+      status: "expired",
+      location: "/?demo=expired",
+    });
+    const expired = await resetPost(post("/api/demo/reset"));
+    expect(expired.status).toBe(303);
+    expect(expired.headers.get("location")).toBe("/?demo=expired");
+    expect(expired.headers.get("set-cookie")).toBeNull();
+
+    mocks.reset.mockResolvedValueOnce({
+      status: "started",
+      assignment: {
+        assignmentId: "a2",
+        organizationId: "o2",
+        organizationSlug: "harbour-supply",
+        personaUserIds: { customer: "c", agent: "a", owner: "o" },
+        idleExpiresAt: "2026-12-25T22:00:00.000Z",
+        expiresAt: "2026-12-25T23:00:00.000Z",
+      },
+      location: "/o/harbour-supply/tickets/1046",
+      cookies: [DEMO_COOKIE_WRITE, AUTH_COOKIE_WRITE],
+    });
+    const started = await resetPost(
+      post("/api/demo/reset", {
+        headers: { cookie: "tcktr_demo_assignment=token" },
+      }),
+    );
+    expect(mocks.reset).toHaveBeenLastCalledWith({
+      token: "token",
+      ip: "unknown",
+      existingCookies: [{ name: "tcktr_demo_assignment", value: "token" }],
+    });
+    expect(started.status).toBe(303);
+    expect(started.headers.get("location")).toBe(
+      "/o/harbour-supply/tickets/1046",
+    );
+    expect(requestCookies(started)).toContain(
+      "tcktr_demo_assignment=demo-token",
+    );
+  });
+
+  it("exits with 303 to / and clearing cookies for demo and Supabase auth", async () => {
+    mocks.exit.mockResolvedValue({
+      status: "exited",
+      location: "/",
+      cookies: [
+        {
+          name: DEMO_ASSIGNMENT_COOKIE,
+          value: "",
+          options: {
+            httpOnly: true,
+            sameSite: "lax" as const,
+            path: "/",
+            maxAge: 0,
+            expires: new Date(0),
+            secure: false,
+          },
+        },
+        {
+          name: "sb-127-auth-token",
+          value: "",
+          options: {
+            httpOnly: false,
+            sameSite: "lax" as const,
+            path: "/",
+            maxAge: 0,
+            expires: new Date(0),
+            secure: false,
+          },
+        },
+      ],
+    });
+    const response = await exitPost(
+      post("/api/demo/exit", {
+        headers: {
+          cookie: "tcktr_demo_assignment=token; sb-127-auth-token=session",
+        },
+      }),
+    );
+    expect(mocks.exit).toHaveBeenCalledWith({
+      token: "token",
+      existingCookies: [
+        { name: "tcktr_demo_assignment", value: "token" },
+        { name: "sb-127-auth-token", value: "session" },
+      ],
+    });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("/");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const cookies = requestCookies(response);
+    expect(cookies).toContain("tcktr_demo_assignment=;");
+    expect(cookies).toContain("sb-127-auth-token=;");
+    expect(cookies).toContain("Max-Age=0");
+  });
+
+  it("exits idempotently without a cookie", async () => {
+    mocks.exit.mockResolvedValue({
+      status: "exited",
+      location: "/",
+      cookies: [],
+    });
+    const response = await exitPost(post("/api/demo/exit"));
+    expect(mocks.exit).toHaveBeenCalledWith({
+      token: null,
+      existingCookies: [],
+    });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("/");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+  });
+});
+
+describe("GET /api/cron/demo", () => {
+  function cronRequest(authorization?: string) {
+    return new Request("http://localhost:3000/api/cron/demo", {
+      headers: authorization ? { authorization } : {},
+    });
+  }
+
+  it("rejects missing, wrong and unconfigured CRON_SECRET with blank 401 no-store", async () => {
+    for (const auth of [undefined, "Bearer wrong-secret"]) {
+      const response = await cronGet(cronRequest(auth));
+      expect(response.status).toBe(401);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(await response.text()).toBe("");
+    }
+    delete process.env.CRON_SECRET;
+    const unconfigured = await cronGet(cronRequest("Bearer test-cron-secret"));
+    expect(unconfigured.status).toBe(401);
+    expect(await unconfigured.text()).toBe("");
+    expect(mocks.runSweep).not.toHaveBeenCalled();
+  });
+
+  it("drains the sweep with the configured bearer and returns counts only", async () => {
+    const summary = { reaped: 1, due: 2, purged: 2, failed: 0 };
+    mocks.runSweep.mockResolvedValue(summary);
+    const response = await cronGet(cronRequest("Bearer test-cron-secret"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.json()).toEqual(summary);
+    expect(mocks.runSweep).toHaveBeenCalledWith();
+    expect(cronDynamic).toBe("force-dynamic");
+    expect(cronMaxDuration).toBe(60);
+  });
+
+  it("returns generic no-store 500 when the sweep throws", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    mocks.runSweep.mockRejectedValue(
+      new Error("sensitive demo-person@demo.invalid token=abc"),
+    );
+    const response = await cronGet(cronRequest("Bearer test-cron-secret"));
+    expect(response.status).toBe(500);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.json()).toEqual({ error: "Demo cleanup failed" });
+    const logged = JSON.stringify(consoleError.mock.calls);
+    expect(logged).not.toContain("demo.invalid");
+    expect(logged).not.toContain("abc");
+  });
+});
