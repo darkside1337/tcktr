@@ -108,6 +108,15 @@ const expectedFunctions = [
   "create_organization",
   "current_user_id",
   "delete_account",
+  "demo_begin_purge",
+  "demo_claim_slot",
+  "demo_complete_purge",
+  "demo_list_due_assignments",
+  "demo_purge_domain",
+  "demo_reap_stale_provisioning",
+  "demo_resolve_assignment",
+  "demo_retire_assignment",
+  "demo_seed_activate",
   "enforce_attachment_lifecycle",
   "enforce_membership_status_side_effects",
   "enforce_ticket_change_audit",
@@ -158,7 +167,12 @@ const expectedTriggers = [
   "tickets_set_updated_at",
 ];
 
-const expectedPrivateTables = ["rate_limit_counters", "ticket_revisions"];
+const expectedPrivateTables = [
+  "demo_assignments",
+  "demo_issuance",
+  "rate_limit_counters",
+  "ticket_revisions",
+];
 const privateCounterRoles = [
   "PUBLIC",
   "anon",
@@ -1409,6 +1423,34 @@ function assertChecks(
   ) {
     failures.push(
       `private tables: private.ticket_revisions primary key is ${revisionPk?.definition ?? "missing"}, expected PRIMARY KEY (organization_id)`,
+    );
+  }
+  const demoAssignmentPk = constraints.find(
+    (row) =>
+      row.schema === "private" &&
+      row.table === "demo_assignments" &&
+      row.type === "p",
+  );
+  if (
+    demoAssignmentPk?.definition !== "PRIMARY KEY (id)" ||
+    demoAssignmentPk?.validated !== true
+  ) {
+    failures.push(
+      `private tables: private.demo_assignments primary key is ${demoAssignmentPk?.definition ?? "missing"}, expected PRIMARY KEY (id)`,
+    );
+  }
+  const demoIssuancePk = constraints.find(
+    (row) =>
+      row.schema === "private" &&
+      row.table === "demo_issuance" &&
+      row.type === "p",
+  );
+  if (
+    demoIssuancePk?.definition !== "PRIMARY KEY (id)" ||
+    demoIssuancePk?.validated !== true
+  ) {
+    failures.push(
+      `private tables: private.demo_issuance primary key is ${demoIssuancePk?.definition ?? "missing"}, expected PRIMARY KEY (id)`,
     );
   }
   for (const constraint of constraints) {
