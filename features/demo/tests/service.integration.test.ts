@@ -15,6 +15,7 @@ import { POST as switchRoute } from "@/app/api/demo/switch/route";
 import { POST as resetRoute } from "@/app/api/demo/reset/route";
 import { POST as exitRoute } from "@/app/api/demo/exit/route";
 import { DEMO_ASSIGNMENT_COOKIE } from "@/features/demo/server/cookies";
+import { DEMO_PEOPLE } from "@/features/demo/domain";
 import { hashDemoIp, hashDemoToken } from "@/features/demo/server/request";
 import { purgeDemoAssignment } from "@/features/demo/server/purge";
 import { findDemoAuthUsersForAssignment } from "@/features/demo/server/auth-users";
@@ -214,6 +215,36 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
       ),
     );
     expect(mission[0]?.subject).toBe("Refund missing from February invoice");
+  });
+
+  it("creates each persona Auth user with full_name metadata for header labels and cleans them up", async () => {
+    process.env.DEMO_ENABLED = "1";
+    const started = await startViaRoute("203.0.113.9");
+    expect(started.response.status).toBe(303);
+    const row = await assignmentByTokenHash(
+      postgres,
+      hashDemoToken(started.token),
+    );
+    expect(row).not.toBeNull();
+    const personaIds = {
+      customer: row!.customerId,
+      agent: row!.agentId,
+      owner: row!.ownerId,
+    } as const;
+    for (const persona of ["customer", "agent", "owner"] as const) {
+      const user = await admin.auth.admin.getUserById(personaIds[persona]!);
+      expect(user.error).toBeNull();
+      expect(user.data.user?.user_metadata?.full_name).toBe(
+        DEMO_PEOPLE[persona].name,
+      );
+    }
+
+    const exited = await exitRoute(
+      postRequest("/api/demo/exit", { jar: started.jar }),
+    );
+    expect(exited.status).toBe(303);
+    expect(await findDemoAuthUsersForAssignment(row!.id)).toEqual([]);
+    expect(await countDemoAuthUsers(postgres, row!.id)).toBe(0);
   });
 
   it("switch mints the mapped real session for each persona and landing", async () => {

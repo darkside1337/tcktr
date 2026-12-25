@@ -3,7 +3,11 @@ import { randomBytes } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { deleteAuthUser } from "@/lib/auth/admin";
 import { getSupabaseUrl } from "@/lib/auth/env";
-import { DEMO_PERSONAS, type DemoPersonaKey } from "@/features/demo/domain";
+import {
+  DEMO_PEOPLE,
+  DEMO_PERSONAS,
+  type DemoPersonaKey,
+} from "@/features/demo/domain";
 
 export type DemoAuthUser = {
   id: string;
@@ -62,6 +66,7 @@ export async function createDemoAuthUser(input: {
     email,
     password,
     email_confirm: true,
+    user_metadata: { full_name: DEMO_PEOPLE[input.persona].name },
   });
   if (error || !data.user) {
     throw new Error("Could not create a demo auth user");
