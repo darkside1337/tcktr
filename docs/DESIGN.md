@@ -88,9 +88,9 @@ colors:
 
 ## Typography
 
-One typeface, **Sen**, carries every role. Normal tracking is used at every size — no optical tracking, no letter-spacing, including 13px captions and 34px display. Four weights exist (400, 500, 600, 700), but a screen uses at most three. The only lettering outside Sen is the brand wordmark, which is outlined asset art rather than UI type (see [Logo](#logo)).
+One typeface, **Sen**, carries every role. Normal tracking is used at every size — no optical tracking, no letter-spacing, including 13px captions and 36px display. Four weights exist (400, 500, 600, 700), but a screen uses at most three. The only lettering outside Sen is the brand wordmark, which is outlined asset art rather than UI type (see [Logo](#logo)).
 
-- **Display** (34/44, 600) is reserved for a rare full-page state such as a refusal screen. Product screens never shout.
+- **Display** (36/44, 600) is reserved for a rare full-page state such as a refusal screen. Product screens never shout.
 - **Heading** (22/30, 600) is a screen title, a dialog title or a ticket subject.
 - **Lead** (19/30, 400) is one opening sentence, never a paragraph.
 - **Body** (16/1.65, 400) carries conversation, prose and values. UI rows use the tighter 1.5 leading through the same 16px size.
@@ -101,7 +101,7 @@ One typeface, **Sen**, carries every role. Normal tracking is used at every size
 typography:
   display:
     fontFamily: Sen
-    fontSize: 34px
+    fontSize: 36px
     fontWeight: 600
     lineHeight: 44px
   heading:
@@ -505,7 +505,7 @@ The core components and one-job roles above are the vocabulary; these are the na
 - `NotificationItem` — one 64px alert link: type glyph, organisation and relative time in caption, and the title; unread adds a dot in focus ink.
 - `AvatarField` — the profile photo control: the current avatar or initials, the "Upload photo" input, and "Remove" gated on a non-empty photo.
 - `MembershipRow` — one active membership record: organisation, role and status, with hidden cell labels at 390.
-- `StateSurface` — the page or inline state panel: 480px at page size with a 34/44 `h1`, or inline inside the shell, always a title, a cause and one exit.
+- `StateSurface` — the page or inline state panel: 480px at page size with a 36/44 `h1`, or inline inside the shell, always a title, a cause and one exit.
 
 ### Logo
 

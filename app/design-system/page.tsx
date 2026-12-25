@@ -113,7 +113,7 @@ export default function DesignPage() {
             <div className="group mt-3 flex items-baseline gap-3">
               <h1
                 id="identity-title"
-                className="max-w-[22ch] text-[34px] leading-[44px] font-semibold text-foreground"
+                className="max-w-[22ch] text-[36px] leading-[44px] font-semibold text-foreground"
               >
                 One queue. One conversation. One calm surface.
               </h1>

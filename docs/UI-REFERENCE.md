@@ -30,7 +30,9 @@ The canvas is the only source of pixels. Nine rules keep a port faithful:
 
 ## 3. Canvas map
 
-Canvas `1Zrgvw7P9K`. Pages: **Atlas** (design system sheet), **Components** (58 primitives), **Staff**, **Customer**, **Auth & account**, **States**.
+Canvas `1Zrgvw7P9K`. Pages: **Atlas** (design system sheet), **Components** (58 primitives), **Staff**, **Customer**, **Auth & account**, **States**, and **Showcase** (`BM4AUvVr-U`).
+
+The **Showcase** page is the portfolio-tour sheet, not one of the nineteen product screens: it holds canonical frames `SH-01`–`SH-07` plus state frames `SH-01s1`–`s3`, `SH-02s1`–`s3`, `SH-03r` and `SH-07r`, mapped in the [Showcase sheet](#showcase--portfolio-tour-doop-page-bm4auvvru).
 
 174 frames in total: 110 `ready_for_dev`, 63 `draft`, 1 `needs_review` (the `InlineNotice` component main). The approved frames are 108 screen frames plus the two `StateSurface` reference compositions; the draft frames are the four prototype overlays, 57 component mains, the Atlas sheet and the P-19 light composite. Frames are static documents; the prototype wiring between them is not a routing contract, and code routes come from FLOWS §4.
 
@@ -43,7 +45,7 @@ Measured from the frames with `inspect_frame`. The values repeat across screens,
 | 1440 staff         | Header 56 full-bleed, fixed rail 200, main 1240               | 1176 inside main — 32 px gutters          | `h1` 22/30, 32 px below the header                                                                        |
 | 1440 customer      | Header band 56 full-bleed; 880 inner column at x 280, no rail | 880 — one centred column                  | The band is full-bleed; only the inner column is inset                                                    |
 | 1440 auth/account  | No chrome                                                     | 400 card (`AuthCard`) centred, top at 289 | P-19 and P-20 are the exceptions: `AuthShell` at 560 for account routes                                   |
-| 1440 state surface | P-21 bare; P-22 and P-23 in the normal shell                  | 480 surface centred (`StateSurface`)      | `h1` 34/44 on the page-sized variant                                                                      |
+| 1440 state surface | P-21 bare; P-22 and P-23 in the normal shell                  | 480 surface centred (`StateSurface`)      | `h1` 36/44 on the page-sized variant                                                                      |
 | 834 tablet         | Header 56, fixed rail 200, main 634                           | 570 — 32 px gutters                       | P-10, P-13, P-17 only                                                                                     |
 | 390 phone          | Header 56                                                     | 358 — 16 px gutters                       | Navigation and filters open as sheets; the account menu is an anchored popover; actions sit in a foot bar |
 
@@ -505,7 +507,7 @@ In place; no route of its own · every person · primary action: return to their
 
 **Composition.** `StateSurface` at page size, **bare** — no shell, because no membership means no organisation chrome. It sits in the auth composition.
 
-**Geometry.** A 480 px surface centred; the `h1` is 34/44 at x 510, y 392.
+**Geometry.** A 480 px surface centred; the `h1` is 36/44 at x 510, y 392.
 
 **At 390.** The same surface at 358 with 16 px gutters.
 
@@ -556,3 +558,50 @@ In place · any member inside an organisation · primary action: go to an allowe
 **Code-time.** The role check happens before the forbidden screen renders, not after a fetch fails. The exit goes to the queue for staff and to requests for customers. An admin attempting an owner-only action is a copy row, not a frame. A suspended or removed membership gets P-21, never P-23.
 
 **Read also.** [FLOWS §6](FLOWS.md#6-screen-detail) P-23 and §3; [DESIGN §Components](DESIGN.md#components) for `StateSurface`.
+
+### Showcase — Portfolio tour (Doop page `BM4AUvVr-U`)
+
+`/` lobby and the existing product routes under `/o/[orgSlug]/...` when `DEMO_ENABLED=1` · public visitor, then real Maya Chen / Jordan Blake / Priya Nair sessions in one disposable Harbour Supply workspace · primary action: Take the 90-second tour · plan [portfolio showcase](plans/portfolio-showcase.md)
+
+**Frames.** Reference: `SH-01` (lobby, 1440×900); the canonical UI contract is the set below. Copy lives in the `Demo` namespace and [FLOWS §6.2](FLOWS.md#62-showcase-surfaces).
+
+| Frame   | State                               | Width     | ID           |
+| ------- | ----------------------------------- | --------- | ------------ |
+| SH-01   | Lobby — desktop                     | 1440×900  | `qwwEISsrU5` |
+| SH-02   | Lobby — phone                       | 390×1697  | `D9A-FwhEOm` |
+| SH-03   | Tour 1 — customer reply             | 1440×980  | `DUTpc-WqUG` |
+| SH-04   | Tour 2 — support reply and note     | 1440×1320 | `Jkho7uDKPX` |
+| SH-05   | Tour 3 — the hidden note            | 1440×1300 | `2JvVmae33O` |
+| SH-06   | Tour 4 — owner dashboard            | 1440×1380 | `H7XAYsUgOq` |
+| SH-07   | Tour 3 — the hidden note (phone)    | 390×1914  | `Lo5MnE8mdt` |
+| SH-03r  | Reset demo confirmation — desktop   | 1440×980  | `E8KVInPyY3` |
+| SH-07r  | Reset demo confirmation — phone     | 390×844   | `819SZXHab8` |
+| SH-01s1 | Lobby — all demos busy (desktop)    | 1440×900  | `QGeisOfHlN` |
+| SH-01s2 | Lobby — demo paused (desktop)       | 1440×900  | `BYBgi49p-E` |
+| SH-01s3 | Lobby — workspace expired (desktop) | 1440×900  | `R0JYv7k4l1` |
+| SH-02s1 | Lobby — all demos busy (phone)      | 390×691   | `KPTDf-Ab3k` |
+| SH-02s2 | Lobby — demo paused (phone)         | 390×763   | `_8TRptVPcd` |
+| SH-02s3 | Lobby — workspace expired (phone)   | 390×691   | `kd84x-49ov` |
+
+**Composition.** The lobby (`SH-01`/`SH-02`) renders on `/` only when `DEMO_ENABLED=1`, with one primary POST CTA "Take the 90-second tour", the real destination links, ordered tour outline and phone navigation; unavailable states use the approved `StateSurface` variants (`SH-01s1`–`s3`, `SH-02s1`–`s3`) and no queue. On the real product routes the tour layers inline: `DemoBar` above the product header; `TourGuide` with `DoneStep` checklist or `EvidenceRow` evidence for steps 1, 2 and 4; `RevealCard` with `RevealFact` items and `ProofItem` links for step 3; `AccessLedger`/`AccessLedgerRow`; and `DemoReplyComposer` for the uploads-off reply surface with its hidden `tk-area-error` target. `DemoBar` Reset/Exit open `ConfirmDialog` (the `AlertDialog` primitive) with background `inert`/`aria-hidden`; phone ribbon wraps to two rows with 44 px targets.
+
+**Components.** Doop code metadata matches these files under `components/showcase/`:
+
+- `components/showcase/demo-bar.tsx` — `DemoBar` (persona toggle with `aria-pressed`, time `<time datetime>`, Reset/Exit confirmations)
+- `components/showcase/tour-guide.tsx` — `TourGuide` (step bars, aside/checklist/action slots; h2 panel title)
+- `components/showcase/reveal-card.tsx` — `RevealCard` (step-3 explanation, facts grid, proof links and action)
+- `components/showcase/access-ledger.tsx` / `access-ledger-row.tsx` — `AccessLedger` / `AccessLedgerRow` (what each persona sees, withheld rows)
+- `components/showcase/demo-reply-composer.tsx` — `DemoReplyComposer` (uploads off, hidden `tk-area-error`, phone helper above full-width Send)
+- `components/showcase/done-step.tsx` — `DoneStep` (ticked checklist label)
+- `components/showcase/evidence-row.tsx` — `EvidenceRow` (source/detail/when list item)
+- `components/showcase/reveal-fact.tsx` — `RevealFact` (label/value fact)
+- `components/showcase/tour-stop.tsx` — `TourStop` (ordered tour outline number/lead/strong/tail)
+- `components/showcase/proof-item.tsx` — `ProofItem` (proof link title/body)
+
+**Cast and fixture.** The dedicated Showcase dataset is **Harbour Supply** (`harbour-supply` when free, otherwise the assignment-derived fallback slug), distinct from canonical Northwind: **Maya Chen** (customer, `MC`), **Jordan Blake** (agent, `JB`) and **Priya Nair** (owner, `PN`). The reviewed 10-ticket baseline has Open 4, In progress 2, Waiting for customer 1, Resolved 2, Closed 1; priorities Urgent 1, High 2, Normal 5, Low 2; assignees after the mission Priya 1, Unassigned 3, Jordan 6. Mission ticket **TCK-1046 “Refund missing from February invoice”** starts Open/Normal with Maya's initial request and Jordan's existing public reply; the mission adds Jordan's self-assignment, public reply and internal note. Dashboard preview rows are TCK-1052, TCK-1051, TCK-1039 and TCK-1035; the fixture seeds valid audit events, 3 unread notifications, 0 attachment objects and 0 rate-limit counters.
+
+**Doop product path drift.** Product component metadata on the canvas still names paths that do not exist in this repository (`components/app/app-header.tsx`, `components/app/customer-header.tsx`, `components/app/back-link.tsx`, `components/app/staff-sidebar.tsx`, `components/app/sidebar-nav-item.tsx`, `components/tickets/*`, `components/notifications/*`, `components/ui/state-surface.tsx`). Use the actual repository paths documented in the sheets above (for example `components/shared/customer-header.tsx`, `components/shared/app-header.tsx`, `components/shared/sidebar-nav.tsx`, `features/*/components/*`, `components/shared/state-surface.tsx`) and do not recreate the obsolete paths. The `components/showcase/*.tsx` paths match the repository.
+
+**Code-time.** No `/demo` route, modal tour or mock UI. All provisioning/switch/reset/exit actions are same-origin POST-only with `Cache-Control: no-store`; start is never triggered by a page load, redirect or link preview. `DemoBar` time and its ISO 8601 `datetime` stay in sync, persona buttons expose `aria-pressed`, and Reset/Exit confirmations use `AlertDialog` with background `inert`/`aria-hidden`. Tour progress is derived from real mission ticket and audit rows (including hidden-note visibility through RLS in step 3); missing persona membership in free play offers Reset rather than a permission branch. `Explore freely` enters normal free play with the bar, caps and TTLs; `DEMO_UPLOADS_ENABLED=0` refuses uploads server-side, removes upload affordances and shows "Attachments are off in the demo."; `DEMO_ENABLED` off keeps the existing `/` redirect. Busy, paused and expired lobby states use `StateSurface` with no queue.
+
+**Read also.** [FLOWS §6.2](FLOWS.md#62-showcase-surfaces) and [§8.8](FLOWS.md#88-showcase-tour); [DESIGN](DESIGN.md) tokens and `StateSurface`; [ADR-0030](adr/0030-showcase-sandbox-lifecycle.md); [portfolio showcase plan](plans/portfolio-showcase.md).

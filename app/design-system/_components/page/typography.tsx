@@ -12,8 +12,8 @@ import { ArabicTypography } from "./arabic-typography";
 const TYPE_SCALE = [
   {
     role: "Display",
-    className: "text-[34px] leading-[44px] font-semibold",
-    size: "34 / 44",
+    className: "text-[36px] leading-[44px] font-semibold",
+    size: "36 / 44",
     sample: "No access",
   },
   {
