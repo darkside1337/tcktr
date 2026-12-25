@@ -3,7 +3,11 @@ import { createServerClient } from "@supabase/ssr";
 import type { DemoPersonaKey } from "@/features/demo/domain";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/auth/env";
 import { demoPersonaEmail, updateDemoAuthUserPassword } from "./auth-users";
-import type { DemoCookieWrite, RequestCookiePair } from "./cookies";
+import {
+  shouldUseSecureDemoCookies,
+  type DemoCookieWrite,
+  type RequestCookiePair,
+} from "./cookies";
 
 export async function mintDemoPersonaSession(input: {
   assignmentId: string;
@@ -23,7 +27,7 @@ export async function mintDemoPersonaSession(input: {
     getSupabaseUrl(),
     getSupabasePublishableKey(),
     {
-      cookieOptions: { secure: process.env.NODE_ENV === "production" },
+      cookieOptions: { secure: shouldUseSecureDemoCookies() },
       cookies: {
         getAll: () => existing,
         setAll: (cookiesToSet) => {

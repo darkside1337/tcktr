@@ -50,10 +50,7 @@ export async function POST(request: Request) {
       ip: deriveClientIp(request),
       existingCookies,
     });
-    if (result.status === "busy") {
-      return demoRedirect(result.location);
-    }
-    if (result.status === "expired") {
+    if (result.status !== "started") {
       return demoRedirect(result.location);
     }
     return demoRedirect(result.location, result.cookies);

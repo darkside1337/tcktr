@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
-import { NextResponse } from "next/server";
 import { runDemoSweep } from "@/features/demo/server/purge";
+import { demoEmpty, demoJson } from "@/features/demo/server/route";
 import { logError } from "@/lib/observability/logger";
 
 export const dynamic = "force-dynamic";
@@ -24,23 +24,15 @@ function isAuthorized(request: Request): boolean {
 
 export async function GET(request: Request) {
   if (!isAuthorized(request)) {
-    return new NextResponse(null, {
-      status: 401,
-      headers: { "Cache-Control": "no-store" },
-    });
+    return demoEmpty(401);
   }
   try {
     const summary = await runDemoSweep();
-    return NextResponse.json(summary, {
-      headers: { "Cache-Control": "no-store" },
-    });
+    return demoJson(200, summary);
   } catch (error) {
     await logError("api.cron.demo.failed", error, {
       route: "/api/cron/demo",
     });
-    return NextResponse.json(
-      { error: "Demo cleanup failed" },
-      { status: 500, headers: { "Cache-Control": "no-store" } },
-    );
+    return demoJson(500, { error: "Demo cleanup failed" });
   }
 }
