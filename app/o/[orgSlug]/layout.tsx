@@ -6,6 +6,7 @@ import { HeaderActions } from "@/components/shared/header-actions";
 import { SidebarNav } from "@/components/shared/sidebar-nav";
 import { demoRemainingSeconds } from "@/features/demo/components/demo-bar-state";
 import { DemoBarHost } from "@/features/demo/components/demo-bar-host";
+import { OrgChrome } from "@/features/demo/components/org-p21-chrome";
 import { getDemoRequestContext } from "@/features/demo/server/guard";
 import { NotificationBell } from "@/features/notifications/components/notification-bell";
 import { getUnreadCount } from "@/features/notifications/queries";
@@ -114,30 +115,30 @@ export default async function OrganizationLayout({
 
   if (isCustomer) {
     return (
-      <div className="flex min-h-svh flex-col bg-background">
-        <a
-          href="#main-content"
-          className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:start-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
-        >
-          {t("skipToRequests")}
-        </a>
-        {demoBar}
-        <CustomerHeader
-          organizationName={resolved.organization.name}
-          organizationSlug={organizationSlug}
-          roleLabel={roleLabel}
-          userEmail={user?.email ?? ""}
-          userName={userName}
-          notificationBell={notificationBell}
-        />
-        <main
-          id="main-content"
-          data-shell="customer"
-          className="group/shell mx-auto flex min-h-0 w-full max-w-[880px] flex-1 flex-col"
-        >
-          {children}
-        </main>
-      </div>
+      <OrgChrome
+        variant="customer"
+        skip={
+          <a
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:start-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
+          >
+            {t("skipToRequests")}
+          </a>
+        }
+        demoBar={demoBar}
+        header={
+          <CustomerHeader
+            organizationName={resolved.organization.name}
+            organizationSlug={organizationSlug}
+            roleLabel={roleLabel}
+            userEmail={user?.email ?? ""}
+            userName={userName}
+            notificationBell={notificationBell}
+          />
+        }
+      >
+        {children}
+      </OrgChrome>
     );
   }
 
@@ -148,52 +149,50 @@ export default async function OrganizationLayout({
   const canManageOrganization = isAdministratorRole(resolved.membership.role);
 
   return (
-    <div className="flex min-h-svh flex-col bg-background">
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:start-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
-      >
-        {t("skipToMain")}
-      </a>
-      {demoBar}
-      <AppHeader
-        organizationName={resolved.organization.name}
-        roleLabel={roleLabel}
-        userEmail={user?.email ?? ""}
-        userName={userName}
-        notificationBell={notificationBell}
-        navigation={
-          <SidebarNav
-            organizationSlug={organizationSlug}
-            idPrefix="sheet"
-            canManageOrganization={canManageOrganization}
-            variant="drawer"
-            account={
-              <HeaderActions
-                userEmail={user?.email ?? ""}
-                userName={userName}
-                variant="drawer"
-              />
-            }
-          />
-        }
-      />
-      <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-[200px] shrink-0 border-e border-border bg-card md:block">
-          <SidebarNav
-            organizationSlug={organizationSlug}
-            idPrefix="rail"
-            canManageOrganization={canManageOrganization}
-          />
-        </aside>
-        <main
-          id="main-content"
-          data-shell="staff"
-          className="group/shell flex min-h-0 min-w-0 flex-1 flex-col"
+    <OrgChrome
+      variant="staff"
+      skip={
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:start-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
         >
-          {children}
-        </main>
-      </div>
-    </div>
+          {t("skipToMain")}
+        </a>
+      }
+      demoBar={demoBar}
+      header={
+        <AppHeader
+          organizationName={resolved.organization.name}
+          roleLabel={roleLabel}
+          userEmail={user?.email ?? ""}
+          userName={userName}
+          notificationBell={notificationBell}
+          navigation={
+            <SidebarNav
+              organizationSlug={organizationSlug}
+              idPrefix="sheet"
+              canManageOrganization={canManageOrganization}
+              variant="drawer"
+              account={
+                <HeaderActions
+                  userEmail={user?.email ?? ""}
+                  userName={userName}
+                  variant="drawer"
+                />
+              }
+            />
+          }
+        />
+      }
+      aside={
+        <SidebarNav
+          organizationSlug={organizationSlug}
+          idPrefix="rail"
+          canManageOrganization={canManageOrganization}
+        />
+      }
+    >
+      {children}
+    </OrgChrome>
   );
 }

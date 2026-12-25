@@ -8,8 +8,10 @@ const mocks = vi.hoisted(() => ({
   getVerifiedClaims: vi.fn(),
   getVerifiedUser: vi.fn(),
   resolveOrganization: vi.fn(),
+  resolveOrganizationForClaims: vi.fn(),
   getUnreadCount: vi.fn(),
   getDemoRequestContext: vi.fn(),
+  headersGet: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -25,7 +27,20 @@ vi.mock("@/lib/auth/server", () => ({
 
 vi.mock("@/lib/tenant/resolve-organization", () => ({
   resolveOrganization: mocks.resolveOrganization,
+  resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
 }));
+
+vi.mock("next/headers", () => ({
+  headers: async () => ({ get: mocks.headersGet }),
+}));
+
+vi.mock("@/app/organisations/sign-out-action", async () => {
+  const { createElement: element } = await import("react");
+  return {
+    SignOutAction: (props: { label: string }) =>
+      element("button", { type: "button" }, props.label),
+  };
+});
 
 vi.mock("@/features/notifications/queries", () => ({
   getUnreadCount: mocks.getUnreadCount,
@@ -62,6 +77,7 @@ vi.mock("@/features/demo/components/demo-bar-host", async () => {
 });
 
 import OrganizationLayout from "@/app/o/[orgSlug]/layout";
+import OrgNotFound from "@/app/o/[orgSlug]/not-found";
 
 const ASSIGNMENT = {
   assignmentId: "assignment-1",
@@ -116,6 +132,8 @@ beforeEach(() => {
   mocks.getUnreadCount.mockResolvedValue(2);
   mocks.getDemoRequestContext.mockReset();
   mocks.getDemoRequestContext.mockResolvedValue({ status: "none" });
+  mocks.headersGet.mockReturnValue("/o/harbour-supply");
+  mocks.resolveOrganizationForClaims.mockResolvedValue(null);
 });
 
 describe("organization layout demo wiring", () => {
@@ -214,5 +232,33 @@ describe("organization layout demo wiring", () => {
       "notFound",
     );
     expect(mocks.notFound).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders DemoBar together with the segment P-21 surface for the removed-member recovery shell", async () => {
+    mocks.getDemoRequestContext.mockResolvedValue({
+      status: "active",
+      assignment: ASSIGNMENT,
+    });
+    const notFoundView = await OrgNotFound();
+    mocks.resolveOrganization.mockResolvedValue(null);
+
+    const html = renderToStaticMarkup(
+      await OrganizationLayout({
+        children: notFoundView,
+        params: Promise.resolve({ orgSlug: "harbour-supply" }),
+      }),
+    );
+
+    expect(html).toContain('data-demo-bar="harbour-supply"');
+    expect(html).toContain('data-shell="demo-recovery"');
+    expect(html).toContain("This page does not exist");
+    expect(html).toContain(
+      "The link may be out of date or mistyped. Nothing has changed in your account.",
+    );
+    expect(html).toContain("Go to organisations");
+    expect(html).toContain("Sign in with another account");
+    expect(html).not.toContain("<header");
+    expect(html).not.toContain("<aside");
+    expect(mocks.notFound).not.toHaveBeenCalled();
   });
 });
