@@ -15,6 +15,7 @@ export const CLIENT_MESSAGE_NAMESPACES = [
   "Members",
   "Invitations",
   "Audit",
+  "Demo",
 ] as const;
 
 export function pickClientMessages(

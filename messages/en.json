@@ -1241,5 +1241,144 @@
       },
       "updated": "updated the ticket"
     }
+  },
+  "Demo": {
+    "bar": {
+      "liveSandbox": "Live sandbox",
+      "left": "left",
+      "youAre": "You are",
+      "roleSeparator": ", ",
+      "viewAs": "View as",
+      "switchPersona": "Switch persona",
+      "switchTo": "Switch to {name}, {role}",
+      "reset": "Reset demo",
+      "exit": "Exit demo",
+      "resetConfirm": {
+        "title": "Reset the demo workspace?",
+        "body": "This retires this workspace, including every reply and internal note in it, and starts a fresh one. Nothing from this visit is kept.",
+        "confirm": "Reset workspace"
+      },
+      "exitConfirm": {
+        "title": "Exit the demo workspace?",
+        "body": "This retires this workspace, including every reply and internal note in it, and returns you to the lobby. Nothing from this visit is kept.",
+        "confirm": "Exit workspace"
+      }
+    },
+    "personas": {
+      "maya": {
+        "name": "Maya Chen",
+        "label": "Maya",
+        "role": "Customer"
+      },
+      "jordan": {
+        "name": "Jordan Blake",
+        "label": "Jordan",
+        "role": "Agent"
+      },
+      "priya": {
+        "name": "Priya Nair",
+        "label": "Priya",
+        "role": "Owner"
+      }
+    },
+    "tour": {
+      "guided": "Guided tour",
+      "continueAsJordan": "Continue as Jordan",
+      "continueAsMaya": "Continue as Maya",
+      "continueAsPriya": "Continue as Priya",
+      "skip": "Skip tour",
+      "openHistory": "Open ticket history",
+      "exploreFreely": "Explore freely",
+      "steps": {
+        "replyDone": {
+          "label": "Step 1 of 4 · Done",
+          "title": "Maya's reply is in",
+          "body": "Maya's reply is now in the thread. Continue as Jordan to answer as support."
+        },
+        "supportDone": {
+          "label": "Step 2 of 4 · Done",
+          "title": "Jordan's reply and note are in",
+          "body": "The public reply is on the ticket and the internal note is staff-only. Next, see Maya's view.",
+          "checklist": {
+            "assigned": "Assigned to yourself",
+            "replied": "Replied publicly",
+            "noted": "Added an internal note"
+          }
+        },
+        "owner": {
+          "label": "Step 4 of 4",
+          "title": "Priya sees the whole record",
+          "body": "You are Priya, the owner. TCK-1046 now shows the work:",
+          "evidence": {
+            "history": {
+              "source": "Ticket history",
+              "detail": "Jordan Blake assigned the ticket to Jordan Blake",
+              "when": "Just now"
+            },
+            "conversation": {
+              "source": "Conversation",
+              "detail": "Jordan Blake sent a public reply to Maya Chen",
+              "when": "Just now"
+            },
+            "note": {
+              "source": "Internal note",
+              "detail": "Jordan Blake added an internal note (staff only)",
+              "when": "Just now"
+            }
+          }
+        }
+      }
+    },
+    "reveal": {
+      "kicker": "What just happened · Step 3 of 4",
+      "title": "Maya never receives Jordan's internal note.",
+      "body": "The note you just saw as Jordan is not hidden on this page. PostgreSQL row-level security did not return it for Maya's session, so Maya's session never receives it.",
+      "facts": {
+        "visible": {
+          "label": "Visible to Maya",
+          "value": "Public replies and status changes"
+        },
+        "filtered": {
+          "label": "Filtered by row-level security",
+          "value": "Internal notes"
+        },
+        "notSelected": {
+          "label": "Not selected for customers",
+          "value": "Priority and assignee"
+        }
+      },
+      "links": {
+        "test": "See the RLS policy test",
+        "adr": "Read the visibility decision"
+      }
+    },
+    "ledger": {
+      "kicker": "One ticket, three views",
+      "title": "What each person sees",
+      "note": "Internal notes never reach the customer's session.",
+      "rows": {
+        "maya": {
+          "sees": "Public replies only",
+          "note": "Internal notes not returned"
+        },
+        "jordan": {
+          "sees": "All tickets and internal notes",
+          "note": "Queue, assignment and ticket history"
+        },
+        "priya": {
+          "sees": "Everything staff see",
+          "note": "Dashboard, members and settings"
+        }
+      }
+    },
+    "uploads": {
+      "off": "Attachments are off in the demo."
+    },
+    "composer": {
+      "formLabel": "Reply composer",
+      "label": "Reply",
+      "placeholder": "Write your message",
+      "send": "Send reply"
+    }
   }
 }

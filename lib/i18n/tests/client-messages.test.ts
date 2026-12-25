@@ -21,6 +21,7 @@ describe("pickClientMessages", () => {
       Members: { panel: { title: "Members" } },
       Invitations: { panel: { title: "Invitations" } },
       Audit: { title: "Audit log" },
+      Demo: { uploads: { off: "Attachments are off in the demo." } },
       FutureFeature: { title: "Not shipped yet" },
     };
 
@@ -32,6 +33,7 @@ describe("pickClientMessages", () => {
     expect(pickClientMessages(messages)).toHaveProperty("Members");
     expect(pickClientMessages(messages)).toHaveProperty("Invitations");
     expect(pickClientMessages(messages)).toHaveProperty("Audit");
+    expect(pickClientMessages(messages)).toHaveProperty("Demo");
     expect(pickClientMessages(messages)).not.toHaveProperty("FutureFeature");
   });
 
