@@ -134,7 +134,7 @@ export function RequestComposer({
           aria-describedby={
             heldByUploads && !attachmentsOff ? HELD_HELPER_ID : undefined
           }
-          className="shrink-0 [@media(pointer:coarse)]:h-11 max-sm:w-full"
+          className="shrink-0 [@media(pointer:coarse)]:h-11 [@media(max-width:900px)]:h-11 max-sm:w-full"
         >
           {pending && !held
             ? t("Tickets.composer.sending")

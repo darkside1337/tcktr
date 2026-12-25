@@ -70,6 +70,25 @@ describe("attachments-off composers", () => {
     expect(off).toContain(OFF_LABEL);
   });
 
+  it("sizes Send reply and staff tabs to 44px at 900px and below", () => {
+    const reply = renderToStaticMarkup(createElement(ReplyComposer));
+    const replySend = /<button[^>]*type="submit"[^>]*>/.exec(reply)?.[0] ?? "";
+    expect(replySend).toContain("[@media(max-width:900px)]:h-11");
+    expect(replySend).toContain("max-sm:w-full");
+    const tabs = reply.match(/<button[^>]*role="tab"[^>]*>/g) ?? [];
+    expect(tabs).toHaveLength(2);
+    for (const tab of tabs) {
+      expect(tab).toContain("[@media(max-width:900px)]:h-11");
+      expect(tab).toContain("h-9");
+    }
+
+    const request = renderToStaticMarkup(createElement(RequestComposer));
+    const requestSend =
+      /<button[^>]*type="submit"[^>]*>/.exec(request)?.[0] ?? "";
+    expect(requestSend).toContain("[@media(max-width:900px)]:h-11");
+    expect(requestSend).toContain("max-sm:w-full");
+  });
+
   it("passes the off state through the live reply wrapper", () => {
     const props = {
       orgSlug: "northwind",

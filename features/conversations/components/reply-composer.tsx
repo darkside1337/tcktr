@@ -154,7 +154,7 @@ export function ReplyComposer({
               onClick={() => onActiveChange?.(tab.value)}
               onKeyDown={(event) => moveTab(event, tab.value)}
               className={cn(
-                "inline-flex h-9 items-center gap-1.5 border-b-2 text-[13px] leading-5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11",
+                "inline-flex h-9 items-center gap-1.5 border-b-2 text-[13px] leading-5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11 [@media(max-width:900px)]:h-11",
                 selected
                   ? "border-primary text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground",
@@ -265,7 +265,7 @@ export function ReplyComposer({
           aria-describedby={
             heldByUploads && !attachmentsOff ? HELD_HELPER_ID : undefined
           }
-          className="shrink-0 [@media(pointer:coarse)]:h-11 max-sm:w-full"
+          className="shrink-0 [@media(pointer:coarse)]:h-11 [@media(max-width:900px)]:h-11 max-sm:w-full"
         >
           {pending && !held
             ? t("Conversations.composer.sending")
