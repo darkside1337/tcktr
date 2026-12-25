@@ -2,7 +2,6 @@ import {
   addJordanInternalNote,
   assignJordanToSelf,
   clickGuideContinue,
-  CUSTOMER_LANDING,
   expect,
   expectStep1Done,
   expectStep2Done,
@@ -13,7 +12,6 @@ import {
   sendJordanPublicReply,
   sendMayaReply,
   setShowcaseViewport,
-  STAFF_LANDING,
   startShowcase,
   test,
 } from "@/tests/support/showcase";
@@ -36,14 +34,14 @@ test.describe("showcase hidden note privacy", () => {
 
     await sendMayaReply(page, MAYA_REPLY);
     await expectStep1Done(page);
-    await clickGuideContinue(page, GUIDE.step1.continueLabel, STAFF_LANDING);
+    await clickGuideContinue(page, GUIDE.step1.continueLabel, "agent");
 
     await openMissionTicket(page);
     await assignJordanToSelf(page);
     await sendJordanPublicReply(page, PUBLIC_REPLY);
     await addJordanInternalNote(page, INTERNAL_NOTE);
     await expectStep2Done(page);
-    await clickGuideContinue(page, GUIDE.step2.continueLabel, CUSTOMER_LANDING);
+    await clickGuideContinue(page, GUIDE.step2.continueLabel, "customer");
 
     await openTicketFromCustomerList(page);
     await expectStep3Reveal(page);

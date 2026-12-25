@@ -10,7 +10,6 @@ import {
   addJordanInternalNote,
   assignJordanToSelf,
   clickGuideContinue,
-  CUSTOMER_LANDING,
   expect,
   expectAxeAtBothWidths,
   expectMinTouchTarget,
@@ -26,7 +25,6 @@ import {
   sendJordanPublicReply,
   sendMayaReply,
   setShowcaseViewport,
-  STAFF_LANDING,
   startShowcase,
   test,
 } from "@/tests/support/showcase";
@@ -64,7 +62,7 @@ test.describe("showcase accessibility", () => {
     await expectAxeAtBothWidths(page);
 
     await setShowcaseViewport(page, "desktop");
-    await clickGuideContinue(page, GUIDE.step1.continueLabel, STAFF_LANDING);
+    await clickGuideContinue(page, GUIDE.step1.continueLabel, "agent");
     await openMissionTicket(page);
     await assignJordanToSelf(page);
     await sendJordanPublicReply(page, PUBLIC_REPLY);
@@ -73,7 +71,7 @@ test.describe("showcase accessibility", () => {
     await expectAxeAtBothWidths(page);
 
     await setShowcaseViewport(page, "desktop");
-    await clickGuideContinue(page, GUIDE.step2.continueLabel, CUSTOMER_LANDING);
+    await clickGuideContinue(page, GUIDE.step2.continueLabel, "customer");
     await openTicketFromCustomerList(page);
     await expectStep3Reveal(page);
     await expectAxeAtBothWidths(page);
@@ -101,7 +99,7 @@ test.describe("showcase accessibility", () => {
     expect(continueBox.y).toBeGreaterThan(factsBox.y + factsBox.height - 2);
 
     await setShowcaseViewport(page, "desktop");
-    await clickGuideContinue(page, GUIDE.step3.continueLabel, STAFF_LANDING);
+    await clickGuideContinue(page, GUIDE.step3.continueLabel, "owner");
     await expectStep4Guide(page);
     await expectAxeAtBothWidths(page);
 

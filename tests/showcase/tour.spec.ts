@@ -1,10 +1,10 @@
 import { box } from "@/tests/support/geometry";
 import {
   actionLocator,
+  activeAssignment,
   addJordanInternalNote,
   assignJordanToSelf,
   clickGuideContinue,
-  CUSTOMER_LANDING,
   expect,
   expectGuideHeadingOrder,
   expectStep1Done,
@@ -12,14 +12,12 @@ import {
   expectStep3Reveal,
   expectStep4Guide,
   GUIDE,
-  MISSION_PATH,
   MISSION_SUBJECT,
   openMissionTicket,
   openTicketFromCustomerList,
   sendJordanPublicReply,
   sendMayaReply,
   setShowcaseViewport,
-  STAFF_LANDING,
   startShowcase,
   test,
 } from "@/tests/support/showcase";
@@ -43,7 +41,7 @@ test.describe("showcase inline guided tour", () => {
     await sendMayaReply(page, MAYA_REPLY);
     await expectStep1Done(page);
     await expectGuideHeadingOrder(page, MISSION_SUBJECT, GUIDE.step1.title);
-    await clickGuideContinue(page, GUIDE.step1.continueLabel, STAFF_LANDING);
+    await clickGuideContinue(page, GUIDE.step1.continueLabel, "agent");
 
     // Step 2: Jordan self-assigns, replies publicly and adds the internal note.
     await openMissionTicket(page);
@@ -52,7 +50,7 @@ test.describe("showcase inline guided tour", () => {
     await addJordanInternalNote(page, JORDAN_INTERNAL_NOTE);
     await expectStep2Done(page);
     await expectGuideHeadingOrder(page, MISSION_SUBJECT, GUIDE.step2.title);
-    await clickGuideContinue(page, GUIDE.step2.continueLabel, CUSTOMER_LANDING);
+    await clickGuideContinue(page, GUIDE.step2.continueLabel, "customer");
 
     // Step 3: Maya's ticket shows the RevealCard instead of the TourGuide.
     await openTicketFromCustomerList(page);
@@ -66,7 +64,7 @@ test.describe("showcase inline guided tour", () => {
       continueBox.y,
       "Continue as Priya follows the explanation visually",
     ).toBeGreaterThanOrEqual(explanationBox.y + explanationBox.height - 2);
-    await clickGuideContinue(page, GUIDE.step3.continueLabel, STAFF_LANDING);
+    await clickGuideContinue(page, GUIDE.step3.continueLabel, "owner");
 
     // Step 4: owner dashboard counts and TCK-1046 evidence rows.
     await expect(
@@ -97,13 +95,14 @@ test.describe("showcase inline guided tour", () => {
     await expectGuideHeadingOrder(page, "Dashboard", GUIDE.step4.title);
 
     // Open ticket history lands on the staff ticket with the assignment event.
+    const { missionPath, staffLanding } = activeAssignment(page);
     const openHistory = actionLocator(page, GUIDE.step4.openHistory);
     await expect(openHistory).toBeVisible();
     if ((await openHistory.evaluate((element) => element.tagName)) === "A") {
-      await expect(openHistory).toHaveAttribute("href", MISSION_PATH);
+      await expect(openHistory).toHaveAttribute("href", missionPath);
     }
     await openHistory.click();
-    await page.waitForURL((url) => url.pathname === MISSION_PATH);
+    await page.waitForURL((url) => url.pathname === missionPath);
     await expect(
       page.getByRole("heading", { level: 1, name: MISSION_SUBJECT }),
     ).toBeVisible();
@@ -112,7 +111,7 @@ test.describe("showcase inline guided tour", () => {
     ).toContainText("assigned the ticket to Jordan Blake");
 
     // Explore freely dismisses the guide and leaves the real product + bar.
-    await page.goto(STAFF_LANDING);
+    await page.goto(staffLanding);
     await expectStep4Guide(page);
     await actionLocator(page, GUIDE.step4.explore).click();
     await expect(

@@ -1,13 +1,13 @@
 import { waitForPageHydration } from "@/tests/support/hydration";
 import {
   actionLocator,
+  activeAssignment,
   addJordanInternalNote,
   assignJordanToSelf,
   cleanupContextAssignment,
   clearDemoIssuanceLedger,
   clickGuideContinue,
   confirmReset,
-  CUSTOMER_LANDING,
   DEMO_COOKIE,
   expect,
   expectStep1Done,
@@ -15,7 +15,6 @@ import {
   expectStep3Reveal,
   expectStep4Guide,
   GUIDE,
-  MISSION_PATH,
   MISSION_SUBJECT,
   openMissionTicket,
   openTicketFromCustomerList,
@@ -23,7 +22,6 @@ import {
   sendJordanPublicReply,
   sendMayaReply,
   setShowcaseViewport,
-  STAFF_LANDING,
   startShowcase,
   switchPersona,
   test,
@@ -48,18 +46,18 @@ test.describe("showcase mission", () => {
     await startShowcase(page);
     await sendMayaReply(page, MAYA_REPLY);
     await expectStep1Done(page);
-    await clickGuideContinue(page, GUIDE.step1.continueLabel, STAFF_LANDING);
+    await clickGuideContinue(page, GUIDE.step1.continueLabel, "agent");
 
     await openMissionTicket(page);
     await assignJordanToSelf(page);
     await sendJordanPublicReply(page, PUBLIC_REPLY);
     await addJordanInternalNote(page, INTERNAL_NOTE);
     await expectStep2Done(page);
-    await clickGuideContinue(page, GUIDE.step2.continueLabel, CUSTOMER_LANDING);
+    await clickGuideContinue(page, GUIDE.step2.continueLabel, "customer");
 
     await openTicketFromCustomerList(page);
     await expectStep3Reveal(page);
-    await clickGuideContinue(page, GUIDE.step3.continueLabel, STAFF_LANDING);
+    await clickGuideContinue(page, GUIDE.step3.continueLabel, "owner");
 
     await expectStep4Guide(page);
     await actionLocator(page, GUIDE.step4.explore).click();
@@ -115,8 +113,9 @@ test.describe("showcase mission", () => {
     await setShowcaseViewport(page, "desktop");
     await startShowcase(page);
     await switchPersona(page, "owner");
+    const { staffLanding } = activeAssignment(page);
 
-    await page.goto(`${STAFF_LANDING}/members`);
+    await page.goto(`${staffLanding}/members`);
     await waitForPageHydration(page);
     const jordanRow = page.locator("[data-member-row]", {
       hasText: PERSONA_UI.agent.name,
@@ -157,7 +156,7 @@ test.describe("showcase mission", () => {
     await page
       .getByRole("button", { name: PERSONA_UI.agent.switchName })
       .click();
-    await page.waitForURL((url) => url.pathname === STAFF_LANDING);
+    await page.waitForURL((url) => url.pathname === staffLanding);
     await expect(
       page.getByRole("heading", { name: "This page does not exist" }),
     ).toBeVisible();
@@ -204,6 +203,9 @@ test.describe("showcase mission", () => {
 
       await startShowcase(pageA);
       await startShowcase(pageB);
+      const assignmentA = activeAssignment(pageA);
+      const assignmentB = activeAssignment(pageB);
+      expect(assignmentA.slug).not.toBe(assignmentB.slug);
 
       const cookieA = (await contextA.cookies()).find(
         (cookie) => cookie.name === DEMO_COOKIE,
@@ -238,7 +240,7 @@ test.describe("showcase mission", () => {
         pageA.getByText(supportA, { exact: true }).first(),
       ).toBeVisible();
 
-      await pageB.goto(MISSION_PATH);
+      await pageB.goto(assignmentB.missionPath);
       await expect(
         pageB.getByRole("heading", { level: 1, name: MISSION_SUBJECT }),
       ).toBeVisible();

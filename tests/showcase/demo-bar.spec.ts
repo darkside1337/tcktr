@@ -2,8 +2,8 @@ import type { Page } from "@playwright/test";
 import { box } from "@/tests/support/geometry";
 import { expectNoHorizontalOverflow } from "@/tests/support/rtl";
 import {
+  activeAssignment,
   confirmExit,
-  CUSTOMER_LANDING,
   DIALOGS,
   expect,
   expectBackgroundInert,
@@ -12,7 +12,6 @@ import {
   openResetDialog,
   PERSONA_UI,
   setShowcaseViewport,
-  STAFF_LANDING,
   startShowcase,
   test,
 } from "@/tests/support/showcase";
@@ -37,6 +36,7 @@ test.describe("showcase DemoBar", () => {
     test.setTimeout(90_000);
     await setShowcaseViewport(page, "desktop");
     await startShowcase(page);
+    const { customerLanding, staffLanding } = activeAssignment(page);
 
     const region = bar(page);
     await expect(region).toBeVisible();
@@ -77,7 +77,7 @@ test.describe("showcase DemoBar", () => {
     await region
       .getByRole("button", { name: PERSONA_UI.agent.switchName })
       .click();
-    await page.waitForURL((url) => url.pathname === STAFF_LANDING);
+    await page.waitForURL((url) => url.pathname === staffLanding);
     await expect(
       page.getByRole("heading", { level: 1, name: "Dashboard" }),
     ).toBeVisible();
@@ -96,7 +96,7 @@ test.describe("showcase DemoBar", () => {
     await bar(page)
       .getByRole("button", { name: PERSONA_UI.owner.switchName })
       .click();
-    await page.waitForURL((url) => url.pathname === STAFF_LANDING);
+    await page.waitForURL((url) => url.pathname === staffLanding);
     await expect(
       page.getByRole("heading", { level: 1, name: "Dashboard" }),
     ).toBeVisible();
@@ -112,7 +112,7 @@ test.describe("showcase DemoBar", () => {
     await bar(page)
       .getByRole("button", { name: PERSONA_UI.customer.switchName })
       .click();
-    await page.waitForURL((url) => url.pathname === CUSTOMER_LANDING);
+    await page.waitForURL((url) => url.pathname === customerLanding);
     await expect(
       page.getByRole("heading", { level: 1, name: "Your requests" }),
     ).toBeVisible();

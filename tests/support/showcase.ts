@@ -13,19 +13,89 @@ import {
   DEMO_MISSION_TICKET,
   DEMO_ORGANISATION,
   DEMO_PEOPLE,
+  demoLandingPath,
 } from "@/features/demo/domain";
 import { assertLocalValue } from "@/lib/db/local-url";
 import { expectNoBlockingAxe } from "./axe";
 import { box, settle } from "./geometry";
 import { SHOWCASE_BASE_URL } from "./showcase-harness";
 
-export const DEMO_SLUG = DEMO_ORGANISATION.slug;
 export const DEMO_COOKIE = "tcktr_demo_assignment";
-export const MISSION_PATH = `/o/${DEMO_SLUG}/tickets/${DEMO_MISSION_TICKET.number}`;
 export const MISSION_SUBJECT = DEMO_MISSION_TICKET.subject;
-export const CUSTOMER_LANDING = `/o/${DEMO_SLUG}/tickets`;
-export const STAFF_LANDING = `/o/${DEMO_SLUG}`;
 export const LOBBY_PATH = "/";
+
+export type ShowcaseAssignment = {
+  slug: string;
+  missionPath: string;
+  customerLanding: string;
+  staffLanding: string;
+};
+
+// public.organizations.slug and organization_slugs are globally unique, so the
+// base slug only goes to the first free sandbox; fallbacks get a suffix. Every
+// helper reads the slug from that assignment's real redirect/Location instead
+// of assuming the base slug.
+export function isDemoAssignmentSlug(slug: string): boolean {
+  return (
+    slug === DEMO_ORGANISATION.slug ||
+    slug.startsWith(`${DEMO_ORGANISATION.slug}-`)
+  );
+}
+
+export function missionSlugFromPath(pathname: string): string | null {
+  const match = new RegExp(
+    `^/o/([^/]+)/tickets/${DEMO_MISSION_TICKET.number}$`,
+  ).exec(pathname);
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
+
+function slugFromOrgPath(pathname: string): string | null {
+  const match = /^\/o\/([^/]+)(?:\/|$)/.exec(pathname);
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
+
+function assignmentForSlug(slug: string): ShowcaseAssignment {
+  return {
+    slug,
+    missionPath: `${demoLandingPath("customer", slug)}/${DEMO_MISSION_TICKET.number}`,
+    customerLanding: demoLandingPath("customer", slug),
+    staffLanding: demoLandingPath("agent", slug),
+  };
+}
+
+const pageAssignments = new WeakMap<Page, ShowcaseAssignment>();
+
+export function activeAssignment(page: Page): ShowcaseAssignment {
+  const stored = pageAssignments.get(page);
+  if (stored) return stored;
+  const slug = slugFromOrgPath(new URL(page.url()).pathname);
+  if (!slug) {
+    throw new Error(
+      `No showcase assignment recorded for ${page.url()}; call startShowcase first`,
+    );
+  }
+  const assignment = assignmentForSlug(slug);
+  pageAssignments.set(page, assignment);
+  return assignment;
+}
+
+export function personaLanding(page: Page, persona: DemoPersona): string {
+  return demoLandingPath(persona, activeAssignment(page).slug);
+}
+
+export function forgetAssignment(page: Page): void {
+  pageAssignments.delete(page);
+}
 
 export const SHOWCASE_VIEWPORTS = {
   desktop: { width: 1440, height: 900 },
@@ -41,23 +111,20 @@ export const PERSONA_UI = {
     name: DEMO_PEOPLE.customer.name,
     role: "Customer",
     switchName: "Switch to Maya Chen, customer",
-    landing: CUSTOMER_LANDING,
   },
   agent: {
     name: DEMO_PEOPLE.agent.name,
     role: "Agent",
     switchName: "Switch to Jordan Blake, agent",
-    landing: STAFF_LANDING,
   },
   owner: {
     name: DEMO_PEOPLE.owner.name,
     role: "Owner",
     switchName: "Switch to Priya Nair, owner",
-    landing: STAFF_LANDING,
   },
 } as const satisfies Record<
   DemoPersona,
-  { name: string; role: string; switchName: string; landing: string }
+  { name: string; role: string; switchName: string }
 >;
 
 export const LOBBY = {
@@ -219,7 +286,7 @@ export async function startShowcase(page: Page): Promise<void> {
   page.on("response", onResponse);
   try {
     await page.getByRole("button", { name: LOBBY.cta }).click();
-    await page.waitForURL((url) => url.pathname === MISSION_PATH);
+    await page.waitForURL((url) => missionSlugFromPath(url.pathname) !== null);
   } finally {
     page.off("response", onResponse);
   }
@@ -228,9 +295,22 @@ export async function startShowcase(page: Page): Promise<void> {
   expect(start, "the CTA POSTs to /api/demo/start").toBeDefined();
   expect(start?.method).toBe("POST");
   expect([302, 303, 307]).toContain(start?.status);
+  const location = new URL(start?.headers.location ?? "", SHOWCASE_BASE_URL)
+    .pathname;
+  const slug = missionSlugFromPath(location);
   expect(
-    new URL(start?.headers.location ?? "", SHOWCASE_BASE_URL).pathname,
-  ).toBe(MISSION_PATH);
+    slug,
+    `start redirects to a Harbour Supply mission path (${location})`,
+  ).not.toBeNull();
+  if (!slug) throw new Error(`Unexpected start redirect location: ${location}`);
+  expect(
+    isDemoAssignmentSlug(slug),
+    `start redirect slug is a Harbour Supply slug (${slug})`,
+  ).toBe(true);
+  const assignment = assignmentForSlug(slug);
+  expect(location).toBe(assignment.missionPath);
+  expect(new URL(page.url()).pathname).toBe(assignment.missionPath);
+  pageAssignments.set(page, assignment);
   expect(start?.headers["cache-control"] ?? "").toContain("no-store");
   await expect(
     page.getByRole("heading", { level: 1, name: MISSION_SUBJECT }),
@@ -246,18 +326,20 @@ export async function switchPersona(
   persona: DemoPersona,
 ): Promise<void> {
   const target = PERSONA_UI[persona];
+  const landing = personaLanding(page, persona);
   const button = page.getByRole("button", { name: target.switchName });
   await expect(button).toBeVisible();
   await button.click();
-  await page.waitForURL((url) => url.pathname === target.landing);
+  await page.waitForURL((url) => url.pathname === landing);
   await expect(button).toHaveAttribute("aria-pressed", "true");
 }
 
 export async function clickGuideContinue(
   page: Page,
   label: string,
-  landing: string,
+  persona: DemoPersona,
 ): Promise<void> {
+  const landing = personaLanding(page, persona);
   const button = actionLocator(page, label);
   await expect(button).toBeVisible();
   await button.click();
@@ -265,20 +347,22 @@ export async function clickGuideContinue(
 }
 
 export async function openMissionTicket(page: Page): Promise<void> {
-  await page.goto(MISSION_PATH);
+  const { missionPath } = activeAssignment(page);
+  await page.goto(missionPath);
   await expect(
     page.getByRole("heading", { level: 1, name: MISSION_SUBJECT }),
   ).toBeVisible();
 }
 
 export async function openTicketFromCustomerList(page: Page): Promise<void> {
+  const { missionPath } = activeAssignment(page);
   const row = page
-    .locator(`a[href^="${MISSION_PATH}"]`)
+    .locator(`a[href^="${missionPath}"]`)
     .filter({ hasText: MISSION_SUBJECT })
     .first();
   await expect(row).toBeVisible();
   await row.click();
-  await page.waitForURL((url) => url.pathname === MISSION_PATH);
+  await page.waitForURL((url) => url.pathname === missionPath);
   await expect(
     page.getByRole("heading", { level: 1, name: MISSION_SUBJECT }),
   ).toBeVisible();
@@ -505,10 +589,35 @@ export async function confirmReset(page: Page): Promise<void> {
     (candidate) => candidate.name === DEMO_COOKIE,
   )?.value;
   const dialog = await openResetDialog(page);
+  const resetResponse = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === "/api/demo/reset" &&
+      response.request().method() === "POST"
+    );
+  });
   await dialog
     .getByRole("button", { name: DIALOGS.reset.confirm, exact: true })
     .click();
-  await page.waitForURL((url) => url.pathname === MISSION_PATH);
+  const response = await resetResponse;
+  expect([302, 303, 307]).toContain(response.status());
+  expect(response.headers()["cache-control"] ?? "").toContain("no-store");
+  const location = new URL(response.headers().location ?? "", SHOWCASE_BASE_URL)
+    .pathname;
+  const slug = missionSlugFromPath(location);
+  expect(
+    slug,
+    `reset redirects to a Harbour Supply mission path (${location})`,
+  ).not.toBeNull();
+  if (!slug) throw new Error(`Unexpected reset redirect location: ${location}`);
+  expect(
+    isDemoAssignmentSlug(slug),
+    `reset redirect slug is a Harbour Supply slug (${slug})`,
+  ).toBe(true);
+  const assignment = assignmentForSlug(slug);
+  expect(location).toBe(assignment.missionPath);
+  pageAssignments.set(page, assignment);
+  await page.waitForURL((url) => url.pathname === assignment.missionPath);
   await expect(
     page.getByRole("heading", { level: 1, name: MISSION_SUBJECT }),
   ).toBeVisible();
@@ -535,6 +644,7 @@ export async function confirmExit(page: Page): Promise<void> {
   await expect(confirm).toBeVisible();
   await confirm.click();
   await page.waitForURL((url) => url.pathname === LOBBY_PATH);
+  forgetAssignment(page);
   await expect(
     page.getByRole("heading", { level: 1, name: LOBBY.title }),
   ).toBeVisible();

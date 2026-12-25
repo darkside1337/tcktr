@@ -1,6 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 import { expectNoHorizontalOverflow } from "@/tests/support/rtl";
 import {
+  activeAssignment,
   clearDemoIssuanceLedger,
   createApiAssignment,
   DEMO_COOKIE,
@@ -9,9 +10,10 @@ import {
   exitApiAssignment,
   expect,
   expectMinTouchTarget,
+  isDemoAssignmentSlug,
   LOBBY,
   LOBBY_PATH,
-  MISSION_PATH,
+  missionSlugFromPath,
   setShowcaseViewport,
   startShowcase,
   test,
@@ -136,7 +138,8 @@ test.describe("showcase lobby", () => {
     // created no assignment.
     await setShowcaseViewport(page, "desktop");
     await startShowcase(page);
-    await expect(page).toHaveURL((url) => url.pathname === MISSION_PATH);
+    const { missionPath } = activeAssignment(page);
+    await expect(page).toHaveURL((url) => url.pathname === missionPath);
     await expect(page.locator('[aria-label="Live sandbox"]')).toBeVisible();
   });
 
@@ -154,9 +157,22 @@ test.describe("showcase lobby", () => {
         contexts.push(context);
         const started = await createApiAssignment(context);
         expect([302, 303, 307]).toContain(started.status);
+        const location = new URL(
+          started.headers.location ?? "",
+          SHOWCASE_BASE_URL,
+        ).pathname;
+        const slug = missionSlugFromPath(location);
         expect(
-          new URL(started.headers.location ?? "", SHOWCASE_BASE_URL).pathname,
-        ).toBe(MISSION_PATH);
+          slug,
+          `API start ${index + 1} redirects to a Harbour Supply mission path (${location})`,
+        ).not.toBeNull();
+        if (!slug) {
+          throw new Error(`Unexpected start redirect location: ${location}`);
+        }
+        expect(
+          isDemoAssignmentSlug(slug),
+          `API start ${index + 1} slug is a Harbour Supply slug (${slug})`,
+        ).toBe(true);
         expect(started.headers["cache-control"] ?? "").toContain("no-store");
       }
 
@@ -217,9 +233,10 @@ test.describe("showcase lobby", () => {
     test.setTimeout(90_000);
     await setShowcaseViewport(page, "desktop");
     await startShowcase(page);
+    const { missionPath } = activeAssignment(page);
     await expireActiveDemoAssignments();
 
-    await page.goto(MISSION_PATH);
+    await page.goto(missionPath);
     await expect(
       page.getByRole("heading", { name: "This workspace has expired" }),
     ).toBeVisible({ timeout: 15_000 });
