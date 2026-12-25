@@ -82,12 +82,12 @@ export function HeaderActions({
   const t = useTranslations("Common");
   const { pending: signingOut, signOut } = useSignOut();
   const initials = initialsFor(userName, userEmail);
-  const boundTarget = accountLabelTarget?.trim();
+  const trimmedTarget = accountLabelTarget?.trim();
   // The visible avatar initials stay in the accessible name so WCAG 2.5.3
   // holds; a plain space (not parentheses, which axe strips) keeps them a word.
   const labelTarget =
-    boundTarget && boundTarget.toLowerCase() !== initials.toLowerCase()
-      ? `${boundTarget} ${initials}`
+    trimmedTarget && trimmedTarget.toLowerCase() !== initials.toLowerCase()
+      ? `${trimmedTarget} ${initials}`
       : initials;
   // Isolating an interpolation only matters when the sentence runs RTL;
   // English keeps its exact output.

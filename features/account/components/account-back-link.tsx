@@ -3,8 +3,8 @@ import { ArrowLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 // P-19's single back affordance. The account page is standalone (no
-// organisation chrome), so the target is the organisation picker every
-// signed-in person lands on.
+// organisation chrome), so it defaults to the organisation picker every
+// signed-in person lands on; tenant chrome can pass its own href.
 export function AccountBackLink({
   href = "/organisations",
 }: {

@@ -59,6 +59,7 @@ export function RequestComposer({
   textareaRef,
 }: RequestComposerProps) {
   const t = useTranslations();
+  const uploadsHeld = heldByUploads && !attachmentsOff;
   return (
     <section
       data-request-composer
@@ -122,7 +123,7 @@ export function RequestComposer({
             />
           )}
         </div>
-        {heldByUploads && !attachmentsOff ? (
+        {uploadsHeld ? (
           <div className="md:pt-2">
             <HeldHelper id={HELD_HELPER_ID} />
           </div>
@@ -131,9 +132,7 @@ export function RequestComposer({
           type="submit"
           variant={held ? "held" : "default"}
           disabled={pending || held}
-          aria-describedby={
-            heldByUploads && !attachmentsOff ? HELD_HELPER_ID : undefined
-          }
+          aria-describedby={uploadsHeld ? HELD_HELPER_ID : undefined}
           className="shrink-0 [@media(pointer:coarse)]:h-11 [@media(max-width:900px)]:h-11 max-sm:w-full"
         >
           {pending && !held
