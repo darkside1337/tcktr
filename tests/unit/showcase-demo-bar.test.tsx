@@ -204,12 +204,16 @@ describe("DemoBar", () => {
     const region = html.match(/<div[^>]*role="region"[^>]*>/)?.[0] ?? "";
     expect(region).toContain('aria-hidden="true"');
     expect(region).toContain('inert=""');
-    expect(html).toContain("<h2>Reset the demo workspace?</h2>");
+    expect(html).toContain(">Reset the demo workspace?</h2>");
     expect(html).toContain(en("Demo.bar.resetConfirm.body"));
     expect(html).toContain(">Reset workspace</button>");
     expect(html).toContain(">Cancel</button>");
     expect(html).toContain("data-[size=default]:max-w-[440px]");
     expect(html).toContain("max-[900px]:w-[calc(100%-3rem)]");
+    const titleTag =
+      html.match(/<h2[^>]*>Reset the demo workspace\?<\/h2>/)?.[0] ?? "";
+    expect(titleTag).toContain("max-[900px]:text-[19px]");
+    expect(titleTag).toContain("max-[900px]:leading-[30px]");
     expect(buttonFor(html, "Reset workspace")).toContain("max-[900px]:h-11");
     expect(buttonFor(html, "Cancel")).toContain("max-[900px]:h-11");
   });
@@ -237,7 +241,11 @@ describe("DemoBar", () => {
         role="Customer"
       />,
     );
-    expect(open).toContain("<h2>Exit the demo workspace?</h2>");
+    expect(open).toContain(">Exit the demo workspace?</h2>");
+    const openTitleTag =
+      open.match(/<h2[^>]*>Exit the demo workspace\?<\/h2>/)?.[0] ?? "";
+    expect(openTitleTag).toContain("max-[900px]:text-[19px]");
+    expect(openTitleTag).toContain("max-[900px]:leading-[30px]");
     expect(open).toContain(en("Demo.bar.exitConfirm.body"));
     expect(open).toContain(">Exit workspace</button>");
   });

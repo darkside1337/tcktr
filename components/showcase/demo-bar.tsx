@@ -225,7 +225,7 @@ export function DemoBar({
         {confirm ? (
           <AlertDialogContent className="data-[size=default]:max-w-[440px] max-[900px]:w-[calc(100%-3rem)]">
             <AlertDialogHeader>
-              <AlertDialogTitle>
+              <AlertDialogTitle className="max-[900px]:text-[19px] max-[900px]:leading-[30px]">
                 {confirm === "reset"
                   ? t("Demo.bar.resetConfirm.title")
                   : t("Demo.bar.exitConfirm.title")}
