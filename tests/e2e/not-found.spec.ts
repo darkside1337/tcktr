@@ -266,7 +266,7 @@ test.describe("P-21 not found and no access", () => {
       };
     });
     expect(typography).toEqual({
-      fontSize: "34px",
+      fontSize: "36px",
       lineHeight: "44px",
       fontWeight: "600",
     });
