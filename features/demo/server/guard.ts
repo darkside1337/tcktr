@@ -9,8 +9,8 @@ import { purgeDemoAssignment } from "./purge";
 import { hashDemoToken } from "./request";
 import type { DemoAssignmentSummary } from "@/features/demo/domain";
 
-// Shared per-request demo guard. WP-SERVICE implements cookie resolution,
-// lazy expiry and memoization; UI surfaces consume the same result once.
+// Shared per-request demo guard. React cache dedupes the resolve/touch query
+// across layout and page; UI surfaces consume the same result once.
 export type DemoRequestContext =
   | { status: "disabled" }
   | { status: "none" }
@@ -29,17 +29,7 @@ export const getDemoRequestContext = cache(
     const tokenHash = hashDemoToken(token);
     const resolved = await resolveDemoAssignment({ tokenHash, touch: true });
     if (resolved) {
-      return {
-        status: "active",
-        assignment: {
-          assignmentId: resolved.assignmentId,
-          organizationId: resolved.organizationId,
-          organizationSlug: resolved.organizationSlug,
-          personaUserIds: resolved.personaUserIds,
-          idleExpiresAt: resolved.idleExpiresAt,
-          expiresAt: resolved.expiresAt,
-        },
-      };
+      return { status: "active", assignment: resolved };
     }
     try {
       const retired = await retireDemoAssignment(tokenHash);

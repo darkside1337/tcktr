@@ -1,6 +1,7 @@
-import type {
-  DemoAssignmentSummary,
-  DemoPersonaKey,
+import {
+  DEMO_PERSONAS,
+  type DemoAssignmentSummary,
+  type DemoPersonaKey,
 } from "@/features/demo/domain";
 
 export type DemoBarPersonaKey = "maya" | "jordan" | "priya";
@@ -20,7 +21,7 @@ export function demoPersonaForUser(
   personaUserIds: Readonly<Record<DemoPersonaKey, string>>,
   userId: string,
 ): DemoPersonaKey {
-  for (const persona of ["customer", "agent", "owner"] as const) {
+  for (const persona of DEMO_PERSONAS) {
     if (personaUserIds[persona] === userId) {
       return persona;
     }
