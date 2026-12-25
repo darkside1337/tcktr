@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cn } from "cn";
 import { ArrowRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -239,7 +240,11 @@ export function Lobby() {
 export function LobbyUnavailable({ state }: { state: LobbyUnavailableState }) {
   const t = useTranslations();
   const surfaceClassName =
-    "max-w-[560px] px-6 py-12 md:px-12 [&>p:first-of-type]:text-[19px] [&>p:first-of-type]:leading-[30px] [&>div]:mt-8 [&>p+p]:mt-6";
+    "max-w-[560px] px-6 py-12 md:px-12 [&>p:first-of-type]:max-w-none [&>p:first-of-type]:text-[19px] [&>p:first-of-type]:leading-[30px] [&>div]:mt-8 [&>div+p]:mt-6";
+  const pausedActionClassName = cn(
+    buttonVariants({ variant: "secondary" }),
+    "h-11 border-control max-md:w-full",
+  );
 
   if (state === "busy") {
     return (
@@ -281,22 +286,10 @@ export function LobbyUnavailable({ state }: { state: LobbyUnavailableState }) {
             className={surfaceClassName}
             actions={
               <>
-                <Link
-                  href="/design-system"
-                  className={buttonVariants({
-                    variant: "secondary",
-                    className: "h-11 border-control max-md:w-full",
-                  })}
-                >
+                <Link href="/design-system" className={pausedActionClassName}>
                   {t("Demo.states.paused.designSystem")}
                 </Link>
-                <a
-                  href={ARCHITECTURE_HREF}
-                  className={buttonVariants({
-                    variant: "secondary",
-                    className: "h-11 border-control max-md:w-full",
-                  })}
-                >
+                <a href={ARCHITECTURE_HREF} className={pausedActionClassName}>
                   {t("Demo.states.paused.architecture")}
                 </a>
               </>

@@ -170,7 +170,8 @@ describe("showcase lobby /", () => {
       expect(html).toContain("max-w-[560px] px-6 py-12 md:px-12");
       expect(html).toContain("[&amp;&gt;p:first-of-type]:text-[19px]");
       expect(html).toContain("[&amp;&gt;div]:mt-8");
-      expect(html).toContain("[&amp;&gt;p+p]:mt-6");
+      expect(html).toContain("[&amp;&gt;p:first-of-type]:max-w-none");
+      expect(html).toContain("[&amp;&gt;div+p]:mt-6");
     },
   );
 
@@ -191,6 +192,7 @@ describe("showcase lobby /", () => {
       'href="https://github.com/darkside1337/tcktr/blob/main/docs/ARCHITECTURE.md"',
     );
     expect(paused.match(/border-control/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(paused).not.toContain("border-transparent bg-secondary");
     expect(paused).not.toContain("/api/demo/start");
   });
 
