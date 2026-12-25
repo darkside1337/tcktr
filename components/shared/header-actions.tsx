@@ -64,6 +64,7 @@ export function HeaderActions({
   variant = "compact",
   avatarOnly = false,
   notificationBell,
+  accountLabelTarget,
 }: {
   userEmail: string;
   userName?: string;
@@ -74,10 +75,14 @@ export function HeaderActions({
   // The drawer omits it: the bar already mounts one, and a second would open a
   // second Realtime channel while the sheet is open.
   notificationBell?: React.ReactNode;
+  // Optional compact-trigger accessible-name target (for example a persona
+  // name); the other callers keep the initials derived from the identity.
+  accountLabelTarget?: string;
 }) {
   const t = useTranslations("Common");
   const { pending: signingOut, signOut } = useSignOut();
   const initials = initialsFor(userName, userEmail);
+  const labelTarget = accountLabelTarget?.trim() || initials;
   // Isolating an interpolation only matters when the sentence runs RTL;
   // English keeps its exact output.
   const { auto, ltr } = bidiIsolatorsFor(useAppLocale() === "ar");
@@ -169,7 +174,7 @@ export function HeaderActions({
 
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label={t("accountMenu.label", { target: auto(initials) })}
+          aria-label={t("accountMenu.label", { target: auto(labelTarget) })}
           className={
             avatarOnly
               ? "inline-flex h-9 w-8 items-center justify-center rounded-full p-0 text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-md:h-11 max-md:w-11"

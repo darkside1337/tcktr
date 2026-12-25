@@ -23,12 +23,16 @@ import { useCompactViewport } from "@/components/shared/use-compact-viewport";
 import { NotificationPanel } from "./notification-panel";
 import { useNotifications } from "./use-notifications";
 
+export type NotificationCountTone = "default" | "neutral";
+
 type NotificationBellProps = {
   userId: string;
   initialUnreadCount: number;
   // Present only inside /o/[orgSlug]: mark-all clears that organisation.
   organizationId?: string;
   className?: string;
+  // Product screens keep the primary focus chip; Showcase passes "neutral".
+  countTone?: NotificationCountTone;
 };
 
 // Presentation follows the viewport: a 380px popover at tablet and desktop
@@ -39,6 +43,7 @@ export function NotificationBell({
   initialUnreadCount,
   organizationId,
   className,
+  countTone = "default",
 }: NotificationBellProps) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
@@ -86,7 +91,11 @@ export function NotificationBell({
       {unreadCount > 0 ? (
         <span
           aria-hidden="true"
-          className="absolute -top-0.5 -end-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-focus px-1 text-[11px] leading-4 font-semibold text-background"
+          className={
+            countTone === "neutral"
+              ? "absolute -top-0.5 -end-0.5 inline-flex min-w-4 items-center justify-center rounded-full border border-border bg-surface-container px-1 text-[11px] leading-4 font-semibold text-on-surface"
+              : "absolute -top-0.5 -end-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-focus px-1 text-[11px] leading-4 font-semibold text-background"
+          }
         >
           {unreadCount}
         </span>

@@ -2,6 +2,7 @@ import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AccountMembership } from "@/features/account/queries";
+import { AccountBackLink } from "@/features/account/components/account-back-link";
 import { AccountSectionView } from "@/features/account/components/account-section";
 import { AccountView } from "@/features/account/components/account-view";
 import { AppearanceSectionView } from "@/features/account/components/appearance-section";
@@ -93,6 +94,18 @@ describe("P-19 account page composition", () => {
     expect(html).toContain("rtl:rotate-180");
     expect(html).toContain("focus-visible:outline-ring");
     expect(html).toContain("[@media(pointer:coarse)]:h-11");
+  });
+
+  it("keeps /organisations as the BackLink default and accepts a tenant href", () => {
+    const fallback = render(AccountBackLink, {});
+    expect(fallback).toContain('href="/organisations"');
+    expect(fallback).toContain("Back to organisations");
+
+    const tenant = render(AccountBackLink, {
+      href: "/o/harbour-supply/tickets",
+    });
+    expect(tenant).toContain('href="/o/harbour-supply/tickets"');
+    expect(tenant).toContain("Back to organisations");
   });
 
   it("renders the Profile section controls, read-only email and helper copy", () => {

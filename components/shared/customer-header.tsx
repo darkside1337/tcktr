@@ -82,6 +82,7 @@ export function CustomerHeader({
             userName={userName}
             avatarOnly
             notificationBell={notificationBell}
+            accountLabelTarget={userName}
           />
         </div>
       </div>
