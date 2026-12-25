@@ -13,10 +13,13 @@ import { getUnreadCount } from "@/features/notifications/queries";
 import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
 import {
   isAdministratorRole,
-  isStaffRole,
+  isOrganizationRole,
   ROLE_LABEL_KEYS,
 } from "@/lib/permissions/roles";
 import { resolveOrganization } from "@/lib/tenant/resolve-organization";
+
+const SKIP_LINK_CLASS_NAME =
+  "sr-only focus:not-sr-only focus:absolute focus:top-4 focus:start-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring";
 
 // Presentation only (ADR-0015): resolves the organisation and the viewer's
 // active membership, chooses the shell, and passes nothing that authorizes.
@@ -66,9 +69,7 @@ export default async function OrganizationLayout({
   ]);
 
   const hasShellRole =
-    resolved !== null &&
-    (isStaffRole(resolved.membership.role) ||
-      resolved.membership.role === "customer");
+    resolved !== null && isOrganizationRole(resolved.membership.role);
   if (!resolved || !hasShellRole) {
     // A removed or suspended demo persona still needs the active sandbox
     // ribbon (Reset) around the page's normal P-21 not-found surface.
@@ -92,7 +93,6 @@ export default async function OrganizationLayout({
   // An old slug renders the canonical chrome here; the page owns the redirect
   // so it can carry the whole filter state. A suspended/removed membership
   // never resolves, so it stays P-21; staff and customers get their own shell.
-  const isStaff = isStaffRole(resolved.membership.role);
   const isCustomer = resolved.membership.role === "customer";
 
   const fullName = user?.user_metadata?.full_name;
@@ -118,10 +118,7 @@ export default async function OrganizationLayout({
       <OrgChrome
         variant="customer"
         skip={
-          <a
-            href="#main-content"
-            className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:start-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
-          >
+          <a href="#main-content" className={SKIP_LINK_CLASS_NAME}>
             {t("skipToRequests")}
           </a>
         }
@@ -142,20 +139,13 @@ export default async function OrganizationLayout({
     );
   }
 
-  if (!isStaff) {
-    notFound();
-  }
-
   const canManageOrganization = isAdministratorRole(resolved.membership.role);
 
   return (
     <OrgChrome
       variant="staff"
       skip={
-        <a
-          href="#main-content"
-          className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:start-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
-        >
+        <a href="#main-content" className={SKIP_LINK_CLASS_NAME}>
           {t("skipToMain")}
         </a>
       }

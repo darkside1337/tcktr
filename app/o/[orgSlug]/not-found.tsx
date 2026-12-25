@@ -55,17 +55,10 @@ const readContext = cache(async (): Promise<P21Context> => {
     }
   }
 
-  if (pathname.startsWith("/o/")) {
-    return {
-      title: t("documentTitle.noAccess"),
-      exitLabel: t("exitOrganisations"),
-      exitHref: "/organisations",
-      authenticated,
-    };
-  }
-
   return {
-    title: t("documentTitle.page"),
+    title: pathname.startsWith("/o/")
+      ? t("documentTitle.noAccess")
+      : t("documentTitle.page"),
     exitLabel: t("exitOrganisations"),
     exitHref: "/organisations",
     authenticated,

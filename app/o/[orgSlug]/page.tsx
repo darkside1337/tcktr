@@ -160,22 +160,22 @@ export default async function DashboardPage({
     : false;
   const t = await getTranslations("Dashboard");
 
-  const ownerGuide = ownerEvidence && activeDemo;
+  const guideAssignment = ownerEvidence ? activeDemo : null;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-8 p-4 max-md:pb-0 md:p-8">
-      <div className={ownerGuide ? "order-2 flex-none" : "contents"}>
+      <div className={guideAssignment ? "order-2 flex-none" : "contents"}>
         <Suspense fallback={<PageHeader title={t("title")} />}>
           <DashboardHeader load={load} />
         </Suspense>
       </div>
-      {ownerGuide ? (
+      {guideAssignment ? (
         <div className="order-1 shrink-0">
-          <Step4Guide assignmentSlug={activeDemo.organizationSlug} />
+          <Step4Guide assignmentSlug={guideAssignment.organizationSlug} />
         </div>
       ) : null}
       <div
         className={
-          ownerGuide ? "order-3 flex min-h-0 flex-1 flex-col" : "contents"
+          guideAssignment ? "order-3 flex min-h-0 flex-1 flex-col" : "contents"
         }
       >
         <Suspense fallback={<DashboardLoading />}>
