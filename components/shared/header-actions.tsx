@@ -75,14 +75,20 @@ export function HeaderActions({
   // The drawer omits it: the bar already mounts one, and a second would open a
   // second Realtime channel while the sheet is open.
   notificationBell?: React.ReactNode;
-  // Optional compact-trigger accessible-name target (for example a persona
-  // name); the other callers keep the initials derived from the identity.
+  // Optional persona name prepended to the visible initials in the compact
+  // trigger's accessible name; other callers keep the initials alone.
   accountLabelTarget?: string;
 }) {
   const t = useTranslations("Common");
   const { pending: signingOut, signOut } = useSignOut();
   const initials = initialsFor(userName, userEmail);
-  const labelTarget = accountLabelTarget?.trim() || initials;
+  const boundTarget = accountLabelTarget?.trim();
+  // The visible avatar initials stay in the accessible name so WCAG 2.5.3
+  // holds; a plain space (not parentheses, which axe strips) keeps them a word.
+  const labelTarget =
+    boundTarget && boundTarget.toLowerCase() !== initials.toLowerCase()
+      ? `${boundTarget} ${initials}`
+      : initials;
   // Isolating an interpolation only matters when the sentence runs RTL;
   // English keeps its exact output.
   const { auto, ltr } = bidiIsolatorsFor(useAppLocale() === "ar");

@@ -24,13 +24,31 @@ function renderHeader(overrides: Partial<typeof PERSONA> = {}): string {
 }
 
 describe("CustomerHeader account menu label", () => {
-  it("binds the compact account menu name to the persona name", () => {
+  it.each([
+    ["Maya Chen", "MC"],
+    ["Jordan Blake", "JB"],
+    ["Priya Nair", "PN"],
+  ])(
+    "binds the account menu name to %s and keeps its visible initials %s",
+    (userName, initials) => {
+      const html = renderHeader({ userName });
+
+      expect(html).toContain(
+        `aria-label="Account menu for ${userName} ${initials}"`,
+      );
+      expect(html).toContain(`>${initials}</span>`);
+      expect(html).not.toContain(`aria-label="Account menu for ${userName}"`);
+      expect(html).not.toContain(`aria-label="Account menu for ${initials}"`);
+      expect(html).toContain('href="/o/harbour-supply/tickets"');
+      expect(html).toContain('aria-current="page"');
+    },
+  );
+
+  it("uses a plain separator so axe word tokens include both parts", () => {
     const html = renderHeader();
 
-    expect(html).toContain('aria-label="Account menu for Maya Chen"');
-    expect(html).not.toContain('aria-label="Account menu for MC"');
-    expect(html).toContain('href="/o/harbour-supply/tickets"');
-    expect(html).toContain('aria-current="page"');
+    expect(html).not.toContain("Account menu for Maya Chen (MC)");
+    expect(html).toContain('aria-label="Account menu for Maya Chen MC"');
   });
 
   it("falls back to the email-derived initials when no persona name is set", () => {
