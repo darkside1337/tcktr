@@ -241,6 +241,10 @@ export function LobbyUnavailable({ state }: { state: LobbyUnavailableState }) {
   const t = useTranslations();
   const surfaceClassName =
     "max-w-[560px] px-6 py-12 md:px-12 [&>p:first-of-type]:max-w-none [&>p:first-of-type]:text-[19px] [&>p:first-of-type]:leading-[30px] [&>div]:mt-8 [&>div+p]:mt-6";
+  const pausedSurfaceClassName = cn(
+    surfaceClassName,
+    "[&>p:first-of-type]:w-[calc(100%+2rem)]",
+  );
   const pausedActionClassName = cn(
     buttonVariants({ variant: "secondary" }),
     "h-11 border-control max-md:w-full",
@@ -283,7 +287,7 @@ export function LobbyUnavailable({ state }: { state: LobbyUnavailableState }) {
             title={t("Demo.states.paused.title")}
             explanation={t("Demo.states.paused.body")}
             note={t("Demo.states.paused.note")}
-            className={surfaceClassName}
+            className={pausedSurfaceClassName}
             actions={
               <>
                 <Link href="/design-system" className={pausedActionClassName}>

@@ -184,6 +184,8 @@ describe("showcase lobby /", () => {
     expect(busy).not.toContain("/api/demo/start");
 
     const paused = renderToStaticMarkup(await page({ demo: "paused" }));
+    expect(busy).not.toContain("w-[calc(100%+2rem)]");
+    expect(paused).toContain("[&amp;&gt;p:first-of-type]:w-[calc(100%+2rem)]");
     expect(paused).toContain(
       "The live trial returns when the sandbox is switched back on.",
     );
@@ -201,6 +203,7 @@ describe("showcase lobby /", () => {
     const html = renderToStaticMarkup(await page({ demo: "expired" }));
 
     expect(html).toContain("Nothing from the expired workspace is kept.");
+    expect(html).not.toContain("w-[calc(100%+2rem)]");
     expect(html).toMatch(
       /<form[^>]*action="\/api\/demo\/start"[^>]*method="post"[^>]*>[\s\S]*?<button[^>]*type="submit"[^>]*>Start a fresh tour<\/button>/,
     );
