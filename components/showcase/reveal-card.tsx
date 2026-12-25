@@ -25,6 +25,8 @@ const PROOF_TEST_HREF =
   "https://github.com/darkside1337/tcktr/blob/main/features/conversations/tests/queries.integration.test.ts";
 const PROOF_ADR_HREF =
   "https://github.com/darkside1337/tcktr/blob/main/docs/adr/0006-derived-record-visibility.md";
+const PROOF_LINK_CLASS =
+  "inline-flex min-h-6 items-center gap-1 rounded-md text-[13px] leading-5 font-medium text-on-surface underline decoration-border underline-offset-4 hover:decoration-on-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus pointer-coarse:min-h-11 max-[900px]:min-h-11";
 
 export function RevealCard({
   title,
@@ -77,26 +79,18 @@ export function RevealCard({
 
       <div className="flex flex-wrap items-center justify-between gap-6 max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:gap-3">
         <div className="flex flex-wrap items-center gap-6">
-          <a
-            href={PROOF_TEST_HREF}
-            className="inline-flex min-h-6 items-center gap-1 rounded-md text-[13px] leading-5 font-medium text-on-surface underline decoration-border underline-offset-4 hover:decoration-on-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus pointer-coarse:min-h-11 max-[900px]:min-h-11"
-          >
-            {t("Demo.reveal.links.test")}
-            <ArrowRight
-              aria-hidden="true"
-              className="size-3.5 rtl:rotate-180"
-            />
-          </a>
-          <a
-            href={PROOF_ADR_HREF}
-            className="inline-flex min-h-6 items-center gap-1 rounded-md text-[13px] leading-5 font-medium text-on-surface underline decoration-border underline-offset-4 hover:decoration-on-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus pointer-coarse:min-h-11 max-[900px]:min-h-11"
-          >
-            {t("Demo.reveal.links.adr")}
-            <ArrowRight
-              aria-hidden="true"
-              className="size-3.5 rtl:rotate-180"
-            />
-          </a>
+          {[
+            { href: PROOF_TEST_HREF, label: t("Demo.reveal.links.test") },
+            { href: PROOF_ADR_HREF, label: t("Demo.reveal.links.adr") },
+          ].map((link) => (
+            <a key={link.href} href={link.href} className={PROOF_LINK_CLASS}>
+              {link.label}
+              <ArrowRight
+                aria-hidden="true"
+                className="size-3.5 rtl:rotate-180"
+              />
+            </a>
+          ))}
         </div>
         {action ? (
           <div className="ms-auto flex flex-none items-center max-[720px]:ms-0 max-[720px]:w-full max-[720px]:*:w-full">

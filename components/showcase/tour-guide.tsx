@@ -44,14 +44,17 @@ export function TourGuide({
       <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-4 gap-y-1 max-[720px]:gap-x-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 max-[720px]:gap-x-1">
           <span aria-hidden="true" className="inline-flex items-center gap-1">
-            {BARS.map((bar) => (
-              <span
-                key={bar}
-                data-bar={bar}
-                data-filled={bar <= step ? "true" : "false"}
-                className={`block h-1 w-6 rounded-full ${bar <= step ? "bg-primary" : "bg-border"}`}
-              />
-            ))}
+            {BARS.map((bar) => {
+              const filled = bar <= step;
+              return (
+                <span
+                  key={bar}
+                  data-bar={bar}
+                  data-filled={filled ? "true" : "false"}
+                  className={`block h-1 w-6 rounded-full ${filled ? "bg-primary" : "bg-border"}`}
+                />
+              );
+            })}
           </span>
           <p className="text-[13px] leading-5 font-medium whitespace-nowrap text-on-surface-variant">
             <span className="max-[720px]:sr-only">{t("Demo.tour.guided")}</span>

@@ -16,6 +16,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
+const BAR_ACTION_CLASS =
+  "h-9 min-w-9 rounded-full px-2 text-[13px] leading-5 font-medium text-on-surface-variant hover:bg-surface hover:text-on-surface pointer-coarse:min-w-11 max-[900px]:h-11 max-[900px]:min-w-11 max-[900px]:px-1";
+
 export type DemoBarPersona = "maya" | "jordan" | "priya";
 export type DemoBarConfirm = "reset" | "exit";
 
@@ -193,7 +196,7 @@ export function DemoBar({
             variant="ghost"
             disabled={pending}
             onClick={() => setConfirm("reset")}
-            className="h-9 min-w-9 rounded-full px-2 text-[13px] leading-5 font-medium text-on-surface-variant hover:bg-surface hover:text-on-surface pointer-coarse:min-w-11 max-[900px]:h-11 max-[900px]:min-w-11 max-[900px]:px-1"
+            className={BAR_ACTION_CLASS}
           >
             {t("Demo.bar.reset")}
           </Button>
@@ -206,7 +209,7 @@ export function DemoBar({
             variant="ghost"
             disabled={pending}
             onClick={() => setConfirm("exit")}
-            className="h-9 min-w-9 rounded-full px-2 text-[13px] leading-5 font-medium text-on-surface-variant hover:bg-surface hover:text-on-surface pointer-coarse:min-w-11 max-[900px]:h-11 max-[900px]:min-w-11 max-[900px]:px-1"
+            className={BAR_ACTION_CLASS}
           >
             {t("Demo.bar.exit")}
           </Button>
