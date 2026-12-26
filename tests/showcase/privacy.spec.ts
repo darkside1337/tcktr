@@ -1,4 +1,5 @@
 import {
+  activeAssignment,
   addJordanInternalNote,
   assignJordanToSelf,
   clickGuideContinue,
@@ -7,8 +8,6 @@ import {
   expectStep2Done,
   expectStep3Reveal,
   GUIDE,
-  openMissionTicket,
-  openTicketFromCustomerList,
   sendJordanPublicReply,
   sendMayaReply,
   setShowcaseViewport,
@@ -25,7 +24,7 @@ const INTERNAL_NOTE =
   "INTERNAL-ONLY-7Q2Z: acquirer reference missing; do not promise a date.";
 
 test.describe("showcase hidden note privacy", () => {
-  test("Maya sees the public reply while the internal note is absent from DOM, HTML and notification payloads", async ({
+  test("Maya sees the public reply while the internal note is absent from DOM, HTML, RSC payload and notification payloads", async ({
     page,
   }) => {
     test.setTimeout(180_000);
@@ -36,14 +35,14 @@ test.describe("showcase hidden note privacy", () => {
     await expectStep1Done(page);
     await clickGuideContinue(page, GUIDE.step1.continueLabel, "agent");
 
-    await openMissionTicket(page);
     await assignJordanToSelf(page);
     await sendJordanPublicReply(page, PUBLIC_REPLY);
     await addJordanInternalNote(page, INTERNAL_NOTE);
     await expectStep2Done(page);
-    await clickGuideContinue(page, GUIDE.step2.continueLabel, "customer");
+    await clickGuideContinue(page, GUIDE.step2.continueLabel, "customer", {
+      focusId: "tk-reveal-title",
+    });
 
-    await openTicketFromCustomerList(page);
     await expectStep3Reveal(page);
 
     // The public reply reaches Maya's thread...
@@ -55,6 +54,32 @@ test.describe("showcase hidden note privacy", () => {
     await expect(page.getByText(/INTERNAL-ONLY-7Q2Z/)).toHaveCount(0);
     await expect(page.getByText("Only staff can see this")).toHaveCount(0);
     expect(await page.content()).not.toContain("INTERNAL-ONLY-7Q2Z");
+
+    // The raw server HTML and the RSC flight payload never carry the note.
+    const missionPath = activeAssignment(page).missionPath;
+    expect(new URL(page.url()).pathname).toBe(missionPath);
+    const ticketUrl = `${SHOWCASE_BASE_URL}${missionPath}`;
+    const htmlResponse = await page.context().request.get(ticketUrl, {
+      headers: { Accept: "text/html" },
+      failOnStatusCode: false,
+    });
+    expect(htmlResponse.status()).toBe(200);
+    const rawHtml = await htmlResponse.text();
+    expect(rawHtml).not.toContain("INTERNAL-ONLY-7Q2Z");
+    expect(rawHtml).not.toContain("acquirer reference missing");
+
+    const rscResponse = await page.context().request.get(ticketUrl, {
+      headers: { RSC: "1", Accept: "text/x-component" },
+      failOnStatusCode: false,
+    });
+    expect(rscResponse.status(), "RSC payload request succeeds").toBe(200);
+    expect(
+      rscResponse.headers()["content-type"] ?? "",
+      "response is an RSC flight payload, not plain HTML",
+    ).toContain("text/x-component");
+    const rscPayload = await rscResponse.text();
+    expect(rscPayload).not.toContain("INTERNAL-ONLY-7Q2Z");
+    expect(rscPayload).not.toContain("acquirer reference missing");
 
     // Nor does any notification payload sent to Maya's session carry it.
     const notificationsResponse = await page

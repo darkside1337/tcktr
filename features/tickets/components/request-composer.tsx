@@ -15,6 +15,7 @@ export type RequestComposerProps = {
   draft?: string;
   pending?: boolean;
   held?: boolean;
+  sendVariant?: "default" | "secondary";
   heldByUploads?: boolean;
   bodyError?: string;
   notice?: ReactNode;
@@ -43,6 +44,7 @@ export function RequestComposer({
   draft = "",
   pending = false,
   held = false,
+  sendVariant = "default",
   heldByUploads = false,
   bodyError,
   notice,
@@ -130,7 +132,7 @@ export function RequestComposer({
         ) : null}
         <Button
           type="submit"
-          variant={held ? "held" : "default"}
+          variant={held ? "held" : sendVariant}
           disabled={pending || held}
           aria-describedby={uploadsHeld ? HELD_HELPER_ID : undefined}
           className="shrink-0 [@media(pointer:coarse)]:h-11 [@media(max-width:900px)]:h-11 max-sm:w-full"

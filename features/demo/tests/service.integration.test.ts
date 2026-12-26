@@ -14,8 +14,11 @@ import { GET as startGet } from "@/app/api/demo/start/route";
 import { POST as switchRoute } from "@/app/api/demo/switch/route";
 import { POST as resetRoute } from "@/app/api/demo/reset/route";
 import { POST as exitRoute } from "@/app/api/demo/exit/route";
-import { DEMO_ASSIGNMENT_COOKIE } from "@/features/demo/server/cookies";
-import { DEMO_PEOPLE } from "@/features/demo/domain";
+import {
+  DEMO_ASSIGNMENT_COOKIE,
+  DEMO_TOUR_COOKIE,
+} from "@/features/demo/server/cookies";
+import { DEMO_PEOPLE, demoMissionTicketPath } from "@/features/demo/domain";
 import { hashDemoIp, hashDemoToken } from "@/features/demo/server/request";
 import { purgeDemoAssignment } from "@/features/demo/server/purge";
 import { findDemoAuthUsersForAssignment } from "@/features/demo/server/auth-users";
@@ -76,8 +79,10 @@ async function startViaRoute(
 async function switchViaRoute(
   jar: DemoJar,
   persona: "customer" | "agent" | "owner",
-  options: { json?: boolean } = {},
+  options: { json?: boolean; intent?: "mission" } = {},
 ): Promise<{ response: Response; jar: DemoJar }> {
+  const fields: Record<string, string> = { persona };
+  if (options.intent) fields.intent = options.intent;
   const response = await switchRoute(
     postRequest("/api/demo/switch", {
       jar,
@@ -87,8 +92,8 @@ async function switchViaRoute(
           : "application/x-www-form-urlencoded",
       },
       body: options.json
-        ? JSON.stringify({ persona })
-        : new URLSearchParams({ persona }).toString(),
+        ? JSON.stringify(fields)
+        : new URLSearchParams(fields).toString(),
     }),
   );
   return { response, jar: jarFromResponse(response, jar) };
@@ -257,6 +262,8 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     );
     expect(row).not.toBeNull();
     let jar = started.jar;
+    const tourValue = `free:${row!.id}`;
+    jar.set(DEMO_TOUR_COOKIE, tourValue);
 
     const expectations = [
       ["customer", `/o/${row!.organizationSlug}/tickets`, "customer", false],
@@ -278,6 +285,12 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
           .some((line) => line.startsWith("sb-127-auth-token=")),
       ).toBe(true);
       expect(nextJar.get(DEMO_ASSIGNMENT_COOKIE)).toBe(started.token);
+      expect(nextJar.get(DEMO_TOUR_COOKIE)).toBe(tourValue);
+      expect(
+        response.headers
+          .getSetCookie()
+          .some((line) => line.startsWith(`${DEMO_TOUR_COOKIE}=`)),
+      ).toBe(false);
       jar = nextJar;
       expect(jar.get("sb-127-auth-token")).not.toBe(previousAuth);
 
@@ -303,6 +316,114 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
       for (const otherId of [row!.customerId, row!.agentId, row!.ownerId]) {
         if (otherId !== expectedId) expect(session.user?.id).not.toBe(otherId);
       }
+    }
+  });
+
+  it("switch intent=mission lands Maya and Jordan on the real mission ticket, Priya on the dashboard, preserving the tour cookie", async () => {
+    process.env.DEMO_ENABLED = "1";
+    const started = await startViaRoute("203.0.113.20");
+    const row = await assignmentByTokenHash(
+      postgres,
+      hashDemoToken(started.token),
+    );
+    expect(row).not.toBeNull();
+    let jar = started.jar;
+    const tourValue = `free:${row!.id}`;
+    jar.set(DEMO_TOUR_COOKIE, tourValue);
+
+    const expectations = [
+      [
+        "customer",
+        `${demoMissionTicketPath(row!.organizationSlug!)}?tour=continue`,
+        row!.customerId,
+        false,
+      ],
+      [
+        "agent",
+        `${demoMissionTicketPath(row!.organizationSlug!)}?tour=continue`,
+        row!.agentId,
+        true,
+      ],
+      [
+        "owner",
+        `/o/${row!.organizationSlug}?tour=continue`,
+        row!.ownerId,
+        false,
+      ],
+    ] as const;
+
+    for (const [persona, location, userId, useJson] of expectations) {
+      const { response, jar: nextJar } = await switchViaRoute(jar, persona, {
+        json: useJson,
+        intent: "mission",
+      });
+      expect(response.status, persona).toBe(303);
+      expect(response.headers.get("location"), persona).toBe(location);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(nextJar.get(DEMO_ASSIGNMENT_COOKIE)).toBe(started.token);
+      expect(nextJar.get(DEMO_TOUR_COOKIE)).toBe(tourValue);
+      expect(
+        response.headers
+          .getSetCookie()
+          .some((line) => line.startsWith(`${DEMO_TOUR_COOKIE}=`)),
+      ).toBe(false);
+      const session = await sessionFromJar(nextJar);
+      expect(session.user?.id, persona).toBe(userId);
+      expect(session.claims?.sub, persona).toBe(userId);
+      jar = nextJar;
+    }
+  });
+
+  it("mission switch falls back to the safe landing when target claims cannot read the mission ticket", async () => {
+    process.env.DEMO_ENABLED = "1";
+    const started = await startViaRoute("203.0.113.21");
+    const row = await assignmentByTokenHash(
+      postgres,
+      hashDemoToken(started.token),
+    );
+    expect(row).not.toBeNull();
+    await postgres.query(
+      `update public.memberships
+          set status = 'removed'
+        where organization_id = $1
+          and user_id = any($2::uuid[])`,
+      [row!.organizationId, [row!.customerId, row!.agentId]],
+    );
+
+    let jar = started.jar;
+    const tourValue = `free:${row!.id}`;
+    jar.set(DEMO_TOUR_COOKIE, tourValue);
+    const fallbacks = [
+      [
+        "customer",
+        `/o/${row!.organizationSlug}/tickets?tour=continue`,
+        row!.customerId,
+      ],
+      ["agent", `/o/${row!.organizationSlug}?tour=continue`, row!.agentId],
+    ] as const;
+
+    for (const [persona, location, userId] of fallbacks) {
+      const { response, jar: nextJar } = await switchViaRoute(jar, persona, {
+        intent: "mission",
+      });
+      expect(response.status, persona).toBe(303);
+      expect(response.headers.get("location"), persona).toBe(location);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(nextJar.get(DEMO_TOUR_COOKIE)).toBe(tourValue);
+      expect(
+        response.headers
+          .getSetCookie()
+          .some((line) => line.startsWith(`${DEMO_TOUR_COOKIE}=`)),
+      ).toBe(false);
+      const session = await sessionFromJar(nextJar);
+      expect(session.user?.id, persona).toBe(userId);
+      expect(
+        await resolveOrganizationForClaims(
+          session.claims,
+          row!.organizationSlug!,
+        ),
+      ).toBeNull();
+      jar = nextJar;
     }
   });
 
@@ -355,6 +476,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
       slug: straySlug,
     });
     const activeBeforeReset = await activeDemoCount(postgres);
+    started.jar.set(DEMO_TOUR_COOKIE, `free:${oldRow!.id}`);
 
     const response = await resetRoute(
       postRequest("/api/demo/reset", {
@@ -367,7 +489,14 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     expect(response.headers.get("location")).toBe(
       "/o/harbour-supply/tickets/1046",
     );
+    const resetSetCookies = response.headers.getSetCookie();
+    const resetTourCookie = resetSetCookies.find((line) =>
+      line.startsWith(`${DEMO_TOUR_COOKIE}=`),
+    );
+    expect(resetTourCookie).toBeDefined();
+    expect(resetTourCookie).toMatch(/Max-Age=0/i);
     const newJar = jarFromResponse(response, started.jar);
+    expect(newJar.has(DEMO_TOUR_COOKIE)).toBe(false);
     const newToken = newJar.get(DEMO_ASSIGNMENT_COOKIE) ?? "";
     expect(newToken).not.toBe(oldToken);
     expect(newJar.get("sb-127-auth-token")).not.toBe(
@@ -502,6 +631,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     );
     expect(await objectBytes("attachments", attachmentPath)).not.toBeNull();
     expect(await objectBytes("avatars", avatar.path)).not.toBeNull();
+    started.jar.set(DEMO_TOUR_COOKIE, `free:${row!.id}`);
 
     const response = await exitRoute(
       postRequest("/api/demo/exit", { jar: started.jar }),
@@ -511,10 +641,12 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     expect(response.headers.get("cache-control")).toContain("no-store");
     const setCookies = response.headers.getSetCookie().join("\n");
     expect(setCookies).toContain(`${DEMO_ASSIGNMENT_COOKIE}=;`);
+    expect(setCookies).toContain(`${DEMO_TOUR_COOKIE}=;`);
     expect(setCookies).toMatch(/sb-127-auth-token=;/);
     expect(setCookies).toContain("Max-Age=0");
     const clearedJar = jarFromResponse(response, started.jar);
     expect(clearedJar.has(DEMO_ASSIGNMENT_COOKIE)).toBe(false);
+    expect(clearedJar.has(DEMO_TOUR_COOKIE)).toBe(false);
     expect(clearedJar.has("sb-127-auth-token")).toBe(false);
 
     const after = await assignmentByTokenHash(
@@ -724,6 +856,17 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     expect(invalidPersona.status).toBe(400);
     expect(invalidPersona.headers.get("cache-control")).toContain("no-store");
     expect(invalidPersona.headers.get("set-cookie")).toBeNull();
+
+    const invalidIntent = await switchRoute(
+      postRequest("/api/demo/switch", {
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: "persona=agent&intent=free",
+      }),
+    );
+    expect(invalidIntent.status).toBe(400);
+    expect(invalidIntent.headers.get("cache-control")).toContain("no-store");
+    expect(invalidIntent.headers.get("set-cookie")).toBeNull();
+    expect(await invalidIntent.json()).toEqual({ error: "Invalid intent" });
 
     delete process.env.DEMO_ENABLED;
     for (const response of [

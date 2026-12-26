@@ -1,4 +1,5 @@
 import {
+  DEMO_MISSION_TICKET,
   DEMO_PERSONAS,
   type DemoAssignmentSummary,
   type DemoPersonaKey,
@@ -27,6 +28,22 @@ export function demoPersonaForUser(
     }
   }
   return "customer";
+}
+
+export function demoResumeRouteMatches(
+  persona: DemoPersonaKey,
+  organizationSlug: string,
+  pathname: string | null,
+): boolean {
+  if (!pathname) {
+    return false;
+  }
+  const path = pathname.split(/[?#]/, 1)[0].replace(/\/+$/, "");
+  const base = `/o/${organizationSlug}`;
+  if (persona === "owner") {
+    return path === base;
+  }
+  return path === `${base}/tickets/${DEMO_MISSION_TICKET.number}`;
 }
 
 export function demoRemainingSeconds(

@@ -151,6 +151,8 @@ describe("DemoBar", () => {
 
     expect(html).toContain("max-[900px]:grid");
     expect(html).toContain("max-[900px]:grid-cols-[auto_minmax(0,1fr)_auto]");
+    expect(html).toContain("max-[900px]:grid-rows-[auto_auto]");
+    expect(html).not.toContain("max-[900px]:grid-rows-[auto_auto_auto]");
     expect(html).toContain("max-[900px]:contents");
     expect(html).toContain("max-[900px]:gap-x-2");
     expect(html).toContain("max-[900px]:col-start-1");
@@ -174,6 +176,51 @@ describe("DemoBar", () => {
     }
   });
 
+  it("gives Resume tour its own full-width third phone row while keeping identity and persona on row two", () => {
+    const html = renderToStaticMarkup(
+      <DemoBar
+        canResume
+        onResume={() => {}}
+        time="14:59"
+        timeIso="PT14M59S"
+        viewer="Maya Chen"
+        role="Customer"
+      />,
+    );
+
+    const regionTag = html.match(/<div[^>]*role="region"[^>]*>/)?.[0] ?? "";
+    expect(regionTag).toContain("max-[900px]:grid-rows-[auto_auto_auto]");
+    expect(regionTag).not.toContain("max-[900px]:grid-rows-[auto_auto]");
+
+    const resumeStart = html.indexOf(">Resume tour</button>");
+    const actionsStart = html.lastIndexOf("<div", resumeStart);
+    const actionsTag = html.slice(
+      actionsStart,
+      html.indexOf(">", actionsStart) + 1,
+    );
+    expect(actionsTag).toContain("max-[900px]:col-span-3");
+    expect(actionsTag).toContain("max-[900px]:col-start-1");
+    expect(actionsTag).toContain("max-[900px]:row-start-3");
+    expect(actionsTag).toContain("max-[900px]:w-full");
+    expect(actionsTag).toContain("max-[900px]:justify-between");
+    expect(actionsTag).toContain("max-[900px]:border-t");
+    expect(actionsTag).toContain("max-[900px]:pt-2");
+    expect(actionsTag).not.toContain("max-[900px]:row-start-1");
+    expect(actionsTag).not.toContain("max-[900px]:col-start-3");
+
+    const timeTag = html.match(/<p[^>]*>(?=<time)/)?.[0] ?? "";
+    expect(timeTag).toContain("whitespace-nowrap");
+    expect(timeTag).toContain("max-[359px]:whitespace-normal");
+    expect(timeTag).not.toContain("max-[900px]:whitespace-normal");
+
+    expect(html).toContain(
+      "max-[900px]:col-span-2 max-[900px]:col-start-1 max-[900px]:row-start-2",
+    );
+    expect(html).toContain(
+      "gap-1 max-[900px]:col-start-3 max-[900px]:row-start-2 max-[900px]:justify-self-end max-[359px]:gap-0",
+    );
+  });
+
   it("disables controls while pending", () => {
     const html = renderToStaticMarkup(
       <DemoBar
@@ -188,6 +235,121 @@ describe("DemoBar", () => {
     for (const text of ["Maya", "Jordan", "Priya", "Reset demo", "Exit demo"]) {
       expect(buttonFor(html, text), text).toContain("disabled");
     }
+  });
+
+  it("shows quiet Resume tour immediately before Reset demo with a separator only when resumable", () => {
+    const withoutResume = renderToStaticMarkup(
+      <DemoBar
+        time="58:12"
+        timeIso="PT58M12S"
+        viewer="Maya Chen"
+        role="Customer"
+      />,
+    );
+    expect(buttonFor(withoutResume, "Resume tour")).toBe("");
+    expect(withoutResume).not.toContain("Resume tour");
+    const withoutResumeSeparators = (
+      withoutResume.match(/h-4 w-px flex-none bg-border/g) ?? []
+    ).length;
+
+    const html = renderToStaticMarkup(
+      <DemoBar
+        canResume
+        onResume={() => {}}
+        time="58:12"
+        timeIso="PT58M12S"
+        viewer="Maya Chen"
+        role="Customer"
+      />,
+    );
+    const resume = buttonFor(html, en("Demo.tour.resume"));
+    expect(resume).toContain("Resume tour");
+    expect(resume).not.toMatch(/\sdisabled=""/);
+    expect(resume).toContain("max-[900px]:h-11");
+    expect(resume).toContain("max-[900px]:px-1");
+    const resumeIndex = html.indexOf(">Resume tour</button>");
+    const resetIndex = html.indexOf(">Reset demo</button>");
+    expect(resumeIndex).toBeGreaterThan(-1);
+    expect(resumeIndex).toBeLessThan(resetIndex);
+    expect(html.slice(resumeIndex, resetIndex)).toContain(
+      "h-4 w-px flex-none bg-border",
+    );
+    expect((html.match(/h-4 w-px flex-none bg-border/g) ?? []).length).toBe(
+      withoutResumeSeparators + 1,
+    );
+  });
+
+  it("disables Resume and every other action while pending", () => {
+    const html = renderToStaticMarkup(
+      <DemoBar
+        canResume
+        pending
+        time="58:12"
+        timeIso="PT58M12S"
+        viewer="Maya Chen"
+        role="Customer"
+      />,
+    );
+
+    for (const text of [
+      "Maya",
+      "Jordan",
+      "Priya",
+      "Resume tour",
+      "Reset demo",
+      "Exit demo",
+    ]) {
+      expect(buttonFor(html, text), text).toContain("disabled");
+    }
+  });
+
+  it("disables every action, switch and confirmation action when expired", () => {
+    const html = renderToStaticMarkup(
+      <DemoBar
+        canResume
+        expired
+        time="0:00"
+        timeIso="PT0M0S"
+        viewer="Maya Chen"
+        role="Customer"
+      />,
+    );
+
+    expect(html).toContain('data-expired="true"');
+    for (const text of [
+      "Maya",
+      "Jordan",
+      "Priya",
+      "Resume tour",
+      "Reset demo",
+      "Exit demo",
+    ]) {
+      expect(buttonFor(html, text), text).toContain("disabled");
+    }
+    for (const label of [
+      "Switch to Maya Chen, Customer",
+      "Switch to Jordan Blake, Agent",
+      "Switch to Priya Nair, Owner",
+    ]) {
+      expect(
+        html.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`))?.[0],
+        label,
+      ).toContain("disabled");
+    }
+    expect(html).not.toContain('role="status"');
+
+    const confirm = renderToStaticMarkup(
+      <DemoBar
+        expired
+        confirmOpen="reset"
+        time="0:00"
+        timeIso="PT0M0S"
+        viewer="Maya Chen"
+        role="Customer"
+      />,
+    );
+    expect(buttonFor(confirm, "Reset workspace")).toContain("disabled");
+    expect(buttonFor(confirm, "Cancel")).toContain("disabled");
   });
 
   it("opens the reset confirmation with inert and aria-hidden background", () => {

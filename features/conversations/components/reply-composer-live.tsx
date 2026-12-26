@@ -59,6 +59,7 @@ type ReplyComposerLiveProps = {
   initialIdempotencyKeys: Record<ReplyVisibility, string>;
   attachmentsOff?: boolean;
   attachmentsOffLabel?: string;
+  sendVariant?: "default" | "secondary";
 };
 
 function sendAnnouncementFor(
@@ -188,6 +189,7 @@ export function ReplyComposerLive({
   initialIdempotencyKeys,
   attachmentsOff = false,
   attachmentsOffLabel,
+  sendVariant = "default",
 }: ReplyComposerLiveProps) {
   const [state, formAction, pending] = useActionState(
     replyAction,
@@ -452,6 +454,7 @@ export function ReplyComposerLive({
             drafts={drafts}
             pending={pending}
             held={held}
+            sendVariant={sendVariant}
             heldByUploads={!attachmentsOff && anyPanelUploading}
             bodyError={bodyErrorFor(state)}
             bodyErrorVisibility={replyBodyErrorVisibility(state)}

@@ -181,6 +181,49 @@ async function expectProjectNavLinks(
   }
 }
 
+async function expectFourStopOutline(
+  page: Page,
+  locale: LobbyLocale,
+): Promise<void> {
+  const t = LOCALE_CASES[locale].t;
+  const outline = page.getByRole("list", {
+    name: t("Demo.lobby.outlineLabel"),
+  });
+  await expect(outline).toBeVisible();
+  expect(await outline.evaluate((element) => element.tagName)).toBe("OL");
+  const items = outline.locator(":scope > li");
+  await expect(items).toHaveCount(4);
+  const stops = [
+    [
+      "Demo.lobby.outline.stop1.lead",
+      "Demo.lobby.outline.stop1.strong",
+      "Demo.lobby.outline.stop1.tail",
+    ],
+    [
+      "Demo.lobby.outline.stop2.lead",
+      "Demo.lobby.outline.stop2.strong",
+      "Demo.lobby.outline.stop2.tail",
+    ],
+    [
+      "Demo.lobby.outline.stop3.lead",
+      "Demo.lobby.outline.stop3.strong",
+      "Demo.lobby.outline.stop3.tail",
+    ],
+    [
+      "Demo.lobby.outline.stop4.lead",
+      "Demo.lobby.outline.stop4.strong",
+      "Demo.lobby.outline.stop4.tail",
+    ],
+  ] as const;
+  for (const [index, keys] of stops.entries()) {
+    const expected = normalizedText(keys.map((key) => t(key)).join(""));
+    expect(
+      normalizedText(await items.nth(index).innerText()),
+      `outline stop ${index + 1} (${locale})`,
+    ).toContain(expected);
+  }
+}
+
 function footerLocators(page: Page, locale: LobbyLocale) {
   const t = LOCALE_CASES[locale].t;
   const footer = page.locator("footer");
@@ -348,6 +391,7 @@ async function expectDesktopLayout(
     await nav.evaluate((element) => Boolean(element.closest("header"))),
   ).toBe(true);
   await expectProjectNavLinks(locale, nav, { touch: false });
+  await expectFourStopOutline(page, locale);
 
   const switcher = header.getByRole("radiogroup", {
     name: t("Common.language.label"),
@@ -418,6 +462,7 @@ async function expectPhoneLayout(
     await nav.evaluate((element) => Boolean(element.closest("footer"))),
   ).toBe(true);
   await expectProjectNavLinks(locale, nav, { touch: true });
+  await expectFourStopOutline(page, locale);
 
   const { footer, tagline, source } = footerLocators(page, locale);
   await expect(tagline).toBeVisible();
@@ -627,7 +672,7 @@ test.describe("showcase lobby", () => {
         page.getByRole("link", { name: "Tcktr home" }),
       ).toHaveAttribute("href", "/");
 
-      // Ordered tour outline with the three approved stops.
+      // Ordered tour outline with the four approved stops.
       const outline = page.getByRole("list", { name: LOBBY.outlineLabel });
       await expect(outline).toBeVisible();
       expect(await outline.evaluate((element) => element.tagName)).toBe("OL");

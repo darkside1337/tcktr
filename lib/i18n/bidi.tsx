@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 // Bidi isolation for mixed-direction content (plan §2 "Bidi policy").
 // Latin identifiers keep their own LTR order inside Arabic, while user text
@@ -55,6 +55,27 @@ export function LtrIsolate({ children, className }: IsolateProps) {
       {children}
     </bdi>
   );
+}
+
+// Ticket keys inside translated copy keep their LTR order on RTL; English is
+// returned unchanged.
+export function LtrIsolateTicketKeys({
+  text,
+  rtl,
+}: {
+  text: string;
+  rtl: boolean;
+}): ReactNode {
+  if (!rtl || !text.includes("TCK-")) return text;
+  return text
+    .split(/(TCK-\d+)/g)
+    .map((part, index) =>
+      index % 2 === 1 ? (
+        <LtrIsolate key={index}>{part}</LtrIsolate>
+      ) : (
+        <Fragment key={index}>{part}</Fragment>
+      ),
+    );
 }
 
 // User-generated leaf text: let the content pick its own direction.

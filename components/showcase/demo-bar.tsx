@@ -45,8 +45,13 @@ export type DemoBarProps = {
   confirmOpen?: DemoBarConfirm | null;
   onConfirmOpenChange?: (value: DemoBarConfirm | null) => void;
   onSwitchPersona?: (persona: DemoBarPersona) => void;
+  onResume?: () => void;
   onReset?: () => void;
   onExit?: () => void;
+  /** Shows the quiet Resume tour action before Reset when a step is resumable. */
+  canResume?: boolean;
+  /** Disables every bar and confirmation action once the session expires. */
+  expired?: boolean;
   className?: string;
 };
 
@@ -63,11 +68,15 @@ export function DemoBar({
   confirmOpen,
   onConfirmOpenChange,
   onSwitchPersona,
+  onResume,
   onReset,
   onExit,
+  canResume = false,
+  expired = false,
   className,
 }: DemoBarProps) {
   const t = useTranslations();
+  const actionsDisabled = pending || expired;
   const [internalConfirm, setInternalConfirm] = useState<DemoBarConfirm | null>(
     null,
   );
@@ -115,11 +124,15 @@ export function DemoBar({
         role="region"
         aria-label={t("Demo.bar.liveSandbox")}
         data-persona={persona}
+        data-expired={expired ? "true" : undefined}
         aria-hidden={confirm ? true : undefined}
         inert={confirm ? true : undefined}
         className={cn(
           "flex min-h-[52px] w-full items-center justify-between gap-4 border-b border-border bg-surface-container px-6 py-2 font-sans text-[13px] leading-5 text-on-surface",
-          "max-[900px]:grid max-[900px]:min-h-0 max-[900px]:grid-cols-[auto_minmax(0,1fr)_auto] max-[900px]:grid-rows-[auto_auto] max-[900px]:items-center max-[900px]:gap-x-2 max-[900px]:gap-y-2 max-[900px]:px-4 max-[900px]:py-2",
+          "max-[900px]:grid max-[900px]:min-h-0 max-[900px]:grid-cols-[auto_minmax(0,1fr)_auto] max-[900px]:items-center max-[900px]:gap-x-2 max-[900px]:gap-y-2 max-[900px]:px-4 max-[900px]:py-2",
+          canResume
+            ? "max-[900px]:grid-rows-[auto_auto_auto]"
+            : "max-[900px]:grid-rows-[auto_auto]",
           className,
         )}
       >
@@ -135,7 +148,14 @@ export function DemoBar({
             aria-hidden="true"
             className="h-4 w-px flex-none bg-border max-[900px]:hidden"
           />
-          <p className="min-w-0 whitespace-nowrap text-on-surface-variant tabular-nums max-[900px]:col-start-2 max-[900px]:row-start-1 max-[900px]:whitespace-normal">
+          <p
+            className={cn(
+              "min-w-0 whitespace-nowrap text-on-surface-variant tabular-nums max-[900px]:col-start-2 max-[900px]:row-start-1",
+              canResume
+                ? "max-[359px]:whitespace-normal"
+                : "max-[900px]:whitespace-normal",
+            )}
+          >
             <time dateTime={timeIso} className="tabular-nums">
               {time}
             </time>
@@ -156,7 +176,10 @@ export function DemoBar({
         <div
           role="group"
           aria-label={t("Demo.bar.switchPersona")}
-          className="flex flex-none items-center gap-1 max-[900px]:col-start-3 max-[900px]:row-start-2 max-[900px]:justify-self-end"
+          className={cn(
+            "flex flex-none items-center gap-1 max-[900px]:col-start-3 max-[900px]:row-start-2 max-[900px]:justify-self-end",
+            canResume && "max-[359px]:gap-0",
+          )}
         >
           <span
             aria-hidden="true"
@@ -175,7 +198,7 @@ export function DemoBar({
                 role: people[key].role,
               })}
               aria-pressed={pressed}
-              disabled={pending}
+              disabled={actionsDisabled}
               onClick={() => onSwitchPersona?.(key)}
               className={cn(
                 "h-9 min-w-9 rounded-full border px-4 text-[13px] leading-5 font-medium text-on-surface-variant",
@@ -190,11 +213,35 @@ export function DemoBar({
           ))}
         </div>
 
-        <div className="flex flex-none items-center gap-2 max-[900px]:col-start-3 max-[900px]:row-start-1 max-[900px]:justify-self-end">
+        <div
+          className={cn(
+            "flex flex-none items-center gap-2",
+            canResume
+              ? "max-[900px]:col-span-3 max-[900px]:col-start-1 max-[900px]:row-start-3 max-[900px]:w-full max-[900px]:justify-between max-[900px]:border-t max-[900px]:border-border max-[900px]:pt-2"
+              : "max-[900px]:col-start-3 max-[900px]:row-start-1 max-[900px]:justify-self-end",
+          )}
+        >
+          {canResume ? (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={actionsDisabled}
+                onClick={() => onResume?.()}
+                className={BAR_ACTION_CLASS}
+              >
+                {t("Demo.tour.resume")}
+              </Button>
+              <span
+                aria-hidden="true"
+                className="h-4 w-px flex-none bg-border max-[900px]:hidden"
+              />
+            </>
+          ) : null}
           <Button
             type="button"
             variant="ghost"
-            disabled={pending}
+            disabled={actionsDisabled}
             onClick={() => setConfirm("reset")}
             className={BAR_ACTION_CLASS}
           >
@@ -207,7 +254,7 @@ export function DemoBar({
           <Button
             type="button"
             variant="ghost"
-            disabled={pending}
+            disabled={actionsDisabled}
             onClick={() => setConfirm("exit")}
             className={BAR_ACTION_CLASS}
           >
@@ -240,7 +287,7 @@ export function DemoBar({
               <AlertDialogCancel
                 className="max-[900px]:h-11"
                 variant="ghost"
-                disabled={pending}
+                disabled={actionsDisabled}
                 onClick={() => setConfirm(null)}
               >
                 {t("Common.actions.cancel")}
@@ -249,7 +296,7 @@ export function DemoBar({
                 className="max-[900px]:h-11"
                 type="button"
                 variant="destructive"
-                disabled={pending}
+                disabled={actionsDisabled}
                 onClick={() => {
                   const action = confirm;
                   setConfirm(null);

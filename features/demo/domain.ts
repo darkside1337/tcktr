@@ -51,3 +51,7 @@ export type DemoAssignmentSummary = {
 export function demoLandingPath(persona: DemoPersonaKey, slug: string): string {
   return persona === "customer" ? `/o/${slug}/tickets` : `/o/${slug}`;
 }
+
+export function demoMissionTicketPath(orgSlug: string): string {
+  return `/o/${orgSlug}/tickets/${DEMO_MISSION_TICKET.number}`;
+}

@@ -184,20 +184,25 @@ describe("showcase lobby /", () => {
     );
     expect(html).toMatch(/<a[^>]*aria-label="Tcktr home"[^>]*href="\/"/);
 
-    // Ordered tour outline with the three approved stops.
+    // Ordered tour outline with the four approved stops on a desktop grid.
     expect(html).toContain('aria-label="Tour outline"');
     expect(html).toMatch(/<ol[^>]*aria-label="Tour outline"/);
-    expect(
-      html
-        .match(/<ol[^>]*aria-label="Tour outline"[^>]*>([\s\S]*?)<\/ol>/)?.[1]
-        ?.match(/<li/g),
-    ).toHaveLength(3);
+    const outline =
+      html.match(
+        /<ol[^>]*aria-label="Tour outline"[^>]*>([\s\S]*?)<\/ol>/,
+      )?.[0] ?? "";
+    expect(outline.match(/<li/g)).toHaveLength(4);
+    expect(outline).toContain("md:grid-cols-4");
+    expect(outline).toContain("md:ps-4");
     expect(html).toContain("Reply as ");
     expect(html).toMatch(/<strong[^>]*>Maya<\/strong>/);
     expect(html).toContain(", the customer");
     expect(html).toMatch(/<strong[^>]*>Jordan<\/strong>/);
     expect(html).toContain(", support");
-    expect(html).toMatch(/<strong[^>]*>See what Maya can&#x27;t\.<\/strong>/);
+    expect(html).toContain("Return to ");
+    expect(html).toContain("See ");
+    expect(html).toMatch(/<strong[^>]*>Priya&#x27;s receipt<\/strong>/);
+    expect(html).toContain(", the owner");
     expect(html).toContain("text-[19px] leading-[30px]");
     expect(html).not.toContain("text-balance text-[36px]");
     expect(html).toContain("[@media(max-width:720px)]:[&amp;_h2]:text-[19px]");
@@ -320,6 +325,10 @@ describe("showcase lobby /", () => {
       "Demo.lobby.outline.stop2.tail",
       "Demo.lobby.outline.stop3.lead",
       "Demo.lobby.outline.stop3.strong",
+      "Demo.lobby.outline.stop3.tail",
+      "Demo.lobby.outline.stop4.lead",
+      "Demo.lobby.outline.stop4.strong",
+      "Demo.lobby.outline.stop4.tail",
       "Demo.lobby.proof.label",
       "Demo.lobby.proof.realSessions.title",
       "Demo.lobby.proof.realSessions.body",

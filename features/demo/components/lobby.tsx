@@ -246,7 +246,13 @@ export function Lobby({ signInHref }: { signInHref: string | null }) {
       num: "03",
       lead: t("Demo.lobby.outline.stop3.lead"),
       strong: t("Demo.lobby.outline.stop3.strong"),
-      tail: "",
+      tail: t("Demo.lobby.outline.stop3.tail"),
+    },
+    {
+      num: "04",
+      lead: t("Demo.lobby.outline.stop4.lead"),
+      strong: t("Demo.lobby.outline.stop4.strong"),
+      tail: t("Demo.lobby.outline.stop4.tail"),
     },
   ];
 
@@ -290,7 +296,7 @@ export function Lobby({ signInHref }: { signInHref: string | null }) {
           </p>
           <ol
             aria-label={t("Demo.lobby.outlineLabel")}
-            className="mt-6 grid w-full list-none gap-3 border-t border-border p-0 pt-4 md:mt-8 md:grid-cols-3 md:gap-4 md:ps-4"
+            className="mt-6 grid w-full list-none grid-cols-1 gap-3 border-t border-border p-0 pt-4 min-[560px]:grid-cols-2 md:mt-8 md:grid-cols-4 md:gap-4 md:ps-4"
           >
             {outline.map((stop) => (
               <li key={stop.num} className="block min-w-0">

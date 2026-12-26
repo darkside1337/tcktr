@@ -7,7 +7,7 @@ import {
 } from "@/features/demo/server/cookies";
 import {
   isSameOriginDemoRequest,
-  parseDemoPersona,
+  parseDemoSwitchRequest,
 } from "@/features/demo/server/request";
 import {
   demoJson,
@@ -42,16 +42,20 @@ export async function POST(request: Request) {
   if (!isSameOriginDemoRequest(request)) {
     return demoJson(403, { error: "Forbidden" });
   }
-  const persona = await parseDemoPersona(request);
-  if (!persona) {
-    return demoJson(400, { error: "Invalid persona" });
+  const parsed = await parseDemoSwitchRequest(request);
+  if (!parsed.ok) {
+    return demoJson(400, {
+      error: parsed.field === "intent" ? "Invalid intent" : "Invalid persona",
+    });
   }
+  const { persona, intent } = parsed.value;
   try {
     const existingCookies = parseCookieHeader(request.headers.get("cookie"));
     const token = readRequestCookie(existingCookies, DEMO_ASSIGNMENT_COOKIE);
     const result = await switchDemoPersona({
       token,
       persona,
+      ...(intent === undefined ? {} : { intent }),
       existingCookies,
     });
     if (result.status === "expired") {

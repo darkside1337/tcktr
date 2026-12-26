@@ -31,6 +31,7 @@ describe("TourGuide", () => {
     expect(html).toContain('data-step="2"');
     expect(html).toContain('id="tk-tour-title"');
     expect(html).toMatch(/<h2[^>]*id="tk-tour-title"[^>]*>/);
+    expect(html).toMatch(/<h2[^>]*tabindex="-1"[^>]*>/);
     expect(html).toContain("Jordan&#x27;s reply and note are in");
     expect(html).toContain(en("Demo.tour.guided"));
     expect(html).toContain("Step 2 of 4 · Done");
@@ -38,6 +39,7 @@ describe("TourGuide", () => {
     expect(html).toContain("flex-wrap");
     expect(html).toContain("max-[720px]:gap-x-1");
     expect(html).toContain("max-[720px]:sr-only");
+    expect(html).toContain("max-[720px]:w-full");
 
     expect(html.match(/data-bar="/g)).toHaveLength(4);
     expect(html.match(/data-filled="true"/g)).toHaveLength(2);
@@ -69,5 +71,42 @@ describe("TourGuide", () => {
     expect(html.match(/data-filled="true"/g)).toHaveLength(4);
     expect(html).toContain("max-[720px]:flex-col");
     expect(html).toContain("max-[720px]:items-start");
+    expect(html).not.toContain('role="status"');
+  });
+
+  it("renders exactly one polite visually hidden status region when status is truthy", () => {
+    const html = renderToStaticMarkup(
+      <TourGuide
+        step={2}
+        stepLabel="Step 2 of 4"
+        title="Answer as support"
+        body="You are Jordan, the agent."
+        status="Step 2 of 4. Answer as support. 1 of 3 done."
+      />,
+    );
+
+    expect(html.match(/role="status"/g)).toHaveLength(1);
+    expect(html.match(/aria-live="polite"/g)).toHaveLength(1);
+    expect(html).toMatch(
+      /<p(?=[^>]*\brole="status")(?=[^>]*\baria-live="polite")(?=[^>]*\baria-atomic="true")(?=[^>]*\bclass="sr-only")[^>]*>Step 2 of 4\. Answer as support\. 1 of 3 done\.<\/p>/,
+    );
+    expect(html).not.toContain(
+      'role="status" aria-live="polite" aria-atomic="true" class="sr-only"></p>',
+    );
+  });
+
+  it("omits the status region when status is empty", () => {
+    const html = renderToStaticMarkup(
+      <TourGuide
+        step={1}
+        stepLabel="Step 1 of 4"
+        title="Your turn"
+        body="You are Maya, the customer."
+        status=""
+      />,
+    );
+
+    expect(html).not.toContain('role="status"');
+    expect(html).not.toContain('aria-live="polite"');
   });
 });

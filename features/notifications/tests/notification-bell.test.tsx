@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { NotificationBell } from "@/features/notifications/components/notification-bell";
+import { createTestTranslator } from "@/tests/support/i18n";
 
 const CSS = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
 
@@ -99,6 +100,20 @@ describe("NotificationBell unread chip", () => {
       expect(html).toContain('aria-label="Notifications, no unread alerts"');
       expect(html).not.toContain("min-w-4");
     }
+  });
+
+  it("keeps the Arabic unread label containing the visible badge digit", () => {
+    const ar = createTestTranslator("ar-u-ca-gregory-nu-latn");
+
+    for (const count of [1, 2, 3, 11, 100]) {
+      expect(
+        ar("Notifications.bell.unread", { count }),
+        `count ${count}`,
+      ).toContain(String(count));
+    }
+    expect(ar("Notifications.bell.unread", { count: 0 })).toContain(
+      "لا إشعارات غير مقروءة",
+    );
   });
 
   it.each([

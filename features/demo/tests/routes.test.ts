@@ -35,7 +35,11 @@ import {
   dynamic as cronDynamic,
   maxDuration as cronMaxDuration,
 } from "@/app/api/cron/demo/route";
-import { DEMO_ASSIGNMENT_COOKIE } from "@/features/demo/server/cookies";
+import {
+  clearDemoTourCookie,
+  DEMO_ASSIGNMENT_COOKIE,
+  DEMO_TOUR_COOKIE,
+} from "@/features/demo/server/cookies";
 
 const ORIGIN = "http://localhost:3000";
 const originalDemoEnabled = process.env.DEMO_ENABLED;
@@ -371,6 +375,99 @@ describe("POST /api/demo/switch", () => {
     expect(jsonResponse.status).toBe(303);
   });
 
+  it("rejects malformed/unknown intents with 400 Invalid intent before calling the service", async () => {
+    for (const body of [
+      "persona=agent&intent=free",
+      "persona=agent&intent=MISSION",
+      "persona=agent&intent=mission%20",
+    ]) {
+      const response = await switchPost(
+        post("/api/demo/switch", {
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body,
+        }),
+      );
+      expect(response.status).toBe(400);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(response.headers.get("set-cookie")).toBeNull();
+      expect(await response.json()).toEqual({ error: "Invalid intent" });
+    }
+    expect(mocks.switchPersona).not.toHaveBeenCalled();
+  });
+
+  it("passes intent=mission through only when present, for form and JSON bodies", async () => {
+    mocks.switchPersona.mockResolvedValue({
+      status: "switched",
+      persona: "agent",
+      location: "/o/harbour-supply/tickets/1046",
+      cookies: [AUTH_COOKIE_WRITE],
+    });
+    const formResponse = await switchPost(
+      post("/api/demo/switch", {
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          cookie: "tcktr_demo_assignment=raw-token; tcktr_demo_tour=free:keep",
+        },
+        body: "persona=agent&intent=mission",
+      }),
+    );
+    expect(mocks.switchPersona).toHaveBeenLastCalledWith({
+      token: "raw-token",
+      persona: "agent",
+      intent: "mission",
+      existingCookies: [
+        { name: "tcktr_demo_assignment", value: "raw-token" },
+        { name: "tcktr_demo_tour", value: "free:keep" },
+      ],
+    });
+    expect(formResponse.status).toBe(303);
+    expect(formResponse.headers.get("location")).toBe(
+      "/o/harbour-supply/tickets/1046",
+    );
+    expect(requestCookies(formResponse)).not.toContain(DEMO_TOUR_COOKIE);
+
+    mocks.switchPersona.mockResolvedValueOnce({
+      status: "switched",
+      persona: "owner",
+      location: "/o/harbour-supply",
+      cookies: [AUTH_COOKIE_WRITE],
+    });
+    const jsonResponse = await switchPost(
+      post("/api/demo/switch", {
+        headers: {
+          "content-type": "application/json",
+          cookie: "tcktr_demo_assignment=raw-token",
+        },
+        body: JSON.stringify({ persona: "owner", intent: "mission" }),
+      }),
+    );
+    expect(mocks.switchPersona).toHaveBeenLastCalledWith({
+      token: "raw-token",
+      persona: "owner",
+      intent: "mission",
+      existingCookies: [{ name: "tcktr_demo_assignment", value: "raw-token" }],
+    });
+    expect(jsonResponse.status).toBe(303);
+
+    mocks.switchPersona.mockResolvedValueOnce({
+      status: "switched",
+      persona: "customer",
+      location: "/o/harbour-supply/tickets",
+      cookies: [AUTH_COOKIE_WRITE],
+    });
+    await switchPost(
+      post("/api/demo/switch", {
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: "persona=customer&intent=",
+      }),
+    );
+    expect(mocks.switchPersona).toHaveBeenLastCalledWith({
+      token: null,
+      persona: "customer",
+      existingCookies: [],
+    });
+  });
+
   it("redirects expired or missing assignments to the expired lobby without minting", async () => {
     mocks.switchPersona.mockResolvedValue({
       status: "expired",
@@ -426,7 +523,7 @@ describe("POST /api/demo/reset and /api/demo/exit", () => {
         expiresAt: "2026-12-25T23:00:00.000Z",
       },
       location: "/o/harbour-supply/tickets/1046",
-      cookies: [DEMO_COOKIE_WRITE, AUTH_COOKIE_WRITE],
+      cookies: [DEMO_COOKIE_WRITE, AUTH_COOKIE_WRITE, clearDemoTourCookie()],
     });
     const started = await resetPost(
       post("/api/demo/reset", {
@@ -442,9 +539,10 @@ describe("POST /api/demo/reset and /api/demo/exit", () => {
     expect(started.headers.get("location")).toBe(
       "/o/harbour-supply/tickets/1046",
     );
-    expect(requestCookies(started)).toContain(
-      "tcktr_demo_assignment=demo-token",
-    );
+    const resetCookies = requestCookies(started);
+    expect(resetCookies).toContain("tcktr_demo_assignment=demo-token");
+    expect(resetCookies).toContain(`${DEMO_TOUR_COOKIE}=;`);
+    expect(resetCookies).toContain("Max-Age=0");
   });
 
   it("exits with 303 to / and clearing cookies for demo and Supabase auth", async () => {
@@ -464,6 +562,7 @@ describe("POST /api/demo/reset and /api/demo/exit", () => {
             secure: false,
           },
         },
+        clearDemoTourCookie(),
         {
           name: "sb-127-auth-token",
           value: "",
@@ -497,6 +596,7 @@ describe("POST /api/demo/reset and /api/demo/exit", () => {
     expect(response.headers.get("cache-control")).toContain("no-store");
     const cookies = requestCookies(response);
     expect(cookies).toContain("tcktr_demo_assignment=;");
+    expect(cookies).toContain(`${DEMO_TOUR_COOKIE}=;`);
     expect(cookies).toContain("sb-127-auth-token=;");
     expect(cookies).toContain("Max-Age=0");
   });

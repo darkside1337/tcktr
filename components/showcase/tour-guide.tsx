@@ -11,13 +11,15 @@ export type TourGuideProps = {
   /** Panel heading rendered as an h2. */
   title: string;
   /** One instruction sentence. */
-  body: string;
+  body: ReactNode;
   /** Quiet action beside the step label, e.g. Skip tour or Open ticket history. */
   aside?: ReactNode;
   /** Checklist or evidence list between the body and the action. */
   checklist?: ReactNode;
   /** Primary or secondary action at the end of the panel. */
   action?: ReactNode;
+  /** Polite announcement text for in-place step changes. */
+  status?: ReactNode;
   className?: string;
 };
 
@@ -31,6 +33,7 @@ export function TourGuide({
   aside,
   checklist,
   action,
+  status,
   className,
 }: TourGuideProps) {
   const t = useTranslations();
@@ -41,7 +44,7 @@ export function TourGuide({
       aria-labelledby="tk-tour-title"
       className={`flex w-full flex-col gap-1 rounded-xl border border-border bg-surface-container px-6 py-2 font-sans text-on-surface max-[720px]:px-4${className ? ` ${className}` : ""}`}
     >
-      <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-4 gap-y-1 max-[720px]:gap-x-1">
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-4 gap-y-1 max-[720px]:flex-col max-[720px]:items-start max-[720px]:gap-x-1 max-[720px]:gap-y-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 max-[720px]:gap-x-1">
           <span aria-hidden="true" className="inline-flex items-center gap-1">
             {BARS.map((bar) => {
@@ -66,7 +69,9 @@ export function TourGuide({
           </p>
         </div>
         {aside ? (
-          <div className="flex flex-none items-center">{aside}</div>
+          <div className="flex flex-none items-center max-[720px]:w-full">
+            {aside}
+          </div>
         ) : null}
       </div>
 
@@ -74,6 +79,7 @@ export function TourGuide({
         <div className="flex min-w-0 flex-col gap-1">
           <h2
             id="tk-tour-title"
+            tabIndex={-1}
             className="text-base leading-6 font-semibold text-on-surface"
           >
             {title}
@@ -82,9 +88,21 @@ export function TourGuide({
           {checklist ? <div className="mt-1">{checklist}</div> : null}
         </div>
         {action ? (
-          <div className="flex flex-none items-center">{action}</div>
+          <div className="flex flex-none items-center max-[720px]:w-full">
+            {action}
+          </div>
         ) : null}
       </div>
+      {status ? (
+        <p
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="sr-only"
+        >
+          {status}
+        </p>
+      ) : null}
     </section>
   );
 }

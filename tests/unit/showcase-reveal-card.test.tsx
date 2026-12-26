@@ -9,9 +9,9 @@ import { createTestTranslator } from "@/tests/support/i18n";
 const en = createTestTranslator("en-GB");
 
 const TEST_HREF =
-  "https://github.com/darkside1337/tcktr/blob/main/features/conversations/tests/queries.integration.test.ts";
+  "https://github.com/darkside1337/tcktr/blob/eacc10c/features/conversations/tests/queries.integration.test.ts";
 const ADR_HREF =
-  "https://github.com/darkside1337/tcktr/blob/main/docs/adr/0006-derived-record-visibility.md";
+  "https://github.com/darkside1337/tcktr/blob/eacc10c/docs/adr/0006-derived-record-visibility.md";
 
 describe("RevealCard", () => {
   it("renders the approved kicker, title, body, facts, proof links and action in order", () => {
@@ -29,8 +29,9 @@ describe("RevealCard", () => {
     expect(html).toContain('aria-labelledby="tk-reveal-title"');
     expect(html).toContain('id="tk-reveal-title"');
     expect(html).toMatch(/<h2[^>]*id="tk-reveal-title"[^>]*>/);
+    expect(html).toMatch(/<h2[^>]*tabindex="-1"[^>]*>/);
     expect(html).toContain(en("Demo.reveal.kicker"));
-    expect(html).toContain("Maya never receives Jordan&#x27;s internal note.");
+    expect(html).toContain(en("Demo.reveal.title").replace(/'/g, "&#x27;"));
     expect(html).toContain(en("Demo.reveal.body").replace(/'/g, "&#x27;"));
 
     const visible = html.indexOf("Visible to Maya");
@@ -48,12 +49,14 @@ describe("RevealCard", () => {
     expect(html).toContain(`href="${ADR_HREF}"`);
     expect(html).toContain("See the RLS policy test");
     expect(html).toContain("Read the visibility decision");
+    expect(html).not.toContain("blob/main");
 
     expect(html).toContain("max-[900px]:min-h-11");
     expect(html).toContain("pointer-coarse:min-h-11");
     expect(html).toContain("ms-auto");
     expect(html).toContain("max-[720px]:ms-0");
     expect(html).toContain("max-[720px]:*:w-full");
+    expect(html).toContain("max-[720px]:w-full");
 
     const sectionTag = html.match(/<section[^>]*>/)?.[0] ?? "";
     expect(sectionTag).toContain("gap-4");
@@ -88,6 +91,44 @@ describe("RevealCard", () => {
     expect(html).toContain("Custom value");
     expect(html).not.toContain("Visible to Maya");
     expect(html).not.toContain("Continue as Priya");
+  });
+
+  it("renders aside before the action in the footer group", () => {
+    const html = renderToStaticMarkup(
+      <RevealCard
+        aside={<button type="button">Skip tour</button>}
+        action={<button type="button">Continue as Priya</button>}
+      />,
+    );
+
+    const aside = html.indexOf("Skip tour");
+    const action = html.indexOf("Continue as Priya");
+    expect(aside).toBeGreaterThan(-1);
+    expect(action).toBeGreaterThan(aside);
+    expect(
+      html.match(/max-\[720px\]:w-full/g)?.length ?? 0,
+    ).toBeGreaterThanOrEqual(1);
+    expect(html).toContain("ms-auto");
+    expect(html).toContain("max-[720px]:ms-0");
+  });
+
+  it("renders exactly one polite visually hidden status region when status is truthy", () => {
+    const html = renderToStaticMarkup(
+      <RevealCard status="What just happened. Maya can't receive internal notes." />,
+    );
+
+    expect(html.match(/role="status"/g)).toHaveLength(1);
+    expect(html.match(/aria-live="polite"/g)).toHaveLength(1);
+    expect(html).toMatch(
+      /<p(?=[^>]*\brole="status")(?=[^>]*\baria-live="polite")(?=[^>]*\baria-atomic="true")(?=[^>]*\bclass="sr-only")[^>]*>What just happened\. Maya can&#x27;t receive internal notes\.<\/p>/,
+    );
+  });
+
+  it("omits the status region when status is absent", () => {
+    const html = renderToStaticMarkup(<RevealCard />);
+
+    expect(html).not.toContain('role="status"');
+    expect(html).not.toContain('aria-live="polite"');
   });
 });
 

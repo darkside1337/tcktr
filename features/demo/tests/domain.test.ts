@@ -7,6 +7,7 @@ import {
   DEMO_PEOPLE,
   DEMO_PERSONAS,
   demoLandingPath,
+  demoMissionTicketPath,
 } from "@/features/demo/domain";
 
 describe("demo domain", () => {
@@ -60,6 +61,12 @@ describe("demo domain", () => {
     );
     expect(demoLandingPath("owner", "harbour-supply")).toBe(
       "/o/harbour-supply",
+    );
+  });
+
+  it("maps organisations to the mission ticket route", () => {
+    expect(demoMissionTicketPath("harbour-supply")).toBe(
+      "/o/harbour-supply/tickets/1046",
     );
   });
 });

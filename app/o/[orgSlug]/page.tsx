@@ -1,10 +1,14 @@
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { PageHeader } from "@/components/shared/page-header";
-import { Step4Guide } from "@/features/demo/components/guide-panels";
-import { loadOwnerMissionEvidence } from "@/features/demo/components/owner-guide";
-import { getDemoRequestContext } from "@/features/demo/server/guard";
+import {
+  RecoveryPanel,
+  Step4Guide,
+} from "@/features/demo/components/guide-panels";
+import { applyQueryTourFree } from "@/features/demo/components/guide-state";
+import { TourFocus } from "@/features/demo/components/tour-focus";
+import { getDemoTourContext } from "@/features/demo/server/tour-snapshot";
 import { isAdministratorRole, isStaffRole } from "@/lib/permissions/roles";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import { CountsFreshness } from "@/features/dashboard/components/counts-freshness";
@@ -121,6 +125,12 @@ async function DashboardContent({
   );
 }
 
+const UNREADABLE_EVIDENCE = {
+  history: "unreadable",
+  conversation: "unreadable",
+  note: "unreadable",
+} as const;
+
 export default async function DashboardPage({
   params,
   searchParams,
@@ -141,42 +151,63 @@ export default async function DashboardPage({
     notFound();
   }
 
-  const [query, demo] = await Promise.all([
+  const [query, tour] = await Promise.all([
     searchParams,
-    getDemoRequestContext(),
+    getDemoTourContext(orgSlug),
   ]);
+  const snapshot =
+    tour.snapshot && query.tour === "free"
+      ? applyQueryTourFree(tour.snapshot)
+      : tour.snapshot;
+
   const load = loadDashboardSnapshot(claims, organization.id);
-  const activeDemo =
-    demo.status === "active" &&
-    demo.assignment.organizationSlug === organization.slug
-      ? demo.assignment
-      : null;
-  const showOwnerGuide =
-    activeDemo !== null &&
-    claims.sub === activeDemo.personaUserIds.owner &&
-    query.tour !== "free";
-  const ownerEvidence = showOwnerGuide
-    ? await loadOwnerMissionEvidence(claims, organization.id)
-    : false;
+  let guidePanel: ReactNode = null;
+  if (
+    snapshot &&
+    snapshot.state === "GUIDE" &&
+    snapshot.step === "step4" &&
+    snapshot.persona === "owner"
+  ) {
+    guidePanel = (
+      <Step4Guide
+        assignmentSlug={organization.slug}
+        anchorId={snapshot.anchorId}
+        evidence={snapshot.evidence ?? UNREADABLE_EVIDENCE}
+        missingEvidence={snapshot.missingEvidence}
+      />
+    );
+  }
+  let recoveryPanel: ReactNode = null;
+  if (
+    snapshot &&
+    snapshot.state === "OFF_SCRIPT" &&
+    snapshot.persona === "owner" &&
+    (snapshot.offScript === "ticket_closed" ||
+      snapshot.offScript === "composer_unavailable" ||
+      snapshot.offScript === "ticket_missing")
+  ) {
+    recoveryPanel = <RecoveryPanel reason={snapshot.offScript} />;
+  }
+  const showFocus = query.tour === "continue" && guidePanel !== null;
+  const hasTourPanel = guidePanel !== null || recoveryPanel !== null;
   const t = await getTranslations("Dashboard");
 
-  const guideAssignment = ownerEvidence ? activeDemo : null;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-8 p-4 max-md:pb-0 md:p-8">
-      <div className={guideAssignment ? "order-2 flex-none" : "contents"}>
+      <div className={hasTourPanel ? "flex-none" : "contents"}>
         <Suspense fallback={<PageHeader title={t("title")} />}>
           <DashboardHeader load={load} />
         </Suspense>
       </div>
-      {guideAssignment ? (
-        <div className="order-1 shrink-0">
-          <Step4Guide assignmentSlug={guideAssignment.organizationSlug} />
+      {guidePanel ? (
+        <div className="shrink-0">
+          {showFocus ? <TourFocus targetId="tk-tour-title" /> : null}
+          {guidePanel}
         </div>
       ) : null}
+      {recoveryPanel ? <div className="shrink-0">{recoveryPanel}</div> : null}
       <div
-        className={
-          guideAssignment ? "order-3 flex min-h-0 flex-1 flex-col" : "contents"
-        }
+        className={hasTourPanel ? "flex min-h-0 flex-1 flex-col" : "contents"}
       >
         <Suspense fallback={<DashboardLoading />}>
           <DashboardContent

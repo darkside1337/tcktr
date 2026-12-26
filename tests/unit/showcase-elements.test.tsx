@@ -25,9 +25,39 @@ describe("showcase list and label elements", () => {
 
     expect(html.match(/<li/g)).toHaveLength(3);
     expect(html.match(/<svg[^>]*aria-hidden="true"/g)).toHaveLength(3);
+    expect(html.match(/text-success/g)).toHaveLength(3);
     expect(html).toContain("Assigned to yourself");
     expect(html).toContain("Replied publicly");
     expect(html).toContain("Added an internal note");
+    expect(html).not.toContain("aria-label");
+  });
+
+  it("renders DoneStep pending and labelled statuses with visible text and aria-label", () => {
+    const html = renderToStaticMarkup(
+      <ol>
+        <DoneStep label="Assigned to yourself" statusLabel="Done" />
+        <DoneStep
+          label="Added an internal note"
+          done={false}
+          statusLabel="Pending"
+        />
+      </ol>,
+    );
+
+    const items = html.match(/<li[^>]*>[\s\S]*?<\/li>/g) ?? [];
+    expect(items).toHaveLength(2);
+
+    expect(items[0]).toContain('aria-label="Assigned to yourself: Done"');
+    expect(items[0]).toContain("Assigned to yourself · Done");
+    expect(items[0]).toContain("text-success");
+    expect(items[0]).toContain("m5.25 8.1");
+
+    expect(items[1]).toContain('aria-label="Added an internal note: Pending"');
+    expect(items[1]).toContain("Added an internal note · Pending");
+    expect(items[1]).not.toContain("text-success");
+    expect(items[1]).not.toContain("m5.25 8.1");
+    expect(items[1]).toMatch(/<svg[^>]*aria-hidden="true"[^>]*>/);
+    expect(items[1]).toContain("text-on-surface-variant");
   });
 
   it("renders EvidenceRow as a list item with source, detail and time in order", () => {
@@ -51,6 +81,12 @@ describe("showcase list and label elements", () => {
     expect(detail).toBeGreaterThan(source);
     expect(when).toBeGreaterThan(detail);
     expect(html).toContain("grid-cols-[104px_minmax(0,1fr)_auto]");
+    expect(html).toContain("max-[720px]:grid-cols-[minmax(0,1fr)_auto]");
+    expect(html).toContain("max-[720px]:col-span-2");
+    expect(html).toContain("max-[720px]:col-start-1");
+    expect(html).toContain("max-[720px]:col-start-2");
+    expect(html).toContain("max-[720px]:row-start-1");
+    expect(html).toContain("max-[720px]:row-start-2");
   });
 
   it("renders TourStop with its number and lead/strong/tail sentence", () => {
@@ -120,7 +156,7 @@ describe("showcase kit constraints", () => {
       "Demo.composer.send",
       "Demo.tour.guided",
       "Demo.tour.steps.replyDone.title",
-      "Demo.tour.steps.supportDone.checklist.assigned",
+      "Demo.tour.steps.owner.evidence.history.source",
       "Demo.tour.steps.owner.title",
       "Demo.reveal.kicker",
       "Demo.reveal.title",

@@ -1283,25 +1283,40 @@
     },
     "tour": {
       "guided": "Guided tour",
+      "resume": "Resume tour",
       "continueAsJordan": "Continue as Jordan",
       "continueAsMaya": "Continue as Maya",
       "continueAsPriya": "Continue as Priya",
       "skip": "Skip tour",
       "openHistory": "Open ticket history",
       "exploreFreely": "Explore freely",
+      "status": {
+        "done": "Done",
+        "pending": "Pending",
+        "waitingForMaya": "Waiting for Maya's tour reply"
+      },
+      "expiryAnnouncement": "This demo has expired. Returning to the lobby.",
       "steps": {
+        "pre": {
+          "label": "Step 1 of 4 · Your turn",
+          "title": "Your turn",
+          "body": "You are Maya, the customer. Reply to Jordan's update in the composer below.",
+          "replyAnchor": "Reply below"
+        },
         "replyDone": {
           "label": "Step 1 of 4 · Done",
           "title": "Maya's reply is in",
           "body": "Maya's reply is now in the thread. Continue as Jordan to answer as support."
         },
-        "supportDone": {
-          "label": "Step 2 of 4 · Done",
-          "title": "Jordan's reply and note are in",
-          "body": "The public reply is on the ticket and the internal note is staff-only. Next, see Maya's view.",
+        "support": {
+          "label": "Step 2 of 4",
+          "title": "Answer as support",
+          "body": "You are Jordan, the agent. Finish all three steps to continue as Maya.",
+          "blockedTitle": "Maya needs to reply first",
+          "blockedBody": "Maya hasn't replied to the tour yet. Switch to Maya to send the reply, then come back as Jordan.",
           "checklist": {
             "assigned": "Assigned to yourself",
-            "replied": "Replied publicly",
+            "replied": "Replied publicly to Maya",
             "noted": "Added an internal note"
           }
         },
@@ -1309,6 +1324,17 @@
           "label": "Step 4 of 4",
           "title": "Priya sees the whole record",
           "body": "You are Priya, the owner. TCK-1046 now shows the work:",
+          "nextLabel": "Step 4 of 4 · Next step",
+          "nextTitle": "One record is still missing",
+          "nextBody": "You are Priya, the owner. One record is still missing for TCK-1046.",
+          "awaitingMayaTitle": "Start with Maya's reply",
+          "awaitingMayaBody": "You are Priya, the owner. The receipt needs Maya's tour reply first.",
+          "missing": {
+            "history": "Assign TCK-1046 to Jordan to complete the receipt.",
+            "conversation": "Send Jordan's public reply to complete the receipt.",
+            "note": "Add Jordan's internal note to complete the receipt."
+          },
+          "notAdded": "Not added yet",
           "evidence": {
             "history": {
               "source": "Ticket history",
@@ -1327,12 +1353,35 @@
             }
           }
         }
+      },
+      "recovery": {
+        "kicker": "Tour paused",
+        "closed": {
+          "title": "This ticket is closed.",
+          "body": "The tour needs an open TCK-1046. Reset the demo to start again with a fresh workspace."
+        },
+        "missing": {
+          "title": "This ticket is missing.",
+          "body": "The tour needs TCK-1046, but it is not available in this workspace. Reset the demo to start again with a fresh workspace."
+        },
+        "composer": {
+          "title": "You can't reply on this ticket.",
+          "body": "The tour needs an open TCK-1046 with a reply composer. Reset the demo to start again with a fresh workspace."
+        },
+        "membership": {
+          "title": "You no longer have access to this workspace.",
+          "body": "This demo session has lost its membership. Reset the demo to start again with a fresh workspace."
+        },
+        "role": {
+          "title": "Your role no longer fits this tour.",
+          "body": "This demo session no longer has the role the tour needs. Reset the demo to start again with a fresh workspace."
+        }
       }
     },
     "reveal": {
       "kicker": "What just happened · Step 3 of 4",
-      "title": "Maya never receives Jordan's internal note.",
-      "body": "The note you just saw as Jordan is not hidden on this page. PostgreSQL row-level security did not return it for Maya's session, so Maya's session never receives it.",
+      "title": "Maya can't receive internal notes.",
+      "body": "This is Maya's view of TCK-1046. Internal notes stay on the support side and never reach a customer's page or thread.",
       "facts": {
         "visible": {
           "label": "Visible to Maya",
@@ -1410,8 +1459,14 @@
           "tail": ", support"
         },
         "stop3": {
-          "lead": "Return to Maya. ",
-          "strong": "See what Maya can't."
+          "lead": "Return to ",
+          "strong": "Maya",
+          "tail": ", the customer"
+        },
+        "stop4": {
+          "lead": "See ",
+          "strong": "Priya's receipt",
+          "tail": ", the owner"
         }
       },
       "proof": {

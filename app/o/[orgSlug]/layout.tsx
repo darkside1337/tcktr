@@ -4,10 +4,12 @@ import { AppHeader } from "@/components/shared/app-header";
 import { CustomerHeader } from "@/components/shared/customer-header";
 import { HeaderActions } from "@/components/shared/header-actions";
 import { SidebarNav } from "@/components/shared/sidebar-nav";
-import { demoRemainingSeconds } from "@/features/demo/components/demo-bar-state";
 import { DemoBarHost } from "@/features/demo/components/demo-bar-host";
+import { DemoSessionProvider } from "@/features/demo/components/demo-session";
 import { OrgChrome } from "@/features/demo/components/org-p21-chrome";
+import { RecoveryPanel } from "@/features/demo/components/guide-panels";
 import { getDemoRequestContext } from "@/features/demo/server/guard";
+import { getDemoTourContext } from "@/features/demo/server/tour-snapshot";
 import { NotificationBell } from "@/features/notifications/components/notification-bell";
 import { getUnreadCount } from "@/features/notifications/queries";
 import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
@@ -48,17 +50,31 @@ export default async function OrganizationLayout({
     redirect(`/login?next=${next}`);
   }
 
-  const activeAssignment =
-    demo.status === "active" && demo.assignment.organizationSlug === orgSlug
-      ? demo.assignment
+  const tour = await getDemoTourContext(orgSlug);
+  const activeAssignment = tour.assignment;
+  const recoveryReason =
+    tour.snapshot?.membershipRecovery === true
+      ? tour.snapshot.accessIssue
       : null;
   const demoBar = activeAssignment ? (
     <DemoBarHost
       assignment={activeAssignment}
       currentUserId={claims.sub}
-      initialRemainingSeconds={demoRemainingSeconds(activeAssignment)}
+      canResume={tour.canResume}
+      tourResume={{
+        cookieFree: tour.tourCookieFree,
+        resumeStep: tour.resumeStep ?? null,
+      }}
     />
   ) : null;
+  const withDemoSession = (content: React.ReactNode) =>
+    activeAssignment ? (
+      <DemoSessionProvider initialRemainingSeconds={tour.remainingSeconds}>
+        {content}
+      </DemoSessionProvider>
+    ) : (
+      content
+    );
 
   // The membership lookup, the Auth user read and the bell's count are
   // independent. The count is user-global; RLS decides what it can see.
@@ -74,7 +90,7 @@ export default async function OrganizationLayout({
     // A removed or suspended demo persona still needs the active sandbox
     // ribbon (Reset) around the page's normal P-21 not-found surface.
     if (activeAssignment) {
-      return (
+      return withDemoSession(
         <div className="flex min-h-svh flex-col bg-background">
           {demoBar}
           <main
@@ -82,9 +98,14 @@ export default async function OrganizationLayout({
             data-shell="demo-recovery"
             className="flex min-h-0 flex-1 flex-col"
           >
+            {recoveryReason ? (
+              <div className="p-4 md:p-8">
+                <RecoveryPanel reason={recoveryReason} />
+              </div>
+            ) : null}
             {children}
           </main>
-        </div>
+        </div>,
       );
     }
     notFound();
@@ -112,9 +133,22 @@ export default async function OrganizationLayout({
       countTone={countTone}
     />
   );
+  const recoveryNotice = recoveryReason ? (
+    <div className="p-4 md:px-8 md:pt-8">
+      <RecoveryPanel reason={recoveryReason} />
+    </div>
+  ) : null;
+  const pageContent = recoveryNotice ? (
+    <>
+      {recoveryNotice}
+      {children}
+    </>
+  ) : (
+    children
+  );
 
   if (isCustomer) {
-    return (
+    return withDemoSession(
       <OrgChrome
         variant="customer"
         skip={
@@ -134,14 +168,14 @@ export default async function OrganizationLayout({
           />
         }
       >
-        {children}
-      </OrgChrome>
+        {pageContent}
+      </OrgChrome>,
     );
   }
 
   const canManageOrganization = isAdministratorRole(resolved.membership.role);
 
-  return (
+  return withDemoSession(
     <OrgChrome
       variant="staff"
       skip={
@@ -182,7 +216,7 @@ export default async function OrganizationLayout({
         />
       }
     >
-      {children}
-    </OrgChrome>
+      {pageContent}
+    </OrgChrome>,
   );
 }

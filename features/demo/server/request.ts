@@ -68,37 +68,65 @@ export function isSameOriginDemoRequest(request: Request): boolean {
   return fetchSite === "same-origin";
 }
 
-export async function parseDemoPersona(
+export type DemoSwitchIntent = "mission";
+
+export type DemoSwitchRequestParseResult =
+  | { ok: true; value: { persona: DemoPersonaKey; intent?: DemoSwitchIntent } }
+  | { ok: false; field: "persona" | "intent" };
+
+function parseDemoSwitchFields(
+  persona: unknown,
+  intent: unknown,
+): DemoSwitchRequestParseResult {
+  if (!isDemoPersonaKey(persona)) {
+    return { ok: false, field: "persona" };
+  }
+  if (intent === undefined || intent === null || intent === "") {
+    return { ok: true, value: { persona } };
+  }
+  if (intent === "mission") {
+    return { ok: true, value: { persona, intent } };
+  }
+  return { ok: false, field: "intent" };
+}
+
+export async function parseDemoSwitchRequest(
   request: Request,
-): Promise<DemoPersonaKey | null> {
+): Promise<DemoSwitchRequestParseResult> {
   const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
   if (contentType.includes("application/json")) {
     let body: unknown;
     try {
       body = await request.json();
     } catch {
-      return null;
+      return { ok: false, field: "persona" };
     }
     if (typeof body !== "object" || body === null || Array.isArray(body)) {
-      return null;
+      return { ok: false, field: "persona" };
     }
-    const persona = (body as { persona?: unknown }).persona;
-    return isDemoPersonaKey(persona) ? persona : null;
+    const record = body as { persona?: unknown; intent?: unknown };
+    return parseDemoSwitchFields(record.persona, record.intent);
   }
   if (contentType.includes("multipart/form-data")) {
     try {
       const form = await request.formData();
-      const persona = form.get("persona");
-      return isDemoPersonaKey(persona) ? persona : null;
+      return parseDemoSwitchFields(form.get("persona"), form.get("intent"));
     } catch {
-      return null;
+      return { ok: false, field: "persona" };
     }
   }
   try {
     const text = await request.text();
-    const persona = new URLSearchParams(text).get("persona");
-    return isDemoPersonaKey(persona) ? persona : null;
+    const fields = new URLSearchParams(text);
+    return parseDemoSwitchFields(fields.get("persona"), fields.get("intent"));
   } catch {
-    return null;
+    return { ok: false, field: "persona" };
   }
+}
+
+export async function parseDemoPersona(
+  request: Request,
+): Promise<DemoPersonaKey | null> {
+  const parsed = await parseDemoSwitchRequest(request);
+  return parsed.ok ? parsed.value.persona : null;
 }

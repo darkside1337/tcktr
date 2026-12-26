@@ -22,8 +22,11 @@ import { box, settle } from "./geometry";
 import { SHOWCASE_BASE_URL } from "./showcase-harness";
 
 export const DEMO_COOKIE = "tcktr_demo_assignment";
+export const DEMO_TOUR_COOKIE = "tcktr_demo_tour";
 export const MISSION_SUBJECT = DEMO_MISSION_TICKET.subject;
 export const LOBBY_PATH = "/";
+export const TOUR_EXPIRY_ANNOUNCEMENT =
+  "This demo has expired. Returning to the lobby.";
 
 export type ShowcaseAssignment = {
   slug: string;
@@ -158,7 +161,8 @@ export const LOBBY = {
   outline: [
     "Reply as Maya, the customer",
     "Answer as Jordan, support",
-    "Return to Maya. See what Maya can't.",
+    "Return to Maya, the customer",
+    "See Priya's receipt, the owner",
   ],
   nav: {
     Architecture:
@@ -198,6 +202,14 @@ export const DIALOGS = {
 } as const;
 
 export const GUIDE = {
+  resume: "Resume tour",
+  skip: "Skip tour",
+  pre: {
+    label: "Step 1 of 4 · Your turn",
+    title: "Your turn",
+    body: "You are Maya, the customer. Reply to Jordan's update in the composer below.",
+    replyAnchor: "Reply below",
+  },
   step1: {
     label: "Step 1 of 4 · Done",
     title: "Maya's reply is in",
@@ -206,21 +218,29 @@ export const GUIDE = {
     skip: "Skip tour",
   },
   step2: {
-    label: "Step 2 of 4 · Done",
-    title: "Jordan's reply and note are in",
-    body: "The public reply is on the ticket and the internal note is staff-only. Next, see Maya's view.",
-    checklist: [
-      "Assigned to yourself",
-      "Replied publicly",
-      "Added an internal note",
-    ],
+    label: "Step 2 of 4",
+    title: "Answer as support",
+    body: "You are Jordan, the agent. Finish all three steps to continue as Maya.",
+    blockedTitle: "Maya needs to reply first",
+    blockedBody:
+      "Maya hasn't replied to the tour yet. Switch to Maya to send the reply, then come back as Jordan.",
+    checklist: {
+      assigned: "Assigned to yourself",
+      replied: "Replied publicly to Maya",
+      noted: "Added an internal note",
+    },
+    status: {
+      done: "Done",
+      pending: "Pending",
+      waitingForMaya: "Waiting for Maya's tour reply",
+    },
     continueLabel: "Continue as Maya",
     skip: "Skip tour",
   },
   step3: {
     kicker: "What just happened · Step 3 of 4",
-    title: "Maya never receives Jordan's internal note.",
-    body: "The note you just saw as Jordan is not hidden on this page. PostgreSQL row-level security did not return it for Maya's session, so Maya's session never receives it.",
+    title: "Maya can't receive internal notes.",
+    body: "This is Maya's view of TCK-1046. Internal notes stay on the support side and never reach a customer's page or thread.",
     facts: [
       ["Visible to Maya", "Public replies and status changes"],
       ["Filtered by row-level security", "Internal notes"],
@@ -229,14 +249,15 @@ export const GUIDE = {
     links: [
       [
         "See the RLS policy test",
-        "https://github.com/darkside1337/tcktr/blob/main/features/conversations/tests/queries.integration.test.ts",
+        "https://github.com/darkside1337/tcktr/blob/eacc10c/features/conversations/tests/queries.integration.test.ts",
       ],
       [
         "Read the visibility decision",
-        "https://github.com/darkside1337/tcktr/blob/main/docs/adr/0006-derived-record-visibility.md",
+        "https://github.com/darkside1337/tcktr/blob/eacc10c/docs/adr/0006-derived-record-visibility.md",
       ],
     ],
     continueLabel: "Continue as Priya",
+    skip: "Skip tour",
   },
   step4: {
     label: "Step 4 of 4",
@@ -249,6 +270,43 @@ export const GUIDE = {
     ],
     openHistory: "Open ticket history",
     explore: "Explore freely",
+    nextLabel: "Step 4 of 4 · Next step",
+    nextTitle: "One record is still missing",
+    nextBody:
+      "You are Priya, the owner. One record is still missing for TCK-1046.",
+    awaitingMayaTitle: "Start with Maya's reply",
+    awaitingMayaBody:
+      "You are Priya, the owner. The receipt needs Maya's tour reply first.",
+    missing: {
+      history: "Assign TCK-1046 to Jordan to complete the receipt.",
+      conversation: "Send Jordan's public reply to complete the receipt.",
+      note: "Add Jordan's internal note to complete the receipt.",
+    },
+    notAdded: "Not added yet",
+    pendingStatus: "Pending",
+  },
+  recovery: {
+    kicker: "Tour paused",
+    closed: {
+      title: "This ticket is closed.",
+      body: "The tour needs an open TCK-1046. Reset the demo to start again with a fresh workspace.",
+    },
+    missing: {
+      title: "This ticket is missing.",
+      body: "The tour needs TCK-1046, but it is not available in this workspace. Reset the demo to start again with a fresh workspace.",
+    },
+    composer: {
+      title: "You can't reply on this ticket.",
+      body: "The tour needs an open TCK-1046 with a reply composer. Reset the demo to start again with a fresh workspace.",
+    },
+    membership: {
+      title: "You no longer have access to this workspace.",
+      body: "This demo session has lost its membership. Reset the demo to start again with a fresh workspace.",
+    },
+    role: {
+      title: "Your role no longer fits this tour.",
+      body: "This demo session no longer has the role the tour needs. Reset the demo to start again with a fresh workspace.",
+    },
   },
 } as const;
 
@@ -271,6 +329,32 @@ export function demoOriginHeaders(): Record<string, string> {
 async function assignmentCookie(context: BrowserContext) {
   const cookies = await context.cookies();
   return cookies.find((candidate) => candidate.name === DEMO_COOKIE);
+}
+
+async function contextCookie(context: BrowserContext, name: string) {
+  const cookies = await context.cookies();
+  return cookies.find((candidate) => candidate.name === name);
+}
+
+export async function tourCookie(context: BrowserContext) {
+  return contextCookie(context, DEMO_TOUR_COOKIE);
+}
+
+export async function expectTourFreeCookie(context: BrowserContext) {
+  const cookie = await tourCookie(context);
+  expect(cookie, "the tour free cookie is set").toBeDefined();
+  expect(cookie?.value, "the cookie is bound to the assignment").toMatch(
+    /^free(?::|%3A)[0-9a-f-]{36}$/i,
+  );
+  expect(cookie?.httpOnly).toBe(true);
+  expect(cookie?.sameSite).toBe("Lax");
+  expect(cookie?.path).toBe("/");
+  return cookie!;
+}
+
+export async function expectNoTourCookie(context: BrowserContext) {
+  const cookie = await tourCookie(context);
+  expect(cookie, "the tour free cookie is absent").toBeUndefined();
 }
 
 export function actionLocator(page: Page, name: string): Locator {
@@ -348,16 +432,67 @@ export async function switchPersona(
   await expect(button).toHaveAttribute("aria-pressed", "true");
 }
 
+export async function expectMissionSwitchForm(
+  page: Page,
+  label: string,
+  persona: DemoPersona,
+): Promise<Locator> {
+  const button = actionLocator(page, label);
+  await expect(button).toBeVisible();
+  const form = await button.evaluate((element) => {
+    const owner = element.closest("form");
+    if (!owner) return null;
+    const field = (name: string) =>
+      owner.querySelector(`input[name="${name}"]`)?.getAttribute("value") ??
+      null;
+    return {
+      action: owner.getAttribute("action"),
+      method: owner.getAttribute("method"),
+      persona: field("persona"),
+      intent: field("intent"),
+    };
+  });
+  expect(form, `${label} is a mission switch form`).toEqual({
+    action: "/api/demo/switch",
+    method: "post",
+    persona,
+    intent: "mission",
+  });
+  return button;
+}
+
+export type ClickGuideContinueOptions = {
+  focusId?: "tk-tour-title" | "tk-reveal-title";
+};
+
 export async function clickGuideContinue(
   page: Page,
   label: string,
   persona: DemoPersona,
+  options?: ClickGuideContinueOptions,
 ): Promise<void> {
-  const landing = personaLanding(page, persona);
-  const button = actionLocator(page, label);
-  await expect(button).toBeVisible();
+  const targetLanding =
+    persona === "owner"
+      ? personaLanding(page, persona)
+      : activeAssignment(page).missionPath;
+  const button = await expectMissionSwitchForm(page, label, persona);
   await button.click();
-  await page.waitForURL((url) => url.pathname === landing);
+  await page.waitForURL((url) => url.pathname === targetLanding);
+  if (options?.focusId) {
+    await expect(
+      page.locator(`#${options.focusId}`),
+      `${options.focusId} receives focus after Continue`,
+    ).toBeFocused();
+  } else {
+    await expect(
+      page.locator("#tk-tour-title:focus, #tk-reveal-title:focus"),
+      "the guide heading receives focus after Continue",
+    ).toHaveCount(1);
+  }
+  expect(
+    new URL(page.url()).searchParams.has("tour"),
+    "TourFocus strips only the tour hint from the URL",
+  ).toBe(false);
 }
 
 export async function openMissionTicket(page: Page): Promise<void> {
@@ -370,6 +505,12 @@ export async function openMissionTicket(page: Page): Promise<void> {
 
 export async function openTicketFromCustomerList(page: Page): Promise<void> {
   const { missionPath } = activeAssignment(page);
+  if (new URL(page.url()).pathname === missionPath) {
+    await expect(
+      page.getByRole("heading", { level: 1, name: MISSION_SUBJECT }),
+    ).toBeVisible();
+    return;
+  }
   const row = page
     .locator(`a[href^="${missionPath}"]`)
     .filter({ hasText: MISSION_SUBJECT })
@@ -476,7 +617,9 @@ export async function expectGuideHeadingOrder(
 }
 
 export async function expectStep1Done(page: Page): Promise<void> {
-  await expect(page.getByText(GUIDE.step1.label)).toBeVisible();
+  await expect(
+    page.getByText(GUIDE.step1.label, { exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { level: 2, name: GUIDE.step1.title }),
   ).toBeVisible();
@@ -485,41 +628,191 @@ export async function expectStep1Done(page: Page): Promise<void> {
   await expect(actionLocator(page, GUIDE.step1.skip)).toBeVisible();
 }
 
-export async function expectStep2Done(page: Page): Promise<void> {
-  await expect(page.getByText(GUIDE.step2.label)).toBeVisible();
+export async function expectPreGuide(page: Page): Promise<void> {
+  await expect(page.getByText(GUIDE.pre.label, { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("heading", { level: 2, name: GUIDE.step2.title }),
+    page.getByRole("heading", { level: 2, name: GUIDE.pre.title }),
   ).toBeVisible();
-  await expect(page.getByText(GUIDE.step2.body)).toBeVisible();
-  for (const label of GUIDE.step2.checklist) {
-    const item = page.locator("li", { hasText: label }).first();
-    await expect(item).toBeVisible();
-    await expect(item.locator("svg")).toHaveCount(1);
+  await expect(page.getByText(GUIDE.pre.body, { exact: true })).toBeVisible();
+  await expect(actionLocator(page, GUIDE.skip)).toBeVisible();
+  const replyLink = page.getByRole("link", {
+    name: GUIDE.pre.replyAnchor,
+    exact: true,
+  });
+  await expect(replyLink).toBeVisible();
+  await expect(replyLink).toHaveAttribute("href", "#tour-reply");
+  await expect(page.locator("#tour-reply")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /^Continue as / })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("link", { name: /^Continue as / })).toHaveCount(
+    0,
+  );
+}
+
+export async function expectNoGuide(page: Page): Promise<void> {
+  await expect(page.locator("#tk-tour-title, #tk-reveal-title")).toHaveCount(0);
+}
+
+async function expectChecklistRow(
+  page: Page,
+  label: string,
+  status: string,
+  done: boolean,
+): Promise<void> {
+  const item = page.locator("li", { hasText: label }).first();
+  await expect(item).toBeVisible();
+  await expect(item).toContainText(`${label} · ${status}`);
+  await expect(item).toHaveAttribute("aria-label", `${label}: ${status}`);
+  const icon = item.locator("svg");
+  await expect(icon).toHaveCount(1);
+  await expect(icon).toHaveClass(
+    done ? /text-success/ : /text-on-surface-variant/,
+  );
+}
+
+export type Step2ChecklistState = {
+  blockedByMaya?: boolean;
+  assigned: boolean;
+  replied: "done" | "pending" | "waiting";
+  noted: boolean;
+  continueEnabled: boolean;
+};
+
+export async function expectStep2Checklist(
+  page: Page,
+  state: Step2ChecklistState,
+): Promise<void> {
+  const blocked = state.blockedByMaya === true;
+  await expect(
+    page.getByText(GUIDE.step2.label, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      level: 2,
+      name: blocked ? GUIDE.step2.blockedTitle : GUIDE.step2.title,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(blocked ? GUIDE.step2.blockedBody : GUIDE.step2.body, {
+      exact: true,
+    }),
+  ).toBeVisible();
+  const statusLabel = (value: "done" | "pending" | "waiting") =>
+    value === "done"
+      ? GUIDE.step2.status.done
+      : value === "waiting"
+        ? GUIDE.step2.status.waitingForMaya
+        : GUIDE.step2.status.pending;
+  await expectChecklistRow(
+    page,
+    GUIDE.step2.checklist.assigned,
+    statusLabel(state.assigned ? "done" : "pending"),
+    state.assigned,
+  );
+  await expectChecklistRow(
+    page,
+    GUIDE.step2.checklist.replied,
+    statusLabel(state.replied),
+    state.replied === "done",
+  );
+  await expectChecklistRow(
+    page,
+    GUIDE.step2.checklist.noted,
+    statusLabel(state.noted ? "done" : "pending"),
+    state.noted,
+  );
+  const continueButton = await expectMissionSwitchForm(
+    page,
+    GUIDE.step2.continueLabel,
+    "customer",
+  );
+  if (state.continueEnabled) {
+    await expect(continueButton).toBeEnabled();
+  } else {
+    await expect(continueButton).toBeDisabled();
   }
-  await expect(actionLocator(page, GUIDE.step2.continueLabel)).toBeVisible();
   await expect(actionLocator(page, GUIDE.step2.skip)).toBeVisible();
 }
 
+export async function expectStep2Pending(page: Page): Promise<void> {
+  await expectStep2Checklist(page, {
+    assigned: false,
+    replied: "pending",
+    noted: false,
+    continueEnabled: false,
+  });
+}
+
+export async function expectStep2Blocked(page: Page): Promise<void> {
+  await expectStep2Checklist(page, {
+    blockedByMaya: true,
+    assigned: false,
+    replied: "waiting",
+    noted: false,
+    continueEnabled: true,
+  });
+}
+
+export async function expectStep2Done(page: Page): Promise<void> {
+  await expectStep2Checklist(page, {
+    assigned: true,
+    replied: "done",
+    noted: true,
+    continueEnabled: true,
+  });
+}
+
+export async function expectStep2NotePending(page: Page): Promise<void> {
+  await expectStep2Checklist(page, {
+    assigned: true,
+    replied: "done",
+    noted: false,
+    continueEnabled: false,
+  });
+}
+
 export async function expectStep3Reveal(page: Page): Promise<void> {
-  await expect(page.getByText("What just happened")).toBeVisible();
-  await expect(page.getByText("Step 3 of 4")).toBeVisible();
+  await expect(
+    page.getByText(GUIDE.step3.kicker, { exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { level: 2, name: GUIDE.step3.title }),
   ).toBeVisible();
-  await expect(page.getByText(GUIDE.step3.body)).toBeVisible();
+  await expect(page.getByText(GUIDE.step3.body, { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Maya never receives Jordan's internal note."),
+  ).toHaveCount(0);
+  await expect(page.getByText(/the note you just saw/i)).toHaveCount(0);
   for (const [label, value] of GUIDE.step3.facts) {
-    await expect(page.getByText(label)).toBeVisible();
-    await expect(page.getByText(value)).toBeVisible();
+    await expect(page.getByText(label, { exact: true })).toBeVisible();
+    await expect(page.getByText(value, { exact: true })).toBeVisible();
   }
   for (const [label, href] of GUIDE.step3.links) {
     const link = page.getByRole("link", { name: new RegExp(`^${label}`) });
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", href);
+    expect(href).toContain("blob/eacc10c/");
   }
-  const continueButton = actionLocator(page, GUIDE.step3.continueLabel);
+  const proofLinks = page.getByRole("link", {
+    name: /See the RLS policy test|Read the visibility decision/,
+  });
+  await expect(proofLinks).toHaveCount(2);
+  for (let index = 0; index < 2; index += 1) {
+    await expect(proofLinks.nth(index)).not.toHaveAttribute(
+      "href",
+      /\/blob\/main\//,
+    );
+  }
+  await expect(actionLocator(page, GUIDE.skip)).toBeVisible();
+  const continueButton = await expectMissionSwitchForm(
+    page,
+    GUIDE.step3.continueLabel,
+    "owner",
+  );
   await expect(continueButton).toBeVisible();
 
-  const body = page.getByText(GUIDE.step3.body);
+  const body = page.getByText(GUIDE.step3.body, { exact: true });
   const order = await page.evaluate(
     ({ buttonText, bodyText }) => {
       const bodyNode = [...document.querySelectorAll("p")].find(
@@ -542,19 +835,141 @@ export async function expectStep3Reveal(page: Page): Promise<void> {
 }
 
 export async function expectStep4Guide(page: Page): Promise<void> {
-  await expect(page.getByText(GUIDE.step4.label)).toBeVisible();
+  const { missionPath } = activeAssignment(page);
+  await expect(
+    page.getByText(GUIDE.step4.label, { exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { level: 2, name: GUIDE.step4.title }),
   ).toBeVisible();
-  await expect(page.getByText(GUIDE.step4.body)).toBeVisible();
+  await expect(page.getByText(GUIDE.step4.body, { exact: true })).toBeVisible();
   for (const [source, detail] of GUIDE.step4.evidence) {
     const row = page.locator("li", { hasText: source }).filter({
       hasText: detail,
     });
     await expect(row).toHaveCount(1);
+    await expect(row).toContainText("Just now");
   }
+  const openHistory = actionLocator(page, GUIDE.step4.openHistory);
+  await expect(openHistory).toBeVisible();
+  await expect(openHistory).toHaveAttribute("href", missionPath);
+  await expect(actionLocator(page, GUIDE.step4.explore)).toBeVisible();
+}
+
+export async function expectStep4MissingNote(page: Page): Promise<void> {
+  await expect(
+    page.getByText(GUIDE.step4.nextLabel, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: GUIDE.step4.nextTitle }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(`${GUIDE.step4.nextBody} ${GUIDE.step4.missing.note}`, {
+      exact: true,
+    }),
+  ).toBeVisible();
+  const noteRow = page
+    .locator("li", { hasText: GUIDE.step4.evidence[2][0] })
+    .first();
+  await expect(noteRow).toBeVisible();
+  await expect(noteRow).toContainText(GUIDE.step4.notAdded);
+  await expect(noteRow).toContainText(GUIDE.step4.pendingStatus);
+  await expect(noteRow).not.toContainText(GUIDE.step4.evidence[2][1]);
+  await expect(
+    await expectMissionSwitchForm(page, GUIDE.step1.continueLabel, "agent"),
+  ).toBeEnabled();
   await expect(actionLocator(page, GUIDE.step4.openHistory)).toBeVisible();
   await expect(actionLocator(page, GUIDE.step4.explore)).toBeVisible();
+}
+
+export async function expectStep4AwaitingMaya(page: Page): Promise<void> {
+  await expect(
+    page.getByText(GUIDE.step4.nextLabel, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      level: 2,
+      name: GUIDE.step4.awaitingMayaTitle,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(GUIDE.step4.awaitingMayaBody, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    await expectMissionSwitchForm(page, GUIDE.step2.continueLabel, "customer"),
+  ).toBeEnabled();
+  await expect(actionLocator(page, GUIDE.step4.openHistory)).toBeVisible();
+  await expect(actionLocator(page, GUIDE.step4.explore)).toBeVisible();
+}
+
+export async function expectTourFreeViaUi(
+  page: Page,
+  label: string,
+): Promise<void> {
+  const control = actionLocator(page, label);
+  await expect(control).toBeVisible();
+  await expect(control).toBeEnabled();
+  await control.click();
+  await expectNoGuide(page);
+  await expectTourFreeCookie(page.context());
+}
+
+export async function expectResumeTourAvailable(page: Page): Promise<void> {
+  const bar = page.getByRole("region", { name: "Live sandbox" });
+  const resume = bar.getByRole("button", {
+    name: GUIDE.resume,
+    exact: true,
+  });
+  await expect(resume).toBeVisible();
+  await expect(resume).toBeEnabled();
+}
+
+export async function expectNoResumeTour(page: Page): Promise<void> {
+  const bar = page.getByRole("region", { name: "Live sandbox" });
+  await expect(bar).toBeVisible();
+  await expect(
+    bar.getByRole("button", { name: GUIDE.resume, exact: true }),
+  ).toHaveCount(0);
+}
+
+export async function resumeTourViaBar(page: Page): Promise<void> {
+  const bar = page.getByRole("region", { name: "Live sandbox" });
+  const resume = bar.getByRole("button", {
+    name: GUIDE.resume,
+    exact: true,
+  });
+  await expect(resume).toBeVisible();
+  await resume.click();
+  await expect
+    .poll(async () => (await tourCookie(page.context()))?.value ?? null)
+    .toBeNull();
+}
+
+export type RecoveryCopyKey = Exclude<keyof typeof GUIDE.recovery, "kicker">;
+
+export async function expectRecoveryPanel(
+  page: Page,
+  reason: RecoveryCopyKey,
+): Promise<Locator> {
+  const copy = GUIDE.recovery[reason];
+  const panel = page
+    .locator('section[aria-labelledby="tk-recovery-title"]')
+    .first();
+  await expect(panel).toBeVisible();
+  await expect(
+    panel.getByText(GUIDE.recovery.kicker, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    panel.getByRole("heading", { level: 2, name: copy.title, exact: true }),
+  ).toBeVisible();
+  await expect(panel.getByText(copy.body, { exact: true })).toBeVisible();
+  await expect(
+    panel.getByRole("button", { name: "Reset demo", exact: true }),
+  ).toBeVisible();
+  await expect(
+    panel.getByRole("button", { name: "Exit demo", exact: true }),
+  ).toBeVisible();
+  return panel;
 }
 
 export async function expectAxeAtBothWidths(page: Page): Promise<void> {
@@ -588,7 +1003,10 @@ export async function expectBackgroundInert(page: Page): Promise<void> {
 }
 
 export async function openResetDialog(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "Reset demo", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Reset demo", exact: true })
+    .first()
+    .click();
   const dialog = page.getByRole("alertdialog", {
     name: DIALOGS.reset.title,
   });
@@ -626,6 +1044,7 @@ export async function confirmReset(page: Page): Promise<void> {
   const nextCookie = (await assignmentCookie(page.context()))?.value;
   expect(nextCookie, "Reset issues a fresh assignment cookie").toBeDefined();
   expect(nextCookie).not.toBe(previousCookie);
+  await expectNoTourCookie(page.context());
 }
 
 export async function openExitDialog(page: Page): Promise<Locator> {
@@ -650,6 +1069,7 @@ export async function confirmExit(page: Page): Promise<void> {
   ).toBeVisible();
   const cookie = await assignmentCookie(page.context());
   expect(cookie, "Exit clears the assignment cookie").toBeUndefined();
+  await expectNoTourCookie(page.context());
 }
 
 // Local-only DB conveniences for controlled demo states and per-IP ledger
@@ -686,6 +1106,32 @@ export async function clearDemoIssuanceLedger(): Promise<void> {
     await client.query("delete from private.demo_issuance");
   } catch (error) {
     if ((error as { code?: string }).code !== "42P01") throw error;
+  } finally {
+    await client.end();
+  }
+}
+
+export async function closeMissionTicket(slug: string): Promise<void> {
+  const client = await localDirectClient();
+  if (!client) {
+    throw new Error(
+      "closeMissionTicket needs DIRECT_DATABASE_URL in .env.test",
+    );
+  }
+  try {
+    const result = await client.query(
+      `update public.tickets t
+          set status = 'closed',
+              closed_at = now(),
+              updated_at = now(),
+              version = t.version + 1
+         from public.organizations o
+        where o.id = t.organization_id
+          and o.slug = $1
+          and t.number = $2`,
+      [slug, DEMO_MISSION_TICKET.number],
+    );
+    expect(result.rowCount, "the mission ticket is closed").toBe(1);
   } finally {
     await client.end();
   }

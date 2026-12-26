@@ -3,6 +3,7 @@ import type { CookieOptions } from "@supabase/ssr";
 import { DEMO_LIMITS } from "@/features/demo/domain";
 
 export const DEMO_ASSIGNMENT_COOKIE = "tcktr_demo_assignment";
+export const DEMO_TOUR_COOKIE = "tcktr_demo_tour";
 
 export type RequestCookiePair = {
   name: string;
@@ -71,6 +72,51 @@ export function clearDemoAssignmentCookie(): DemoCookieWrite {
       secure: shouldUseSecureDemoCookies(),
     },
   };
+}
+
+export function demoTourCookie(
+  assignmentId: string,
+  maxAgeSeconds: number,
+): DemoCookieWrite {
+  const maxAge = Number.isFinite(maxAgeSeconds)
+    ? Math.max(1, Math.floor(maxAgeSeconds))
+    : 1;
+  return {
+    name: DEMO_TOUR_COOKIE,
+    value: `free:${assignmentId}`,
+    options: {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge,
+      secure: shouldUseSecureDemoCookies(),
+    },
+  };
+}
+
+export function clearDemoTourCookie(): DemoCookieWrite {
+  return {
+    name: DEMO_TOUR_COOKIE,
+    value: "",
+    options: {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 0,
+      expires: new Date(0),
+      secure: shouldUseSecureDemoCookies(),
+    },
+  };
+}
+
+export function readDemoTourMode(
+  cookies: readonly RequestCookiePair[],
+  assignmentId: string,
+): { mode: "free" | "active"; clear: boolean } {
+  const value = readRequestCookie(cookies, DEMO_TOUR_COOKIE);
+  if (value === null) return { mode: "active", clear: false };
+  if (value === `free:${assignmentId}`) return { mode: "free", clear: false };
+  return { mode: "active", clear: true };
 }
 
 function defaultSupabaseAuthCookieName(): string | null {

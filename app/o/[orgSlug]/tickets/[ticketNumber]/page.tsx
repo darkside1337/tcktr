@@ -1,19 +1,27 @@
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+import { PageHeader } from "@/components/shared/page-header";
 import { requireTicketPage } from "@/app/o/[orgSlug]/tickets/require-ticket-page";
 import {
+  PreGuide,
+  RecoveryPanel,
   Step1Guide,
   Step2Guide,
   Step3Reveal,
+  TOUR_REPLY_ANCHOR_ID,
 } from "@/features/demo/components/guide-panels";
 import {
-  deriveCustomerGuideStep,
-  deriveStaffGuideStep,
+  applyQueryTourFree,
+  type TourSnapshot,
 } from "@/features/demo/components/guide-state";
+import { TourFocus } from "@/features/demo/components/tour-focus";
 import { DEMO_MISSION_TICKET } from "@/features/demo/domain";
-import { getDemoRequestContext } from "@/features/demo/server/guard";
+import { getDemoTourContext } from "@/features/demo/server/tour-snapshot";
 import { isDemoEnabled, isDemoUploadsEnabled } from "@/lib/demo/config";
+import { isolateLtrOnRtl } from "@/lib/i18n/bidi";
+import { isRtlLocale } from "@/lib/i18n/locale";
 import { ReplyComposerLive } from "@/features/conversations/components/reply-composer-live";
 import type { ReplyVisibility } from "@/features/conversations/schemas";
 import { StaffThread } from "@/features/conversations/components/staff-thread";
@@ -63,6 +71,69 @@ type TicketDetailPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
+type TicketRecoveryReason =
+  "ticket_missing" | "ticket_closed" | "composer_unavailable";
+
+function ticketRecoveryReason(
+  snapshot: TourSnapshot | null,
+): TicketRecoveryReason | null {
+  if (snapshot?.state !== "OFF_SCRIPT") return null;
+  if (
+    snapshot.offScript === "ticket_missing" ||
+    snapshot.offScript === "ticket_closed" ||
+    snapshot.offScript === "composer_unavailable"
+  ) {
+    return snapshot.offScript;
+  }
+  return null;
+}
+
+function guideOwnsPrimary(snapshot: TourSnapshot | null): boolean {
+  if (!snapshot || snapshot.state !== "GUIDE") return false;
+  if (snapshot.persona === "customer") {
+    return snapshot.step === "step1" || snapshot.step === "step3";
+  }
+  if (snapshot.persona === "agent" && snapshot.step === "step2") {
+    if (snapshot.blockedByMaya) return true;
+    const { checklist } = snapshot;
+    return (
+      checklist?.assignedSelf === true &&
+      checklist.repliedPublicly === true &&
+      checklist.addedInternalNote === true
+    );
+  }
+  return false;
+}
+
+function withTourFocus(
+  guide: ReactNode,
+  targetId: string,
+  focus: boolean,
+): ReactNode {
+  if (!guide) return null;
+  return (
+    <>
+      {focus ? <TourFocus targetId={targetId} /> : null}
+      {guide}
+    </>
+  );
+}
+
+function TicketMissingRecovery({
+  ticketNumber,
+  rtl,
+}: {
+  ticketNumber: number;
+  rtl: boolean;
+}) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4 p-4 md:p-8">
+      <PageHeader title={isolateLtrOnRtl(`TCK-${ticketNumber}`, rtl)} />
+      <RecoveryPanel reason="ticket_missing" />
+    </div>
+  );
+}
+
 function queueBackHref(
   organizationSlug: string,
   from: string | undefined,
@@ -87,8 +158,9 @@ function CustomerTicketDetail({
   viewerId,
   uploadsOff,
   uploadsOffLabel,
-  guideStep,
-  guideTourFreeHref,
+  guidePanel,
+  recoveryPanel,
+  sendVariant,
 }: {
   organizationSlug: string;
   organizationName: string;
@@ -102,11 +174,12 @@ function CustomerTicketDetail({
   viewerId: string;
   uploadsOff: boolean;
   uploadsOffLabel: string;
-  guideStep: "step1" | "step3" | null;
-  guideTourFreeHref: string | null;
+  guidePanel: ReactNode;
+  recoveryPanel: ReactNode;
+  sendVariant: "default" | "secondary";
 }) {
   const t = useTranslations("Tickets.detail");
-  const hasGuide = Boolean(guideStep && guideTourFreeHref);
+  const hasGuide = guidePanel !== null || recoveryPanel !== null;
   // Bounded-height column, scoped to this route so the shared shell keeps
   // its page scroll for every other screen. Both shells use a fixed
   // h-14 (3.5rem) header, so the column is exactly the first viewport:
@@ -115,9 +188,8 @@ function CustomerTicketDetail({
   // threads keep the composer in flow under the last message and long
   // threads cap with the thread scrolling internally instead of the
   // footer painting over the last entry. Guided steps use natural page flow
-  // so the guide, thread and composer all stay readable; flex order places
-  // the guide first visually while keeping the ticket h1 before the guide h2
-  // in the DOM.
+  // after the ticket h1 so the guide, thread and composer all stay readable
+  // in both DOM and visual order.
   return (
     <div
       className={
@@ -126,20 +198,17 @@ function CustomerTicketDetail({
           : "flex h-[calc(100svh-3.5rem)] min-h-0 flex-col md:h-auto md:max-h-[calc(100svh-3.5rem)] md:py-8"
       }
     >
-      <div className={hasGuide ? "order-2 flex-none" : "contents"}>
+      <div className={hasGuide ? "flex-none" : "contents"}>
         <TicketHead
           ticket={detail}
           back={<BackToRequests organizationSlug={organizationSlug} />}
         />
       </div>
 
-      {guideStep && guideTourFreeHref ? (
-        <div className="order-1 shrink-0 px-4 pt-2 pb-3 md:px-0 md:pt-0 md:pb-4">
-          {guideStep === "step3" ? (
-            <Step3Reveal />
-          ) : (
-            <Step1Guide tourFreeHref={guideTourFreeHref} />
-          )}
+      {hasGuide ? (
+        <div className="shrink-0 px-4 pt-2 pb-3 md:px-0 md:pt-3 md:pb-4">
+          {guidePanel}
+          {recoveryPanel}
         </div>
       ) : null}
 
@@ -147,7 +216,7 @@ function CustomerTicketDetail({
         aria-label={t("conversation")}
         className={
           hasGuide
-            ? "order-3 flex flex-col px-4 pt-2 md:px-0 md:pt-3 [&>div]:flex-none [&_[data-customer-thread]]:flex-none [&_[data-customer-thread]]:overflow-visible"
+            ? "flex flex-col px-4 pt-2 md:px-0 md:pt-3 [&>div]:flex-none [&_[data-customer-thread]]:flex-none [&_[data-customer-thread]]:overflow-visible"
             : "flex min-h-0 flex-1 flex-col px-4 pt-2 md:px-0 md:pt-3"
         }
       >
@@ -161,13 +230,7 @@ function CustomerTicketDetail({
         />
       </section>
 
-      <div
-        className={
-          hasGuide
-            ? "order-4 shrink-0 bg-background pt-3"
-            : "shrink-0 bg-background pt-3"
-        }
-      >
+      <div id={TOUR_REPLY_ANCHOR_ID} className="shrink-0 bg-background pt-3">
         {detail.status === "closed" ? (
           <div className="px-4 pb-4 md:px-0 md:pb-0">
             <ClearTicketDrafts
@@ -196,6 +259,7 @@ function CustomerTicketDetail({
               initialIdempotencyKey={initialIdempotencyKey}
               attachmentsOff={uploadsOff}
               attachmentsOffLabel={uploadsOffLabel}
+              sendVariant={sendVariant}
             />
           </>
         )}
@@ -218,8 +282,9 @@ function StaffTicketDetailView({
   viewerId,
   uploadsOff,
   uploadsOffLabel,
-  guideStep,
-  guideTourFreeHref,
+  guidePanel,
+  recoveryPanel,
+  sendVariant,
 }: {
   organizationSlug: string;
   detail: StaffTicketDetail;
@@ -234,8 +299,9 @@ function StaffTicketDetailView({
   viewerId: string;
   uploadsOff: boolean;
   uploadsOffLabel: string;
-  guideStep: "step2" | null;
-  guideTourFreeHref: string | null;
+  guidePanel: ReactNode;
+  recoveryPanel: ReactNode;
+  sendVariant: "default" | "secondary";
 }) {
   // The rail and sheet Attachments sections list available attachments from
   // the loaded thread pages in thread order; older pages add their attachments
@@ -245,7 +311,7 @@ function StaffTicketDetailView({
   // merged event lines, not a rail section.
   const ticketAttachments = messages.flatMap((message) => message.attachments);
   const t = useTranslations("Tickets.staffDetail");
-  const hasGuide = guideStep === "step2" && Boolean(guideTourFreeHref);
+  const hasGuide = guidePanel !== null || recoveryPanel !== null;
   const expiredDesktopClasses =
     "[&:has([data-reply-expired])_[data-change-status]]:xl:hidden [&:has([data-reply-expired])_[data-rail-change]]:xl:hidden [&:has([data-reply-expired])_[data-rail-close-ticket]]:xl:hidden [&:has([data-reply-expired])_[data-rail-editor]]:xl:hidden [&:has([data-reply-expired])_[data-staff-thread]]:xl:hidden [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:flex [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:min-h-0 [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:flex-1 [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:flex-col [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:justify-center [&:has([data-reply-expired])_[data-staff-closed-notice-live]]:xl:overflow-y-auto [&:has([data-reply-expired])_[data-reply-expired]]:xl:border-t-0";
 
@@ -259,8 +325,8 @@ function StaffTicketDetailView({
   // the centred state block and the head and rail lose their Change and
   // Close controls, reading as the frame's read-only rail. Below xl the
   // phone frame keeps its thread and summary strip, so nothing applies.
-  // Guided steps use natural page flow with flex order so the guide leads
-  // visually while the DOM keeps the ticket h1 before the guide h2.
+  // Guided steps use natural page flow after the ticket h1 so the guide
+  // leads visually and in DOM order.
   return (
     <div
       className={`${
@@ -269,7 +335,7 @@ function StaffTicketDetailView({
           : "flex h-[calc(100svh-3.5rem)] min-h-0 flex-col xl:h-auto xl:max-h-[calc(100svh-3.5rem)]"
       } ${expiredDesktopClasses}`}
     >
-      <div className={hasGuide ? "order-2 flex-none" : "contents"}>
+      <div className={hasGuide ? "flex-none" : "contents"}>
         <StaffTicketHead
           ticket={detail}
           backHref={backHref}
@@ -288,17 +354,18 @@ function StaffTicketDetailView({
         />
       </div>
 
-      {hasGuide && guideTourFreeHref ? (
-        <div className="order-1 shrink-0 px-4 pt-2 pb-3 md:px-8 md:pt-0 md:pb-4">
-          <Step2Guide tourFreeHref={guideTourFreeHref} />
+      {hasGuide ? (
+        <div className="shrink-0 px-4 pt-2 pb-3 md:px-8 md:pt-3 md:pb-4">
+          {guidePanel}
+          {recoveryPanel}
         </div>
       ) : null}
 
-      <div className={hasGuide ? "order-3 flex-none" : "contents"}>
+      <div className={hasGuide ? "flex-none" : "contents"}>
         <TicketSummary ticket={detail} />
       </div>
 
-      <div className={hasGuide ? "order-4 flex-none" : "contents"}>
+      <div className={hasGuide ? "flex-none" : "contents"}>
         <StatusActionLive
           status={detail.status}
           orgSlug={organizationSlug}
@@ -311,7 +378,7 @@ function StaffTicketDetailView({
       <div
         className={
           hasGuide
-            ? "order-5 flex flex-col px-0 md:px-8 md:pb-8"
+            ? "flex flex-col px-0 md:px-8 md:pb-8"
             : "flex min-h-0 flex-1 flex-col px-0 md:px-8 md:pb-8"
         }
       >
@@ -362,6 +429,7 @@ function StaffTicketDetailView({
                 initialIdempotencyKeys={initialIdempotencyKeys}
                 attachmentsOff={uploadsOff}
                 attachmentsOffLabel={uploadsOffLabel}
+                sendVariant={sendVariant}
               />
             </StaffClosedNoticeLive>
           </section>
@@ -407,18 +475,21 @@ export default async function TicketDetailPage({
   const from = typeof query.from === "string" ? query.from : undefined;
   const retryQuery = from ? `?from=${encodeURIComponent(from)}` : "";
   const retryHref = `/o/${organization.slug}/tickets/${ticketNumber}${retryQuery}`;
-  const [demo, demoT] = await Promise.all([
-    getDemoRequestContext(),
+  const [tour, demoT, intlLocale] = await Promise.all([
+    getDemoTourContext(orgSlug),
     getTranslations("Demo"),
+    getLocale(),
   ]);
+  const rtl = isRtlLocale(intlLocale);
   const uploadsOff = isDemoEnabled() && !isDemoUploadsEnabled();
   const uploadsOffLabel = demoT("uploads.off");
-  const activeDemo =
-    demo.status === "active" &&
-    demo.assignment.organizationSlug === organization.slug
-      ? demo.assignment
-      : null;
-  const tourFree = query.tour === "free";
+  const snapshot =
+    tour.snapshot && query.tour === "free"
+      ? applyQueryTourFree(tour.snapshot)
+      : tour.snapshot;
+  const recoveryReason = ticketRecoveryReason(snapshot);
+  const focusOnGuide = query.tour === "continue";
+  const sendVariant = guideOwnsPrimary(snapshot) ? "secondary" : "default";
 
   if (role === "customer") {
     const customerRetryHref = `/o/${organization.slug}/tickets/${ticketNumber}`;
@@ -432,6 +503,13 @@ export default async function TicketDetailPage({
     // Another customer's, another organisation's or an unknown number resolves
     // to the same P-21 as a non-member.
     if (!detail) {
+      if (
+        recoveryReason === "ticket_missing" &&
+        snapshot?.persona === "customer" &&
+        ticketNumber === DEMO_MISSION_TICKET.number
+      ) {
+        return <TicketMissingRecovery ticketNumber={ticketNumber} rtl={rtl} />;
+      }
       notFound();
     }
 
@@ -446,15 +524,28 @@ export default async function TicketDetailPage({
       return <RequestDetailFailure retryHref={customerRetryHref} />;
     }
 
-    const showGuide =
-      activeDemo !== null &&
-      claims.sub === activeDemo.personaUserIds.customer &&
-      detail.number === DEMO_MISSION_TICKET.number &&
-      !tourFree;
-    const guideStep = showGuide ? deriveCustomerGuideStep(page.messages) : null;
-    const guideTourFreeHref = activeDemo
-      ? `/o/${activeDemo.organizationSlug}/tickets/${detail.number}?tour=free`
-      : null;
+    let customerGuide: ReactNode = null;
+    if (
+      snapshot &&
+      snapshot.state === "GUIDE" &&
+      snapshot.persona === "customer"
+    ) {
+      if (snapshot.step === "pre") {
+        customerGuide = <PreGuide />;
+      } else if (snapshot.step === "step1") {
+        customerGuide = <Step1Guide />;
+      } else if (snapshot.step === "step3") {
+        customerGuide = <Step3Reveal />;
+      }
+    }
+    const guidePanel = withTourFocus(
+      customerGuide,
+      snapshot?.step === "step3" ? "tk-reveal-title" : "tk-tour-title",
+      focusOnGuide,
+    );
+    const recoveryPanel = recoveryReason ? (
+      <RecoveryPanel reason={recoveryReason} />
+    ) : null;
 
     return (
       <CustomerTicketDetail
@@ -470,8 +561,9 @@ export default async function TicketDetailPage({
         viewerId={claims.sub}
         uploadsOff={uploadsOff}
         uploadsOffLabel={uploadsOffLabel}
-        guideStep={guideStep}
-        guideTourFreeHref={guideTourFreeHref}
+        guidePanel={guidePanel}
+        recoveryPanel={recoveryPanel}
+        sendVariant={sendVariant}
       />
     );
   }
@@ -488,6 +580,13 @@ export default async function TicketDetailPage({
   }
 
   if (!detail) {
+    if (
+      recoveryReason === "ticket_missing" &&
+      snapshot?.persona === "agent" &&
+      ticketNumber === DEMO_MISSION_TICKET.number
+    ) {
+      return <TicketMissingRecovery ticketNumber={ticketNumber} rtl={rtl} />;
+    }
     notFound();
   }
 
@@ -513,15 +612,30 @@ export default async function TicketDetailPage({
     staffListFailed = true;
   }
 
-  const showGuide =
-    activeDemo !== null &&
-    claims.sub === activeDemo.personaUserIds.agent &&
-    detail.number === DEMO_MISSION_TICKET.number &&
-    !tourFree;
-  const guideStep = showGuide ? deriveStaffGuideStep(messages, events) : null;
-  const guideTourFreeHref = activeDemo
-    ? `/o/${activeDemo.organizationSlug}/tickets/${detail.number}?tour=free`
-    : null;
+  let staffGuide: ReactNode = null;
+  if (
+    snapshot &&
+    snapshot.state === "GUIDE" &&
+    snapshot.step === "step2" &&
+    snapshot.persona === "agent"
+  ) {
+    staffGuide = (
+      <Step2Guide
+        checklist={
+          snapshot.checklist ?? {
+            assignedSelf: null,
+            repliedPublicly: null,
+            addedInternalNote: null,
+          }
+        }
+        blockedByMaya={snapshot.blockedByMaya}
+      />
+    );
+  }
+  const guidePanel = withTourFocus(staffGuide, "tk-tour-title", focusOnGuide);
+  const recoveryPanel = recoveryReason ? (
+    <RecoveryPanel reason={recoveryReason} />
+  ) : null;
 
   return (
     <StaffTicketDetailView
@@ -537,8 +651,9 @@ export default async function TicketDetailPage({
       viewerId={claims.sub}
       uploadsOff={uploadsOff}
       uploadsOffLabel={uploadsOffLabel}
-      guideStep={guideStep}
-      guideTourFreeHref={guideTourFreeHref}
+      guidePanel={guidePanel}
+      recoveryPanel={recoveryPanel}
+      sendVariant={sendVariant}
       assignment={{
         orgSlug: organization.slug,
         assignableStaff,

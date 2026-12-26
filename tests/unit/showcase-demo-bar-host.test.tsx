@@ -1,14 +1,39 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const tourActionMocks = vi.hoisted(() => ({
+  setDemoTourModeAction: vi.fn(),
+}));
+
+const navigationMocks = vi.hoisted(() => ({
+  pathname: "/o/harbour-supply/tickets/1046",
+}));
+
+vi.mock("@/features/demo/server/tour-actions", () => ({
+  setDemoTourModeAction: tourActionMocks.setDemoTourModeAction,
+}));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => navigationMocks.pathname,
+}));
 
 import {
   demoBarPersonaFor,
   demoPersonaForUser,
   demoRemainingSeconds,
+  demoResumeRouteMatches,
   formatDemoRemaining,
 } from "@/features/demo/components/demo-bar-state";
-import { DemoBarHost } from "@/features/demo/components/demo-bar-host";
+import {
+  DemoBarHost,
+  resumeDemoTour,
+  type DemoTourResume,
+} from "@/features/demo/components/demo-bar-host";
+import { DemoSessionProvider } from "@/features/demo/components/demo-session";
 import type { DemoAssignmentSummary } from "@/features/demo/domain";
+import { createTestTranslator } from "@/tests/support/i18n";
+
+const en = createTestTranslator("en-GB");
 
 const ASSIGNMENT: DemoAssignmentSummary = {
   assignmentId: "assignment-1",
@@ -22,6 +47,44 @@ const ASSIGNMENT: DemoAssignmentSummary = {
   idleExpiresAt: "2026-12-25T22:00:00.000Z",
   expiresAt: "2026-12-25T23:00:00.000Z",
 };
+
+function renderHost({
+  currentUserId = "jordan-id",
+  initialRemainingSeconds = 3462,
+  canResume,
+  tourResume,
+  pathname,
+}: {
+  currentUserId?: string;
+  initialRemainingSeconds?: number;
+  canResume?: boolean;
+  tourResume?: DemoTourResume;
+  pathname?: string;
+} = {}) {
+  if (pathname !== undefined) {
+    navigationMocks.pathname = pathname;
+  }
+  return renderToStaticMarkup(
+    <DemoSessionProvider initialRemainingSeconds={initialRemainingSeconds}>
+      <DemoBarHost
+        assignment={ASSIGNMENT}
+        currentUserId={currentUserId}
+        canResume={canResume}
+        tourResume={tourResume}
+      />
+    </DemoSessionProvider>,
+  );
+}
+
+function buttonFor(html: string, text: string) {
+  const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return html.match(new RegExp(`<button[^>]*>${escaped}</button>`))?.[0] ?? "";
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  navigationMocks.pathname = "/o/harbour-supply/tickets/1046";
+});
 
 describe("demo bar state helpers", () => {
   it("uses the earlier of idle and absolute expiry and floors remaining seconds", () => {
@@ -75,17 +138,65 @@ describe("demo bar state helpers", () => {
     expect(demoBarPersonaFor("agent")).toBe("jordan");
     expect(demoBarPersonaFor("owner")).toBe("priya");
   });
+
+  it("matches Resume only on each persona's guide route", () => {
+    expect(
+      demoResumeRouteMatches("owner", "harbour-supply", "/o/harbour-supply"),
+    ).toBe(true);
+    expect(
+      demoResumeRouteMatches("owner", "harbour-supply", "/o/harbour-supply/"),
+    ).toBe(true);
+    expect(
+      demoResumeRouteMatches(
+        "owner",
+        "harbour-supply",
+        "/o/harbour-supply/tickets/1046",
+      ),
+    ).toBe(false);
+
+    for (const persona of ["customer", "agent"] as const) {
+      expect(
+        demoResumeRouteMatches(
+          persona,
+          "harbour-supply",
+          "/o/harbour-supply/tickets/1046",
+        ),
+      ).toBe(true);
+      expect(
+        demoResumeRouteMatches(
+          persona,
+          "harbour-supply",
+          "/o/harbour-supply/tickets/1046/",
+        ),
+      ).toBe(true);
+      expect(
+        demoResumeRouteMatches(persona, "harbour-supply", "/o/harbour-supply"),
+      ).toBe(false);
+      expect(
+        demoResumeRouteMatches(
+          persona,
+          "harbour-supply",
+          "/o/harbour-supply/tickets",
+        ),
+      ).toBe(false);
+    }
+
+    expect(
+      demoResumeRouteMatches(
+        "customer",
+        "harbour-supply",
+        "/o/other-org/tickets/1046",
+      ),
+    ).toBe(false);
+    expect(demoResumeRouteMatches("customer", "harbour-supply", null)).toBe(
+      false,
+    );
+  });
 });
 
 describe("DemoBarHost", () => {
-  it("renders synced time, current persona aria-pressed state and real POST forms", () => {
-    const html = renderToStaticMarkup(
-      <DemoBarHost
-        assignment={ASSIGNMENT}
-        currentUserId="jordan-id"
-        initialRemainingSeconds={3462}
-      />,
-    );
+  it("renders synced time from the session, current persona aria-pressed state and real POST forms", () => {
+    const html = renderHost();
 
     expect(html).toContain('role="region"');
     expect(html).toContain('aria-label="Live sandbox"');
@@ -124,16 +235,14 @@ describe("DemoBarHost", () => {
     );
     expect(html).toContain("Reset demo");
     expect(html).toContain("Exit demo");
+    expect(html).not.toContain("Resume tour");
   });
 
   it("marks the customer persona active on a fresh Maya session", () => {
-    const html = renderToStaticMarkup(
-      <DemoBarHost
-        assignment={ASSIGNMENT}
-        currentUserId="maya-id"
-        initialRemainingSeconds={60}
-      />,
-    );
+    const html = renderHost({
+      currentUserId: "maya-id",
+      initialRemainingSeconds: 60,
+    });
 
     expect(html).toContain('data-persona="maya"');
     expect(html).toContain("Maya Chen");
@@ -142,5 +251,133 @@ describe("DemoBarHost", () => {
       /<button[^>]*aria-label="Switch to Maya Chen, Customer"[^>]*aria-pressed="true"/,
     );
     expect(html).toContain('dateTime="PT1M0S"');
+  });
+
+  it("shows the quiet Resume tour action before Reset only when resumable", () => {
+    const html = renderHost({ canResume: true });
+
+    expect(buttonFor(html, en("Demo.tour.resume"))).toContain("Resume tour");
+    const resume = html.indexOf(">Resume tour</button>");
+    const reset = html.indexOf(">Reset demo</button>");
+    const exit = html.indexOf(">Exit demo</button>");
+    expect(resume).toBeGreaterThan(-1);
+    expect(resume).toBeLessThan(reset);
+    expect(reset).toBeLessThan(exit);
+    expect(buttonFor(html, "Resume tour")).not.toMatch(/\sdisabled=""/);
+  });
+
+  it("shows Resume after client navigation to the guide route while FREE and hides it on leaving", () => {
+    const tourResume: DemoTourResume = {
+      cookieFree: true,
+      resumeStep: "step1",
+    };
+
+    const nonGuide = renderHost({
+      currentUserId: "maya-id",
+      pathname: "/o/harbour-supply/tickets",
+      tourResume,
+    });
+    expect(nonGuide).not.toContain("Resume tour");
+
+    const guide = renderHost({
+      currentUserId: "maya-id",
+      pathname: "/o/harbour-supply/tickets/1046",
+      tourResume,
+    });
+    expect(buttonFor(guide, en("Demo.tour.resume"))).toContain("Resume tour");
+
+    const left = renderHost({
+      currentUserId: "maya-id",
+      pathname: "/o/harbour-supply",
+      tourResume,
+    });
+    expect(left).not.toContain("Resume tour");
+  });
+
+  it("keeps Resume hidden when the resume step is null or the cookie is not FREE", () => {
+    const closed = renderHost({
+      currentUserId: "maya-id",
+      pathname: "/o/harbour-supply/tickets/1046",
+      tourResume: { cookieFree: true, resumeStep: null },
+    });
+    expect(closed).not.toContain("Resume tour");
+
+    const active = renderHost({
+      currentUserId: "maya-id",
+      pathname: "/o/harbour-supply/tickets/1046",
+      tourResume: { cookieFree: false, resumeStep: "step1" },
+    });
+    expect(active).not.toContain("Resume tour");
+  });
+
+  it("shows Resume for the owner only on the dashboard guide route", () => {
+    const tourResume: DemoTourResume = {
+      cookieFree: true,
+      resumeStep: "step4",
+    };
+
+    const ticketRoute = renderHost({
+      currentUserId: "priya-id",
+      pathname: "/o/harbour-supply/tickets/1046",
+      tourResume,
+    });
+    expect(ticketRoute).not.toContain("Resume tour");
+
+    const dashboard = renderHost({
+      currentUserId: "priya-id",
+      pathname: "/o/harbour-supply",
+      tourResume,
+    });
+    expect(buttonFor(dashboard, en("Demo.tour.resume"))).toContain(
+      "Resume tour",
+    );
+  });
+
+  it("disables every action and announces expiry when the session is expired", () => {
+    const html = renderHost({
+      initialRemainingSeconds: 0,
+      canResume: true,
+    });
+
+    expect(html).toContain('data-expired="true"');
+    expect(html).toMatch(/<time[^>]*dateTime="PT0M0S"[^>]*>0:00<\/time>/);
+    for (const label of [
+      "Maya",
+      "Jordan",
+      "Priya",
+      "Resume tour",
+      "Reset demo",
+      "Exit demo",
+    ]) {
+      expect(buttonFor(html, label), label).toContain("disabled");
+    }
+    expect(html).toContain(en("Demo.tour.expiryAnnouncement"));
+    expect(html.match(/role="status"/g)).toHaveLength(1);
+  });
+});
+
+describe("resumeDemoTour", () => {
+  it("clears the tour cookie and reloads the current page on success", async () => {
+    tourActionMocks.setDemoTourModeAction.mockResolvedValue({ ok: true });
+    const reload = vi.fn();
+
+    await expect(resumeDemoTour(reload)).resolves.toBe(true);
+
+    expect(tourActionMocks.setDemoTourModeAction).toHaveBeenCalledWith(
+      "resume",
+    );
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the page in place when the server action fails", async () => {
+    tourActionMocks.setDemoTourModeAction.mockResolvedValue({ ok: false });
+    const reload = vi.fn();
+
+    await expect(resumeDemoTour(reload)).resolves.toBe(false);
+
+    expect(tourActionMocks.setDemoTourModeAction).toHaveBeenCalledWith(
+      "resume",
+    );
+    expect(reload).not.toHaveBeenCalled();
   });
 });

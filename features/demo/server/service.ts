@@ -4,9 +4,15 @@ import {
   DEMO_MISSION_TICKET,
   DEMO_PERSONAS,
   demoLandingPath,
+  demoMissionTicketPath,
   type DemoAssignmentSummary,
   type DemoPersonaKey,
 } from "@/features/demo/domain";
+import {
+  getStaffTicketDetail,
+  getTicketDetail,
+} from "@/features/tickets/queries";
+import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import {
   claimDemoSlot,
   resolveDemoAssignment,
@@ -16,6 +22,7 @@ import {
 import { createDemoAuthUser } from "./auth-users";
 import {
   clearDemoAssignmentCookie,
+  clearDemoTourCookie,
   clearSupabaseAuthCookies,
   demoAssignmentCookie,
   type DemoCookieWrite,
@@ -26,6 +33,7 @@ import {
   generateDemoAssignmentToken,
   hashDemoIp,
   hashDemoToken,
+  type DemoSwitchIntent,
 } from "./request";
 import { mintDemoPersonaSession } from "./session";
 
@@ -59,6 +67,14 @@ export type DemoExitResult = {
 const BUSY_LOCATION = "/?demo=busy" as const;
 const EXPIRED_LOCATION = "/?demo=expired" as const;
 
+function withTourContinueHint(location: string): string {
+  const hashIndex = location.indexOf("#");
+  const base = hashIndex === -1 ? location : location.slice(0, hashIndex);
+  const hash = hashIndex === -1 ? "" : location.slice(hashIndex);
+  const separator = base.includes("?") ? "&" : "?";
+  return `${base}${separator}tour=continue${hash}`;
+}
+
 function errorCode(error: unknown): string | undefined {
   let current: unknown = error;
   for (let depth = 0; depth < 8 && current; depth += 1) {
@@ -80,8 +96,42 @@ function isDemoCapacityError(error: unknown): boolean {
   return /demo_capacity_reached|demo_ip_limit_reached/.test(message);
 }
 
-function missionLocation(slug: string): string {
-  return `${demoLandingPath("customer", slug)}/${DEMO_MISSION_TICKET.number}`;
+function missionClaims(userId: string): VerifiedClaims {
+  return {
+    sub: userId,
+    claims: { sub: userId, role: "authenticated" },
+  };
+}
+
+async function resolveMissionLocation(input: {
+  persona: DemoPersonaKey;
+  organizationId: string;
+  organizationSlug: string;
+  userId: string;
+}): Promise<string> {
+  const fallback = demoLandingPath(input.persona, input.organizationSlug);
+  try {
+    const claims = missionClaims(input.userId);
+    const ticket =
+      input.persona === "customer"
+        ? await getTicketDetail(
+            claims,
+            input.organizationId,
+            DEMO_MISSION_TICKET.number,
+          )
+        : await getStaffTicketDetail(
+            claims,
+            input.organizationId,
+            DEMO_MISSION_TICKET.number,
+          );
+    if (!ticket || input.persona === "owner") return fallback;
+    return demoMissionTicketPath(input.organizationSlug);
+  } catch (error) {
+    await logError("demo.switch.mission_lookup.failed", error, {
+      route: "demo.service",
+    }).catch(() => undefined);
+    return fallback;
+  }
 }
 
 async function compensateFailedProvisioning(input: {
@@ -159,7 +209,7 @@ async function provisionDemoAssignment(input: {
     return {
       status: "started",
       assignment,
-      location: missionLocation(activation.organizationSlug),
+      location: demoMissionTicketPath(activation.organizationSlug),
       cookies: [demoAssignmentCookie(token), ...sessionCookies],
     };
   } catch (error) {
@@ -196,6 +246,7 @@ export async function startDemoAssignment(input: {
 export async function switchDemoPersona(input: {
   token: string | null;
   persona: DemoPersonaKey;
+  intent?: DemoSwitchIntent;
   existingCookies?: readonly RequestCookiePair[];
 }): Promise<DemoSwitchResult> {
   await runLazyDemoSweep();
@@ -215,10 +266,21 @@ export async function switchDemoPersona(input: {
     userId,
     existingCookies: input.existingCookies,
   });
+  const location =
+    input.intent === "mission"
+      ? withTourContinueHint(
+          await resolveMissionLocation({
+            persona: input.persona,
+            organizationId: resolved.organizationId,
+            organizationSlug: resolved.organizationSlug,
+            userId,
+          }),
+        )
+      : demoLandingPath(input.persona, resolved.organizationSlug);
   return {
     status: "switched",
     persona: input.persona,
-    location: demoLandingPath(input.persona, resolved.organizationSlug),
+    location,
     cookies,
   };
 }
@@ -245,10 +307,13 @@ export async function resetDemoAssignment(input: {
   await purgeDemoAssignment(resolved.assignmentId, {
     authUserIds: Object.values(resolved.personaUserIds),
   });
-  return provisionDemoAssignment({
+  const result = await provisionDemoAssignment({
     ip: input.ip,
     existingCookies: input.existingCookies,
   });
+  return result.status === "started"
+    ? { ...result, cookies: [...result.cookies, clearDemoTourCookie()] }
+    : result;
 }
 
 export async function exitDemoAssignment(input: {
@@ -274,6 +339,7 @@ export async function exitDemoAssignment(input: {
     location: "/",
     cookies: [
       clearDemoAssignmentCookie(),
+      clearDemoTourCookie(),
       ...clearSupabaseAuthCookies(existingCookies),
     ],
   };

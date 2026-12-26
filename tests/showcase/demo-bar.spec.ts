@@ -4,13 +4,23 @@ import { expectNoHorizontalOverflow } from "@/tests/support/rtl";
 import {
   activeAssignment,
   confirmExit,
+  DEMO_COOKIE,
   DIALOGS,
   expect,
   expectBackgroundInert,
   expectMinTouchTarget,
+  expectNoGuide,
+  expectNoResumeTour,
+  expectNoTourCookie,
+  expectPreGuide,
+  expectResumeTourAvailable,
+  expectTourFreeCookie,
+  expectTourFreeViaUi,
+  GUIDE,
   openExitDialog,
   openResetDialog,
   PERSONA_UI,
+  resumeTourViaBar,
   setShowcaseViewport,
   startShowcase,
   test,
@@ -157,6 +167,154 @@ test.describe("showcase DemoBar", () => {
       region.getByRole("button", { name: "Exit demo", exact: true }),
     );
     await expectNoHorizontalOverflow(page, 390);
+  });
+
+  test("Resume tour appears in the bar only on a FREE route with an applicable step and resumes the same URL", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await setShowcaseViewport(page, "phone");
+    await startShowcase(page);
+    await expectPreGuide(page);
+
+    const { customerLanding, missionPath } = activeAssignment(page);
+    const region = bar(page);
+    await expect(
+      region.getByRole("button", { name: GUIDE.resume, exact: true }),
+    ).toHaveCount(0);
+
+    // Skip tour sets the sticky FREE cookie and reloads the same route.
+    await expectTourFreeViaUi(page, GUIDE.skip);
+    await expectNoGuide(page);
+    await expectResumeTourAvailable(page);
+    await expectTourFreeCookie(page.context());
+    const resume = region.getByRole("button", {
+      name: GUIDE.resume,
+      exact: true,
+    });
+    await expectMinTouchTarget(resume);
+    const order = await region.evaluate((element) => {
+      const labels = Array.from(element.querySelectorAll("button")).map(
+        (button) => button.textContent?.trim() ?? "",
+      );
+      return {
+        resume: labels.indexOf("Resume tour"),
+        reset: labels.indexOf("Reset demo"),
+        exit: labels.indexOf("Exit demo"),
+      };
+    });
+    expect(order.resume).toBeGreaterThanOrEqual(0);
+    expect(order.resume).toBeLessThan(order.reset);
+    expect(order.reset).toBeLessThan(order.exit);
+    const reset = region.getByRole("button", {
+      name: "Reset demo",
+      exact: true,
+    });
+    const exit = region.getByRole("button", {
+      name: "Exit demo",
+      exact: true,
+    });
+
+    // With Resume at 390 the actions move to their own full-width row so the
+    // time stays on one line and the viewer label is not truncated.
+    await expectNoHorizontalOverflow(page, 390);
+    const state = region.getByText("Live sandbox", { exact: true });
+    const time = region.locator("time");
+    const viewer = region.locator("p", { hasText: "Maya Chen" }).first();
+    await expect(state).toBeVisible();
+    await expect(time).toBeVisible();
+    await expect(viewer).toBeVisible();
+    await expect(viewer).toContainText("Maya Chen");
+    await expect(viewer).toContainText("Customer");
+
+    const readability = await region.evaluate((element) => {
+      const paragraphs = Array.from(element.querySelectorAll("p"));
+      const measure = (node: Element | undefined) => {
+        if (!node) return null;
+        return {
+          text: node.textContent?.trim() ?? "",
+          clientWidth: node.clientWidth,
+          scrollWidth: node.scrollWidth,
+          height: node.getBoundingClientRect().height,
+          lineHeight: Number.parseFloat(getComputedStyle(node).lineHeight),
+        };
+      };
+      return {
+        live: measure(
+          paragraphs.find((node) => node.textContent?.includes("Live sandbox")),
+        ),
+        time: measure(element.querySelector("time")?.closest("p") ?? undefined),
+        viewer: measure(
+          paragraphs.find((node) => node.textContent?.includes("Maya Chen")),
+        ),
+      };
+    });
+
+    expect(readability.live?.text).toContain("Live sandbox");
+    expect(readability.live?.scrollWidth).toBeLessThanOrEqual(
+      (readability.live?.clientWidth ?? 0) + 1,
+    );
+    expect(readability.time?.text).toMatch(/^\d+:\d{2} left$/);
+    expect(readability.time?.scrollWidth).toBeLessThanOrEqual(
+      (readability.time?.clientWidth ?? 0) + 1,
+    );
+    expect(readability.time?.height).toBeLessThan(
+      (readability.time?.lineHeight ?? 20) * 1.5,
+    );
+    expect(readability.viewer?.text).toContain("Maya Chen");
+    expect(readability.viewer?.text).toContain("Customer");
+    expect(readability.viewer?.scrollWidth).toBeLessThanOrEqual(
+      (readability.viewer?.clientWidth ?? 0) + 1,
+    );
+
+    const [resumeBox, resetBox, exitBox, viewerBox] = await Promise.all([
+      box(resume),
+      box(reset),
+      box(exit),
+      box(viewer),
+    ]);
+    await expectMinTouchTarget(reset);
+    await expectMinTouchTarget(exit);
+    for (const actionBox of [resumeBox, resetBox, exitBox]) {
+      expect(actionBox.y).toBeGreaterThanOrEqual(
+        viewerBox.y + viewerBox.height - 1,
+      );
+    }
+    expect(Math.abs(resumeBox.y - resetBox.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(resetBox.y - exitBox.y)).toBeLessThanOrEqual(1);
+    expect(resumeBox.x).toBeLessThan(resetBox.x);
+    expect(resetBox.x).toBeLessThan(exitBox.x);
+
+    await page.setViewportSize({ width: 320, height: 844 });
+    await expectNoHorizontalOverflow(page, 320);
+    await setShowcaseViewport(page, "phone");
+
+    // A FREE route with no applicable tour step keeps the cookie but shows no
+    // dead Resume action.
+    await page.goto(customerLanding);
+    await expectNoResumeTour(page);
+    await expectNoGuide(page);
+    await expectTourFreeCookie(page.context());
+
+    // The mission ticket has an applicable PRE step again while still FREE.
+    await page.goto(missionPath);
+    await expectNoGuide(page);
+    await expectResumeTourAvailable(page);
+    await expectTourFreeCookie(page.context());
+
+    const assignmentBefore = (await page.context().cookies()).find(
+      (cookie) => cookie.name === DEMO_COOKIE,
+    )?.value;
+    const urlBefore = page.url();
+    await resumeTourViaBar(page);
+    await expect(page).toHaveURL(urlBefore);
+    await expectPreGuide(page);
+    await expectNoResumeTour(page);
+    await expectNoTourCookie(page.context());
+    const assignmentAfter = (await page.context().cookies()).find(
+      (cookie) => cookie.name === DEMO_COOKIE,
+    )?.value;
+    expect(assignmentAfter).toBe(assignmentBefore);
   });
 
   test("Reset demo and Exit demo open alertdialogs with the background inert and aria-hidden", async ({

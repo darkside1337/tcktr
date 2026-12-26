@@ -10,6 +10,7 @@ import {
   confirmReset,
   DEMO_COOKIE,
   expect,
+  expectPreGuide,
   expectStep1Done,
   expectStep2Done,
   expectStep3Reveal,
@@ -17,7 +18,6 @@ import {
   GUIDE,
   MISSION_SUBJECT,
   openMissionTicket,
-  openTicketFromCustomerList,
   PERSONA_UI,
   sendJordanPublicReply,
   sendMayaReply,
@@ -44,18 +44,17 @@ test.describe("showcase mission", () => {
     const startedAt = Date.now();
 
     await startShowcase(page);
+    await expectPreGuide(page);
     await sendMayaReply(page, MAYA_REPLY);
     await expectStep1Done(page);
     await clickGuideContinue(page, GUIDE.step1.continueLabel, "agent");
 
-    await openMissionTicket(page);
     await assignJordanToSelf(page);
     await sendJordanPublicReply(page, PUBLIC_REPLY);
     await addJordanInternalNote(page, INTERNAL_NOTE);
     await expectStep2Done(page);
     await clickGuideContinue(page, GUIDE.step2.continueLabel, "customer");
 
-    await openTicketFromCustomerList(page);
     await expectStep3Reveal(page);
     await clickGuideContinue(page, GUIDE.step3.continueLabel, "owner");
 
@@ -88,6 +87,7 @@ test.describe("showcase mission", () => {
     await expectStep1Done(page);
 
     await confirmReset(page);
+    await expectPreGuide(page);
     await expect(
       page.getByRole("heading", { level: 1, name: MISSION_SUBJECT }),
     ).toBeVisible();
@@ -161,11 +161,21 @@ test.describe("showcase mission", () => {
       page.getByRole("heading", { name: "This page does not exist" }),
     ).toBeVisible();
     await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: GUIDE.recovery.membership.title,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(GUIDE.recovery.membership.body, { exact: true }),
+    ).toBeVisible();
+    await expect(
       page.getByRole("heading", { level: 1, name: "Dashboard" }),
     ).toHaveCount(0);
 
-    // The demo bar/guide offers Reset; it provisions a fresh workspace.
+    // The demo bar/recovery panel offers Reset; it provisions a fresh workspace.
     await confirmReset(page);
+    await expectPreGuide(page);
     await expect(
       page.getByRole("heading", { level: 1, name: MISSION_SUBJECT }),
     ).toBeVisible();

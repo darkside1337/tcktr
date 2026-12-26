@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { DemoBar, type DemoBarPersona } from "@/components/showcase/demo-bar";
@@ -9,16 +10,26 @@ import {
   type DemoAssignmentSummary,
   type DemoPersonaKey,
 } from "@/features/demo/domain";
+import type { TourStep } from "@/features/demo/components/guide-state";
+import { setDemoTourModeAction } from "@/features/demo/server/tour-actions";
 import {
   demoBarPersonaFor,
   demoPersonaForUser,
+  demoResumeRouteMatches,
   formatDemoRemaining,
 } from "./demo-bar-state";
+import { useDemoSession } from "./demo-session";
+
+export type DemoTourResume = {
+  readonly cookieFree: boolean;
+  readonly resumeStep: TourStep | null;
+};
 
 export type DemoBarHostProps = {
   assignment: DemoAssignmentSummary;
   currentUserId: string;
-  initialRemainingSeconds: number;
+  tourResume?: DemoTourResume;
+  canResume?: boolean;
 };
 
 const SWITCH_KEY: Record<DemoBarPersona, DemoPersonaKey> = {
@@ -27,15 +38,26 @@ const SWITCH_KEY: Record<DemoBarPersona, DemoPersonaKey> = {
   priya: "owner",
 };
 
+export async function resumeDemoTour(
+  reload: () => void = () => window.location.reload(),
+): Promise<boolean> {
+  const result = await setDemoTourModeAction("resume");
+  if (!result.ok) {
+    return false;
+  }
+  reload();
+  return true;
+}
+
 export function DemoBarHost({
   assignment,
   currentUserId,
-  initialRemainingSeconds,
+  tourResume,
+  canResume = false,
 }: DemoBarHostProps) {
   const t = useTranslations();
-  const [remaining, setRemaining] = useState(
-    Math.max(0, Math.floor(initialRemainingSeconds)),
-  );
+  const pathname = usePathname();
+  const { remainingSeconds, expired } = useDemoSession();
   const [pending, setPending] = useState(false);
   const switchForms = useRef<
     Partial<Record<DemoPersonaKey, HTMLFormElement | null>>
@@ -43,15 +65,13 @@ export function DemoBarHost({
   const resetForm = useRef<HTMLFormElement>(null);
   const exitForm = useRef<HTMLFormElement>(null);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setRemaining((value) => Math.max(0, value - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
   const persona = demoPersonaForUser(assignment.personaUserIds, currentUserId);
   const barPersona = demoBarPersonaFor(persona);
+  const resumeAvailable = tourResume
+    ? tourResume.cookieFree &&
+      tourResume.resumeStep !== null &&
+      demoResumeRouteMatches(persona, assignment.organizationSlug, pathname)
+    : canResume;
   const people = {
     maya: {
       name: t("Demo.personas.maya.name"),
@@ -66,14 +86,30 @@ export function DemoBarHost({
       role: t("Demo.personas.priya.role"),
     },
   } as const;
-  const { time, timeIso } = formatDemoRemaining(remaining);
+  const { time, timeIso } = formatDemoRemaining(remainingSeconds);
 
   function submit(form: HTMLFormElement | null) {
-    if (pending || !form) {
+    if (pending || expired || !form) {
       return;
     }
     setPending(true);
     form.requestSubmit();
+  }
+
+  async function handleResume() {
+    if (pending || expired) {
+      return;
+    }
+    setPending(true);
+    let ok = false;
+    try {
+      ok = await resumeDemoTour();
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      setPending(false);
+    }
   }
 
   return (
@@ -88,9 +124,14 @@ export function DemoBarHost({
         viewer={people[barPersona].name}
         role={people[barPersona].role}
         pending={pending}
+        expired={expired}
+        canResume={resumeAvailable}
         onSwitchPersona={(next) =>
           submit(switchForms.current[SWITCH_KEY[next]] ?? null)
         }
+        onResume={() => {
+          void handleResume();
+        }}
         onReset={() => submit(resetForm.current)}
         onExit={() => submit(exitForm.current)}
       />

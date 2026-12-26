@@ -52,6 +52,7 @@ type RequestComposerLiveProps = {
   initialIdempotencyKey: string;
   attachmentsOff?: boolean;
   attachmentsOffLabel?: string;
+  sendVariant?: "default" | "secondary";
 };
 
 function sendAnnouncementFor(
@@ -157,6 +158,7 @@ export function RequestComposerLive({
   initialIdempotencyKey,
   attachmentsOff = false,
   attachmentsOffLabel,
+  sendVariant = "default",
 }: RequestComposerLiveProps) {
   const [state, formAction, pending] = useActionState(
     replyAction,
@@ -359,6 +361,7 @@ export function RequestComposerLive({
             draft={draft}
             pending={pending}
             held={held}
+            sendVariant={sendVariant}
             heldByUploads={uploading}
             bodyError={bodyErrorFor(state)}
             attachmentsOff={attachmentsOff}

@@ -2,10 +2,14 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearDemoAssignmentCookie,
+  clearDemoTourCookie,
   clearSupabaseAuthCookies,
   DEMO_ASSIGNMENT_COOKIE,
+  DEMO_TOUR_COOKIE,
   demoAssignmentCookie,
+  demoTourCookie,
   parseCookieHeader,
+  readDemoTourMode,
   readRequestCookie,
 } from "@/features/demo/server/cookies";
 import {
@@ -16,6 +20,7 @@ import {
   isSameOriginDemoRequest,
   isValidDemoAssignmentToken,
   parseDemoPersona,
+  parseDemoSwitchRequest,
 } from "@/features/demo/server/request";
 import {
   demoPersonaEmail,
@@ -73,6 +78,69 @@ describe("demo cookie helpers", () => {
     expect(readRequestCookie(cookies, "b")).toBe("two=three");
     expect(readRequestCookie(cookies, "missing")).toBeNull();
     expect(parseCookieHeader(null)).toEqual([]);
+  });
+
+  it("binds the tour cookie to the assignment with floored positive maxAge", () => {
+    const write = demoTourCookie("assignment-1", 120.9);
+    expect(write.name).toBe(DEMO_TOUR_COOKIE);
+    expect(write.value).toBe("free:assignment-1");
+    expect(write.options).toMatchObject({
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 120,
+      secure: false,
+    });
+
+    expect(demoTourCookie("assignment-1", 0.5).options.maxAge).toBe(1);
+    expect(demoTourCookie("assignment-1", -5).options.maxAge).toBe(1);
+    expect(demoTourCookie("assignment-1", Number.NaN).options.maxAge).toBe(1);
+
+    vi.stubEnv("NODE_ENV", "production");
+    expect(demoTourCookie("assignment-1", 60).options.secure).toBe(true);
+    expect(clearDemoTourCookie().options.secure).toBe(true);
+  });
+
+  it("clears the tour cookie with expiry and matching attributes", () => {
+    const write = clearDemoTourCookie();
+    expect(write.name).toBe(DEMO_TOUR_COOKIE);
+    expect(write.value).toBe("");
+    expect(write.options).toMatchObject({
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 0,
+      secure: false,
+    });
+    expect(write.options.expires).toEqual(new Date(0));
+  });
+
+  it("reads an assignment-bound tour mode and flags stale values for clearing", () => {
+    const assignmentId = "assignment-1";
+    expect(
+      readDemoTourMode(parseCookieHeader("tcktr_locale=en"), assignmentId),
+    ).toEqual({ mode: "active", clear: false });
+    expect(
+      readDemoTourMode(
+        parseCookieHeader(`${DEMO_TOUR_COOKIE}=free:assignment-1`),
+        assignmentId,
+      ),
+    ).toEqual({ mode: "free", clear: false });
+    expect(
+      readDemoTourMode(
+        parseCookieHeader(`${DEMO_TOUR_COOKIE}=free:assignment-2`),
+        assignmentId,
+      ),
+    ).toEqual({ mode: "active", clear: true });
+    expect(
+      readDemoTourMode(
+        parseCookieHeader(`${DEMO_TOUR_COOKIE}=resume`),
+        assignmentId,
+      ),
+    ).toEqual({ mode: "active", clear: true });
+    expect(
+      readDemoTourMode(parseCookieHeader(`${DEMO_TOUR_COOKIE}=`), assignmentId),
+    ).toEqual({ mode: "active", clear: true });
   });
 
   it("clears every Supabase auth cookie without touching unrelated cookies", () => {
@@ -239,6 +307,121 @@ describe("demo request helpers", () => {
     ).resolves.toBeNull();
     await expect(parseDemoPersona(form("persona=admin"))).resolves.toBeNull();
     await expect(parseDemoPersona(form(""))).resolves.toBeNull();
+  });
+
+  it("parses switch intent from each body format and rejects unknown intents", async () => {
+    function form(
+      body: string,
+      contentType = "application/x-www-form-urlencoded",
+    ) {
+      return new Request("http://localhost:3000/api/demo/switch", {
+        method: "POST",
+        headers: { "content-type": contentType },
+        body,
+      });
+    }
+    function json(value: unknown) {
+      return new Request("http://localhost:3000/api/demo/switch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(value),
+      });
+    }
+
+    await expect(
+      parseDemoSwitchRequest(form("persona=agent")),
+    ).resolves.toEqual({ ok: true, value: { persona: "agent" } });
+    await expect(
+      parseDemoSwitchRequest(form("persona=agent&intent=")),
+    ).resolves.toEqual({ ok: true, value: { persona: "agent" } });
+    await expect(
+      parseDemoSwitchRequest(form("persona=owner&intent=mission")),
+    ).resolves.toEqual({
+      ok: true,
+      value: { persona: "owner", intent: "mission" },
+    });
+    await expect(
+      parseDemoSwitchRequest(json({ persona: "customer", intent: "mission" })),
+    ).resolves.toEqual({
+      ok: true,
+      value: { persona: "customer", intent: "mission" },
+    });
+    await expect(
+      parseDemoSwitchRequest(json({ persona: "customer", intent: "" })),
+    ).resolves.toEqual({ ok: true, value: { persona: "customer" } });
+    await expect(
+      parseDemoSwitchRequest(json({ persona: "customer", intent: null })),
+    ).resolves.toEqual({ ok: true, value: { persona: "customer" } });
+
+    const multipart = new FormData();
+    multipart.append("persona", "agent");
+    multipart.append("intent", "mission");
+    await expect(
+      parseDemoSwitchRequest(
+        new Request("http://localhost:3000/api/demo/switch", {
+          method: "POST",
+          body: multipart,
+        }),
+      ),
+    ).resolves.toEqual({
+      ok: true,
+      value: { persona: "agent", intent: "mission" },
+    });
+
+    for (const bad of [
+      form("persona=agent&intent=free"),
+      form("persona=agent&intent=MISSION"),
+      json({ persona: "agent", intent: "mission " }),
+      json({ persona: "agent", intent: 1 }),
+      json({ persona: "agent", intent: ["mission"] }),
+    ]) {
+      await expect(parseDemoSwitchRequest(bad)).resolves.toEqual({
+        ok: false,
+        field: "intent",
+      });
+    }
+
+    for (const missingPersona of [
+      form("intent=mission"),
+      form("persona=admin&intent=mission"),
+      json({ intent: "mission" }),
+      json({ persona: "admin", intent: "mission" }),
+      json([]),
+      form("{not-json"),
+    ]) {
+      await expect(parseDemoSwitchRequest(missingPersona)).resolves.toEqual({
+        ok: false,
+        field: "persona",
+      });
+    }
+
+    const badMultipart = new FormData();
+    badMultipart.append("persona", "agent");
+    badMultipart.append("intent", new Blob(["mission"]), "intent.txt");
+    await expect(
+      parseDemoSwitchRequest(
+        new Request("http://localhost:3000/api/demo/switch", {
+          method: "POST",
+          body: badMultipart,
+        }),
+      ),
+    ).resolves.toEqual({ ok: false, field: "intent" });
+  });
+
+  it("keeps parseDemoPersona as a persona-only wrapper", async () => {
+    const request = new Request("http://localhost:3000/api/demo/switch", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "persona=agent&intent=mission",
+    });
+    await expect(parseDemoPersona(request)).resolves.toBe("agent");
+
+    const invalidIntent = new Request("http://localhost:3000/api/demo/switch", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "persona=agent&intent=other",
+    });
+    await expect(parseDemoPersona(invalidIntent)).resolves.toBeNull();
   });
 
   it("builds deterministic .invalid persona emails bound to the assignment", () => {
