@@ -1,6 +1,6 @@
 # Portfolio showcase — local implementation plan
 
-**Status:** design approved; local build and test only. Hosting, deployment and public enablement remain deferred until the owner schedules them. **Execution not started.**
+**Status:** design approved; **execution complete locally (2026-12-26)** — local build and test only. Hosting, deployment and public enablement remain deferred and unclaimed per §7 until the owner schedules them.
 
 **Execution branch (create when work starts):** `feat/portfolio-showcase` from `main` at `f582a18`; all work stays on that branch (or child branches merged into it), never `main`. See §8 for the orchestrator-minimal execution plan.
 
