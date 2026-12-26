@@ -115,6 +115,82 @@ describe("demo sign-in link: loopback app origin", () => {
     ).toEqual({ status: "link", href: "http://127.0.0.1:3001/login" });
   });
 
+  it("requires loopback relative destinations to start with a single slash", () => {
+    for (const signInUrl of ["login", "./login", "?demo=busy", "#x"]) {
+      expect(
+        resolveDemoSignInLink({
+          demoEnabled: "1",
+          signInUrl,
+          appUrl: "http://localhost:3000",
+        }).status,
+      ).toBe("invalid");
+    }
+
+    for (const signInUrl of ["/login", "/login?x=1", "/login#x"]) {
+      expect(
+        resolveDemoSignInLink({
+          demoEnabled: "1",
+          signInUrl,
+          appUrl: "http://localhost:3000",
+        }),
+      ).toEqual({ status: "link", href: signInUrl });
+    }
+  });
+
+  it("treats trailing-dot localhost app URLs as loopback", () => {
+    expect(
+      resolveDemoSignInLink({
+        demoEnabled: "1",
+        signInUrl: "/login",
+        appUrl: "http://localhost.:3000",
+      }),
+    ).toEqual({ status: "link", href: "/login" });
+
+    expect(
+      resolveDemoSignInLink({
+        demoEnabled: "1",
+        signInUrl: "/login",
+        appUrl: "http://evil.localhost.:3000",
+      }),
+    ).toEqual({ status: "link", href: "/login" });
+  });
+
+  it("does not treat a 127-prefixed hostname as loopback", () => {
+    expect(
+      resolveDemoSignInLink({
+        demoEnabled: "1",
+        signInUrl: "http://127.example.com/login",
+        appUrl: "http://localhost:3000",
+      }).status,
+    ).toBe("invalid");
+  });
+
+  it("classifies only true IPv4-mapped IPv6 loopback forms", () => {
+    expect(
+      resolveDemoSignInLink({
+        demoEnabled: "1",
+        signInUrl: "http://[::ffff:7f00:2]/login",
+        appUrl: "http://localhost:3000",
+      }),
+    ).toEqual({ status: "link", href: "http://[::ffff:7f00:2]/login" });
+
+    expect(
+      resolveDemoSignInLink({
+        demoEnabled: "1",
+        signInUrl: "http://[::ffff:0:7f00:1]/login",
+        appUrl: "http://localhost:3000",
+      }).status,
+    ).toBe("invalid");
+
+    expect(
+      resolveDemoSignInLink({
+        demoEnabled: "1",
+        signInUrl: "https://[::ffff:0:7f00:1]/login",
+        appUrl: HOSTED_APP,
+      }),
+    ).toEqual({ status: "link", href: "https://[::ffff:0:7f00:1]/login" });
+  });
+
   it("rejects absolute non-loopback destinations from a loopback app", () => {
     const result = resolveDemoSignInLink({
       demoEnabled: "1",
@@ -192,10 +268,31 @@ describe("demo sign-in link: hosted app origin", () => {
     }
   });
 
+  it("treats a 127-prefixed hostname app URL as hosted and keeps hosted rules", () => {
+    expect(
+      resolveDemoSignInLink({
+        demoEnabled: "1",
+        signInUrl: "/login",
+        appUrl: "http://127.example.com",
+      }).status,
+    ).toBe("invalid");
+
+    expect(
+      resolveDemoSignInLink({
+        demoEnabled: "1",
+        signInUrl: "https://other.example.com/login",
+        appUrl: "http://127.example.com",
+      }),
+    ).toEqual({ status: "link", href: "https://other.example.com/login" });
+  });
+
   it.each([
     "https://localhost/login",
     "https://LOCALHOST/login",
+    "https://localhost./login",
+    "https://evil.localhost./login",
     "https://127.0.0.1/login",
+    "https://127.0.0.1./login",
     "https://127.0.0.2/login",
     "https://127.1/login",
     "https://2130706433/login",

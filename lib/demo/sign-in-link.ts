@@ -16,14 +16,71 @@ function invalid(reason: string): DemoSignInLinkResolution {
   return { status: "invalid", reason };
 }
 
+function parseIpv4Octets(host: string): number[] | null {
+  const parts = host.split(".");
+  if (parts.length !== 4) {
+    return null;
+  }
+  const octets: number[] = [];
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) {
+      return null;
+    }
+    const value = Number(part);
+    if (value > 255) {
+      return null;
+    }
+    octets.push(value);
+  }
+  return octets;
+}
+
+function parseIpv6Groups(bare: string): number[] | null {
+  const halves = bare.split("::");
+  if (halves.length > 2) {
+    return null;
+  }
+
+  const parseHalf = (half: string): number[] | null => {
+    if (half === "") {
+      return [];
+    }
+    const groups: number[] = [];
+    for (const group of half.split(":")) {
+      if (!/^[0-9a-f]{1,4}$/.test(group)) {
+        return null;
+      }
+      groups.push(Number.parseInt(group, 16));
+    }
+    return groups;
+  };
+
+  if (halves.length === 1) {
+    const groups = parseHalf(halves[0]);
+    return groups && groups.length === 8 ? groups : null;
+  }
+
+  const left = parseHalf(halves[0]);
+  const right = parseHalf(halves[1]);
+  if (!left || !right) {
+    return null;
+  }
+  const missing = 8 - left.length - right.length;
+  if (missing < 1) {
+    return null;
+  }
+  return [...left, ...new Array<number>(missing).fill(0), ...right];
+}
+
 function isLoopbackHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase();
+  const host = hostname.toLowerCase().replace(/\.+$/, "");
   if (host === "localhost" || host.endsWith(".localhost")) {
     return true;
   }
 
-  if (/^127\./.test(host)) {
-    return true;
+  const ipv4 = parseIpv4Octets(host);
+  if (ipv4) {
+    return ipv4[0] === 127;
   }
 
   const bare =
@@ -33,16 +90,17 @@ function isLoopbackHostname(hostname: string): boolean {
     return true;
   }
 
-  // URL normalizes IPv4-mapped IPv6 literals to hex groups (e.g. ::ffff:7f00:1).
-  const groups = bare.split(":");
-  if (groups.includes("ffff") && groups.length >= 2) {
-    const high = Number.parseInt(groups[groups.length - 2], 16);
-    if (Number.isFinite(high) && high >> 8 === 0x7f) {
-      return true;
-    }
+  // URL normalizes IPv4-mapped IPv6 literals to compressed hex groups
+  // (e.g. ::ffff:7f00:1); only 0:0:0:0:0:ffff:7fxx:xxxx is loopback.
+  const groups = parseIpv6Groups(bare);
+  if (!groups) {
+    return false;
   }
-
-  return false;
+  return (
+    groups.slice(0, 5).every((group) => group === 0) &&
+    groups[5] === 0xffff &&
+    groups[6] >> 8 === 0x7f
+  );
 }
 
 function parseHttpUrl(value: string): URL | null {
@@ -110,6 +168,10 @@ export function resolveDemoSignInLink(
   if (!isAbsolute) {
     if (!appIsLoopback) {
       return invalid("a hosted app requires an absolute https destination");
+    }
+
+    if (!trimmed.startsWith("/")) {
+      return invalid("relative destination must start with /");
     }
 
     let resolved: URL;

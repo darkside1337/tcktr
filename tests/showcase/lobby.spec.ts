@@ -497,6 +497,7 @@ async function startFlagOffServer(): Promise<FlagOffServer> {
     ...process.env,
     ...fileEnv,
     DEMO_ENABLED: "1",
+    DEMO_SIGN_IN_URL: "/login",
     DEMO_UPLOADS_ENABLED: "0",
     E2E_TEST_AUTH: "1",
     I18N_ARABIC_ENABLED: "0",
