@@ -1,6 +1,6 @@
 # Showcase lobby Option A — local implementation plan
 
-**Status:** approved; execution in progress (local only) — no hosting, deployment, public enablement or hosted-demo claims. Hosting remains deferred to the existing showcase gates.
+**Status:** execution complete locally (2026-12-26) — local build and test only. Hosting, deployment, public enablement and hosted-demo claims remain deferred and unclaimed.
 
 **Branch:** `feat/showcase-lobby-option-a`, created from local `main` at `eacc10c` (which includes the merged portfolio showcase implementation and `docs/plans/portfolio-showcase.md`). All work stays local on this branch; no merge, push, publish or deploy.
 

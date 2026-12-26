@@ -1,6 +1,6 @@
 # Tcktr — Progress
 
-**As of:** 2026-12-26. Portfolio showcase local build and verification are complete on `feat/portfolio-showcase` at **`d817d29`** (main base `f582a18`). **Local-only build/test; hosting, deployment, push and public enablement were not performed.** This file is rewritten wholesale whenever it drifts. It is current state only and is not authoritative for anything; the documents it points to are.
+**As of:** 2026-12-26. Portfolio showcase local build and verification are complete on `feat/portfolio-showcase` at **`d817d29`** (main base `f582a18`); the local Showcase lobby Option A enhancement is implemented and verified locally on `feat/showcase-lobby-option-a` at **`0b03e56`** (from `eacc10c`) with all local gates passed and review findings fixed. **Local-only build/test; hosting, deployment, push and public enablement were not performed.** This file is rewritten wholesale whenever it drifts. It is current state only and is not authoritative for anything; the documents it points to are.
 
 ## Current milestone / slice
 
@@ -10,7 +10,24 @@ Main remains at S-00 through S-12 complete (core helpdesk; S-13 portfolio releas
 
 The locally built Showcase provides: the `DEMO_ENABLED=1` `/` lobby (kill switch off keeps the existing redirect), POST-only start/switch/reset/exit and `CRON_SECRET` cron, private registry/issuance tables and the P-25–P-33 definer register, fresh Supabase Auth identities and SSR-minted real sessions per assignment, the seeded Harbour Supply 10-ticket baseline with Maya Chen/Jordan Blake/Priya Nair, DemoBar with confirmations, inline TourGuide/RevealCard tour steps and Explore freely, uploads off by default (`DEMO_UPLOADS_ENABLED=0`), and Auth-before-domain purge. There is no `/demo` route and no mock UI.
 
-## Final local verification evidence
+## Showcase lobby Option A — local implementation and verification (complete)
+
+Branch `feat/showcase-lobby-option-a` from `eacc10c`; plan [showcase-lobby-option-a.md](plans/showcase-lobby-option-a.md). Commits: `d369737` adds the plan; `aa109cb` adds the pure `lib/demo/sign-in-link.ts` validator plus fail-closed `next.config.ts` validation, `.env.example`, local bootstrap `.env.test` `/login` and unit tests; `2493416` adds the lobby header/footer shell, product `LocaleSwitcher`, conditional same-tab Sign in link and EN/AR `Demo.lobby` copy; `28bdee1` adds Showcase e2e coverage; `0b03e56` hardens the validator (loopback trailing-dot/case/IPv4/IPv6 classification, root-relative-only relative paths) and pins `DEMO_SIGN_IN_URL=/login` in the flag-off e2e server, adding 8 validator cases (40 total). Docs updated: [SPEC §17](SPEC.md#17-environment-and-deployment), [FLOWS §6.2](FLOWS.md#62-showcase-surfaces), [UI-REFERENCE Showcase sheet](UI-REFERENCE.md#showcase--portfolio-tour-doop-page-bm4auvvru) and this file. **Local-only; nothing hosted, pushed, merged, deployed or publicly enabled.**
+
+| Gate                                                                                                                                                                                             | Result at `0b03e56`                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Targeted unit (`pnpm exec vitest run --project unit tests/unit/demo-sign-in-link.test.ts tests/unit/next-config.test.ts tests/unit/showcase-lobby.test.tsx tests/unit/locale-switcher.test.tsx`) | PASSED — 72 tests (`demo-sign-in-link` 40, `next-config` 7, `showcase-lobby` 18, `locale-switcher` 7), after review fixes.                                                                                                                                                                                         |
+| Typecheck, ESLint, Prettier                                                                                                                                                                      | PASSED — `check-generated-files`, `format:check`, `typecheck` and `lint` green inside `verify:unit`; touched docs formatted and checked with Prettier.                                                                                                                                                             |
+| `pnpm run verify:unit`                                                                                                                                                                           | PASSED — 187 test files / 2001 tests.                                                                                                                                                                                                                                                                              |
+| `pnpm run test:integration features/demo`                                                                                                                                                        | PASSED — 7 files / 30 tests.                                                                                                                                                                                                                                                                                       |
+| `pnpm run i18n:release-check`                                                                                                                                                                    | PASSED.                                                                                                                                                                                                                                                                                                            |
+| `pnpm run test:e2e:showcase`                                                                                                                                                                     | PASSED — 23 tests, rerun after review fixes (includes flag-off spawned-server case, phone EN/AR at 390 and 320, same-tab sign-in, language switcher with no demo side effects, and the busy/paused/expired shell).                                                                                                 |
+| `pnpm run build`                                                                                                                                                                                 | PASSED with valid local demo env (`DEMO_ENABLED=1`, `DEMO_SIGN_IN_URL=/login` from local `.env.test`); fail-closed `next.config.ts` load verified with invalid values (protocol-relative `//evil.com` and hosted trailing-dot loopback `https://localhost./login`; exit 1 with `Invalid DEMO_SIGN_IN_URL` reason). |
+| Independent fresh-context review                                                                                                                                                                 | Completed — 1 major (loopback trailing-dot FQDN/IPv4 prefix misclassification) and minor findings (non-root-relative relative paths accepted; flag-off e2e env pin; docs pending wording) fixed in `0b03e56` and re-verified by the gates above.                                                                   |
+
+All rows above are local-only results on `feat/showcase-lobby-option-a` at `0b03e56`; nothing hosted, pushed, merged, deployed or publicly enabled is claimed. The fresh-context re-review of the final tree remains for the orchestrator to record if needed.
+
+## Portfolio showcase local verification evidence (completed)
 
 Run on the final merged `feat/portfolio-showcase` tree at `d817d29`; verbose log at `/tmp/opencode/showcase-final.log`. **All listed checks are local-only; no hosted or pilot gate is claimed.**
 
@@ -46,14 +63,15 @@ No hosting, cloud project, deployment, push, README/video publication, pilot, pu
 
 ## Pointers
 
-| Question                                     | Document                                                    |
-| -------------------------------------------- | ----------------------------------------------------------- |
-| What is required, and how is success judged? | [PRD.md](PRD.md)                                            |
-| What is the technical contract?              | [SPEC.md](SPEC.md)                                          |
-| Showcase lifecycle and privileged decisions? | [ADR-0030](adr/0030-showcase-sandbox-lifecycle.md)          |
-| Showcase plan and deferred gates?            | [plans/portfolio-showcase.md](plans/portfolio-showcase.md)  |
-| What is built next, and in what order?       | [ROADMAP.md](ROADMAP.md)                                    |
-| Which screen, state or route?                | [FLOWS.md](FLOWS.md)                                        |
-| Which frame, and what is code-time?          | [UI-REFERENCE.md](UI-REFERENCE.md)                          |
-| Visual language, tokens and primitives?      | [DESIGN.md](DESIGN.md)                                      |
-| Conventions and the quality bar?             | [AGENTS.md](../AGENTS.md), [CONSTRAINTS.md](CONSTRAINTS.md) |
+| Question                                     | Document                                                             |
+| -------------------------------------------- | -------------------------------------------------------------------- |
+| What is required, and how is success judged? | [PRD.md](PRD.md)                                                     |
+| What is the technical contract?              | [SPEC.md](SPEC.md)                                                   |
+| Showcase lifecycle and privileged decisions? | [ADR-0030](adr/0030-showcase-sandbox-lifecycle.md)                   |
+| Showcase plan and deferred gates?            | [plans/portfolio-showcase.md](plans/portfolio-showcase.md)           |
+| Showcase lobby Option A plan?                | [plans/showcase-lobby-option-a.md](plans/showcase-lobby-option-a.md) |
+| What is built next, and in what order?       | [ROADMAP.md](ROADMAP.md)                                             |
+| Which screen, state or route?                | [FLOWS.md](FLOWS.md)                                                 |
+| Which frame, and what is code-time?          | [UI-REFERENCE.md](UI-REFERENCE.md)                                   |
+| Visual language, tokens and primitives?      | [DESIGN.md](DESIGN.md)                                               |
+| Conventions and the quality bar?             | [AGENTS.md](../AGENTS.md), [CONSTRAINTS.md](CONSTRAINTS.md)          |
