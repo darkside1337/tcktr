@@ -155,6 +155,24 @@ describe("demo sign-in link: loopback app origin", () => {
     ).toEqual({ status: "link", href: "/login" });
   });
 
+  it("keeps trailing-dot localhost relative destinations valid", () => {
+    expect(
+      resolveDemoSignInLink({
+        demoEnabled: "1",
+        signInUrl: "/login?next=%2Ftickets",
+        appUrl: "http://localhost.:3000",
+      }),
+    ).toEqual({ status: "link", href: "/login?next=%2Ftickets" });
+
+    expect(
+      resolveDemoSignInLink({
+        demoEnabled: "1",
+        signInUrl: "/login",
+        appUrl: "http://app.localhost.:3000",
+      }),
+    ).toEqual({ status: "link", href: "/login" });
+  });
+
   it("does not treat a 127-prefixed hostname as loopback", () => {
     expect(
       resolveDemoSignInLink({
@@ -266,6 +284,45 @@ describe("demo sign-in link: hosted app origin", () => {
         }).status,
       ).toBe("invalid");
     }
+  });
+
+  it("rejects same-origin hosts with trailing dots in either direction", () => {
+    const cases = [
+      [HOSTED_APP, "https://tcktr.example.com./login"],
+      ["https://tcktr.example.com.", "https://tcktr.example.com/login"],
+      ["https://app.tcktr.example.com", "https://app.tcktr.example.com./login"],
+      ["https://app.tcktr.example.com.", "https://app.tcktr.example.com/login"],
+    ] as const;
+
+    for (const [appUrl, signInUrl] of cases) {
+      const result = resolveDemoSignInLink({
+        demoEnabled: "1",
+        signInUrl,
+        appUrl,
+      });
+      expect(result.status).toBe("invalid");
+    }
+  });
+
+  it("rejects the default port as same-origin but allows a distinct port", () => {
+    expect(
+      resolveDemoSignInLink({
+        demoEnabled: "1",
+        signInUrl: "https://tcktr.example.com:443/login",
+        appUrl: HOSTED_APP,
+      }).status,
+    ).toBe("invalid");
+
+    expect(
+      resolveDemoSignInLink({
+        demoEnabled: "1",
+        signInUrl: "https://tcktr.example.com:8443/login",
+        appUrl: HOSTED_APP,
+      }),
+    ).toEqual({
+      status: "link",
+      href: "https://tcktr.example.com:8443/login",
+    });
   });
 
   it("treats a 127-prefixed hostname app URL as hosted and keeps hosted rules", () => {

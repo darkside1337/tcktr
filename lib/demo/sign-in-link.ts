@@ -72,8 +72,18 @@ function parseIpv6Groups(bare: string): number[] | null {
   return [...left, ...new Array<number>(missing).fill(0), ...right];
 }
 
+function canonicalHostname(hostname: string): string {
+  return hostname.toLowerCase().replace(/\.+$/, "");
+}
+
+function canonicalOrigin(url: URL): string {
+  // URL already lowercases the scheme/host, strips default ports and keeps
+  // IPv6 brackets, but preserves trailing dots in hostnames.
+  return `${url.protocol}//${canonicalHostname(url.hostname)}:${url.port}`;
+}
+
 function isLoopbackHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/\.+$/, "");
+  const host = canonicalHostname(hostname);
   if (host === "localhost" || host.endsWith(".localhost")) {
     return true;
   }
@@ -181,7 +191,7 @@ export function resolveDemoSignInLink(
       return invalid("value is not a valid relative URL");
     }
 
-    if (resolved.origin !== appOrigin.origin) {
+    if (canonicalOrigin(resolved) !== canonicalOrigin(appOrigin)) {
       return invalid("relative destination must stay same-origin");
     }
 
@@ -222,7 +232,7 @@ export function resolveDemoSignInLink(
     return invalid("a hosted app must not target a loopback destination");
   }
 
-  if (destination.origin === appOrigin.origin) {
+  if (canonicalOrigin(destination) === canonicalOrigin(appOrigin)) {
     return invalid("destination must use a different origin from the app");
   }
 
