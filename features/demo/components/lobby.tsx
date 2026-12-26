@@ -1,14 +1,18 @@
 import Link from "next/link";
 import { cn } from "cn";
 import { ArrowRight } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { AccessLedger } from "@/components/showcase/access-ledger";
 import { ProofItem } from "@/components/showcase/proof-item";
 import { TourStop } from "@/components/showcase/tour-stop";
 import { StateSurface } from "@/components/shared/state-surface";
 import { TcktrLogo } from "@/components/shared/tcktr-logo";
+import { LocaleSwitcher } from "@/components/shared/locale-switcher";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { isLanguageSwitcherVisible } from "@/i18n/server-config";
+import { isolateLtr, LtrIsolate } from "@/lib/i18n/bidi";
+import { appLocaleFromIntlLocaleStrict, isRtlLocale } from "@/lib/i18n/locale";
 
 export type LobbyUnavailableState = "busy" | "paused" | "expired";
 
@@ -34,20 +38,38 @@ function BrandLockup() {
         treatment="reverse"
         width={70}
         decorative
-        className="hidden h-7 w-auto dark:block md:h-[30px]"
+        className="hidden h-7 w-auto dark:block min-[901px]:h-[30px]"
       />
       <TcktrLogo
         arrangement="horizontal"
         treatment="primary"
         width={70}
         decorative
-        className="block h-7 w-auto dark:hidden md:h-[30px]"
+        className="block h-7 w-auto dark:hidden min-[901px]:h-[30px]"
       />
     </>
   );
 }
 
-function LobbyHeader() {
+function isolateBrandText(text: string, rtl: boolean) {
+  return rtl ? text.replace("Tcktr", isolateLtr("Tcktr")) : text;
+}
+
+function SignInLabel({ text, rtl }: { text: string; rtl: boolean }) {
+  if (!rtl) return <>{text}</>;
+  const brandIndex = text.indexOf("Tcktr");
+  if (brandIndex === -1) return <>{text}</>;
+  const brand = text.slice(brandIndex, brandIndex + "Tcktr".length);
+  return (
+    <>
+      {text.slice(0, brandIndex)}
+      <LtrIsolate>{brand}</LtrIsolate>
+      {text.slice(brandIndex + brand.length)}
+    </>
+  );
+}
+
+function ProjectLinksNav({ variant }: { variant: "desktop" | "phone" }) {
   const t = useTranslations();
   const links = [
     {
@@ -58,31 +80,89 @@ function LobbyHeader() {
     { label: t("Demo.lobby.nav.adrs"), href: ADRS_HREF },
     { label: t("Demo.lobby.nav.designSystem"), href: "/design-system" },
   ];
+  const desktop = variant === "desktop";
 
   return (
-    <header className="mx-auto flex w-[calc(100%-3rem)] max-w-[1280px] flex-none flex-col items-start gap-1 py-2 md:h-[72px] md:w-[calc(100%-10rem)] md:flex-row md:items-center md:justify-between md:gap-6 md:py-0">
+    <nav
+      aria-label={t("Demo.lobby.navLabel")}
+      className={
+        desktop
+          ? "hidden min-[901px]:flex min-[901px]:ms-auto min-[901px]:items-center min-[901px]:gap-6"
+          : "flex min-[901px]:hidden flex-wrap items-center gap-x-4 gap-y-0"
+      }
+    >
+      {links.map((link) => (
+        <Link
+          key={link.href}
+          href={link.href}
+          className={
+            desktop
+              ? "inline-flex min-h-9 min-w-0 items-center rounded-md text-[13px] leading-5 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              : "inline-flex min-h-11 min-w-11 items-center rounded-md text-[13px] leading-5 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          }
+        >
+          {link.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+function SignInLink({ href, rtl }: { href: string; rtl: boolean }) {
+  const t = useTranslations();
+  const fullLabel = t("Demo.lobby.signIn");
+  const shortLabel = t("Demo.lobby.signInShort");
+
+  return (
+    <Link
+      href={href}
+      aria-label={isolateBrandText(fullLabel, rtl)}
+      className="inline-flex min-h-11 min-w-11 shrink-0 items-center gap-1 rounded-md text-[13px] leading-5 font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+    >
+      <span className="hidden min-[901px]:inline">
+        <SignInLabel text={fullLabel} rtl={rtl} />
+      </span>
+      <span className="min-[901px]:hidden">{shortLabel}</span>
+      <ArrowRight aria-hidden="true" className="size-3.5 rtl:rotate-180" />
+    </Link>
+  );
+}
+
+function LobbyHeader({
+  signInHref,
+  locale,
+  rtl,
+  switcherVisible,
+}: {
+  signInHref: string | null;
+  locale: ReturnType<typeof appLocaleFromIntlLocaleStrict>;
+  rtl: boolean;
+  switcherVisible: boolean;
+}) {
+  const t = useTranslations();
+  const hasUtility = switcherVisible || signInHref !== null;
+
+  return (
+    <header className="mx-auto flex w-[calc(100%-3rem)] max-w-[1280px] flex-none flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2 min-[901px]:h-[72px] min-[901px]:w-[calc(100%-10rem)] min-[901px]:flex-nowrap min-[901px]:gap-6 min-[901px]:py-0">
       <Link
         href="/"
         aria-label={t("Demo.lobby.homeLabel")}
         dir="ltr"
-        className="inline-flex min-h-11 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="inline-flex min-h-11 shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
         <BrandLockup />
       </Link>
-      <nav
-        aria-label={t("Demo.lobby.navLabel")}
-        className="flex flex-wrap items-center gap-x-4 gap-y-0 md:gap-6"
-      >
-        {links.map((link) => (
-          <Link
-            key={link.href}
-            href={link.href}
-            className="inline-flex min-h-11 min-w-11 items-center rounded-md text-[13px] leading-5 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus md:min-h-9 md:min-w-0"
-          >
-            {link.label}
-          </Link>
-        ))}
-      </nav>
+      <ProjectLinksNav variant="desktop" />
+      {hasUtility ? (
+        <span
+          aria-hidden="true"
+          className="hidden h-5 w-px flex-none bg-border min-[901px]:block"
+        />
+      ) : null}
+      {switcherVisible ? (
+        <LocaleSwitcher locale={locale} label={t("Common.language.label")} />
+      ) : null}
+      {signInHref !== null ? <SignInLink href={signInHref} rtl={rtl} /> : null}
     </header>
   );
 }
@@ -91,13 +171,14 @@ function LobbyFooter() {
   const t = useTranslations();
 
   return (
-    <footer className="mx-auto flex w-[calc(100%-3rem)] max-w-[1280px] flex-none flex-col items-start gap-3 border-t border-border py-4 pb-6 md:w-[calc(100%-10rem)] md:flex-row md:items-center md:justify-between md:gap-6 md:py-4 md:pb-6">
+    <footer className="mx-auto flex w-[calc(100%-3rem)] max-w-[1280px] flex-none flex-col items-start gap-3 border-t border-border py-4 pb-6 min-[901px]:w-[calc(100%-10rem)] min-[901px]:flex-row min-[901px]:items-center min-[901px]:justify-between min-[901px]:gap-6 min-[901px]:py-4 min-[901px]:pb-6">
       <p className="m-0 text-[13px] leading-5 text-muted-foreground">
         {t("Demo.lobby.footer.tagline")}
       </p>
+      <ProjectLinksNav variant="phone" />
       <a
         href={SOURCE_HREF}
-        className="inline-flex min-h-11 min-w-11 items-center gap-1 text-[13px] leading-5 font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus md:min-h-6 md:min-w-0"
+        className="inline-flex min-h-11 min-w-11 items-center gap-1 text-[13px] leading-5 font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus min-[901px]:min-h-6 min-[901px]:min-w-0"
       >
         {t("Demo.lobby.footer.source")}
         <ArrowRight aria-hidden="true" className="size-3.5 rtl:rotate-180" />
@@ -109,11 +190,17 @@ function LobbyFooter() {
 function LobbyShell({
   children,
   mainClassName,
+  signInHref,
 }: {
   children: React.ReactNode;
   mainClassName?: string;
+  signInHref: string | null;
 }) {
   const t = useTranslations();
+  const intlLocale = useLocale();
+  const locale = appLocaleFromIntlLocaleStrict(intlLocale);
+  const rtl = isRtlLocale(intlLocale);
+  const switcherVisible = isLanguageSwitcherVisible();
 
   return (
     <div className="flex min-h-svh flex-col bg-background text-foreground">
@@ -123,7 +210,12 @@ function LobbyShell({
       >
         {t("Demo.lobby.skip")}
       </a>
-      <LobbyHeader />
+      <LobbyHeader
+        signInHref={signInHref}
+        locale={locale}
+        rtl={rtl}
+        switcherVisible={switcherVisible}
+      />
       <main
         id="main"
         className={`mx-auto flex w-[calc(100%-3rem)] max-w-[1280px] flex-1 flex-col gap-6 py-2 pb-6 md:w-[calc(100%-10rem)] md:justify-center md:gap-10 md:py-6 ${mainClassName ?? ""}`}
@@ -135,7 +227,7 @@ function LobbyShell({
   );
 }
 
-export function Lobby() {
+export function Lobby({ signInHref }: { signInHref: string | null }) {
   const t = useTranslations();
   const outline = [
     {
@@ -159,7 +251,7 @@ export function Lobby() {
   ];
 
   return (
-    <LobbyShell>
+    <LobbyShell signInHref={signInHref}>
       <section
         aria-labelledby="lobby-title"
         className="grid w-full items-center gap-6 md:grid-cols-[minmax(0,1fr)_520px] md:gap-16"
@@ -237,7 +329,13 @@ export function Lobby() {
   );
 }
 
-export function LobbyUnavailable({ state }: { state: LobbyUnavailableState }) {
+export function LobbyUnavailable({
+  state,
+  signInHref,
+}: {
+  state: LobbyUnavailableState;
+  signInHref: string | null;
+}) {
   const t = useTranslations();
   const surfaceClassName =
     "max-w-[560px] px-6 py-12 md:px-12 [&>p:first-of-type]:max-w-none [&>p:first-of-type]:text-[19px] [&>p:first-of-type]:leading-[30px] [&>div]:mt-8 [&>div+p]:mt-6";
@@ -252,7 +350,10 @@ export function LobbyUnavailable({ state }: { state: LobbyUnavailableState }) {
 
   if (state === "busy") {
     return (
-      <LobbyShell mainClassName="items-center justify-center">
+      <LobbyShell
+        signInHref={signInHref}
+        mainClassName="items-center justify-center"
+      >
         <div className="w-full">
           <StateSurface
             size="page"
@@ -279,7 +380,10 @@ export function LobbyUnavailable({ state }: { state: LobbyUnavailableState }) {
 
   if (state === "paused") {
     return (
-      <LobbyShell mainClassName="items-center justify-center">
+      <LobbyShell
+        signInHref={signInHref}
+        mainClassName="items-center justify-center"
+      >
         <div className="w-full">
           <StateSurface
             size="page"
@@ -305,7 +409,10 @@ export function LobbyUnavailable({ state }: { state: LobbyUnavailableState }) {
   }
 
   return (
-    <LobbyShell mainClassName="items-center justify-center">
+    <LobbyShell
+      signInHref={signInHref}
+      mainClassName="items-center justify-center"
+    >
       <div className="w-full">
         <StateSurface
           size="page"

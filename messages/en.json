@@ -1383,6 +1383,8 @@
     "lobby": {
       "skip": "Skip to main content",
       "homeLabel": "Tcktr home",
+      "signIn": "Sign in to Tcktr",
+      "signInShort": "Sign in",
       "navLabel": "Project links",
       "nav": {
         "architecture": "Architecture",

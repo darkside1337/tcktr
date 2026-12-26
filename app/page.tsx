@@ -6,6 +6,7 @@ import {
 } from "@/features/demo/components/lobby";
 import { getVerifiedClaims } from "@/lib/auth/server";
 import { isDemoEnabled } from "@/lib/demo/config";
+import { getDemoSignInHref } from "@/lib/demo/sign-in-link";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     redirect(claims ? "/organisations" : "/login");
   }
 
+  const signInHref = getDemoSignInHref();
   const query = await searchParams;
   const unavailable = parseLobbyState(query.demo);
-  return unavailable ? <LobbyUnavailable state={unavailable} /> : <Lobby />;
+  return unavailable ? (
+    <LobbyUnavailable state={unavailable} signInHref={signInHref} />
+  ) : (
+    <Lobby signInHref={signInHref} />
+  );
 }

@@ -1383,6 +1383,8 @@
     "lobby": {
       "skip": "تخطَّ إلى المحتوى الرئيسي",
       "homeLabel": "الصفحة الرئيسية لـ Tcktr",
+      "signIn": "تسجيل الدخول إلى Tcktr",
+      "signInShort": "تسجيل الدخول",
       "navLabel": "روابط المشروع",
       "nav": {
         "architecture": "الهندسة المعمارية",
