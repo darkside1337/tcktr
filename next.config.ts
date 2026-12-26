@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 
+import { demoSignInLinkFromEnv } from "./lib/demo/sign-in-link";
+
+const demoSignInLink = demoSignInLinkFromEnv(process.env);
+if (demoSignInLink.status === "invalid") {
+  throw new Error(`Invalid DEMO_SIGN_IN_URL: ${demoSignInLink.reason}`);
+}
+
 export const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   experimental: {

@@ -86,6 +86,7 @@ const envFile = [
   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${status.PUBLISHABLE_KEY}`,
   `SUPABASE_SECRET_KEY=${status.SECRET_KEY}`,
   "NEXT_PUBLIC_APP_URL=http://localhost:3100",
+  "DEMO_SIGN_IN_URL=/login",
   "E2E_TEST_AUTH=1",
   "I18N_ARABIC_ENABLED=1",
   "",
