@@ -4,7 +4,14 @@ node_modules/
 .next-prod/
 .next-rtl/
 out/
+dist/
 coverage/
+
+# Cloudflare Workers + vinext generated output and local secrets (S-13)
+.cloudflare/
+.vinext/
+.dev.vars
+.dev.vars.*
 
 # Browser test artifacts
 playwright-report/
@@ -17,10 +24,16 @@ test-reports/
 
 # Local environment files; keep the example template trackable
 .env
-.env.local
-.env.*.local
-.env.test
+.env.*
 !.env.example
+
+# Certificates and private keys
+*.pem
+*.key
+
+# Logs and tool caches
+*.log
+.eslintcache
 
 # Operating system files
 .DS_Store
