@@ -281,12 +281,13 @@ test.describe("P-15 organisation settings", () => {
     await openSettingsFromRail(page, request);
     await page.getByLabel("Organisation address").fill(takenSlug);
     await page.getByRole("button", { name: "Save changes" }).click();
-    await page
-      .getByRole("alertdialog", { name: "Change the organisation address?" })
-      .getByRole("button", { name: "Change address" })
-      .click();
+    const dialog = page.getByRole("alertdialog", {
+      name: "Change the organisation address?",
+    });
+    await dialog.getByRole("button", { name: "Change address" }).click();
+    await expect(dialog).toBeHidden();
 
-    const slug = page.getByLabel("Organisation address");
+    const slug = page.getByRole("textbox", { name: "Organisation address" });
     await expect(slug).toHaveAttribute("aria-invalid", "true");
     await expect(page.locator("#org-settings-slug-error")).toContainText(
       `That address is already in use. Try ${takenSlug}-hq.`,
