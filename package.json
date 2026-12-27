@@ -27,7 +27,7 @@
     "test:e2e": "playwright test",
     "test:e2e:prod": "playwright test --config playwright.prod.config.ts",
     "test:e2e:showcase": "playwright test --config playwright.showcase.config.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "cf workers types && tsc --noEmit",
     "lint": "eslint .",
     "verify": "node scripts/check-generated-files.mts && pnpm format:check && pnpm typecheck && pnpm lint && pnpm test",
     "verify:unit": "node scripts/check-generated-files.mts && pnpm format:check && pnpm typecheck && pnpm lint && pnpm test:unit",

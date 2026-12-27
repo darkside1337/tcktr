@@ -47,11 +47,13 @@ export default {
         });
         await response.text();
         if (!response.ok) {
-          await logError(
-            "worker.cron.failed",
-            new Error(`Scheduled ${job} cron returned ${response.status}`),
-            { route: `/api/cron/${job}` },
+          const error = new Error(
+            `Scheduled ${job} cron returned ${response.status}`,
           );
+          await logError("worker.cron.failed", error, {
+            route: `/api/cron/${job}`,
+          });
+          throw error;
         }
       },
     );

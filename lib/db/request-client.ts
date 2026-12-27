@@ -150,20 +150,62 @@ export async function withWorkerDatabaseRequest<T>(
       handlerError = error;
     }
 
-    scope.phase = "closing";
-    await scope.queue;
-    scope.phase = "closed";
-
-    let cleanupError: unknown;
-    try {
-      await endClientOnce(scope);
-    } catch (error) {
-      cleanupError = error;
-    }
+    let finalized = false;
+    const finalize = async (): Promise<unknown> => {
+      if (finalized) return undefined;
+      finalized = true;
+      scope.phase = "closing";
+      await scope.queue;
+      scope.phase = "closed";
+      try {
+        await endClientOnce(scope);
+      } catch (error) {
+        return error;
+      }
+      return undefined;
+    };
 
     if (failed) {
-      throw handlerError;
+      const cleanupError = await finalize();
+      throw handlerError ?? cleanupError;
     }
+
+    const originalBody = result instanceof Response ? result.body : null;
+    if (result instanceof Response && originalBody) {
+      const original = result;
+      const reader = originalBody.getReader();
+      const stream = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          try {
+            const { done, value } = await reader.read();
+            if (done) {
+              const cleanupError = await finalize();
+              if (cleanupError !== undefined) {
+                controller.error(cleanupError);
+              } else {
+                controller.close();
+              }
+              return;
+            }
+            controller.enqueue(value);
+          } catch (error) {
+            await finalize();
+            controller.error(error);
+          }
+        },
+        async cancel(reason) {
+          await reader.cancel(reason).catch(() => undefined);
+          await finalize();
+        },
+      });
+      return new Response(stream, {
+        status: original.status,
+        statusText: original.statusText,
+        headers: original.headers,
+      }) as T;
+    }
+
+    const cleanupError = await finalize();
     if (cleanupError !== undefined) {
       throw cleanupError;
     }

@@ -105,6 +105,7 @@ vi.mock("pg", () => {
 import { getDb, getPool } from "@/lib/db/client";
 import { DatabaseConfigError } from "@/lib/db/connection-config";
 import {
+  getWorkerDatabaseRequest,
   isWorkersRuntime,
   withWorkerDatabaseRequest,
 } from "@/lib/db/request-client";
@@ -538,6 +539,104 @@ describe("withWorkerDatabaseRequest", () => {
       client?.events.filter((event) => event !== "connect" && event !== "end")
         .length,
     );
+    expect(client?.events.filter((event) => event === "end")).toHaveLength(1);
+  });
+
+  it("keeps the scope open for streamed Response bodies and closes it after completion", async () => {
+    const encoder = new TextEncoder();
+    let releaseBody!: () => void;
+    const bodyGate = new Promise<void>((resolve) => {
+      releaseBody = resolve;
+    });
+    let handle: ReturnType<typeof getWorkerDatabaseRequest>;
+
+    const response = await withWorkerDatabaseRequest(CONNECTION_A, async () => {
+      handle = getWorkerDatabaseRequest();
+      await withUserTransaction(claimsFor("owner"), (tx) =>
+        tx.execute(sql`select 'before-stream'`),
+      );
+      const body = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          await bodyGate;
+          await withUserTransaction(claimsFor("owner"), (tx) =>
+            tx.execute(sql`select 'streamed'`),
+          );
+          controller.enqueue(encoder.encode("streamed-body"));
+          controller.close();
+        },
+      });
+      return new Response(body, {
+        status: 200,
+        headers: { "content-type": "text/plain" },
+      });
+    });
+
+    expect(response.status).toBe(200);
+    expect(pgState.clients).toHaveLength(1);
+    const [client] = pgState.clients;
+    expect(client?.ended).toBe(false);
+
+    releaseBody();
+    expect(await response.text()).toBe("streamed-body");
+    expect(client?.events).toContain("select 'streamed'");
+    expect(client?.ended).toBe(true);
+    expect(client?.events.filter((event) => event === "end")).toHaveLength(1);
+
+    const lateError = await captureFailure(
+      handle!.runTransaction(() => Promise.resolve("never")),
+    );
+    expect(errorChainMessages(lateError)).toMatch(
+      /closed|late|already finished|request/i,
+    );
+  });
+
+  it("finalizes a streamed Response scope once when the body is cancelled", async () => {
+    let handle: ReturnType<typeof getWorkerDatabaseRequest>;
+    let sourceCancelled = false;
+    const response = await withWorkerDatabaseRequest(CONNECTION_A, async () => {
+      handle = getWorkerDatabaseRequest();
+      await withUserTransaction(claimsFor("owner"), (tx) =>
+        tx.execute(sql`select 'before-stream'`),
+      );
+      const body = new ReadableStream<Uint8Array>({
+        pull() {
+          return new Promise(() => undefined);
+        },
+        cancel() {
+          sourceCancelled = true;
+        },
+      });
+      return new Response(body, { status: 200 });
+    });
+
+    const [client] = pgState.clients;
+    expect(client?.ended).toBe(false);
+
+    await response.body?.cancel("client went away");
+
+    expect(sourceCancelled).toBe(true);
+    expect(client?.ended).toBe(true);
+    expect(client?.events.filter((event) => event === "end")).toHaveLength(1);
+
+    const lateError = await captureFailure(
+      handle!.runTransaction(() => Promise.resolve("never")),
+    );
+    expect(errorChainMessages(lateError)).toMatch(
+      /closed|late|already finished|request/i,
+    );
+  });
+
+  it("finalizes before returning a Response with no body", async () => {
+    const response = await withWorkerDatabaseRequest(CONNECTION_A, async () => {
+      await withUserTransaction(claimsFor("owner"), (tx) =>
+        tx.execute(sql`select 'no-body'`),
+      );
+      return new Response(null, { status: 204 });
+    });
+
+    expect(response.status).toBe(204);
+    const [client] = pgState.clients;
+    expect(client?.ended).toBe(true);
     expect(client?.events.filter((event) => event === "end")).toHaveLength(1);
   });
 

@@ -1,4 +1,4 @@
-import { getRequestConfig } from "next-intl/server";
+import type { GetRequestConfigParams, RequestConfig } from "next-intl/server";
 import { cookies, headers } from "next/headers";
 import arMessages from "@/messages/ar.json";
 import enMessages from "@/messages/en.json";
@@ -54,7 +54,9 @@ function resolveRequestLocale(input: {
   return DEFAULT_APP_LOCALE;
 }
 
-export default getRequestConfig(async () => {
+export default async function requestConfig(
+  _params: GetRequestConfigParams,
+): Promise<RequestConfig> {
   const cookieStore = await cookies();
   const headerStore = await headers();
   const cookieLocale = cookieStore.get(LOCALE_COOKIE_NAME)?.value;
@@ -75,4 +77,4 @@ export default getRequestConfig(async () => {
       console.error(error);
     },
   };
-});
+}
