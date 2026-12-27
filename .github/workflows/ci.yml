@@ -139,6 +139,9 @@ jobs:
             -H "apikey: $publishable_key" "$api_url/auth/v1/health"
 
       - run: pnpm db:reset
+      - name: Verify Supabase services are ready after reset
+        timeout-minutes: 5
+        run: node scripts/db/wait-ready.mts
       - run: pnpm db:env
 
       - run: pnpm db:gate
@@ -288,6 +291,9 @@ jobs:
             -H "apikey: $publishable_key" "$api_url/auth/v1/health"
 
       - run: pnpm db:reset
+      - name: Verify Supabase services are ready after reset
+        timeout-minutes: 5
+        run: node scripts/db/wait-ready.mts
       - run: pnpm db:env
 
       # The public smoke (`pnpm test:e2e:prod`) stays manual-only: it builds and
