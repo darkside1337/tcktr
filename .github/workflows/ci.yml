@@ -64,6 +64,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
+      - name: Reserve Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.CHECKOUT_REF }}
@@ -177,6 +180,9 @@ jobs:
     # Playwright globalTimeout must stay below this so reports are written.
     timeout-minutes: 45
     steps:
+      - name: Reserve Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.CHECKOUT_REF }}
