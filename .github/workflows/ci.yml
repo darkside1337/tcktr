@@ -214,28 +214,22 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
 
       # The E2E server is a production build in .next-prod, so only that
-      # build's cache is useful. The exact key includes lockfile and source
-      # hashes; the lockfile-scoped restore-key prefix lets a source change
-      # reuse a partial cache. The webServer still runs a fresh
-      # `next build && next start`, so stale cached output cannot change tests.
+      # build's cache is useful. The exact key includes every build input;
+      # no restore-keys are used, so an older source tree can never seed it.
       - name: Cache Next.js production build cache
         uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.next-prod/cache
-          key: next-prod-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'proxy.ts', 'app/**', 'components/**', 'features/**', 'lib/**', 'i18n/**', 'messages/**') }}
-          restore-keys: |
-            next-prod-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+          key: next-prod-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('package.json', 'pnpm-workspace.yaml', 'patches/**', '.env.test', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'proxy.ts', 'public/**', 'app/**', 'components/**', 'features/**', 'lib/**', 'i18n/**', 'messages/**') }}
 
       # The forced-RTL dev server has its own isolated Turbopack cache. Use the
-      # same lockfile-scoped key/restore shape under its own prefix; the
-      # webServer still starts a fresh `next dev`.
+      # same exact-input key shape under its own prefix; the webServer still
+      # starts a fresh `next dev`.
       - name: Cache Next.js RTL dev cache
         uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.next-rtl/dev/cache
-          key: next-rtl-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'proxy.ts', 'app/**', 'components/**', 'features/**', 'lib/**', 'i18n/**', 'messages/**') }}
-          restore-keys: |
-            next-rtl-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+          key: next-rtl-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('package.json', 'pnpm-workspace.yaml', 'patches/**', '.env.test', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'proxy.ts', 'public/**', 'app/**', 'components/**', 'features/**', 'lib/**', 'i18n/**', 'messages/**') }}
 
       - run: pnpm exec playwright install --with-deps chromium
 
