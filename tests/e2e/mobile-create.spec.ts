@@ -110,12 +110,16 @@ test.describe("P-12 and P-11 at 390 on a coarse pointer", () => {
       subject: "Long phone thread",
       status: "open",
     });
+    const baseIso = "2026-12-10T10:00:00.000Z";
     for (let index = 1; index <= 7; index += 1) {
       await run.seedMessage({
         ticketId,
         authorUserId: customer.id,
         visibility: "public",
         body: `Reply number ${index}.`,
+        createdAt: new Date(
+          Date.parse(baseIso) + (index - 1) * 1000,
+        ).toISOString(),
       });
     }
 

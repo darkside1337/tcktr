@@ -103,6 +103,7 @@ export type MessageSeed = {
   authorUserId: string;
   visibility: "public" | "internal";
   body: string;
+  createdAt?: string;
 };
 
 export type InvitationSeed = {
@@ -336,12 +337,18 @@ export class Run {
   async seedMessage(seed: MessageSeed): Promise<string> {
     const inserted = await this.pg.query<{ id: string }>(
       `insert into public.messages
-         (organization_id, ticket_id, author_user_id, visibility, body)
-       select t.organization_id, t.id, $2, $3, $4
+         (organization_id, ticket_id, author_user_id, visibility, body, created_at)
+       select t.organization_id, t.id, $2, $3, $4, coalesce($5::timestamptz, now())
          from public.tickets t
         where t.id = $1
        returning id`,
-      [seed.ticketId, seed.authorUserId, seed.visibility, seed.body],
+      [
+        seed.ticketId,
+        seed.authorUserId,
+        seed.visibility,
+        seed.body,
+        seed.createdAt ?? null,
+      ],
     );
     const messageId = inserted.rows[0]?.id;
     if (!messageId) {
