@@ -1,8 +1,8 @@
 # Portfolio showcase — local implementation plan
 
-**Status:** design approved; **execution complete locally (2026-12-26)** — local build and test only. Hosting, deployment and public enablement remain deferred and unclaimed per §7 until the owner schedules them.
+**Status:** design approved; **execution complete locally (2026-12-26) and merged to `main`**. **Reconciliation (2026-12-27):** `feat/portfolio-showcase` (`eacc10c`) is an ancestor of `main` at `0c686ba`, followed by lobby Option A (`37c6064`) and tour refinement (`a2672b0`). Hosting, deployment, the dedicated demo environment and public enablement remain deferred and unclaimed per §7; S-13 execution is owned by [s13-cloudflare-vinext.md](s13-cloudflare-vinext.md).
 
-**Execution branch (create when work starts):** `feat/portfolio-showcase` from `main` at `f582a18`; all work stays on that branch (or child branches merged into it), never `main`. See §8 for the orchestrator-minimal execution plan.
+**Execution branch (historical):** `feat/portfolio-showcase` from `main` at `f582a18`; the branch-local instructions and evidence below are preserved as history. See §8 for the orchestrator-minimal execution plan.
 
 **Design reference:** the approved Showcase frames on the Tcktr Doop canvas (`1Zrgvw7P9K`, page `BM4AUvVr-U`): canonical frames `SH-01`–`SH-07`, plus state frames `SH-01s1`–`s3` (busy/paused/expired, desktop), `SH-02s1`–`s3` (phone), `SH-03r` and `SH-07r` (Reset demo confirmation). Those frames and their exact copy are the UI contract; the original pre-review frames are deleted.
 

@@ -1,8 +1,8 @@
 # Showcase lobby Option A — local implementation plan
 
-**Status:** execution complete locally (2026-12-26) — local build and test only. Hosting, deployment, public enablement and hosted-demo claims remain deferred and unclaimed.
+**Status:** execution complete locally (2026-12-26) and **merged to `main`** (`37c6064`, ancestor of `main` at `0c686ba`, followed by tour refinement `a2672b0`). Hosting, deployment, public enablement and hosted-demo claims remain deferred and unclaimed; S-13 execution is owned by [s13-cloudflare-vinext.md](s13-cloudflare-vinext.md).
 
-**Branch:** `feat/showcase-lobby-option-a`, created from local `main` at `eacc10c` (which includes the merged portfolio showcase implementation and `docs/plans/portfolio-showcase.md`). All work stays local on this branch; no merge, push, publish or deploy.
+**Branch (historical):** `feat/showcase-lobby-option-a`, created from local `main` at `eacc10c` (which includes the portfolio showcase implementation and `docs/plans/portfolio-showcase.md`). The branch-local instructions below are preserved as history.
 
 **Design reference:** read-only Doop canvas `1Zrgvw7P9K`, page `BM4AUvVr-U`: Option A desktop frame `YuyJPnpxHc`, phone frame `55Mv-DqXxU`, components `LanguageSwitcher` (`ck81nvjf59`) and `AppEntryLink` (`cug4ikboxb`). Doop frames are not edited. The phone implementation deliberately differs from the phone mockup per the settled decision in §3: project links move to the footer; the header stays brand + language switcher + compact Sign in link.
 

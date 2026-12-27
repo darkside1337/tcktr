@@ -1,8 +1,8 @@
 # Showcase tour refinement — local implementation plan
 
-**Status:** design finalized (two-agent debate + Claude review, 2026-12-26); **implemented and verified locally on `feat/showcase-tour-refinement`** (committed locally from `37c6064`; local gates, review rounds and visual review complete; owner copy/frame approval and manual 90-second timing remain open — local commit only, not pushed — see [PROGRESS](../PROGRESS.md#showcase-tour-refinement--local-implementation-and-verification-complete)). Local build/test only — no hosted, deployment or public-enablement claims.
+**Status:** design finalized (two-agent debate + Claude review, 2026-12-26); implemented and verified locally and **merged to `main`** (`a2672b0`, ancestor of `main` at `0c686ba`). Local gates, review rounds and visual review are complete; owner copy/frame approval (`TR-01`–`TR-12` Draft) and manual 90-second timing remain open; hosting/deployment/public enablement remain unclaimed. See [PROGRESS](../PROGRESS.md) and the [S-13 plan](s13-cloudflare-vinext.md).
 
-**Branch/base:** local branch `feat/showcase-tour-refinement` from the `feat/showcase-lobby-option-a` tip (`37c6064`, itself from `main` `eacc10c`); never `main` directly. Do not merge, push, publish or deploy.
+**Branch/base (historical):** `feat/showcase-tour-refinement` from the `feat/showcase-lobby-option-a` tip (`37c6064`, itself from `main` `eacc10c`). The branch-local execution instructions below are preserved as history.
 
 **Design reference:** existing Doop canvas `1Zrgvw7P9K`, page `BM4AUvVr-U`: Showcase frames `SH-01`–`SH-07` and states, plus the new Draft tour-refinement frames `TR-01`–`TR-12` (lobby four-stop outline, PRE, S2 pending/blocked, S3 note-neutral reveal and Arabic phone, S4 receipt/missing note and phone, FREE Resume, OFF_SCRIPT recovery). New copy/panels (PRE, pending checklist, note-neutral S3, receipt, recovery, Resume) remain draft pending owner copy/frame approval before shipping; no Doop edits were made in this implementation slice.
 

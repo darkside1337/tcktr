@@ -38,3 +38,4 @@ Number records sequentially in the order listed in SPEC §19. Keep an existing n
 | ADR-0028 | Login role bootstrap and attribute ownership                       | [Login role bootstrap precedes migrations; db:env owns its attributes](0028-login-role-bootstrap.md)            |
 | ADR-0029 | Forced-RTL e2e specs run against a separate dev server             | [Forced-RTL e2e specs run against a separate dev server](0029-forced-rtl-dev-server.md)                         |
 | ADR-0030 | Showcase sandbox lifecycle and privileged operations               | [Showcase sandbox lifecycle and privileged operations](0030-showcase-sandbox-lifecycle.md)                      |
+| ADR-0031 | Cloudflare Workers and vinext hosting with Supabase                | [Cloudflare Workers and vinext hosting with Supabase](0031-cloudflare-workers-vinext-hosting.md)                |
