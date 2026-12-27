@@ -210,11 +210,10 @@ function mount<P extends object>(Component: (props: P) => ReactNode, props: P) {
   flushEffects();
   return {
     tree: () => tree,
-    rerender: () => {
+    rerender: (): void => {
       beginRender();
       tree = Component(props);
       flushEffects();
-      return tree;
     },
   };
 }
@@ -431,7 +430,8 @@ describe("TourModeButton", () => {
     await onClickOf(view.tree(), "Explore freely")();
 
     expect(reload).not.toHaveBeenCalled();
-    const button = elementWithText(view.rerender(), "Explore freely");
+    view.rerender();
+    const button = elementWithText(view.tree(), "Explore freely");
     expect((button.props as Record<string, unknown>).disabled).toBe(false);
   });
 

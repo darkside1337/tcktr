@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getPool } from "@/lib/db/client";
 import { withUserTransaction } from "@/lib/db/with-user-transaction";
 import {
@@ -702,25 +702,26 @@ describe("private.accept_invitation membership lock", () => {
       );
 
       // Deterministic sync: wait until the accept backend is blocked on a lock.
-      const deadline = Date.now() + 10_000;
-      let blocked = false;
-      while (Date.now() < deadline) {
-        const probe = await postgres.query(
-          `select 1 from pg_stat_activity
-            where wait_event_type = 'Lock'
-              and query like '%accept_invitation%'`,
-        );
-        if (probe.rows.length > 0) {
-          blocked = true;
-          break;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 25));
-      }
-      if (!blocked) {
-        throw new Error(
-          "accept backend never blocked on the membership lock within 10s",
-        );
-      }
+      await vi.waitFor(
+        async () => {
+          const probe = await postgres.query(
+            `select 1 from pg_stat_activity
+              where wait_event_type = 'Lock'
+                and query like '%accept_invitation%'`,
+          );
+          if (probe.rows.length === 0) {
+            throw new Error(
+              "accept backend has not blocked on the membership lock yet",
+            );
+          }
+        },
+        {
+          timeout: 10_000,
+          interval: 25,
+          message:
+            "accept backend never blocked on the membership lock within 10s",
+        },
+      );
 
       await lock.query("commit");
       committed = true;

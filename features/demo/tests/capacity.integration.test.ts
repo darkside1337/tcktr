@@ -13,6 +13,7 @@ import {
   activeDemoCount,
   assignmentByTokenHash,
   baselineAssignmentIds,
+  countDemoAssignmentsOutsideBaseline,
   countDemoAuthUsers,
   jarFromResponse,
   postRequest,
@@ -221,8 +222,9 @@ describe("demo capacity and per-IP ledger", () => {
     );
     expect(ledgerAtLimit.rows[0]?.total).toBe(10);
 
-    const assignmentsBeforeBusy = await postgres.query<{ total: number }>(
-      "select count(*)::int as total from private.demo_assignments",
+    const assignmentsBeforeBusy = await countDemoAssignmentsOutsideBaseline(
+      postgres,
+      baseline,
     );
     const busy = await resetRoute(
       postRequest("/api/demo/reset", {
@@ -240,12 +242,11 @@ describe("demo capacity and per-IP ledger", () => {
     expect(
       (await assignmentByTokenHash(postgres, hashDemoToken(token3)))?.state,
     ).toBe("purged");
-    const assignmentsAfterBusy = await postgres.query<{ total: number }>(
-      "select count(*)::int as total from private.demo_assignments",
+    const assignmentsAfterBusy = await countDemoAssignmentsOutsideBaseline(
+      postgres,
+      baseline,
     );
-    expect(assignmentsAfterBusy.rows[0]?.total).toBe(
-      assignmentsBeforeBusy.rows[0]?.total,
-    );
+    expect(assignmentsAfterBusy).toBe(assignmentsBeforeBusy);
     const ledgerAfterBusy = await postgres.query<{ total: number }>(
       "select count(*)::int as total from private.demo_issuance where ip_hash = $1",
       [ipHash],

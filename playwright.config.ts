@@ -5,6 +5,7 @@ import { protectGeneratedFiles } from "./tests/support/generated-files";
 import { selectedWebServers } from "./tests/support/playwright-invocation";
 import {
   e2eHtmlReportDir,
+  e2eJsonPath,
   e2eJunitPath,
   e2eOutputDir,
   e2eRunDir,
@@ -121,6 +122,7 @@ export default defineConfig({
     ["list"],
     ["html", { open: "never", outputFolder: e2eHtmlReportDir() }],
     ["junit", { outputFile: e2eJunitPath() }],
+    ["json", { outputFile: e2eJsonPath() }],
   ],
   globalTeardown: "./tests/global-teardown.ts",
   use: {

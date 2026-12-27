@@ -36,6 +36,7 @@ import {
   activeDemoCount,
   assignmentByTokenHash,
   baselineAssignmentIds,
+  countDemoAssignmentsOutsideBaseline,
   countDemoAuthUsers,
   jarFromResponse,
   postRequest,
@@ -688,8 +689,9 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
       ),
     ).toBeNull();
 
-    const assignmentsAfterExit = await postgres.query<{ total: number }>(
-      "select count(*)::int as total from private.demo_assignments",
+    const assignmentsAfterExit = await countDemoAssignmentsOutsideBaseline(
+      postgres,
+      baseline,
     );
     const firstExit = await exitRoute(
       postRequest("/api/demo/exit", { jar: started.jar }),
@@ -700,12 +702,11 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     expect(noCookieExit.status).toBe(303);
     expect(noCookieExit.headers.get("location")).toBe("/");
     expect(noCookieExit.headers.get("cache-control")).toContain("no-store");
-    const assignmentsAfterReplay = await postgres.query<{ total: number }>(
-      "select count(*)::int as total from private.demo_assignments",
+    const assignmentsAfterReplay = await countDemoAssignmentsOutsideBaseline(
+      postgres,
+      baseline,
     );
-    expect(assignmentsAfterReplay.rows[0]?.total).toBe(
-      assignmentsAfterExit.rows[0]?.total,
-    );
+    expect(assignmentsAfterReplay).toBe(assignmentsAfterExit);
   });
 
   it("rejects expired assignments on switch and reset without minting and retires them", async () => {
@@ -738,8 +739,9 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     );
     expect(secondRow).not.toBeNull();
     await expireAssignment(secondRow!.id);
-    const totalAssignmentsBefore = await postgres.query<{ total: number }>(
-      "select count(*)::int as total from private.demo_assignments",
+    const totalAssignmentsBefore = await countDemoAssignmentsOutsideBaseline(
+      postgres,
+      baseline,
     );
     const resetExpired = await resetRoute(
       postRequest("/api/demo/reset", {
@@ -755,12 +757,11 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
       hashDemoToken(second.token),
     );
     expect(afterReset?.state).toBe("purged");
-    const assignmentsAfter = await postgres.query<{ total: number }>(
-      "select count(*)::int as total from private.demo_assignments",
+    const assignmentsAfter = await countDemoAssignmentsOutsideBaseline(
+      postgres,
+      baseline,
     );
-    expect(assignmentsAfter.rows[0]?.total).toBe(
-      totalAssignmentsBefore.rows[0]?.total,
-    );
+    expect(assignmentsAfter).toBe(totalAssignmentsBefore);
     expect(await activeDemoCount(postgres)).toBe(0);
   });
 
@@ -814,8 +815,9 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
 
   it("rejects bad methods, origins, persona input and the kill switch without provisioning or auth users", async () => {
     process.env.DEMO_ENABLED = "1";
-    const beforeAssignments = await postgres.query<{ total: number }>(
-      "select count(*)::int as total from private.demo_assignments",
+    const beforeAssignments = await countDemoAssignmentsOutsideBaseline(
+      postgres,
+      baseline,
     );
     const beforeAuthUsers = await countDemoAuthUsers(postgres);
 
@@ -883,12 +885,11 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
       expect(await response.text()).toBe("");
     }
 
-    const afterAssignments = await postgres.query<{ total: number }>(
-      "select count(*)::int as total from private.demo_assignments",
+    const afterAssignments = await countDemoAssignmentsOutsideBaseline(
+      postgres,
+      baseline,
     );
-    expect(afterAssignments.rows[0]?.total).toBe(
-      beforeAssignments.rows[0]?.total,
-    );
+    expect(afterAssignments).toBe(beforeAssignments);
     expect(await countDemoAuthUsers(postgres)).toBe(beforeAuthUsers);
   });
 

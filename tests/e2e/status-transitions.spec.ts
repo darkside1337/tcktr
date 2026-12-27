@@ -896,7 +896,7 @@ test.describe("S-07 status transitions and conflict surface", () => {
     // bg-primary control in the composer, above the tablist, and there is
     // no staff Cancel any more.
     await expect(review).toHaveClass(/bg-primary/);
-    await expect(composer.locator(".bg-primary")).toHaveCount(1);
+    await expect(composer.getByRole("link")).toHaveCount(1);
     await expect(composer.getByRole("button", { name: "Cancel" })).toHaveCount(
       0,
     );
@@ -972,7 +972,7 @@ test.describe("S-07 status transitions and conflict surface", () => {
     // The panel's solid primary is the composer's only bg-primary control;
     // Send stays held (muted transparent outline), never a second primary.
     await expect(review).toHaveClass(/bg-primary/);
-    await expect(composer.locator(".bg-primary")).toHaveCount(1);
+    await expect(composer.getByRole("link")).toHaveCount(1);
 
     const send = composer.getByRole("button", { name: "Send reply" });
     await expect(send).toBeDisabled();

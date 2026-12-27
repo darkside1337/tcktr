@@ -9,27 +9,29 @@ function page(
 ) {
   return {
     isClosed: vi.fn(() => options.closed ?? false),
-    waitForLoadState: vi.fn(options.settle ?? (async () => undefined)),
+    waitForFunction: vi.fn(options.settle ?? (async () => undefined)),
     close: vi.fn(async () => undefined),
   };
 }
 
 describe("quiescePage", () => {
-  it("waits for the page network to settle before closing it", async () => {
+  it("waits for busy controls to finish before closing the page", async () => {
     const fake = page();
 
     await quiescePage(fake as never);
 
-    expect(fake.waitForLoadState).toHaveBeenCalledWith("networkidle", {
-      timeout: QUIESCE_TIMEOUT_MS,
-    });
+    expect(fake.waitForFunction).toHaveBeenCalledWith(
+      expect.any(Function),
+      undefined,
+      { timeout: QUIESCE_TIMEOUT_MS },
+    );
     expect(fake.close).toHaveBeenCalledTimes(1);
   });
 
-  it("still closes a page that never goes idle", async () => {
+  it("still closes a page that never settles", async () => {
     const fake = page({
       settle: async () => {
-        throw new Error("networkidle timeout");
+        throw new Error("busy-state timeout");
       },
     });
 
@@ -42,7 +44,7 @@ describe("quiescePage", () => {
 
     await quiescePage(fake as never);
 
-    expect(fake.waitForLoadState).not.toHaveBeenCalled();
+    expect(fake.waitForFunction).not.toHaveBeenCalled();
     expect(fake.close).not.toHaveBeenCalled();
   });
 });

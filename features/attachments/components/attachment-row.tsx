@@ -42,7 +42,10 @@ export function AttachmentRow({
       >
         {attachment.originalFilename}
       </span>{" "}
-      <span className="shrink-0 tabular-nums text-muted-foreground">
+      <span
+        data-testid="attachment-size"
+        className="shrink-0 tabular-nums text-muted-foreground"
+      >
         {size}
       </span>
       <Download

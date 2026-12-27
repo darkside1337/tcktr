@@ -103,10 +103,8 @@ test.describe("P-13 members", () => {
     for (const label of ["Member", "Role", "Status", "Added", "Last active"]) {
       await expect(header.getByText(label, { exact: true })).toBeVisible();
     }
-    expect(await page.locator("[data-member-row] time").count()).toBe(8);
-    expect(await page.locator("[data-members-list]").innerText()).not.toContain(
-      "@",
-    );
+    await expect(page.locator("[data-member-row] time")).toHaveCount(8);
+    await expect(page.locator("[data-members-list]")).not.toContainText("@");
 
     const nav = page.getByRole("navigation", { name: "Staff navigation" });
     const membersLink = nav.getByRole("link", { name: "Members", exact: true });
@@ -631,9 +629,7 @@ test.describe("P-13 members", () => {
     await expect(
       page.getByRole("navigation", { name: "Pagination" }),
     ).toHaveCount(0);
-    expect(await page.locator("[data-members-list]").innerText()).not.toContain(
-      "@",
-    );
+    await expect(page.locator("[data-members-list]")).not.toContainText("@");
   });
 
   test("first load keeps the header, toolbar and table header and announces the loader once", async ({

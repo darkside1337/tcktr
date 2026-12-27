@@ -70,9 +70,10 @@ let baseline: Set<string>;
 
 async function newAssignments(): Promise<Array<{ id: string; state: string }>> {
   const result = await postgres.query<{ id: string; state: string }>(
-    "select id, state from private.demo_assignments",
+    "select id, state from private.demo_assignments where not (id = any($1::uuid[]))",
+    [[...baseline]],
   );
-  return result.rows.filter((row) => !baseline.has(row.id));
+  return result.rows;
 }
 
 beforeAll(async () => {
@@ -104,9 +105,10 @@ afterAll(async () => {
 
 describe("demo provisioning failure compensation", () => {
   it("removes the partially created Auth users and leaves the assignment purged when user creation fails", async () => {
-    const profilesBefore = await postgres.query<{ total: number }>(
-      "select count(*)::int as total from public.profiles",
+    const baselineProfiles = await postgres.query<{ id: string }>(
+      "select id from public.profiles",
     );
+    const baselineProfileIds = baselineProfiles.rows.map((row) => row.id);
     mocks.failOnCreateCall = 3;
     await expect(startDemoAssignment({ ip: "203.0.113.61" })).rejects.toThrow(
       "simulated auth create failure",
@@ -119,10 +121,11 @@ describe("demo provisioning failure compensation", () => {
     expect(await findDemoAuthUsersForAssignment(assignmentId)).toEqual([]);
     expect(await countDemoAuthUsers(postgres, assignmentId)).toBe(0);
     expect(await activeDemoCount(postgres)).toBe(0);
-    const profilesAfter = await postgres.query<{ total: number }>(
-      "select count(*)::int as total from public.profiles",
+    const newProfiles = await postgres.query<{ total: number }>(
+      "select count(*)::int as total from public.profiles where not (id = any($1::uuid[]))",
+      [baselineProfileIds],
     );
-    expect(profilesAfter.rows[0]?.total).toBe(profilesBefore.rows[0]?.total);
+    expect(newProfiles.rows[0]?.total).toBe(0);
     const sweep = await runDemoSweep({ limit: 25 });
     expect(sweep.failed).toBe(0);
     expect(await findDemoAuthUsersForAssignment(assignmentId)).toEqual([]);

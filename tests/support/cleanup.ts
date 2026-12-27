@@ -401,10 +401,10 @@ export async function deleteRunOwnedRows(db: pg.Client, owned: RunOwnedIds) {
 }
 
 // A test body can end while a server action or its revalidation is still in
-// flight; deleting the run's rows then races that write. Let the page's
-// network settle, then close it so nothing new can be issued. A page that
-// never goes idle is still closed: the close is the guarantee, and cleanup
-// must not hang on a dev-server websocket.
+// flight; deleting the run's rows then races that write. Wait for busy
+// controls to finish, then close the page so nothing new can be issued. A
+// page that never settles is still closed: the close is the guarantee, and
+// cleanup must not hang on a dev-server websocket.
 export const QUIESCE_TIMEOUT_MS = 5_000;
 
 export async function quiescePage(page: Page): Promise<void> {
@@ -412,7 +412,11 @@ export async function quiescePage(page: Page): Promise<void> {
     return;
   }
   try {
-    await page.waitForLoadState("networkidle", { timeout: QUIESCE_TIMEOUT_MS });
+    await page.waitForFunction(
+      () => document.querySelector('[aria-busy="true"]') === null,
+      undefined,
+      { timeout: QUIESCE_TIMEOUT_MS },
+    );
   } catch {
     // Best effort; a still-busy page is closed below.
   } finally {

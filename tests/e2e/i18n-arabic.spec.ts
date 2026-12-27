@@ -548,10 +548,18 @@ test.describe("Phase 3 slice 3 Arabic attachments", () => {
     baseURL,
   }) => {
     await signInAsArabic(run, page, request, baseURL, customer);
-    // Hold the storage upload briefly so the uploading summary, the
-    // progressbar and the held helper are observable instead of racing.
+    // Hold the storage upload on a test-controlled gate so the uploading
+    // summary, progressbar and held helper are observed, not raced.
+    let activeUploadHold: {
+      markHeld: () => void;
+      release: Promise<void>;
+    } | null = null;
     await page.route("**/storage/v1/object/**", async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 800));
+      const hold = activeUploadHold;
+      if (hold) {
+        hold.markHeld();
+        await hold.release;
+      }
       await route.continue();
     });
 
@@ -592,21 +600,36 @@ test.describe("Phase 3 slice 3 Arabic attachments", () => {
       // A valid file enters the uploading state first: the summary is an
       // Arabic ICU plural, the progressbar has an Arabic name, and the
       // submit helper is the Arabic held line.
-      await selectFiles(input, [
-        textPayload("arabic-note.txt", "Arabic attachment note.\n"),
-      ]);
-      await expect(page.locator("[data-attachment-summary]")).toHaveText(
-        t("Attachments.field.uploading", { count: 1 }),
-      );
-      await expect(page.locator("progress").first()).toHaveAttribute(
-        "aria-label",
-        t("Attachments.field.uploadingLabel", {
-          name: isolateLtr("arabic-note.txt"),
-        }),
-      );
-      await expect(page.locator("#ticket-submit-held-helper")).toHaveText(
-        t("Attachments.field.heldHelper"),
-      );
+      let markHeld!: () => void;
+      const held = new Promise<void>((resolve) => {
+        markHeld = resolve;
+      });
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      activeUploadHold = { markHeld, release: released };
+      try {
+        await selectFiles(input, [
+          textPayload("arabic-note.txt", "Arabic attachment note.\n"),
+        ]);
+        await held;
+        await expect(page.locator("[data-attachment-summary]")).toHaveText(
+          t("Attachments.field.uploading", { count: 1 }),
+        );
+        await expect(page.locator("progress").first()).toHaveAttribute(
+          "aria-label",
+          t("Attachments.field.uploadingLabel", {
+            name: isolateLtr("arabic-note.txt"),
+          }),
+        );
+        await expect(page.locator("#ticket-submit-held-helper")).toHaveText(
+          t("Attachments.field.heldHelper"),
+        );
+      } finally {
+        activeUploadHold = null;
+        release();
+      }
 
       const row = attachmentRow(page, "arabic-note.txt");
       await expect(row).toContainText(t("Attachments.field.uploadedStatus"));
@@ -659,7 +682,7 @@ test.describe("Phase 3 slice 3 Arabic attachments", () => {
       const row = page.locator("[data-attachment-row]").first();
       await expect(row).toBeVisible();
       const size = (
-        await row.locator("span.tabular-nums").first().innerText()
+        await row.getByTestId("attachment-size").innerText()
       ).trim();
       await expect(row).toHaveAttribute(
         "aria-label",

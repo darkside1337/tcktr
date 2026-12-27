@@ -55,7 +55,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: vitest-unit-report
-          path: test-reports/vitest-junit.xml
+          path: |
+            test-reports/vitest-junit.xml
+            test-reports/vitest-report.json
           retention-days: 7
           if-no-files-found: warn
 
@@ -64,6 +66,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
+      - name: Reserve Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.CHECKOUT_REF }}
@@ -136,6 +141,9 @@ jobs:
             -H "apikey: $publishable_key" "$api_url/auth/v1/health"
 
       - run: pnpm db:reset
+      - name: Verify Supabase services are ready after reset
+        timeout-minutes: 5
+        run: node scripts/db/wait-ready.mts
       - run: pnpm db:env
 
       - run: pnpm db:gate
@@ -147,7 +155,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: vitest-integration-report
-          path: test-reports/vitest-junit.xml
+          path: |
+            test-reports/vitest-junit.xml
+            test-reports/vitest-report.json
           retention-days: 7
           if-no-files-found: warn
 
@@ -172,11 +182,14 @@ jobs:
   e2e:
     name: Full gate
     runs-on: ubuntu-24.04
-    # Full gate (format, typecheck, lint, both Vitest projects, prod build +
-    # all Playwright projects across both servers) with CI workers:1; the
+    # Playwright projects across both servers with CI workers:1; the
     # Playwright globalTimeout must stay below this so reports are written.
+    # Static, unit and integration checks run in their own jobs.
     timeout-minutes: 45
     steps:
+      - name: Reserve Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.CHECKOUT_REF }}
@@ -205,28 +218,22 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
 
       # The E2E server is a production build in .next-prod, so only that
-      # build's cache is useful. The exact key includes lockfile and source
-      # hashes; the lockfile-scoped restore-key prefix lets a source change
-      # reuse a partial cache. The webServer still runs a fresh
-      # `next build && next start`, so stale cached output cannot change tests.
+      # build's cache is useful. The exact key includes every build input;
+      # no restore-keys are used, so an older source tree can never seed it.
       - name: Cache Next.js production build cache
         uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.next-prod/cache
-          key: next-prod-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'proxy.ts', 'app/**', 'components/**', 'features/**', 'lib/**', 'i18n/**', 'messages/**') }}
-          restore-keys: |
-            next-prod-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+          key: next-prod-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('package.json', 'pnpm-workspace.yaml', 'patches/**', '.env.test', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'proxy.ts', 'public/**', 'app/**', 'components/**', 'features/**', 'lib/**', 'i18n/**', 'messages/**') }}
 
       # The forced-RTL dev server has its own isolated Turbopack cache. Use the
-      # same lockfile-scoped key/restore shape under its own prefix; the
-      # webServer still starts a fresh `next dev`.
+      # same exact-input key shape under its own prefix; the webServer still
+      # starts a fresh `next dev`.
       - name: Cache Next.js RTL dev cache
         uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.next-rtl/dev/cache
-          key: next-rtl-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'proxy.ts', 'app/**', 'components/**', 'features/**', 'lib/**', 'i18n/**', 'messages/**') }}
-          restore-keys: |
-            next-rtl-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+          key: next-rtl-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('package.json', 'pnpm-workspace.yaml', 'patches/**', '.env.test', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'proxy.ts', 'public/**', 'app/**', 'components/**', 'features/**', 'lib/**', 'i18n/**', 'messages/**') }}
 
       - run: pnpm exec playwright install --with-deps chromium
 
@@ -282,17 +289,20 @@ jobs:
             -H "apikey: $publishable_key" "$api_url/auth/v1/health"
 
       - run: pnpm db:reset
+      - name: Verify Supabase services are ready after reset
+        timeout-minutes: 5
+        run: node scripts/db/wait-ready.mts
       - run: pnpm db:env
 
       # The public smoke (`pnpm test:e2e:prod`) stays manual-only: it builds and
       # starts its own `.next-prod` server on port 3100 (refusing reuse), then
       # runs only tests/e2e/smoke. It cannot run alongside the main invocation;
       # keep it as a release check.
-      - name: Run full gate
+      - name: Run Playwright tests
         run: |
           set -o pipefail
           mkdir -p failure-logs
-          pnpm run verify:full 2>&1 | tee failure-logs/verify-full.log
+          pnpm test:e2e 2>&1 | tee failure-logs/playwright-e2e.log
 
       - name: Collect Supabase and Docker diagnostics
         if: failure()
@@ -314,8 +324,19 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
-      # Always upload: the junit report and html report are the timing
-      # history, and only exist now that the reporters are configured.
+      - name: Upload Playwright JSON and JUnit reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-reports
+          path: |
+            test-results/**/report.json
+            test-results/**/junit.xml
+          retention-days: 7
+          if-no-files-found: warn
+
+      # Always upload: the reports and html report are the timing history,
+      # along with traces/screenshots for failed tests.
       - if: always()
         uses: actions/upload-artifact@v7
         with:

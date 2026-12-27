@@ -127,21 +127,28 @@ async function waitUntilWaiting(
   observer: pg.Client,
   target: ProbeClient,
 ): Promise<void> {
-  for (let attempt = 0; attempt < 1000; attempt += 1) {
-    const result = await observer.query(
-      `select 1
-         from pg_locks l
-         join pg_stat_activity a on a.pid = l.pid
-        where a.pid = $1
-          and a.application_name = $2
-          and not l.granted
-        limit 1`,
-      [target.pid, target.name],
-    );
-    if (result.rowCount === 1) return;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  throw new Error(`${target.name} (pid ${target.pid}) never waited on a lock`);
+  await expect
+    .poll(
+      async () => {
+        const result = await observer.query(
+          `select 1
+             from pg_locks l
+             join pg_stat_activity a on a.pid = l.pid
+            where a.pid = $1
+              and a.application_name = $2
+              and not l.granted
+            limit 1`,
+          [target.pid, target.name],
+        );
+        return result.rowCount === 1;
+      },
+      {
+        timeout: 10_000,
+        interval: 10,
+        message: `${target.name} (pid ${target.pid}) never waited on a lock`,
+      },
+    )
+    .toBe(true);
 }
 
 function hold<T>(promise: Promise<T>): Promise<T> {
@@ -419,16 +426,23 @@ describe("ticket revision counter lock order", () => {
           [unrelated],
         ),
       );
-      for (let attempt = 0; attempt < 1000; attempt += 1) {
-        const result = await observer.client.query(
-          `select 1 from pg_locks l join pg_stat_activity a on a.pid = l.pid
-            where a.pid = $1 and not l.granted limit 1`,
-          [decoyWaiter.pid],
-        );
-        if (result.rowCount === 1) break;
-        if (attempt === 999) throw new Error("decoy never waited");
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
+      await expect
+        .poll(
+          async () => {
+            const result = await observer.client.query(
+              `select 1 from pg_locks l join pg_stat_activity a on a.pid = l.pid
+                where a.pid = $1 and not l.granted limit 1`,
+              [decoyWaiter.pid],
+            );
+            return result.rowCount === 1;
+          },
+          {
+            timeout: 10_000,
+            interval: 10,
+            message: "decoy never waited",
+          },
+        )
+        .toBe(true);
 
       // Real target blocks on the ticket row under test.
       await begin(a.client);
@@ -526,7 +540,7 @@ describe("ticket revision counter lock order", () => {
     }
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise<void>((resolve) => setImmediate(resolve));
       expect(unhandled).toEqual([]);
     } finally {
       process.off("unhandledRejection", onUnhandled);

@@ -34,6 +34,10 @@ export function e2eJunitPath(): string {
   return join(e2eOutputDir(), "junit.xml");
 }
 
+export function e2eJsonPath(): string {
+  return join(e2eOutputDir(), "report.json");
+}
+
 export function e2eHtmlReportDir(): string {
   return join("playwright-report", e2eInvocationId());
 }

@@ -58,7 +58,19 @@ try {
     );
   } else {
     await client.query(
-      `alter role tcktr_login login noinherit nobypassrls nosuperuser password ${client.escapeLiteral(password)}`,
+      `alter role tcktr_login login noinherit nobypassrls password ${client.escapeLiteral(password)}`,
+    );
+  }
+  const privileges = await client.query(
+    "select rolsuper, rolbypassrls from pg_roles where rolname = 'tcktr_login'",
+  );
+  if (
+    privileges.rowCount !== 1 ||
+    privileges.rows[0].rolsuper ||
+    privileges.rows[0].rolbypassrls
+  ) {
+    throw new Error(
+      "db:env: tcktr_login must exist without rolsuper or rolbypassrls",
     );
   }
   await client.query(
