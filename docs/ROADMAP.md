@@ -208,7 +208,7 @@ The Showcase (lobby, guided tour, dedicated demo deployment) is promoted into S-
 - **Hosted gates:** Worker-path A2/Data API closure, hosted Storage/Realtime/avatar proofs and dedicated-demo isolation/purge proofs are recorded with results.
 - The ADR set is complete and every milestone gate has a recorded result, not an assertion.
 
-Enablers: Cloudflare Workers account/API token, Hyperdrive configuration and hosted Supabase project access (normal + dedicated demo); vinext migration and Worker-preview spike; seed script/Showcase; README, ERD, architecture diagram, screenshots, 60-second hidden-note video and clean-clone quickstart.
+Enablers: Cloudflare Workers **Free plan only** (no paid plan/add-ons/overage/upgrade; 10 ms CPU per HTTP request and Cron Trigger must be proven on a deployed Free Worker), account/API token, Hyperdrive configuration and hosted Supabase project access (normal + dedicated demo); vinext migration and Worker-preview spike; seed script/Showcase; README, ERD, architecture diagram, screenshots, 60-second hidden-note video and clean-clone quickstart.
 
 ## 5. Sequencing and critical path
 
