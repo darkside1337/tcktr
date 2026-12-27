@@ -706,9 +706,12 @@ test.describe("S-05 conversation journey", () => {
     const closedNotice = page.locator("[data-staff-closed-notice-live]");
     await expect(closedNotice.getByText("This ticket is closed")).toBeVisible();
     // At desktop width the long responsive body is the visible one.
-    await expect(closedNotice.locator("span.max-md\\:hidden")).toContainText(
-      "Customers and staff cannot reply until the ticket is reopened. Reopening returns it to the queue with its history intact.",
-    );
+    await expect(
+      closedNotice.getByText(
+        "Customers and staff cannot reply until the ticket is reopened. Reopening returns it to the queue with its history intact.",
+        { exact: true },
+      ),
+    ).toBeVisible();
     await expect(page.locator("#reply-body-public")).toHaveCount(0);
   });
 

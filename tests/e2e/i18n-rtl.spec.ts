@@ -299,7 +299,13 @@ test.describe("Phase 1 forced RTL", () => {
     await expectNoHorizontalOverflow(page, 1440);
 
     // The head's back arrow belongs to the mirror list.
-    const back = page.locator("header svg.lucide-arrow-left").first();
+    const back = page
+      .getByRole("main")
+      .getByRole("link", {
+        name: pseudo("Common.nav.queue"),
+        exact: true,
+      })
+      .locator("svg");
     await expect(back).toBeVisible();
     const backOrientation = await iconOrientation(back);
     expect(
@@ -348,7 +354,10 @@ test.describe("Phase 1 forced RTL", () => {
       page.getByRole("heading", { level: 1, name: "Printer cannot connect" }),
     ).toBeVisible();
 
-    const back = page.locator("header svg.lucide-arrow-left").first();
+    const back = page
+      .getByRole("main")
+      .getByRole("link", { name: "Queue", exact: true })
+      .locator("svg");
     await expect(back).toBeVisible();
     const orientation = await iconOrientation(back);
     expect(
@@ -512,7 +521,7 @@ test.describe("Phase 1 design-system island and Arabic specimen", () => {
       );
 
       const roles = specimen.locator("[data-type-role]");
-      expect(await roles.count()).toBeGreaterThanOrEqual(5);
+      await expect.poll(() => roles.count()).toBeGreaterThanOrEqual(5);
       const problems = await roles.evaluateAll((elements) =>
         elements.flatMap((element) => {
           const role = element.getAttribute("data-type-role") ?? "?";

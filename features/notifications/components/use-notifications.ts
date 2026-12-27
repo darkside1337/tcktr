@@ -452,7 +452,7 @@ export function useNotifications({
           event === "SIGNED_IN") &&
         session
       ) {
-        client.realtime.setAuth(session.access_token);
+        void client.realtime.setAuth(session.access_token);
         const changed = lastAccessToken !== session.access_token;
         const firstEvent = !authPrimed;
         lastAccessToken = session.access_token;
