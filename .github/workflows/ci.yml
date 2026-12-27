@@ -175,9 +175,9 @@ jobs:
   e2e:
     name: Full gate
     runs-on: ubuntu-24.04
-    # Full gate (format, typecheck, lint, both Vitest projects, prod build +
-    # all Playwright projects across both servers) with CI workers:1; the
+    # Playwright projects across both servers with CI workers:1; the
     # Playwright globalTimeout must stay below this so reports are written.
+    # Static, unit and integration checks run in their own jobs.
     timeout-minutes: 45
     steps:
       - name: Reserve Supabase ports
@@ -294,11 +294,11 @@ jobs:
       # starts its own `.next-prod` server on port 3100 (refusing reuse), then
       # runs only tests/e2e/smoke. It cannot run alongside the main invocation;
       # keep it as a release check.
-      - name: Run full gate
+      - name: Run Playwright tests
         run: |
           set -o pipefail
           mkdir -p failure-logs
-          pnpm run verify:full 2>&1 | tee failure-logs/verify-full.log
+          pnpm test:e2e 2>&1 | tee failure-logs/playwright-e2e.log
 
       - name: Collect Supabase and Docker diagnostics
         if: failure()
