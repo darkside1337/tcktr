@@ -68,7 +68,11 @@ export default defineConfig({
     // default reporter already prints per-file durations.
     // Own directory: Playwright clears test-results/ at the start of every run.
     reporters: process.env.CI
-      ? ["default", ["junit", { outputFile: "test-reports/vitest-junit.xml" }]]
+      ? [
+          "default",
+          ["junit", { outputFile: "test-reports/vitest-junit.xml" }],
+          ["json", { outputFile: "test-reports/vitest-report.json" }],
+        ]
       : ["default"],
     slowTestThreshold: 1000,
     coverage: {

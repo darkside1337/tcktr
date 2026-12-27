@@ -55,7 +55,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: vitest-unit-report
-          path: test-reports/vitest-junit.xml
+          path: |
+            test-reports/vitest-junit.xml
+            test-reports/vitest-report.json
           retention-days: 7
           if-no-files-found: warn
 
@@ -153,7 +155,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: vitest-integration-report
-          path: test-reports/vitest-junit.xml
+          path: |
+            test-reports/vitest-junit.xml
+            test-reports/vitest-report.json
           retention-days: 7
           if-no-files-found: warn
 
@@ -320,8 +324,19 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
-      # Always upload: the junit report and html report are the timing
-      # history, and only exist now that the reporters are configured.
+      - name: Upload Playwright JSON and JUnit reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-reports
+          path: |
+            test-results/**/report.json
+            test-results/**/junit.xml
+          retention-days: 7
+          if-no-files-found: warn
+
+      # Always upload: the reports and html report are the timing history,
+      # along with traces/screenshots for failed tests.
       - if: always()
         uses: actions/upload-artifact@v7
         with:
