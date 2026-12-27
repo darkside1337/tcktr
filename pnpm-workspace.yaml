@@ -19,3 +19,5 @@ permissions:
     build: false
   drizzle-kit:
     skills: false
+  workerd:
+    build: true
