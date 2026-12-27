@@ -8,7 +8,11 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: mocks.createClient,
 }));
 
-import { createStorageAdmin } from "@/lib/storage/index";
+import {
+  createStorageAdmin,
+  deleteStoredObjects,
+  removeAvatarObjects,
+} from "@/lib/storage/index";
 
 type ListResult = {
   data: Array<{ id: string | null; name: string }>;
@@ -21,12 +25,11 @@ function mockClient() {
     error: null,
   }));
   const remove = vi.fn(async () => ({ data: [], error: null }));
+  const from = vi.fn(() => ({ list, remove }));
   mocks.createClient.mockReturnValue({
-    storage: {
-      from: () => ({ list, remove }),
-    },
+    storage: { from },
   });
-  return { list, remove };
+  return { list, remove, from };
 }
 
 beforeEach(() => {
@@ -79,6 +82,23 @@ describe("createStorageAdmin", () => {
     });
     expect(list).toHaveBeenNthCalledWith(1, "", { limit: 2, offset: 0 });
     expect(list).toHaveBeenNthCalledWith(2, "", { limit: 2, offset: 2 });
+  });
+
+  it("removes a batch of paths in one call per bucket and skips empty batches", async () => {
+    const { remove, from } = mockClient();
+
+    await deleteStoredObjects([]);
+    await removeAvatarObjects([]);
+    expect(mocks.createClient).not.toHaveBeenCalled();
+
+    await deleteStoredObjects(["a", "b", "c"]);
+    expect(from).toHaveBeenLastCalledWith("attachments");
+    expect(remove).toHaveBeenLastCalledWith(["a", "b", "c"]);
+
+    await removeAvatarObjects(["u/1", "u/2"]);
+    expect(from).toHaveBeenLastCalledWith("avatars");
+    expect(remove).toHaveBeenLastCalledWith(["u/1", "u/2"]);
+    expect(remove).toHaveBeenCalledTimes(2);
   });
 
   it("skips entries without an id or name", async () => {

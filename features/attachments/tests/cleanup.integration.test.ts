@@ -365,10 +365,15 @@ describe("attachment cleanup job", () => {
       );
 
       // The cron path bypasses the lock and drains via SKIP LOCKED + leases.
-      const summary = await runAttachmentCleanup({
-        listPage: async () => ({ paths: [], nextOffset: null }),
-        deleteObject: async () => undefined,
-      });
+      // The default call budget is capped for Cloudflare Free; this contention
+      // test grants enough calls to drain the seeded 120 rows in one run.
+      const summary = await runAttachmentCleanup(
+        {
+          listPage: async () => ({ paths: [], nextOffset: null }),
+          deleteObject: async () => undefined,
+        },
+        { maxExternalCalls: 500 },
+      );
       expect(summary.reaped).toEqual({
         attempted: 120,
         reclaimed: 120,

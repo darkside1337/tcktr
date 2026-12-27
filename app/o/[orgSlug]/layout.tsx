@@ -20,6 +20,8 @@ import {
 } from "@/lib/permissions/roles";
 import { resolveOrganization } from "@/lib/tenant/resolve-organization";
 
+export const dynamic = "force-dynamic";
+
 const SKIP_LINK_CLASS_NAME =
   "sr-only focus:not-sr-only focus:absolute focus:top-4 focus:start-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring";
 

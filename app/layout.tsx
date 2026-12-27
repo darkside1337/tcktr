@@ -13,6 +13,8 @@ import { directionForLocale, htmlLangForLocale } from "@/i18n/config";
 import { pickClientMessages } from "@/lib/i18n/client-messages";
 import { getResolvedAppLocale } from "@/lib/i18n/request-locale";
 
+export const dynamic = "force-dynamic";
+
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Common.metadata");
   return {

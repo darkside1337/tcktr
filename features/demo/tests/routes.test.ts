@@ -646,7 +646,11 @@ describe("GET /api/cron/demo", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(await response.json()).toEqual(summary);
-    expect(mocks.runSweep).toHaveBeenCalledWith();
+    expect(mocks.runSweep).toHaveBeenCalledWith(
+      expect.objectContaining({
+        meter: expect.objectContaining({ job: "demo" }),
+      }),
+    );
     expect(cronDynamic).toBe("force-dynamic");
     expect(cronMaxDuration).toBe(60);
   });

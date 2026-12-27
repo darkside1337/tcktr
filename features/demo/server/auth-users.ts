@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { deleteAuthUser } from "@/lib/auth/admin";
 import { getSupabaseUrl } from "@/lib/auth/env";
+import { CronBudgetExceededError, type CronMeter } from "@/lib/cron/meter";
 import {
   DEMO_PEOPLE,
   DEMO_PERSONAS,
@@ -87,12 +88,39 @@ export async function updateDemoAuthUserPassword(
   return password;
 }
 
+export type FindDemoAuthUsersOptions = {
+  meter?: CronMeter;
+  deadlineAt?: number;
+  now?: () => number;
+  firstPageReserved?: boolean;
+};
+
+function budgetErrorFor(meter: CronMeter): CronBudgetExceededError {
+  const reason = meter.snapshot().stopReason;
+  return new CronBudgetExceededError(
+    reason === "deadline" || reason === "items" ? reason : "external_calls",
+  );
+}
+
 export async function findDemoAuthUsersForAssignment(
   assignmentId: string,
+  options: FindDemoAuthUsersOptions = {},
 ): Promise<DemoAuthUser[]> {
   const admin = demoAdminClient();
   const found: DemoAuthUser[] = [];
+  const meter = options.meter;
+  const now = options.now ?? meter?.now ?? Date.now;
+  const deadlineAt =
+    options.deadlineAt ?? meter?.deadlineAt ?? Number.POSITIVE_INFINITY;
   for (let page = 1; page <= LIST_MAX_PAGES; page += 1) {
+    if (meter?.isExpired() || now() >= deadlineAt) {
+      meter?.stop("deadline");
+      throw new CronBudgetExceededError("deadline");
+    }
+    const firstReserved = page === 1 && options.firstPageReserved === true;
+    if (!firstReserved && meter && !meter.tryExternalCall()) {
+      throw budgetErrorFor(meter);
+    }
     const { data, error } = await admin.auth.admin.listUsers({
       page,
       perPage: LIST_PAGE_SIZE,

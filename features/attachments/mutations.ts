@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
+import type { CronMeter } from "@/lib/cron/meter";
 import { z } from "zod";
 import {
   withUserTransaction,
@@ -54,6 +55,7 @@ export type AttachmentReapOptions = {
   respectLock?: boolean;
   deadlineAt?: number;
   now?: () => number;
+  meter?: CronMeter;
 };
 
 export type AttachmentStorageDeps = {
@@ -598,39 +600,55 @@ export async function reapAttachments(
   let reclaimed = 0;
   let failed = 0;
 
+  const meter = options.meter;
   for (let batch = 0; batch < maxBatches; batch += 1) {
-    if (now() >= deadlineAt) break;
+    if (now() >= deadlineAt || meter?.isExpired()) break;
+    if (meter?.isExhausted()) break;
+    if (meter && !meter.tryExternalCall()) break;
     const rows = await claimExpiredBatch(limit, respectLock);
     if (rows.length === 0) break;
 
     let processed = 0;
     for (const row of rows) {
-      if (now() >= deadlineAt) break;
+      if (now() >= deadlineAt || meter?.isExpired()) break;
+      if (meter) {
+        if (meter.isExhausted()) break;
+        if (meter.remainingItems() < 1) {
+          meter.tryItems(1);
+          break;
+        }
+        if (!meter.tryExternalCall()) break;
+        if (!meter.tryItems(1)) break;
+      }
       processed += 1;
       try {
         await deleteObject(row.storage_path);
-        const reclaimedNow = await withUserTransaction(null, async (tx) => {
-          const result = await tx.execute<{ reclaimed: boolean }>(
-            sql`select private.reclaim_expired_attachment(${row.storage_path}) as reclaimed`,
-            "objects",
-          );
-          return result[0]?.reclaimed === true;
-        });
-        // A concurrent uploader/reaper may have already reclaimed the row;
-        // false is idempotent success, not a count.
-        if (reclaimedNow) {
-          reclaimed += 1;
+        if (!meter || meter.tryExternalCall()) {
+          const reclaimedNow = await withUserTransaction(null, async (tx) => {
+            const result = await tx.execute<{ reclaimed: boolean }>(
+              sql`select private.reclaim_expired_attachment(${row.storage_path}) as reclaimed`,
+              "objects",
+            );
+            return result[0]?.reclaimed === true;
+          });
+          // A concurrent uploader/reaper may have already reclaimed the row;
+          // false is idempotent success, not a count.
+          if (reclaimedNow) {
+            reclaimed += 1;
+          }
         }
       } catch {
         failed += 1;
-        try {
-          await withUserTransaction(null, async (tx) => {
-            await tx.execute(
-              sql`select private.release_expired_attachment_claim(${row.storage_path})`,
-            );
-          });
-        } catch {
-          // Lease expiry (5 min) makes an unreleased claim retryable.
+        if (!meter || meter.tryExternalCall()) {
+          try {
+            await withUserTransaction(null, async (tx) => {
+              await tx.execute(
+                sql`select private.release_expired_attachment_claim(${row.storage_path})`,
+              );
+            });
+          } catch {
+            // Lease expiry (5 min) makes an unreleased claim retryable.
+          }
         }
       }
     }

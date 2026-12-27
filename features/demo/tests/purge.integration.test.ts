@@ -19,16 +19,16 @@ vi.mock("@/lib/storage", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/storage")>();
   return {
     ...actual,
-    deleteStoredObject: vi.fn(async (path: string) => {
-      storageMock.calls.push(`attachment:${path}`);
-      return actual.deleteStoredObject(path);
+    deleteStoredObjects: vi.fn(async (paths: readonly string[]) => {
+      for (const path of paths) storageMock.calls.push(`attachment:${path}`);
+      return actual.deleteStoredObjects(paths);
     }),
-    removeAvatarObject: vi.fn(async (path: string) => {
-      storageMock.calls.push(`avatar:${path}`);
+    removeAvatarObjects: vi.fn(async (paths: readonly string[]) => {
+      for (const path of paths) storageMock.calls.push(`avatar:${path}`);
       if (storageMock.failAvatarDelete) {
         throw new Error("storage temporarily unavailable");
       }
-      return actual.removeAvatarObject(path);
+      return actual.removeAvatarObjects(paths);
     }),
   };
 });

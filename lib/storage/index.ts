@@ -137,17 +137,32 @@ export async function mintDownloadUrl(
   return result.data.signedUrl;
 }
 
-export async function deleteStoredObject(path: string): Promise<void> {
+async function removeObjects(
+  bucket: string,
+  paths: readonly string[],
+  label: string,
+): Promise<void> {
+  if (paths.length === 0) return;
   const admin = storageAdminClient();
-  const result = await admin.storage.from(ATTACHMENTS_BUCKET).remove([path]);
+  const result = await admin.storage.from(bucket).remove([...paths]);
   if (result.error) {
     if (isNotFoundError(result.error)) {
       return;
     }
     throw new Error(
-      `Could not delete stored object: ${result.error.message ?? "unknown error"}`,
+      `Could not delete ${label}: ${result.error.message ?? "unknown error"}`,
     );
   }
+}
+
+export async function deleteStoredObject(path: string): Promise<void> {
+  await removeObjects(ATTACHMENTS_BUCKET, [path], "stored object");
+}
+
+export async function deleteStoredObjects(
+  paths: readonly string[],
+): Promise<void> {
+  await removeObjects(ATTACHMENTS_BUCKET, paths, "stored object");
 }
 
 export async function uploadAvatarObject(input: {
@@ -172,16 +187,13 @@ export async function uploadAvatarObject(input: {
 }
 
 export async function removeAvatarObject(path: string): Promise<void> {
-  const admin = storageAdminClient();
-  const result = await admin.storage.from(AVATARS_BUCKET).remove([path]);
-  if (result.error) {
-    if (isNotFoundError(result.error)) {
-      return;
-    }
-    throw new Error(
-      `Could not delete avatar object: ${result.error.message ?? "unknown error"}`,
-    );
-  }
+  await removeObjects(AVATARS_BUCKET, [path], "avatar object");
+}
+
+export async function removeAvatarObjects(
+  paths: readonly string[],
+): Promise<void> {
+  await removeObjects(AVATARS_BUCKET, paths, "avatar object");
 }
 
 export async function createAvatarSignedUrl(path: string): Promise<string> {

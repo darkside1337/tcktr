@@ -1,4 +1,5 @@
 import { type Page, type Response } from "@playwright/test";
+import { waitForPageHydration } from "@/tests/support/hydration";
 import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 const CACHE_CONTROL = "private, no-cache, no-store, must-revalidate, max-age=0";
@@ -175,5 +176,92 @@ test.describe("S-01 two-organisation switching and no-store", () => {
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(390);
+  });
+
+  test("a settings mutation stays fresh through client navigation, hard refresh and tenant switching", async ({
+    page,
+    request,
+  }) => {
+    const renamedA = `${nameA} Renamed`;
+    await run.signIn(request, page.context(), switcher);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    expectNoStore(await page.goto(`/o/${slugA}/settings`));
+    await waitForPageHydration(page);
+
+    await page.getByLabel("Organisation name").fill(renamedA);
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.waitForURL(
+      (url) =>
+        url.pathname === `/o/${slugA}/settings` &&
+        url.searchParams.get("saved") === "1",
+    );
+    await waitForPageHydration(page);
+    await expect(
+      page.locator("header").getByText(renamedA).first(),
+    ).toBeVisible();
+    await expect(
+      page.locator("header").getByText(nameA, { exact: true }),
+    ).toHaveCount(0);
+
+    // Client navigation to the queue renders the mutated organisation shell.
+    const queueNavigation = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === `/o/${slugA}/tickets` &&
+        response.request().method() === "GET"
+      );
+    });
+    await page.getByRole("link", { name: "Queue", exact: true }).click();
+    expectNoStore(await queueNavigation);
+    await page.waitForURL(`**/o/${slugA}/tickets`);
+    await waitForPageHydration(page);
+    await expect(
+      page.locator("header").getByText(renamedA).first(),
+    ).toBeVisible();
+    await expect(page.getByText(nameA, { exact: true })).toHaveCount(0);
+    await expectOnlyTenant(page, "Tenant A ticket", "Tenant B ticket");
+
+    // A hard refresh keeps the mutated name and only tenant A's rows.
+    expectNoStore(await page.reload());
+    await waitForPageHydration(page);
+    await expect(
+      page.locator("header").getByText(renamedA).first(),
+    ).toBeVisible();
+    await expect(page.getByText(nameA, { exact: true })).toHaveCount(0);
+    await expectOnlyTenant(page, "Tenant A ticket", "Tenant B ticket");
+
+    // The picker and tenant B never serve tenant A's mutated data or rows.
+    await page.getByRole("link", { name: /Switch organisation/ }).click();
+    await page.waitForURL("**/organisations");
+    await waitForPageHydration(page);
+    await expect(
+      page.getByRole("link", { name: new RegExp(renamedA) }),
+    ).toHaveAttribute("href", `/o/${slugA}`);
+    await expect(
+      page.getByRole("link", { name: new RegExp(nameB) }),
+    ).toHaveAttribute("href", `/o/${slugB}`);
+
+    const navigationB = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === `/o/${slugB}` && response.request().method() === "GET"
+      );
+    });
+    await page.getByRole("link", { name: new RegExp(nameB) }).click();
+    expectNoStore(await navigationB);
+    await page.waitForURL(`**/o/${slugB}`);
+    await waitForPageHydration(page);
+    await expect(page.locator("header").getByText(nameB).first()).toBeVisible();
+    await expect(page.locator("header").getByText(renamedA)).toHaveCount(0);
+    await expect(page.getByText(nameA, { exact: true })).toHaveCount(0);
+    await expectOnlyTenant(page, "Tenant B ticket", "Tenant A ticket");
+
+    expectNoStore(await page.reload());
+    await waitForPageHydration(page);
+    await expect(page.locator("header").getByText(nameB).first()).toBeVisible();
+    await expect(page.locator("header").getByText(renamedA)).toHaveCount(0);
+    await expect(page.getByText(nameA, { exact: true })).toHaveCount(0);
+    await expectOnlyTenant(page, "Tenant B ticket", "Tenant A ticket");
   });
 });

@@ -2,6 +2,7 @@ import { X509Certificate } from "node:crypto";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 const REJECTED_QUERY_PARAMS = new Set(["uselibpqcompat", "host", "hostaddr"]);
+const REJECTED_WORKER_HOST_PARAMS = new Set(["host", "hostaddr"]);
 const CERTIFICATE_BLOCK =
   /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g;
 
@@ -15,6 +16,10 @@ export class DatabaseConfigError extends Error {
 export type DatabaseConnectionConfig = {
   connectionString: string;
   ssl: false | { ca: string; rejectUnauthorized: true };
+};
+
+export type WorkerDatabaseConnectionConfig = {
+  connectionString: string;
 };
 
 function parseConnectionUrl(connectionString: string): URL {
@@ -103,6 +108,28 @@ function decodeCaCertificateBundle(rawCa: string | undefined): string {
   }
 
   return pem;
+}
+
+function assertNoWorkerHostRedirectOverrides(url: URL) {
+  for (const key of url.searchParams.keys()) {
+    const normalizedKey = key.toLowerCase();
+    if (REJECTED_WORKER_HOST_PARAMS.has(normalizedKey)) {
+      throw new DatabaseConfigError(
+        `DATABASE_URL contains unsupported host override query parameter "${normalizedKey}"; the Worker connection host must come from the configured endpoint`,
+      );
+    }
+  }
+}
+
+// Hyperdrive owns origin TLS/CA and pooling. Keep its binding connection
+// string intact (including sslmode etc.) and let pg parse it; only host
+// redirects are rejected so the URL hostname stays authoritative.
+export function buildWorkerDatabaseConnectionConfig(
+  connectionString: string,
+): WorkerDatabaseConnectionConfig {
+  const url = parseConnectionUrl(connectionString);
+  assertNoWorkerHostRedirectOverrides(url);
+  return { connectionString };
 }
 
 export function buildDatabaseConnectionConfig(
