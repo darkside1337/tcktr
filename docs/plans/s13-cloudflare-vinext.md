@@ -1,6 +1,6 @@
 # S-13 — Portfolio release with Cloudflare Workers + vinext
 
-**Status:** planning complete (2026-12-27). Phase 0 (documentation reconciliation, ADR-0031 and this plan) was committed as `7fffd14` and fast-forwarded to `main`/`origin/main`; review-fix and Cloudflare MCP/skills amendments are on `docs/s13-cloudflare-vinext-plan` pending merge/push. Implementation and deployment have not started. All hosted, deployment, pilot and public-enablement gates remain **unclaimed** until recorded as passed.
+**Status:** planning complete (2026-12-27). Phase 0 (documentation reconciliation, ADR-0031 and this plan) was committed as `7fffd14` on `main`; review/MCP/skills/Free-plan follow-ups are merged to local `main` at `e9eb57c` (not yet pushed; `origin/main` is at `5cd39f3`). Implementation and deployment have not started. All hosted, deployment, pilot and public-enablement gates remain **unclaimed** until recorded as passed.
 
 **Decisions locked by the owner (2026-12-27):**
 
@@ -137,7 +137,7 @@ Use both the installed project-scope skills (`.agents/skills/`, locked in `skill
 
 ### Phase 0 — Documentation reconciliation, ADR and plan (complete on branch)
 
-- Reconcile stale PROGRESS/plan/ARCHITECTURE statements with the `main` baseline at the start of the work (`0c686ba`): Showcase, lobby Option A, tour refinement and i18n Phase 4 are merged; preserve the open owner items (tour timing, copy/frame approval, i18n M3/M4/M5 unclaimed, Arabic off in production). The Phase 0 commit is `7fffd14` on `main`/`origin/main`.
+- Reconcile stale PROGRESS/plan/ARCHITECTURE statements with the `main` baseline at the start of the work (`0c686ba`): Showcase, lobby Option A, tour refinement and i18n Phase 4 are merged; preserve the open owner items (tour timing, copy/frame approval, i18n M3/M4/M5 unclaimed, Arabic off in production). The Phase 0 commits are `7fffd14` and follow-up `e9eb57c` on local `main` (not yet pushed; `origin/main` is at `5cd39f3`).
 - Add ADR-0031, ADR index entry, SPEC §3/§17/§19/§20 and ARCHITECTURE hosting references; promote Showcase into S-13 in ROADMAP; record the `vinext check` evidence and the official-doc checks here.
 - **Exit:** touched docs pass Prettier; independent review has no blocking findings; no code, dependency or deployment change.
 
