@@ -1,5 +1,5 @@
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createIntegrationRun } from "@/tests/support/integration-run";
 
 const directDatabaseUrl = process.env.DIRECT_DATABASE_URL;
@@ -111,22 +111,28 @@ async function waitForSettledOrLock(
   target: ProbeClient,
   isSettled: () => boolean,
 ): Promise<"settled" | "waiting"> {
-  for (let attempt = 0; attempt < 1000; attempt += 1) {
-    if (isSettled()) return "settled";
-    const waiting = await observer.query(
-      `select 1
-         from pg_locks l
-         join pg_stat_activity a on a.pid = l.pid
-        where a.pid = $1
-          and a.application_name = $2
-          and not l.granted
-        limit 1`,
-      [target.pid, target.name],
-    );
-    if (waiting.rowCount === 1) return "waiting";
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  throw new Error(`${target.name} neither settled nor waited on a lock`);
+  return vi.waitFor(
+    async () => {
+      if (isSettled()) return "settled";
+      const waiting = await observer.query(
+        `select 1
+           from pg_locks l
+           join pg_stat_activity a on a.pid = l.pid
+          where a.pid = $1
+            and a.application_name = $2
+            and not l.granted
+          limit 1`,
+        [target.pid, target.name],
+      );
+      if (waiting.rowCount === 1) return "waiting";
+      throw new Error(`${target.name} neither settled nor waited on a lock`);
+    },
+    {
+      timeout: 10_000,
+      interval: 10,
+      message: `${target.name} neither settled nor waited on a lock`,
+    },
+  );
 }
 
 beforeAll(async () => {

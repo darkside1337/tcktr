@@ -282,19 +282,26 @@ async function waitUntilBlockedBy(
   observer: pg.Client,
   blockerPid: number,
 ): Promise<void> {
-  for (let attempt = 0; attempt < 1000; attempt += 1) {
-    const result = await observer.query(
-      `select 1
-         from pg_stat_activity
-        where cardinality(pg_blocking_pids(pid)) > 0
-          and $1::int = any(pg_blocking_pids(pid))
-        limit 1`,
-      [blockerPid],
-    );
-    if (result.rowCount === 1) return;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  throw new Error(`no transaction ever waited on pid ${blockerPid}`);
+  await expect
+    .poll(
+      async () => {
+        const result = await observer.query(
+          `select 1
+             from pg_stat_activity
+            where cardinality(pg_blocking_pids(pid)) > 0
+              and $1::int = any(pg_blocking_pids(pid))
+            limit 1`,
+          [blockerPid],
+        );
+        return result.rowCount === 1;
+      },
+      {
+        timeout: 10_000,
+        interval: 10,
+        message: `no transaction ever waited on pid ${blockerPid}`,
+      },
+    )
+    .toBe(true);
 }
 
 function okInspect(sizeBytes: number) {

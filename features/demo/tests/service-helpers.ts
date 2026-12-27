@@ -240,3 +240,14 @@ export async function activeDemoCount(postgres: pg.Client): Promise<number> {
   );
   return result.rows[0]?.total ?? 0;
 }
+
+export async function countDemoAssignmentsOutsideBaseline(
+  postgres: pg.Client,
+  baseline: ReadonlySet<string>,
+): Promise<number> {
+  const result = await postgres.query<{ total: number }>(
+    "select count(*)::int as total from private.demo_assignments where not (id = any($1::uuid[]))",
+    [[...baseline]],
+  );
+  return result.rows[0]?.total ?? 0;
+}

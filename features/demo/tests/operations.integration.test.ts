@@ -574,8 +574,11 @@ describe("showcase seed and activate atomicity", () => {
     );
     const customerId = run.uuid();
     const ownerId = run.uuid();
-    const before = await postgres.query<{ total: number }>(
-      "select count(*)::int as total from public.organizations",
+    const existingOrganizations = await postgres.query<{ id: string }>(
+      "select id from public.organizations",
+    );
+    const baselineOrganizationIds = existingOrganizations.rows.map(
+      (row) => row.id,
     );
     const conflict = await seedAndActivateDemoAssignment({
       assignmentId: claimed.assignmentId,
@@ -587,10 +590,11 @@ describe("showcase seed and activate atomicity", () => {
     }).catch((error: unknown) => error);
     expect(sqlState(conflict)).toBe("23514");
 
-    const after = await postgres.query<{ total: number }>(
-      "select count(*)::int as total from public.organizations",
+    const newOrganizations = await postgres.query<{ total: number }>(
+      "select count(*)::int as total from public.organizations where not (id = any($1::uuid[]))",
+      [baselineOrganizationIds],
     );
-    expect(after.rows[0]?.total).toBe(before.rows[0]?.total);
+    expect(newOrganizations.rows[0]?.total).toBe(0);
     const assignment = await postgres.query<{ state: string }>(
       "select state from private.demo_assignments where id = $1",
       [claimed.assignmentId],

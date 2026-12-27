@@ -16,6 +16,11 @@ const integrationSetupFiles = [
   ...setupFiles,
   "tests/support/vitest-integration-setup.ts",
 ];
+const testIsolation = {
+  restoreMocks: true,
+  unstubEnvs: true,
+  unstubGlobals: true,
+} as const;
 
 export default defineConfig({
   resolve: {
@@ -57,6 +62,7 @@ export default defineConfig({
     ],
   },
   test: {
+    ...testIsolation,
     allowOnly: false,
     // CI writes a junit report for artifact-based timing analysis; locally the
     // default reporter already prints per-file durations.
@@ -86,6 +92,7 @@ export default defineConfig({
     projects: [
       {
         test: {
+          ...testIsolation,
           name: "unit",
           allowOnly: false,
           setupFiles,
@@ -97,6 +104,7 @@ export default defineConfig({
       },
       {
         test: {
+          ...testIsolation,
           name: "integration",
           allowOnly: false,
           // Named setup/teardown exports sweep stale crashed-run markers

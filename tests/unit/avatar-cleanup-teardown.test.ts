@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fsState = vi.hoisted(() => ({
   files: new Set<string>(["/tmp/run/run-1.json"]),
@@ -89,7 +89,28 @@ vi.mock("@/tests/support/cleanup.ts", () => cleanupMocks);
 
 import { teardownRunIds } from "@/tests/global-teardown";
 
+const originalEnv = {
+  NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
+  DIRECT_DATABASE_URL: process.env.DIRECT_DATABASE_URL,
+};
+
+function restoreEnv(key: keyof typeof originalEnv) {
+  const value = originalEnv[key];
+  if (value === undefined) {
+    delete process.env[key];
+  } else {
+    process.env[key] = value;
+  }
+}
+
 describe("teardownRunIds avatar cleanup", () => {
+  afterEach(() => {
+    restoreEnv("NEXT_PUBLIC_SUPABASE_URL");
+    restoreEnv("SUPABASE_SECRET_KEY");
+    restoreEnv("DIRECT_DATABASE_URL");
+  });
+
   beforeEach(() => {
     fsState.files.clear();
     fsState.files.add("/tmp/run/run-1.json");
