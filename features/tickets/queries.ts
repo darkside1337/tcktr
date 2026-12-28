@@ -14,6 +14,7 @@ import {
   type TicketStatus,
 } from "./schemas";
 import { DELETED_DISPLAY_NAME } from "@/features/account/domain";
+import { dashboardRevision } from "@/features/dashboard/domain";
 import { assigneeOption } from "./domain/assignee";
 
 export type QueueTicket = {
@@ -111,6 +112,51 @@ export async function countTickets(
     const count = await countFor(tx, ticketWhere(organizationId, filters));
 
     return { ...count, page: filters.page };
+  });
+}
+
+export type StaffQueueFreshness = {
+  revision: string;
+  updatedAt: string;
+};
+
+export type StaffQueueSummary = {
+  summary: TicketSummary;
+  revision: StaffQueueFreshness | null;
+};
+
+// The freshness counter is read before the filtered count in the same
+// transaction so a mutation committed between the two cannot pair stale counts
+// with a newer revision the probe accepts as current.
+export async function getStaffQueueSummaryForClaims(
+  verifiedClaims: VerifiedClaims | null,
+  organizationId: string,
+  filters: QueueFilters,
+): Promise<StaffQueueSummary> {
+  if (!verifiedClaims) {
+    return { summary: EMPTY_SUMMARY, revision: null };
+  }
+
+  return withUserTransaction(verifiedClaims, async (tx) => {
+    const revisionRows = await tx.execute<{ revision: string | null }>(
+      sql`select private.ticket_revision(${organizationId}) as revision`,
+      "objects",
+    );
+    const rawRevision = revisionRows[0]?.revision;
+    const updatedAt = new Date().toISOString();
+
+    const count = await countFor(tx, ticketWhere(organizationId, filters));
+
+    return {
+      summary: { ...count, page: filters.page },
+      revision:
+        rawRevision === null || rawRevision === undefined
+          ? null
+          : {
+              revision: dashboardRevision({ revision: String(rawRevision) }),
+              updatedAt,
+            },
+    };
   });
 }
 

@@ -13,7 +13,6 @@ import {
   type ResolvedOrganization,
 } from "@/lib/tenant/resolve-organization";
 import { CountsFreshness } from "@/features/dashboard/components/counts-freshness";
-import { getTicketCountsRevisionForClaims } from "@/features/dashboard/queries";
 import { JoinedNotice } from "@/features/tickets/components/joined-notice";
 import { QueueEmpty } from "@/features/tickets/components/queue-empty";
 import { QueueLoading } from "@/features/tickets/components/queue-loading";
@@ -27,9 +26,11 @@ import { RequestRow } from "@/features/tickets/components/request-row";
 import { RequestToolbar } from "@/features/tickets/components/request-toolbar";
 import {
   countTickets,
+  getStaffQueueSummaryForClaims,
   listAssignableStaff,
   listTickets,
   type AssigneeOption,
+  type StaffQueueSummary,
   type TicketSummary,
 } from "@/features/tickets/queries";
 import {
@@ -130,6 +131,18 @@ async function readSummary(
 ): Promise<TicketSummary | null> {
   try {
     return await countTickets(claims, organizationId, filters);
+  } catch {
+    return null;
+  }
+}
+
+async function readStaffQueueSummary(
+  claims: VerifiedClaims,
+  organizationId: string,
+  filters: QueueFilters,
+): Promise<StaffQueueSummary | null> {
+  try {
+    return await getStaffQueueSummaryForClaims(claims, organizationId, filters);
   } catch {
     return null;
   }
@@ -267,17 +280,18 @@ async function StaffTickets({
     redirect(buildQueueHref(organization.slug, filters));
   }
 
-  // Three independent reads: the filtered summary, the assignee options and
-  // the counts revision the freshness notice compares against. A failed staff
-  // list hides names and a failed revision stays silent; the queue still
-  // renders.
-  const [summary, assignees, countsRevision] = await Promise.all([
-    readSummary(claims, organization.id, filters),
+  // Two independent reads: the filtered summary paired with its counts
+  // revision, and the assignee options. A failed summary read renders the
+  // queue failure; a null revision stays silent and a failed staff list hides
+  // names.
+  const [staffQueue, assignees] = await Promise.all([
+    readStaffQueueSummary(claims, organization.id, filters),
     listAssignableStaff(claims, organization.id).catch(
       (): AssigneeOption[] => [],
     ),
-    getTicketCountsRevisionForClaims(claims, organization.id).catch(() => null),
   ]);
+  const summary = staffQueue?.summary ?? null;
+  const countsRevision = staffQueue?.revision ?? null;
 
   const lastPage = Math.max(summary?.pageCount ?? 1, 1);
   if (summary && filters.page > lastPage) {

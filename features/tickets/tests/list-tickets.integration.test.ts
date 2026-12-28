@@ -2,8 +2,10 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPool } from "@/lib/db/client";
 import { createIntegrationRun } from "@/tests/support/integration-run";
+import { getTicketCountsRevisionForClaims } from "@/features/dashboard/queries";
 import {
   countTickets,
+  getStaffQueueSummaryForClaims,
   listAssignableStaff,
   listTickets,
 } from "@/features/tickets/queries";
@@ -495,6 +497,31 @@ describe("listTickets", () => {
       total: 0,
       page: 1,
       pageCount: 0,
+    });
+  });
+
+  it("returns the filtered summary with a matching freshness revision", async () => {
+    const result = await getStaffQueueSummaryForClaims(
+      claimsFor(ids.staffA),
+      ids.orgA,
+      filters(),
+    );
+    const probe = await getTicketCountsRevisionForClaims(
+      claimsFor(ids.staffA),
+      ids.orgA,
+    );
+
+    expect(result.summary).toEqual({ total: 2, page: 1, pageCount: 1 });
+    expect(result.revision).toEqual({
+      revision: probe?.revision,
+      updatedAt: expect.any(String),
+    });
+
+    expect(
+      await getStaffQueueSummaryForClaims(null, ids.orgA, filters()),
+    ).toEqual({
+      summary: { total: 0, page: 1, pageCount: 0 },
+      revision: null,
     });
   });
 
