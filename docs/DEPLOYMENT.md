@@ -10,7 +10,7 @@ This document owns the operator-facing deployment procedure, environment variabl
 | Preview    | branch deployments from Git integration                                              | per-deployment Vercel preview URL                            | normal project (`mxkjvdiukaibfgsustwy`)                                 | `fra1` (Frankfurt) |
 | Demo       | separate Vercel project/deployment, demo env vars only                               | dedicated demo origin (derived from the demo Vercel project) | dedicated demo Supabase project (separate project, not yet provisioned) | `fra1` (Frankfurt) |
 
-Normal production is a low-traffic personal/non-commercial portfolio showcase on the Vercel **Hobby** plan; no paid plan, add-on, Workers Paid or Durable Object spike is approved. The Vercel project `tcktr` was created under team `darkside1337s-projects`, with production and preview env vars configured; Git integration deploys production from `main` and creates previews from branches; function region `fra1` matches Supabase project `mxkjvdiukaibfgsustwy`. `NEXT_PUBLIC_APP_URL` is exactly `https://tcktr.vercel.app`. Demo is never enabled on the normal production project. Hosted Vercel verification is pending and not claimed; preview verification runs first (see [S-13 plan](plans/s13-vercel-hobby.md)). The `DATABASE_URL` port 6543 transaction-pooler path was tested read-only with transaction-local `set_config`; full hosted verification remains pending.
+Normal production is a low-traffic personal/non-commercial portfolio showcase on the Vercel **Hobby** plan; no paid plan, add-on, Workers Paid or Durable Object spike is approved. The Vercel project `tcktr` was created under team `darkside1337s-projects`, with production and preview env vars configured; Git integration deploys production from `main` and creates previews from branches; function region `fra1` matches Supabase project `mxkjvdiukaibfgsustwy`. `NEXT_PUBLIC_APP_URL` is exactly `https://tcktr.vercel.app`. Demo is never enabled on the normal production project. Hosted verification status and evidence are owned by [PROGRESS](PROGRESS.md): preview `dpl_8Cqc52PLtXc7dLjjQxaHPyKGJ6xm` passed basic checks; production `dpl_2vBy33DcADGyrDTPgHEUiNEWgFns` from `main` `21ea3da` is live at `https://tcktr.vercel.app` (region `fra1`, public without Vercel Auth protection) and passed 45/45 smoke checks. The `DATABASE_URL` port 6543 transaction-pooler path was re-applied and verified via DB-backed cron; remaining unclaimed proofs are listed in [PROGRESS](PROGRESS.md).
 
 ## Preview and production workflow
 
@@ -21,7 +21,7 @@ Normal production is a low-traffic personal/non-commercial portfolio showcase on
 
 ## Supabase Auth URLs
 
-The normal Supabase project (`mxkjvdiukaibfgsustwy`) Auth is configured: **Site URL** `https://tcktr.vercel.app` and redirect URLs for production `/auth/callback`, localhost callbacks and the preview wildcard; only those two Auth settings were changed. Add any further callback URL only when needed and never replace the production Site URL with a preview origin. The dedicated demo Supabase project uses its own demo-origin URLs. The owner completes real Google OAuth sign-in at `https://tcktr.vercel.app` as a production verification gate; hosted Google OAuth remains pending/unclaimed until recorded.
+The normal Supabase project (`mxkjvdiukaibfgsustwy`) Auth is configured: **Site URL** `https://tcktr.vercel.app` and redirect URLs for production `/auth/callback`, localhost callbacks and the preview wildcard; only those two Auth settings were changed (diff zero updates during deploy). Add any further callback URL only when needed and never replace the production Site URL with a preview origin. The dedicated demo Supabase project uses its own demo-origin URLs. The owner confirmed real Google sign-in manually at `https://tcktr.vercel.app`; a programmatic OAuth exchange proof remains unclaimed.
 
 ## Environment variables (names only; values are not committed)
 
@@ -55,7 +55,7 @@ Migration-only (local/CI, not a Vercel runtime value): `DIRECT_DATABASE_URL` use
 
 The Cloudflare/vinext configuration, worker entry and `.github/workflows/deploy.yml` are discarded on the S-13 Vercel branch. Historical records remain in [ADR-0031](adr/0031-cloudflare-workers-vinext-hosting.md), [ADR-0032](adr/0032-github-actions-deployment-orchestrator.md), [the historical plan](plans/s13-cloudflare-vinext.md) and [PROGRESS](PROGRESS.md).
 
-The Cloudflare `tcktr` cron trigger and its workers.dev/preview URLs are disabled. The Worker `tcktr` and Hyperdrive `9ef4823a21fc43fd90849ad9d52ad133` are kept dormant until Vercel is verified; after Vercel verification passes and is recorded, retire them and record what was removed. Do not remove the dormant resources before Vercel verification completes.
+The Cloudflare `tcktr` cron trigger and its workers.dev/preview URLs are disabled (cron list empty and URLs disabled verified pre-deploy). Worker `tcktr`, Hyperdrive `9ef4823a21fc43fd90849ad9d52ad133` and CA remain retained and are not deleted (owner approval needed); retire them only with owner approval and record what was removed.
 
 ## Local validation (no deploy)
 
@@ -64,7 +64,7 @@ NEXT_PUBLIC_APP_URL=https://tcktr.vercel.app DEMO_ENABLED=0 pnpm run build
 pnpm run verify
 ```
 
-Run database checks with the migration-only `DIRECT_DATABASE_URL`; request-path verification uses the pooler host/port 6543 and `DATABASE_SSL_CA` in the hosted preview/production environment. Local validation is not a hosted Vercel claim.
+Run database checks with the migration-only `DIRECT_DATABASE_URL`; request-path verification uses the pooler host/port 6543 and `DATABASE_SSL_CA` in the hosted preview/production environment. Local validation does not replace hosted verification; hosted evidence is recorded in [PROGRESS](PROGRESS.md).
 
 ## Rollback
 
@@ -73,4 +73,4 @@ Vercel deployments and database migrations are independent per project/environme
 1. **Application rollback:** in the Vercel project, promote/roll back to the previous production deployment (or revert the commit on `main` and redeploy through Git integration). Confirm `https://tcktr.vercel.app` serves the rolled-back deployment. Demo rolls back independently in its own Vercel project. Record the deployment/commit restored.
 2. **Database rollback:** Drizzle migrations are forward-only. Before applying a migration to a hosted project, take/confirm a Supabase backup or dump for that project. Roll back by restoring that project's backup or applying a reviewed compensating migration through `drizzle-kit migrate` with that project's `DIRECT_DATABASE_URL`; do not attempt to undo a migration by rolling back application code. Record the project/version restored and re-run the schema gate/Data API/hosted-path checks afterward.
 3. **Secret rotation:** update the Vercel project environment variable(s), redeploy; rotate the external demo scheduler's `CRON_SECRET` in sync when it exists. Never put values in config or logs.
-4. **Cloudflare fallback boundary:** the dormant Worker/Hyperdrive are retained only until Vercel verification; once retired, use Vercel deployment rollback, not Cloudflare, as the rollback path.
+4. **Cloudflare fallback boundary:** the retained Worker/Hyperdrive remain only pending owner-approved retirement; once retired, use Vercel deployment rollback, not Cloudflare, as the rollback path.
