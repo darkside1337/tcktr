@@ -9,11 +9,11 @@ This document owns the operator-facing deployment procedure, environment variabl
 | `production` | `tcktr`      | `https://tcktr.darkside1337.workers.dev`      | `mxkjvdiukaibfgsustwy`     | `9ef4823a21fc43fd90849ad9d52ad133` (`tcktr-normal`, eu-central-1)  |
 | `demo`       | `tcktr-demo` | `https://tcktr-demo.darkside1337.workers.dev` | dedicated project, Phase 6 | Phase 6; `CLOUDFLARE_DEMO_HYPERDRIVE_ID` overrides the placeholder |
 
-Both Workers use the Workers Free plan, `compatibilityDate: 2026-12-28`, `nodejs_compat`, workers.dev routing, targeted placement `{ mode: "targeted", region: "aws:eu-central-1" }`, the normal daily cron `0 3 * * *`, and (demo only) the `*/10 * * * *` demo cron. Observability is enabled with redacted query strings, logs sampled at 10% (`invocationLogs: false`), traces at 5%, Issues enabled and source maps uploaded from the Vite build. Scheduled handlers are not affected by placement; direct `scheduled()` dispatch is the v1 choice, with deployed cron placement/timing measurements recorded in the Phase 5 CPU-gate evidence.
+Both Workers use the Workers Free plan, `compatibilityDate: 2026-12-28`, `nodejs_compat`, workers.dev routing, targeted placement `{ mode: "targeted", region: "aws:eu-central-1" }`, the normal daily cron `0 3 * * *`, and (demo only) the `*/10 * * * *` demo cron. Observability is enabled with redacted query strings, logs sampled at 10% (`invocationLogs: false`), traces at 5%, Issues enabled and source maps uploaded from the Vite build. Scheduled handlers are not affected by placement; direct `scheduled()` dispatch remains the v1 choice, but it is unverified for CPU: the Phase 5 gate measured only the HTTP cron dispatcher routes, not a direct `scheduled()` trigger. The first production deploy of `tcktr` (version `17efaf10-9fa1-4039-b507-dca24c1714f5`, deployment `7cb4f106-ec9f-4823-a523-156d53b226f2`) succeeded on 2026-12-28; the Free-plan CPU gate failed and S-13 is stopped pending an owner decision (see [PROGRESS](PROGRESS.md)).
 
 ## GitHub environments and configuration
 
-`.github/workflows/deploy.yml` runs only on `workflow_dispatch` initially. Its CI job calls `.github/workflows/ci.yml` with `force_heavy: true`, so the static, database and Full-gate jobs must pass even for a docs-only ref. Deployment jobs target the protected GitHub environments `production` and `demo`; both require reviewer approval (`darkside1337`). The first hosted deploy is `production` (`first_deploy: true`), then `demo` after the normal Worker CPU gate. Push-to-`main` auto-deploy for the normal Worker is enabled only after that gate passes.
+`.github/workflows/deploy.yml` runs only on `workflow_dispatch` initially. Its CI job calls `.github/workflows/ci.yml` with `force_heavy: true`, so the static, database and Full-gate jobs must pass even for a docs-only ref. Deployment jobs target the protected GitHub environments `production` and `demo`; both require reviewer approval (`darkside1337`). The first hosted deploy was `production` via `workflow_dispatch` run 52362068989 on 2026-12-28 (protected `production` environment approved); `demo` remains gated on the normal Worker CPU gate. Push-to-`main` auto-deploy for the normal Worker is **NOT enabled** because the Free-plan CPU gate failed (Error 1102; see [PROGRESS](PROGRESS.md)); never upgrade to a paid plan.
 
 ### Environment variables (public/build-time)
 
@@ -52,7 +52,7 @@ Trigger from the GitHub Actions UI (**Deploy** → **Run workflow**) or, once th
 gh workflow run deploy.yml --ref main -f target=production -f first_deploy=true
 ```
 
-Approve the waiting `production` (or `demo`) environment job in GitHub before it deploys. No deploy has been run in Phase 4; the first normal deploy and CPU gate belong to Phase 5.
+Approve the waiting `production` (or `demo`) environment job in GitHub before it deploys. The first normal production deploy ran via run 52362068989 on 2026-12-28; the Phase 5 Free-plan CPU gate failed and S-13 is stopped pending owner decision (see [PROGRESS](PROGRESS.md)). No demo deploy has run.
 
 ### Local validation (no deploy)
 
