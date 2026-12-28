@@ -184,6 +184,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
           NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
           DEMO_SIGN_IN_URL: ${{ vars.DEMO_SIGN_IN_URL }}
+          CLOUDFLARE_DEMO_HYPERDRIVE_ID: ${{ vars.CLOUDFLARE_DEMO_HYPERDRIVE_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
@@ -191,7 +192,7 @@ jobs:
         run: |
           set -euo pipefail
           missing=0
-          for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY NEXT_PUBLIC_APP_URL DEMO_SIGN_IN_URL CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN SUPABASE_SECRET_KEY CRON_SECRET; do
+          for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY NEXT_PUBLIC_APP_URL DEMO_SIGN_IN_URL CLOUDFLARE_DEMO_HYPERDRIVE_ID CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN SUPABASE_SECRET_KEY CRON_SECRET; do
             if [ -z "${!name:-}" ]; then
               echo "::error::Missing required deployment value $name"
               missing=1
@@ -213,6 +214,7 @@ jobs:
           NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
           DEMO_ENABLED: "1"
           DEMO_SIGN_IN_URL: ${{ vars.DEMO_SIGN_IN_URL }}
+          CLOUDFLARE_DEMO_HYPERDRIVE_ID: ${{ vars.CLOUDFLARE_DEMO_HYPERDRIVE_ID }}
         run: pnpm exec vite build --mode demo
 
       - name: Write runtime secrets file
@@ -235,6 +237,7 @@ jobs:
           NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
           DEMO_ENABLED: "1"
           DEMO_SIGN_IN_URL: ${{ vars.DEMO_SIGN_IN_URL }}
+          CLOUDFLARE_DEMO_HYPERDRIVE_ID: ${{ vars.CLOUDFLARE_DEMO_HYPERDRIVE_ID }}
         run: |
           set -euo pipefail
           pnpm exec cf deploy --prebuilt --mode demo \
@@ -251,6 +254,7 @@ jobs:
           NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
           DEMO_ENABLED: "1"
           DEMO_SIGN_IN_URL: ${{ vars.DEMO_SIGN_IN_URL }}
+          CLOUDFLARE_DEMO_HYPERDRIVE_ID: ${{ vars.CLOUDFLARE_DEMO_HYPERDRIVE_ID }}
         run: pnpm exec vinext-cloudflare deploy --env demo
 
       - name: Remove runtime secrets file

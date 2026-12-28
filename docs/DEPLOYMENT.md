@@ -25,6 +25,7 @@ Set as environment **variables** on `production` (already configured) and later 
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | normal project publishable key             | Phase 6 demo publishable key                                                 |
 | `NEXT_PUBLIC_APP_URL`                  | `https://tcktr.darkside1337.workers.dev`   | `https://tcktr-demo.darkside1337.workers.dev`                                |
 | `DEMO_SIGN_IN_URL`                     | not needed (`DEMO_ENABLED=0`)              | normal-app origin/login, e.g. `https://tcktr.darkside1337.workers.dev/login` |
+| `CLOUDFLARE_DEMO_HYPERDRIVE_ID`        | not needed                                 | Phase 6 demo Hyperdrive ID (required for demo deploy; overrides placeholder) |
 
 ### Environment secrets (runtime/CI only)
 
