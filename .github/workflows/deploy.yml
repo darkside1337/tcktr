@@ -121,6 +121,11 @@ jobs:
         if: ${{ inputs.first_deploy }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
+          DEMO_ENABLED: "0"
+          DEMO_SIGN_IN_URL: ""
         run: |
           set -euo pipefail
           pnpm exec cf deploy --prebuilt --mode production \
@@ -225,6 +230,11 @@ jobs:
         if: ${{ inputs.first_deploy }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
+          DEMO_ENABLED: "1"
+          DEMO_SIGN_IN_URL: ${{ vars.DEMO_SIGN_IN_URL }}
         run: |
           set -euo pipefail
           pnpm exec cf deploy --prebuilt --mode demo \
