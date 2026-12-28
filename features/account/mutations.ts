@@ -17,6 +17,7 @@ import {
 import {
   AccountDeletionIncompleteError,
   matchesDeletionConfirmation,
+  versionedAvatarUrl,
 } from "./domain";
 import {
   AVATAR_MAX_BYTES,
@@ -242,7 +243,7 @@ export async function uploadOwnAvatar(
     await removeObjectBestEffort(previousPath);
   }
 
-  return { avatarUrl: `/api/avatars/${userId}` };
+  return { avatarUrl: versionedAvatarUrl(userId, uploaded.path) };
 }
 
 export async function removeOwnAvatar(

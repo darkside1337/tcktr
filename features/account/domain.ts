@@ -30,6 +30,15 @@ export class AccountDeletionIncompleteError extends Error {
   }
 }
 
+// The version query changes whenever the stored object changes, so a replaced
+// avatar gets a new URL and clients re-fetch instead of reusing the old image.
+export function versionedAvatarUrl(
+  profileId: string,
+  avatarPath: string,
+): string {
+  return `/api/avatars/${profileId}?v=${encodeURIComponent(avatarPath)}`;
+}
+
 export function matchesDeletionConfirmation(
   typed: string,
   email: string,

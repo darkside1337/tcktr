@@ -997,13 +997,38 @@ describe("avatar feature operation", () => {
 
     const result = await uploadOwnAvatar(claimsFor(userId), file);
 
-    expect(result).toEqual({ avatarUrl: `/api/avatars/${userId}` });
     expect(storageMocks.uploadAvatarObject).toHaveBeenCalledTimes(1);
     const path = await trackCurrentAvatar(userId);
+    expect(result).toEqual({
+      avatarUrl: `/api/avatars/${userId}?v=${encodeURIComponent(path)}`,
+    });
     expect(path).toMatch(new RegExp(`^${userId}/[0-9a-f-]{36}$`));
     expect(await getVisibleAvatarPathForClaims(claimsFor(userId), userId)).toBe(
       path,
     );
+  });
+
+  it("versioned avatar URL changes on replacement and matches the account overview", async () => {
+    const userId = await seedProfile("Avatar Versioning");
+    const first = await uploadOwnAvatar(
+      claimsFor(userId),
+      new File([PNG_BYTES], "first.png", { type: "image/png" }),
+    );
+    const firstPath = await trackCurrentAvatar(userId);
+    const second = await uploadOwnAvatar(
+      claimsFor(userId),
+      new File([JPEG_BYTES], "second.jpg", { type: "image/jpeg" }),
+    );
+    const secondPath = await trackCurrentAvatar(userId);
+
+    expect(secondPath).not.toBe(firstPath);
+    expect(second.avatarUrl).not.toBe(first.avatarUrl);
+    expect(second.avatarUrl).toBe(
+      `/api/avatars/${userId}?v=${encodeURIComponent(secondPath)}`,
+    );
+    const overview = await getAccountOverviewForClaims(claimsFor(userId));
+    expect(overview?.avatarUrl).toBe(second.avatarUrl);
+    expect(overview?.avatarUrl).not.toBe(first.avatarUrl);
   });
 
   it("accepts JPEG and WebP bytes too", async () => {
@@ -1016,8 +1041,10 @@ describe("avatar feature operation", () => {
         claimsFor(userId),
         new File([bytes], "avatar", { type }),
       );
-      expect(result.avatarUrl).toBe(`/api/avatars/${userId}`);
-      await trackCurrentAvatar(userId);
+      const path = await trackCurrentAvatar(userId);
+      expect(result.avatarUrl).toBe(
+        `/api/avatars/${userId}?v=${encodeURIComponent(path)}`,
+      );
     }
   });
 
@@ -1084,18 +1111,18 @@ describe("avatar feature operation", () => {
       new File([PNG_BYTES], "avatar.png", { type: "image/png" }),
     );
     const firstPath = await trackCurrentAvatar(userId);
-    expect(first.avatarUrl).toBe(`/api/avatars/${userId}`);
+    expect(first.avatarUrl).toBe(
+      `/api/avatars/${userId}?v=${encodeURIComponent(firstPath)}`,
+    );
 
     storageMocks.removeAvatarObject.mockRejectedValueOnce(
       new Error("old object delete failed"),
     );
 
-    await expect(
-      uploadOwnAvatar(
-        claimsFor(userId),
-        new File([JPEG_BYTES], "avatar.jpg", { type: "image/jpeg" }),
-      ),
-    ).resolves.toEqual({ avatarUrl: `/api/avatars/${userId}` });
+    const replaced = await uploadOwnAvatar(
+      claimsFor(userId),
+      new File([JPEG_BYTES], "avatar.jpg", { type: "image/jpeg" }),
+    );
     expect(storageMocks.removeAvatarObject).toHaveBeenCalledWith(firstPath);
 
     const row = await postgres.query<{ avatar_path: string }>(
@@ -1103,6 +1130,9 @@ describe("avatar feature operation", () => {
       [userId],
     );
     expect(row.rows[0].avatar_path).not.toBe(firstPath);
+    expect(replaced).toEqual({
+      avatarUrl: `/api/avatars/${userId}?v=${encodeURIComponent(row.rows[0].avatar_path)}`,
+    });
     await trackCurrentAvatar(userId);
   });
 
@@ -1150,10 +1180,8 @@ describe("avatar feature operation", () => {
 
 describe("account queries", () => {
   it("returns the profile, active memberships only and sorted active-owned organisations", async () => {
-    const userId = await seedProfile(
-      "Overview User",
-      `${run.uuid()}/avatar.png`,
-    );
+    const avatarPath = `${run.uuid()}/avatar.png`;
+    const userId = await seedProfile("Overview User", avatarPath);
     const otherOwner = await seedProfile("Overview Owner");
     const zulu = await seedOrganization("Zulu Overview");
     const alpha = await seedOrganization("Alpha Overview");
@@ -1168,7 +1196,7 @@ describe("account queries", () => {
       profileId: userId,
       displayName: "Overview User",
       isDeleted: false,
-      avatarUrl: `/api/avatars/${userId}`,
+      avatarUrl: `/api/avatars/${userId}?v=${encodeURIComponent(avatarPath)}`,
     });
     expect(overview?.memberships.map((m) => m.organizationName).sort()).toEqual(
       ["Alpha Overview", "Zulu Overview"],

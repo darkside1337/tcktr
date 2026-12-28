@@ -4,6 +4,7 @@ import {
   AccountDeletionIncompleteError,
   DELETED_DISPLAY_NAME,
   matchesDeletionConfirmation,
+  versionedAvatarUrl,
 } from "@/features/account/domain";
 
 describe("account constants", () => {
@@ -32,6 +33,17 @@ describe("AccountDeletionIncompleteError", () => {
     });
     expect(error.code).toBe("deletion_incomplete");
     expect(error.params).toEqual({ attempt: 2 });
+  });
+});
+
+describe("versionedAvatarUrl", () => {
+  it("versions the avatar URL with the encoded stored path", () => {
+    expect(versionedAvatarUrl("user-1", "user-1/avatar-a.png")).toBe(
+      "/api/avatars/user-1?v=user-1%2Favatar-a.png",
+    );
+    expect(versionedAvatarUrl("user-1", "user-1/avatar-b.png")).not.toBe(
+      versionedAvatarUrl("user-1", "user-1/avatar-a.png"),
+    );
   });
 });
 

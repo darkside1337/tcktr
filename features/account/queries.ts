@@ -8,6 +8,7 @@ import type {
   MembershipStatus,
   OrganizationRole,
 } from "@/lib/permissions/roles";
+import { versionedAvatarUrl } from "./domain";
 
 export type AccountMembership = {
   organizationId: string;
@@ -20,7 +21,7 @@ export type AccountOverview = {
   profileId: string;
   displayName: string;
   avatarPath: string | null;
-  avatarUrl: string | null; // `/api/avatars/${profileId}` when avatarPath exists, else null
+  avatarUrl: string | null; // versioned `/api/avatars/${profileId}?v=...` when avatarPath exists, else null
   isDeleted: boolean; // true when only the Auth identity is left to delete
   memberships: AccountMembership[];
   activeOwnedOrganizationNames: string[]; // sorted by name, id
@@ -93,7 +94,9 @@ export async function getAccountOverviewForClaims(
       profileId: profile.id,
       displayName: profile.display_name,
       avatarPath: profile.avatar_path,
-      avatarUrl: profile.avatar_path ? `/api/avatars/${profile.id}` : null,
+      avatarUrl: profile.avatar_path
+        ? versionedAvatarUrl(profile.id, profile.avatar_path)
+        : null,
       isDeleted: profile.is_deleted,
       memberships,
       activeOwnedOrganizationNames,

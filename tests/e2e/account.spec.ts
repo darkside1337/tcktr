@@ -340,7 +340,7 @@ test.describe("S-11 P-19/P-20/P-21 account", () => {
       mimeType: "image/png",
       buffer: PNG_BYTES,
     });
-    const avatar = page.locator(`img[src="/api/avatars/${member.id}"]`);
+    const avatar = page.locator(`img[src^="/api/avatars/${member.id}?v="]`);
     await expect(avatar).toBeVisible();
     const saved = page.locator('[data-tone="success"]', {
       hasText: "Profile saved",
