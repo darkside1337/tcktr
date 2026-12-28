@@ -21,7 +21,7 @@
 
 **Owner actions (you, not the agent)**
 
-1. Deploy the audit batch using `docs/audits/2026-12-18-resolution.md` and let it settle. Phase 0 does not start before this.
+1. Deploy the audit batch and let it settle. Phase 0 does not start before this.
 2. Merge the Phase A docs branch (ADR plus doc updates).
 3. ~~Review the glossary (§7). It blocks the first Arabic keys (slice 1), not Phase 0, 1 or 2.~~ **Done 2026-12-21:** approved as written with native review/sign-off; D10's slice-1 gate is cleared.
 

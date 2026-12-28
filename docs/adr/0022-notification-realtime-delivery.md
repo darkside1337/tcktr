@@ -95,4 +95,4 @@ p_event_id)`, a `SECURITY DEFINER` function called inside the triggering
 
 ## References
 
-[ADR-0009](0009-notification-delivery.md), [ADR-0007](0007-privileged-operations-and-audit.md), [ADR-0010](0010-rls-identity-helper.md), [SPEC §6.5, §8.9, §13, §18, §20; PRD OD-09, OD-11, D-06](../SPEC.md), [docs/spikes/C.md](../spikes/C.md), [S-09 plan](../plans/S-09.md)
+[ADR-0009](0009-notification-delivery.md), [ADR-0007](0007-privileged-operations-and-audit.md), [ADR-0010](0010-rls-identity-helper.md), [SPEC §6.5, §8.9, §13, §18, §20; PRD OD-09, OD-11, D-06](../SPEC.md), [docs/spikes/C.md](../spikes/C.md)

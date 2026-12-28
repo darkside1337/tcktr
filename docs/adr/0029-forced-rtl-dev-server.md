@@ -5,7 +5,7 @@ status: Accepted
 date: 2026-12-20
 deciders: project owner
 supersedes: none
-affects: [ADR-0027, SPEC §15, tests/README.md, TEST-PERF.md]
+affects: [ADR-0027, SPEC §15, tests/README.md]
 ---
 
 ## Context
@@ -63,4 +63,4 @@ merged, the combined suite failed those 8 forced-RTL tests with
 [ADR-0027](0027-production-build-e2e.md),
 [ADR-0025](0025-internationalisation-and-arabic-support.md),
 [SPEC §15](../SPEC.md#15-testing-strategy),
-[tests/README.md](../../tests/README.md), [TEST-PERF](../TEST-PERF.md)
+[tests/README.md](../../tests/README.md)

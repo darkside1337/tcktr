@@ -106,4 +106,4 @@ exposing a storage path or bytes directly.
 [ADR-0021](0021-authenticated-direct-attachment-upload.md),
 [ADR-0023](0023-account-lifecycle-and-unassignment.md),
 [SPEC §5, §6.5, §8.1, §12, §15, §17, §18, §19](../SPEC.md); PRD AUTH-05,
-OD-07, OD-10; FLOWS P-19; UI-REFERENCE P-19; [S-11 plan](../plans/S-11.md)
+OD-07, OD-10; FLOWS P-19; UI-REFERENCE P-19

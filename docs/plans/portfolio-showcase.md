@@ -184,7 +184,7 @@ Likely touch points: `app/page.tsx`, `app/api/demo/*`, `app/api/cron/demo/route.
 - **`docs/SPEC.md`** gains §6.5 register rows for every new privileged operation, the private schema inventory/gate entries in §8/§18, `DEMO_ENABLED`/`DEMO_UPLOADS_ENABLED` in §17 and the ADR in §19. This plan does not restate schema once SPEC owns it.
 - **`docs/FLOWS.md`** records the new `/` lobby, inline guided layers, `DemoBar`, unavailable states and the title “Explore freely”; no `/demo` route. Copy lives in the `Demo` i18n namespace.
 - **`docs/UI-REFERENCE.md`** gains a Showcase sheet and canvas-map entry for the Showcase page (`BM4AUvVr-U`), referencing the canonical frames and `components/showcase/*`. The demo fixture/cast documentation already lives in the canvas `tcktr-content` guide; mirror it in `docs/UI-REFERENCE.md` when syncing. Reconcile `docs/DESIGN.md` Display sizing with the canvas token (§3.6).
-- **`docs/PROGRESS.md`** is rewritten at closeout with commands, results, snapshot hash and explicit unclaimed hosted gates. The local gitignored `docs/HANDOFF.md` is kept current while work is in progress.
+- **`docs/PROGRESS.md`** is rewritten at closeout with commands, results, snapshot hash and explicit unclaimed hosted gates.
 - **Not changed here:** `PRD.md`, `ROADMAP.md` (the owner can promote the showcase to a slice if wanted), `README.md` and deployment/video/pilot artifacts (S-13 and deferred gates).
 
 ## 7. Deferred hosted and public gates (not claimed)
