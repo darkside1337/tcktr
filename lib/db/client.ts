@@ -1,6 +1,7 @@
 import "server-only";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
+import { logError } from "@/lib/observability/logger";
 import { buildDatabaseConnectionConfig } from "./connection-config";
 import {
   DATABASE_CONNECTION_TIMEOUT_MS,
@@ -56,17 +57,25 @@ export function resetTestPoolConfig(): void {
 }
 
 export function getPool(): pg.Pool {
-  pool ??= new pg.Pool({
-    ...buildDatabaseConnectionConfig(requiredEnv("DATABASE_URL")),
-    // One connection per pool in tests makes identity leakage between
-    // sequential transactions visible instead of hiding behind parallelism.
-    max: testPoolConfig?.max ?? (isTestEnvironment() ? 1 : 3),
-    application_name: testPoolConfig?.applicationName ?? "tcktr",
-    connectionTimeoutMillis: DATABASE_CONNECTION_TIMEOUT_MS,
-    statement_timeout: DATABASE_STATEMENT_TIMEOUT_MS,
-    idle_in_transaction_session_timeout:
-      DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS,
-  });
+  if (!pool) {
+    const created = new pg.Pool({
+      ...buildDatabaseConnectionConfig(requiredEnv("DATABASE_URL")),
+      // One connection per pool in tests makes identity leakage between
+      // sequential transactions visible instead of hiding behind parallelism.
+      max: testPoolConfig?.max ?? (isTestEnvironment() ? 1 : 3),
+      application_name: testPoolConfig?.applicationName ?? "tcktr",
+      connectionTimeoutMillis: DATABASE_CONNECTION_TIMEOUT_MS,
+      statement_timeout: DATABASE_STATEMENT_TIMEOUT_MS,
+      idle_in_transaction_session_timeout:
+        DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+    });
+    // Idle connections can be terminated by the pooler or network; without a
+    // listener the pool's EventEmitter error would crash the process.
+    created.on("error", (error) => {
+      void logError("db.pool.idle_error", error).catch(() => {});
+    });
+    pool = created;
+  }
   return pool;
 }
 
