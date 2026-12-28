@@ -106,4 +106,4 @@ creation and resend consume the same invitation bucket.
 [SPEC §6.5, §8.5, §8.6, §8.8, §9, §19](../SPEC.md);
 [ADR-0007](0007-privileged-operations-and-audit.md);
 [ADR-0018](0018-invitation-preview-and-acceptance.md);
-[ROADMAP S-03](../ROADMAP.md); [S-03 plan §A, §B, §J](../plans/S-03.md)
+[ROADMAP S-03](../ROADMAP.md)

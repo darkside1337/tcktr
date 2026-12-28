@@ -86,5 +86,4 @@ exists.
 
 [SPEC §5, §6.5, §8.4, §8.8, §19, §20](../SPEC.md);
 [ADR-0007](0007-privileged-operations-and-audit.md);
-[ADR-0014](0014-google-only-sign-in.md); [ROADMAP S-02](../ROADMAP.md);
-[S-02 plan §C.6, §D P1](../plans/S-02.md)
+[ADR-0014](0014-google-only-sign-in.md); [ROADMAP S-02](../ROADMAP.md)

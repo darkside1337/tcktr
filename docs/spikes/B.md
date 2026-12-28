@@ -85,4 +85,4 @@ The **page-level unconfirmed P-06 case is not covered by a browser test.** The l
 
 ## References
 
-[SPEC §5](../SPEC.md#5-identity-sessions-and-authentication), [§20](../SPEC.md#20-technical-spikes-and-release-gates), [ADR-0014](../adr/0014-google-only-sign-in.md), [ADR-0018](../adr/0018-invitation-preview-and-acceptance.md), [S-02 plan §D P0/P5](../plans/S-02.md), [SEAMS](../SEAMS.md).
+[SPEC §5](../SPEC.md#5-identity-sessions-and-authentication), [§20](../SPEC.md#20-technical-spikes-and-release-gates), [ADR-0014](../adr/0014-google-only-sign-in.md), [ADR-0018](../adr/0018-invitation-preview-and-acceptance.md), [SEAMS](../SEAMS.md).

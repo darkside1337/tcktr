@@ -78,4 +78,4 @@ RLS, and is not user-callable outside its trigger.
 ## References
 
 [SPEC §6.5, §8.2, §18, §19](../SPEC.md); [ADR-0007](0007-privileged-operations-and-audit.md);
-[ROADMAP S-01](../ROADMAP.md); [S-01 plan §C.2–C.3, §D P1](../plans/S-01.md)
+[ROADMAP S-01](../ROADMAP.md)

@@ -5,7 +5,7 @@ status: Accepted
 date: 2026-12-19
 deciders: project owner
 supersedes: none
-affects: [SPEC §15, tests/README.md, docs/TEST-PERF.md]
+affects: [SPEC §15, tests/README.md]
 ---
 
 ## Context
@@ -67,4 +67,4 @@ be tested, but it owned its own build and port 3200.
 ## References
 
 [SPEC §15](../SPEC.md#15-testing-strategy),
-[tests/README.md](../../tests/README.md), [TEST-PERF](../TEST-PERF.md)
+[tests/README.md](../../tests/README.md)

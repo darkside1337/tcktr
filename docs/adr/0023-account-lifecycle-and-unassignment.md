@@ -146,4 +146,4 @@ NULL AND revoked_at IS NULL`) with system `invitation.revoked` events,
 [ADR-0015](0015-organisation-chrome-is-presentation.md),
 [ADR-0024](0024-private-avatars-and-avatar-downloads.md),
 [SPEC §5, §6.5, §8.1, §8.3, §8.8, §9, §12, §18, §19](../SPEC.md); PRD
-AUTH-08, OD-05, OD-10; FLOWS P-13, P-20, P-21; [S-11 plan](../plans/S-11.md)
+AUTH-08, OD-05, OD-10; FLOWS P-13, P-20, P-21

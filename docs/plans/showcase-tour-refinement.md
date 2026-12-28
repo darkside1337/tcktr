@@ -150,7 +150,7 @@ No new dependencies. No schema/migration/RLS changes unless separately approved 
 - `docs/FLOWS.md` §6.2, §8.8: finalized states/precedence, PRE/S1–S4, recovery/free/expired, copy directions, mission landings, persona-scoped guide.
 - `docs/UI-REFERENCE.md` Showcase sheet: record new panels/copy/frame mapping (Draft pending owner approval); note deliberate differences; no Doop edits unless asked.
 - `docs/PROGRESS.md`: local status/evidence at closeout, linking this plan; no hosted/public claims.
-- This plan's status updated at closeout; `HANDOFF.md` kept current if a local handoff file is used.
+- This plan's status updated at closeout.
 
 ## 7. Verification gates
 
