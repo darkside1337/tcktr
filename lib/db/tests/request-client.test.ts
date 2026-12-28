@@ -412,6 +412,23 @@ describe("withWorkerDatabaseRequest", () => {
     expect(client?.config).not.toHaveProperty("ssl");
   });
 
+  it("enforces the statement and idle timeouts transaction-locally for pooled connections", async () => {
+    await withWorkerDatabaseRequest(CONNECTION_A, () =>
+      withUserTransaction(claimsFor("owner"), (tx) =>
+        tx.execute(sql`select 'work'`),
+      ),
+    );
+
+    const [client] = pgState.clients;
+    const identityEvent = client?.events.find((event) =>
+      event.startsWith("select set_config"),
+    );
+    expect(identityEvent).toContain("set_config('statement_timeout', $");
+    expect(identityEvent).toContain(
+      "set_config('idle_in_transaction_session_timeout', $",
+    );
+  });
+
   it("marks the scope dead after a connect failure and never reconnects", async () => {
     pgState.connectImpl = async () => {
       throw new Error("connect refused");

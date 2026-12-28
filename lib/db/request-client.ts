@@ -6,10 +6,11 @@ import {
   buildWorkerDatabaseConnectionConfig,
   DatabaseConfigError,
 } from "./connection-config";
-
-const CONNECTION_TIMEOUT_MS = 10_000;
-const STATEMENT_TIMEOUT_MS = 10_000;
-const IDLE_IN_TRANSACTION_TIMEOUT_MS = 10_000;
+import {
+  DATABASE_CONNECTION_TIMEOUT_MS,
+  DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+  DATABASE_STATEMENT_TIMEOUT_MS,
+} from "./timeouts";
 
 export function isWorkersRuntime(): boolean {
   return (
@@ -71,9 +72,10 @@ async function ensureDatabase(scope: RequestScope): Promise<NodePgDatabase> {
   const client = new pg.Client({
     ...buildWorkerDatabaseConnectionConfig(scope.connectionString),
     application_name: "tcktr",
-    connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
-    statement_timeout: STATEMENT_TIMEOUT_MS,
-    idle_in_transaction_session_timeout: IDLE_IN_TRANSACTION_TIMEOUT_MS,
+    connectionTimeoutMillis: DATABASE_CONNECTION_TIMEOUT_MS,
+    statement_timeout: DATABASE_STATEMENT_TIMEOUT_MS,
+    idle_in_transaction_session_timeout:
+      DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS,
   });
   scope.client = client;
   if (typeof client.on === "function") {

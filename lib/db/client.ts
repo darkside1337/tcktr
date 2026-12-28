@@ -3,12 +3,14 @@ import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { buildDatabaseConnectionConfig } from "./connection-config";
 import { isWorkersRuntime } from "./request-client";
+import {
+  DATABASE_CONNECTION_TIMEOUT_MS,
+  DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+  DATABASE_STATEMENT_TIMEOUT_MS,
+} from "./timeouts";
 
 // Request-path access always goes through the restricted login role. The pool
 // is created lazily so importing this module has no environment side effect.
-const CONNECTION_TIMEOUT_MS = 10_000;
-const STATEMENT_TIMEOUT_MS = 10_000;
-const IDLE_IN_TRANSACTION_TIMEOUT_MS = 10_000;
 
 function requiredEnv(name: string): string {
   const value = process.env[name];
@@ -70,9 +72,10 @@ export function getPool(): pg.Pool {
     // sequential transactions visible instead of hiding behind parallelism.
     max: testPoolConfig?.max ?? (isTestEnvironment() ? 1 : 3),
     application_name: testPoolConfig?.applicationName ?? "tcktr",
-    connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
-    statement_timeout: STATEMENT_TIMEOUT_MS,
-    idle_in_transaction_session_timeout: IDLE_IN_TRANSACTION_TIMEOUT_MS,
+    connectionTimeoutMillis: DATABASE_CONNECTION_TIMEOUT_MS,
+    statement_timeout: DATABASE_STATEMENT_TIMEOUT_MS,
+    idle_in_transaction_session_timeout:
+      DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS,
   });
   return pool;
 }

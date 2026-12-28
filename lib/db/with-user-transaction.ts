@@ -7,6 +7,10 @@ import type {
 } from "drizzle-orm/node-postgres";
 import { getDb } from "./client";
 import { getWorkerDatabaseRequest, isWorkersRuntime } from "./request-client";
+import {
+  DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+  DATABASE_STATEMENT_TIMEOUT_MS,
+} from "./timeouts";
 
 export type VerifiedClaims = {
   sub: string;
@@ -28,7 +32,9 @@ function runTransaction<T>(
     await tx.execute(
       sql`select set_config('role', 'tcktr_app', true),
                  set_config('request.jwt.claims', ${claimsJson}, true),
-                 set_config('request.jwt.claim.sub', ${sub}, true)`,
+                 set_config('request.jwt.claim.sub', ${sub}, true),
+                 set_config('statement_timeout', ${String(DATABASE_STATEMENT_TIMEOUT_MS)}, true),
+                 set_config('idle_in_transaction_session_timeout', ${String(DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS)}, true)`,
     );
     return fn(tx);
   });
