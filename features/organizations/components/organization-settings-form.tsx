@@ -443,6 +443,7 @@ export function OrganizationSettingsForm({
       name,
       slug,
       expectedSlug: savedSlug,
+      expectedName: savedName,
     });
     if (!parsed.success) {
       event.preventDefault();
@@ -523,6 +524,7 @@ export function OrganizationSettingsForm({
         >
           <input type="hidden" name="organizationId" value={organizationId} />
           <input type="hidden" name="expectedSlug" value={savedSlug} />
+          <input type="hidden" name="expectedName" value={savedName} />
 
           <NameField
             value={name}

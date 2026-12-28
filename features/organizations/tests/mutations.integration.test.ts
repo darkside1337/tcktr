@@ -438,6 +438,7 @@ describe("updateOrganization", () => {
         name: "Renamed Owner Org",
         slug: slugs.updateRenamedOwner,
         expectedSlug: slugs.update,
+        expectedName: "Update Org",
       },
     );
 
@@ -496,6 +497,7 @@ describe("updateOrganization", () => {
         name: "Renamed Admin Org",
         slug: slugs.updateRenamedAdmin,
         expectedSlug: slugs.update,
+        expectedName: "Update Org",
       },
     );
 
@@ -519,7 +521,12 @@ describe("updateOrganization", () => {
     const result = await updateOrganization(
       claimsFor(ids.creator),
       ids.updateOrg,
-      { name: "Name Only Org", slug: slugs.update, expectedSlug: slugs.update },
+      {
+        name: "Name Only Org",
+        slug: slugs.update,
+        expectedSlug: slugs.update,
+        expectedName: "Update Org",
+      },
     );
 
     expect(result).toEqual({
@@ -540,12 +547,18 @@ describe("updateOrganization", () => {
       name: "Mid Org",
       slug: slugs.updateMid,
       expectedSlug: slugs.update,
+      expectedName: "Update Org",
     });
 
     const result = await updateOrganization(
       claimsFor(ids.creator),
       ids.updateOrg,
-      { name: "Back Org", slug: slugs.update, expectedSlug: slugs.updateMid },
+      {
+        name: "Back Org",
+        slug: slugs.update,
+        expectedSlug: slugs.updateMid,
+        expectedName: "Mid Org",
+      },
     );
 
     expect(result).toEqual({
@@ -567,6 +580,7 @@ describe("updateOrganization", () => {
         name: "Taken Current",
         slug: slugs.other,
         expectedSlug: slugs.update,
+        expectedName: "Update Org",
       }),
     ).rejects.toBeInstanceOf(ConflictError);
 
@@ -586,6 +600,7 @@ describe("updateOrganization", () => {
         name: "Taken History",
         slug: slugs.otherHistorical,
         expectedSlug: slugs.update,
+        expectedName: "Update Org",
       }),
     ).rejects.toBeInstanceOf(ConflictError);
 
@@ -604,6 +619,7 @@ describe("updateOrganization", () => {
       name: "Update Org",
       slug: slugs.updateRenamedOwner,
       expectedSlug: slugs.update,
+      expectedName: "Update Org",
     });
 
     await expect(
@@ -611,6 +627,7 @@ describe("updateOrganization", () => {
         name: "Stale Name",
         slug: slugs.update,
         expectedSlug: slugs.update,
+        expectedName: "Update Org",
       }),
     ).rejects.toBeInstanceOf(OrganizationChangedError);
 
@@ -620,11 +637,37 @@ describe("updateOrganization", () => {
     });
   });
 
+  it("rejects a stale name-only save after another admin renamed the name", async () => {
+    const first = {
+      name: "First Name",
+      slug: slugs.update,
+      expectedSlug: slugs.update,
+      expectedName: "Update Org",
+    };
+    await updateOrganization(claimsFor(ids.admin), ids.updateOrg, first);
+
+    const stale = {
+      name: "Second Name",
+      slug: slugs.update,
+      expectedSlug: slugs.update,
+      expectedName: "Update Org",
+    };
+    await expect(
+      updateOrganization(claimsFor(ids.admin), ids.updateOrg, stale),
+    ).rejects.toBeInstanceOf(OrganizationChangedError);
+
+    expect(await stateFor(ids.updateOrg)).toEqual({
+      organization: { name: "First Name", slug: slugs.update },
+      history: [slugs.update],
+    });
+  });
+
   it("rejects a stale save targeting a free slug and changes nothing", async () => {
     await updateOrganization(claimsFor(ids.admin), ids.updateOrg, {
       name: "Update Org",
       slug: slugs.updateRenamedOwner,
       expectedSlug: slugs.update,
+      expectedName: "Update Org",
     });
 
     await expect(
@@ -632,6 +675,7 @@ describe("updateOrganization", () => {
         name: "Stale Rename",
         slug: slugs.updateRenamedAdmin,
         expectedSlug: slugs.update,
+        expectedName: "Update Org",
       }),
     ).rejects.toBeInstanceOf(OrganizationChangedError);
 
@@ -647,6 +691,7 @@ describe("updateOrganization", () => {
         name: "Wrong Expected",
         slug: slugs.updateMid,
         expectedSlug: slugs.other,
+        expectedName: "Update Org",
       }),
     ).rejects.toBeInstanceOf(OrganizationChangedError);
 
@@ -658,19 +703,42 @@ describe("updateOrganization", () => {
 
   it("rejects invalid input or an invalid target with ValidationError", async () => {
     const invalid: Array<
-      [string, { name: string; slug: string; expectedSlug: string }]
+      [
+        string,
+        {
+          name: string;
+          slug: string;
+          expectedSlug: string;
+          expectedName: string;
+        },
+      ]
     > = [
       [
         ids.updateOrg,
-        { name: "   ", slug: slugs.update, expectedSlug: slugs.update },
+        {
+          name: "   ",
+          slug: slugs.update,
+          expectedSlug: slugs.update,
+          expectedName: "Update Org",
+        },
       ],
       [
         ids.updateOrg,
-        { name: "Valid", slug: "Not A Slug", expectedSlug: slugs.update },
+        {
+          name: "Valid",
+          slug: "Not A Slug",
+          expectedSlug: slugs.update,
+          expectedName: "Update Org",
+        },
       ],
       [
         ids.updateOrg,
-        { name: "Valid", slug: "login", expectedSlug: slugs.update },
+        {
+          name: "Valid",
+          slug: "login",
+          expectedSlug: slugs.update,
+          expectedName: "Update Org",
+        },
       ],
       [
         ids.updateOrg,
@@ -678,19 +746,44 @@ describe("updateOrganization", () => {
           name: "a".repeat(81),
           slug: slugs.update,
           expectedSlug: slugs.update,
+          expectedName: "Update Org",
         },
       ],
       [
         ids.updateOrg,
-        { name: "Valid", slug: "a".repeat(65), expectedSlug: slugs.update },
+        {
+          name: "Valid",
+          slug: "a".repeat(65),
+          expectedSlug: slugs.update,
+          expectedName: "Update Org",
+        },
       ],
       [
         ids.updateOrg,
-        { name: "Valid", slug: slugs.update, expectedSlug: "Not A Slug" },
+        {
+          name: "Valid",
+          slug: slugs.update,
+          expectedSlug: "Not A Slug",
+          expectedName: "Update Org",
+        },
+      ],
+      [
+        ids.updateOrg,
+        {
+          name: "Valid",
+          slug: slugs.update,
+          expectedSlug: slugs.update,
+          expectedName: "   ",
+        },
       ],
       [
         "not-a-uuid",
-        { name: "Valid", slug: slugs.update, expectedSlug: slugs.update },
+        {
+          name: "Valid",
+          slug: slugs.update,
+          expectedSlug: slugs.update,
+          expectedName: "Update Org",
+        },
       ],
     ];
 
@@ -713,6 +806,7 @@ describe("updateOrganization", () => {
           name: "Hijack",
           slug: slugs.hijack,
           expectedSlug: slugs.update,
+          expectedName: "Update Org",
         }),
         sub,
       ).rejects.toBeInstanceOf(ForbiddenError);
@@ -730,6 +824,7 @@ describe("updateOrganization", () => {
         name: "No Session",
         slug: slugs.noSession,
         expectedSlug: slugs.update,
+        expectedName: "Update Org",
       }),
     ).rejects.toBeInstanceOf(UnauthenticatedError);
 
@@ -746,6 +841,7 @@ describe("updateOrganization", () => {
           name: "Malformed Subject",
           slug: slugs.malformed,
           expectedSlug: slugs.update,
+          expectedName: "Update Org",
         }),
         `sub ${JSON.stringify(sub)}`,
       ).rejects.toBeInstanceOf(UnauthenticatedError);

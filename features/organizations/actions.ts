@@ -59,6 +59,7 @@ export type UpdateOrganizationFormValues = {
   name: string;
   slug: string;
   expectedSlug: string;
+  expectedName: string;
 };
 
 export type UpdateOrganizationActionErrorCode =
@@ -192,12 +193,14 @@ function readUpdateValues(formData: FormData): UpdateOrganizationFormValues {
   const name = formData.get("name");
   const slug = formData.get("slug");
   const expectedSlug = formData.get("expectedSlug");
+  const expectedName = formData.get("expectedName");
 
   return {
     organizationId: typeof organizationId === "string" ? organizationId : "",
     name: typeof name === "string" ? name : "",
     slug: typeof slug === "string" ? slug : "",
     expectedSlug: typeof expectedSlug === "string" ? expectedSlug : "",
+    expectedName: typeof expectedName === "string" ? expectedName : "",
   };
 }
 
@@ -224,6 +227,7 @@ export async function updateOrganizationAction(
       name: values.name,
       slug: values.slug,
       expectedSlug: values.expectedSlug,
+      expectedName: values.expectedName,
     });
 
     if (!target.success || !parsed.success) {

@@ -631,6 +631,7 @@ describe("showcase seed and activate atomicity", () => {
         name: "Harbour Supply",
         slug: renamedSlug,
         expectedSlug: "harbour-supply",
+        expectedName: "Harbour Supply",
       },
     );
     expect(renamed.slugChanged).toBe(true);

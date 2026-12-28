@@ -250,6 +250,7 @@ function updateForm(values: {
   name?: string;
   slug?: string;
   expectedSlug?: string | null;
+  expectedName?: string | null;
 }): FormData {
   const formData = new FormData();
   formData.set("organizationId", values.organizationId ?? organizationId);
@@ -257,6 +258,9 @@ function updateForm(values: {
   if (values.slug !== undefined) formData.set("slug", values.slug);
   if (values.expectedSlug !== null) {
     formData.set("expectedSlug", values.expectedSlug ?? "northwind");
+  }
+  if (values.expectedName !== null) {
+    formData.set("expectedName", values.expectedName ?? "Northwind");
   }
   return formData;
 }
@@ -292,7 +296,12 @@ describe("updateOrganizationAction", () => {
     expect(mocks.updateOrganization).toHaveBeenCalledWith(
       { sub: user.id, claims: { sub: user.id } },
       organizationId,
-      { name: "Northwind", slug: "northwind", expectedSlug: "northwind" },
+      {
+        name: "Northwind",
+        slug: "northwind",
+        expectedSlug: "northwind",
+        expectedName: "Northwind",
+      },
     );
     expect(mocks.revalidatePath.mock.calls).toEqual(revalidated);
     expect(mocks.redirect).toHaveBeenCalledTimes(1);
@@ -355,6 +364,7 @@ describe("updateOrganizationAction", () => {
         name: "Northwind",
         slug: "northwind-hq",
         expectedSlug: "northwind-old",
+        expectedName: "Northwind",
       },
     );
   });
@@ -366,6 +376,28 @@ describe("updateOrganizationAction", () => {
         name: "Northwind",
         slug: "northwind",
         expectedSlug: null,
+      }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      code: "validation",
+      notice:
+        "That organisation could not be identified. Reload the page and try again.",
+    });
+    expect(state.status === "error" && state.fieldErrors).toEqual({});
+    expect(mocks.updateOrganization).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("rejects a missing expectedName without mutating", async () => {
+    const state = await updateOrganizationAction(
+      idle,
+      updateForm({
+        name: "Northwind",
+        slug: "northwind",
+        expectedName: null,
       }),
     );
 
@@ -494,6 +526,7 @@ describe("updateOrganizationAction", () => {
         name: "Northwind",
         slug: "northwind",
         expectedSlug: "northwind-old",
+        expectedName: "Northwind",
       },
     });
     expect(state.status === "error" && state.fieldErrors).toEqual({});

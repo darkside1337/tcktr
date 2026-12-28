@@ -93,26 +93,32 @@ export async function updateOrganization(
         throw new ForbiddenError();
       }
 
-      const current = await tx.execute<{ slug: string }>(
-        sql`select slug from public.organizations where id = ${target.data}`,
+      const current = await tx.execute<{ name: string; slug: string }>(
+        sql`select name, slug from public.organizations where id = ${target.data}`,
         "objects",
       );
-      const previousSlug = current[0]?.slug;
-      if (!previousSlug) {
+      const currentRow = current[0];
+      if (!currentRow) {
         throw new NotFoundError();
       }
-      if (previousSlug !== parsed.data.expectedSlug) {
+      const previousSlug = currentRow.slug;
+      if (
+        previousSlug !== parsed.data.expectedSlug ||
+        currentRow.name !== parsed.data.expectedName
+      ) {
         throw new OrganizationChangedError();
       }
 
       // The P1 trigger appends the new slug to organization_slugs; this
-      // mutation must not write history itself (SPEC §6.5 P-10). The slug
-      // predicate is the optimistic-concurrency check against a stale page.
+      // mutation must not write history itself (SPEC §6.5 P-10). The slug and
+      // name predicates are the optimistic-concurrency check against a stale
+      // page.
       const updated = await tx.execute<{ name: string; slug: string }>(
         sql`update public.organizations
                set name = ${parsed.data.name}, slug = ${parsed.data.slug}
              where id = ${target.data}
                and slug = ${parsed.data.expectedSlug}
+               and name = ${parsed.data.expectedName}
              returning name, slug`,
         "objects",
       );

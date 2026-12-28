@@ -76,6 +76,7 @@ export const updateOrganizationInputSchema = z.object({
   name: organizationNameSchema,
   slug: organizationSlugSchema,
   expectedSlug: organizationSlugSchema,
+  expectedName: organizationNameSchema,
 });
 
 export type UpdateOrganizationInput = z.infer<
