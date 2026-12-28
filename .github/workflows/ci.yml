@@ -22,6 +22,61 @@ env:
   CHECKOUT_REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
 
 jobs:
+  changes:
+    name: Classify changed files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      heavy: ${{ steps.classify.outputs.heavy }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Static stays unconditional because pnpm format:check validates Markdown.
+      # Only docs-only diffs (docs/ or *.md) skip the heavy jobs, and anything
+      # uncertain (missing/zero/unknown base, failed or empty diff) defaults to
+      # heavy=true so DB and browser gates never vanish on an unclassified change.
+      - name: Classify changed files
+        id: classify
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_HEAD: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          heavy=true
+          files=""
+          diff_ok=false
+          zero="0000000000000000000000000000000000000000"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            if [ -n "$PR_BASE" ] && [ "$PR_BASE" != "$zero" ]; then
+              if files="$(git diff --name-only "$PR_BASE...HEAD")"; then
+                diff_ok=true
+              fi
+            fi
+          elif [ "$EVENT_NAME" = "push" ]; then
+            if [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "$zero" ] && [ -n "$PUSH_HEAD" ]; then
+              if files="$(git diff --name-only "$PUSH_BEFORE" "$PUSH_HEAD")"; then
+                diff_ok=true
+              fi
+            fi
+          fi
+          if [ "$diff_ok" = "true" ] && [ -n "$files" ]; then
+            heavy=false
+            while IFS= read -r path; do
+              [ -n "$path" ] || continue
+              case "$path" in
+                docs/*|*.md) ;;
+                *) heavy=true; break ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "heavy=$heavy" >> "$GITHUB_OUTPUT"
+          echo "Changed-file gating: heavy=$heavy"
+
   static:
     name: Static checks and unit tests
     runs-on: ubuntu-24.04
@@ -63,6 +118,8 @@ jobs:
 
   database:
     name: Integration and schema gates
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -84,6 +141,34 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: node scripts/check-generated-files.mts
+
+      # Measured experiment: the ~3.7 GB Supabase image pull takes ~32s and the
+      # Start step 48-53s. The key pins the CLI version, Supabase files and OS.
+      # Database is the only cache writer; e2e only restores. Keep this only if
+      # a cache hit's restore/load time beats the pull it replaces.
+      - name: Resolve Supabase CLI version
+        id: supabase-version
+        run: |
+          version="$(pnpm exec supabase --version 2>/dev/null | head -n 1 | tr -d '[:space:]')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Supabase image cache
+        id: supabase-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/supabase-images
+          key: supabase-images-${{ runner.os }}-${{ steps.supabase-version.outputs.version }}-${{ hashFiles('supabase/supabase.lock', 'supabase/config.jsonc') }}
+
+      - name: Load cached Supabase images
+        if: steps.supabase-cache.outputs.cache-hit == 'true'
+        run: |
+          set -euo pipefail
+          archive="$HOME/.cache/supabase-images/images.tar"
+          if [ -f "$archive" ] && docker load -i "$archive"; then
+            echo "Loaded cached Supabase images from $archive."
+          else
+            echo "::warning::Failed to load cached Supabase images from $archive; supabase start will pull them instead." >&2
+          fi
 
       # The security migration depends on the Supabase roles and schemas, so a
       # bare Postgres service container cannot host this suite.
@@ -113,6 +198,36 @@ jobs:
             exit 1
           done
           exit 1
+
+      # Database owns the cache write for the pull-heavy stack images; e2e is
+      # restore-only. Failures here are warnings so the main job still runs.
+      - name: Archive running Supabase images
+        id: supabase-images-save
+        if: steps.supabase-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mapfile -t images < <(docker ps --format '{{.Image}}' | grep -E '(^|/)supabase/' | sort -u || true)
+          if [ "${#images[@]}" -eq 0 ]; then
+            echo "::warning::No running Supabase images found; skipping cache save."
+            exit 0
+          fi
+          mkdir -p "$HOME/.cache/supabase-images"
+          archive="$HOME/.cache/supabase-images/images.tar"
+          if ! docker save -o "$archive" "${images[@]}"; then
+            echo "::warning::Failed to save Supabase images; skipping cache save." >&2
+            rm -f "$archive"
+            exit 0
+          fi
+          echo "saved=true" >> "$GITHUB_OUTPUT"
+          printf 'Saved %d Supabase images to %s\n' "${#images[@]}" "$archive"
+
+      - name: Save Supabase image cache
+        if: steps.supabase-cache.outputs.cache-hit != 'true' && steps.supabase-images-save.outputs.saved == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/supabase-images
+          key: supabase-images-${{ runner.os }}-${{ steps.supabase-version.outputs.version }}-${{ hashFiles('supabase/supabase.lock', 'supabase/config.jsonc') }}
 
       # supabase start waits for its own health check, but the database and auth
       # containers can still be settling; gate on both before migrations run.
@@ -181,6 +296,8 @@ jobs:
 
   e2e:
     name: Full gate
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
     runs-on: ubuntu-24.04
     # Playwright projects across both servers with CI workers:1; the
     # Playwright globalTimeout must stay below this so reports are written.
@@ -236,6 +353,33 @@ jobs:
           key: next-rtl-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('package.json', 'pnpm-workspace.yaml', 'patches/**', '.env.test', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'proxy.ts', 'public/**', 'app/**', 'components/**', 'features/**', 'lib/**', 'i18n/**', 'messages/**') }}
 
       - run: pnpm exec playwright install --with-deps chromium
+
+      # Restore-only half of the measured Supabase image cache experiment
+      # (48-53s Start baseline, ~32s pull): database writes, e2e only loads.
+      # Key mirrors the database job; keep only if a hit beats the image pull.
+      - name: Resolve Supabase CLI version
+        id: supabase-version
+        run: |
+          version="$(pnpm exec supabase --version 2>/dev/null | head -n 1 | tr -d '[:space:]')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Supabase image cache
+        id: supabase-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/supabase-images
+          key: supabase-images-${{ runner.os }}-${{ steps.supabase-version.outputs.version }}-${{ hashFiles('supabase/supabase.lock', 'supabase/config.jsonc') }}
+
+      - name: Load cached Supabase images
+        if: steps.supabase-cache.outputs.cache-hit == 'true'
+        run: |
+          set -euo pipefail
+          archive="$HOME/.cache/supabase-images/images.tar"
+          if [ -f "$archive" ] && docker load -i "$archive"; then
+            echo "Loaded cached Supabase images from $archive."
+          else
+            echo "::warning::Failed to load cached Supabase images from $archive; supabase start will pull them instead." >&2
+          fi
 
       # A failed start is normally an image pull: retry only a registry rate
       # limit, and fail fast with logs for anything else.

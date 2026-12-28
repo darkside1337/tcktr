@@ -207,14 +207,17 @@ measurements:
   run is reported and its artifacts are written instead of being killed
   silently.
 - CI checks out pull-request merge refs for pull requests (not the head branch
-  alone) and `github.sha` for pushes to `main`, then runs
-  `pnpm run verify:full` in the full-gate job on the combined tree.
-- CI caches `.next-prod/cache` and `.next-rtl/dev/cache` with separate
-  lockfile-scoped source-hashed keys and lockfile-prefixed restore-keys
-  fallbacks, and Playwright browsers keyed on the exact installed Playwright
-  version, with no broad restore key. The browser suite still runs a fresh
-  `next build && next start` and `next dev`, so a restored cache cannot change
-  test results.
+  alone) and `github.sha` for pushes to `main`, then runs the combined tree in
+  three parallel jobs: `static` (generated-file check, `format:check`,
+  `typecheck`, `lint`, build, unit tests), `database` (schema and integration
+  gates), and `e2e` (named "Full gate", Playwright). It does not run a single
+  `pnpm run verify:full` job.
+- CI caches `.next-prod/cache` and `.next-rtl/dev/cache` with separate exact
+  keys hashing the lockfile and all source inputs, and no `restore-keys`.
+  Playwright browsers are keyed on the exact installed Playwright version with
+  no broad restore key. `setup-node` uses `cache: pnpm`. The browser suite
+  still runs a fresh `next build && next start` and `next dev`, so a restored
+  cache cannot change test results.
 - CI pins `ubuntu-24.04`, Node 26 and the Node 24 action majors
   (checkout v7, setup-node v7, pnpm/action-setup v6, cache v6,
   upload-artifact v7). `permissions` is `contents: read`; only pull-request runs
@@ -247,15 +250,16 @@ measurements:
   then all 263 Playwright tests across the production server on 3100 and the
   forced-RTL dev server on 3101 (Playwright reported 3.1m); `git status` showed
   no generated-file changes.
-- **CI wall-clock: pending first CI run.** The only CI figure is the failed
-  dev-server baseline above, so no speed comparison against CI is claimed.
+- **Measured CI baseline: run 52166541101 (2026-12-27, green).** Static checks
+  and unit tests ~2.3 min; integration and schema gates ~3.1 min; Full gate
+  ~11.4 min (Playwright step ~9.3 min); job durations sum to ~16.8 min. No
+  speed comparison beyond this run is claimed.
 
 ## Unresolved
 
-1. CI wall-clock: pending first CI run. The only CI figure is the failed
-   dev-server baseline in the CI reliability pass section. The combined full
-   gate has a local measurement above, but 4-vCPU runner timings will be added
-   when a workflow run is available.
+1. CI wall-clock is measured in the 2026-12-27 baseline above (run
+   52166541101): static/unit ~2.3 min, integration/schema ~3.1 min, Full gate
+   ~11.4 min, job-sum ~16.8 min. No further reduction is claimed.
 2. The bell's cost is below noise at page-load level; any remaining cost
    (Realtime join, re-render after `SUBSCRIBED`, contention at higher worker
    counts) is unmeasured.

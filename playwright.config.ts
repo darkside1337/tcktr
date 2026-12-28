@@ -74,7 +74,7 @@ const rtlServerEnv = {
 };
 
 export const prodWebServer = {
-  command: `pnpm exec next build && pnpm exec next start --port ${port}`,
+  command: `pnpm run build && pnpm exec next start --port ${port}`,
   url: baseURL,
   // Always start our own server so it inherits .env.test and can never point
   // at a hosted project left running on the port.
