@@ -8,7 +8,9 @@ import { getUnreadCount } from "@/features/notifications/queries";
 import { CreateOrganizationDialog } from "@/features/organizations/components/create-organization-dialog";
 import { OrgPickerRow } from "@/features/organizations/components/org-picker-row";
 import { listOrganizationsForUser } from "@/features/organizations/queries";
+import { ensureProfile } from "@/lib/auth/ensure-profile";
 import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
+import { ProfileDeletedError } from "@/lib/observability/errors";
 import { isStaffRole } from "@/lib/permissions/roles";
 import { SignOutAction } from "./sign-out-action";
 
@@ -50,6 +52,15 @@ export default async function OrganisationsPage({
   const user = await getVerifiedUser();
   if (!user) {
     redirect("/login");
+  }
+
+  try {
+    await ensureProfile(user);
+  } catch (error) {
+    if (error instanceof ProfileDeletedError) {
+      redirect("/account/delete");
+    }
+    throw error;
   }
 
   const hasOrganizations = organizations.length > 0;
