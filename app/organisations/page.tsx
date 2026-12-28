@@ -104,6 +104,7 @@ export default async function OrganisationsPage({
           </p>
         )}
         <CreateOrganizationDialog
+          viewerId={claims.sub}
           triggerVariant={hasOrganizations ? "secondary" : "default"}
           defaultOpen={openCreate}
         />

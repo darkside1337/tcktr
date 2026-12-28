@@ -332,6 +332,12 @@ test.describe("P-15 organisation settings", () => {
       [organizationId],
     );
     expect(unchanged.rows).toEqual([{ name: orgName }]);
+
+    await run.signIn(request, page.context(), owner);
+    await page.goto(`/o/${orgSlug}/settings`);
+    await expect(page.getByLabel("Organisation name")).toHaveValue(
+      "Settings kept for sign in",
+    );
   });
 
   test("an agent gets P-23 in the staff shell, no form and no Settings entry", async ({

@@ -1,10 +1,15 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { Button } from "@/components/ui/button";
+import {
+  clearCreateOrganizationDraft,
+  readCreateOrganizationDraft,
+  writeCreateOrganizationDraft,
+} from "@/lib/drafts/session-drafts";
 import {
   Dialog,
   DialogClose,
@@ -32,15 +37,17 @@ const SLUG_ERROR_ID = "org-slug-error";
 const SLUG_HINT_ID = "org-slug-hint";
 const SIGN_IN_HREF = `/login?${new URLSearchParams({
   reason: "session-expired",
-  next: "/organisations",
+  next: "/organisations?create=1",
 }).toString()}`;
 
 type CreateOrganizationDialogProps = {
+  viewerId: string;
   triggerVariant?: "default" | "secondary";
   defaultOpen?: boolean;
 };
 
 export function CreateOrganizationDialog({
+  viewerId,
   triggerVariant = "secondary",
   defaultOpen = false,
 }: CreateOrganizationDialogProps) {
@@ -52,6 +59,42 @@ export function CreateOrganizationDialog({
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const slugEdited = useRef(false);
+  const expiredSavedState = useRef<CreateOrganizationActionState | null>(null);
+
+  useEffect(() => {
+    const scope = { viewerId };
+    const saved = readCreateOrganizationDraft(scope);
+    if (!saved) {
+      return;
+    }
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) {
+        return;
+      }
+      clearCreateOrganizationDraft(scope);
+      setName((current) => current || saved.name);
+      setSlug((current) => current || saved.slug);
+      slugEdited.current = saved.slug !== deriveSlug(saved.name);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewerId]);
+
+  useEffect(() => {
+    if (state.status !== "error" || state.code !== "unauthenticated") {
+      return;
+    }
+    if (expiredSavedState.current === state) {
+      return;
+    }
+    expiredSavedState.current = state;
+    writeCreateOrganizationDraft(
+      { viewerId },
+      { name: state.values.name, slug: state.values.slug },
+    );
+  }, [state, viewerId]);
 
   const fieldErrors = state.status === "error" ? state.fieldErrors : {};
   const sessionExpired =
@@ -71,7 +114,14 @@ export function CreateOrganizationDialog({
   }
 
   return (
-    <Dialog defaultOpen={defaultOpen}>
+    <Dialog
+      defaultOpen={defaultOpen}
+      onOpenChange={(open) => {
+        if (!open) {
+          clearCreateOrganizationDraft({ viewerId });
+        }
+      }}
+    >
       <DialogTrigger
         render={
           <Button variant={triggerVariant} className="pointer-coarse:h-11" />
@@ -174,6 +224,7 @@ export function CreateOrganizationDialog({
 
           <DialogFooter>
             <DialogClose
+              onClick={() => clearCreateOrganizationDraft({ viewerId })}
               render={
                 <Button
                   type="button"

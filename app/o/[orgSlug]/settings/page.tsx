@@ -34,10 +34,13 @@ export default async function SettingsPage({
 
   // Re-verify independently of the layout (ADR-0015): the page owns the role
   // check and the canonical redirect.
-  const { organization, role } = await requireOrganizationPage(orgSlug, {
-    path: "/settings",
-    searchParams: rawSearchParams,
-  });
+  const { claims, organization, role } = await requireOrganizationPage(
+    orgSlug,
+    {
+      path: "/settings",
+      searchParams: rawSearchParams,
+    },
+  );
 
   if (!isAdministratorRole(role)) {
     return (
@@ -70,6 +73,7 @@ export default async function SettingsPage({
         ) : null}
 
         <OrganizationSettingsForm
+          viewerId={claims.sub}
           organizationId={organization.id}
           savedName={organization.name}
           savedSlug={organization.slug}

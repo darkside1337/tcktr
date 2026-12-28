@@ -35,6 +35,11 @@ import {
   updateOrganizationInputSchema,
   type OrganizationFieldErrors,
 } from "@/features/organizations/schemas";
+import {
+  clearOrganizationSettingsDraft,
+  readOrganizationSettingsDraft,
+  writeOrganizationSettingsDraft,
+} from "@/lib/drafts/session-drafts";
 import { bidiIsolatorsFor, LtrIsolate } from "@/lib/i18n/bidi";
 import { useAppLocale } from "@/lib/i18n/use-app-locale";
 
@@ -51,6 +56,7 @@ const SLUG_HINT_ID = "org-settings-slug-hint";
 const SLUG_HELP_ID = "org-settings-slug-help";
 
 type OrganizationSettingsFormProps = {
+  viewerId: string;
   organizationId: string;
   savedName: string;
   savedSlug: string;
@@ -364,6 +370,7 @@ function AddressChangeDialog({
 }
 
 export function OrganizationSettingsForm({
+  viewerId,
   organizationId,
   savedName,
   savedSlug,
@@ -385,6 +392,41 @@ export function OrganizationSettingsForm({
   const summaryRef = useRef<HTMLDivElement>(null);
   const saveRef = useRef<HTMLButtonElement>(null);
   const confirmedRef = useRef(false);
+  const expiredSavedState = useRef<UpdateOrganizationActionState | null>(null);
+
+  useEffect(() => {
+    const scope = { viewerId, organizationId };
+    const saved = readOrganizationSettingsDraft(scope);
+    if (!saved) {
+      return;
+    }
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) {
+        return;
+      }
+      clearOrganizationSettingsDraft(scope);
+      setName((current) => (current === savedName ? saved.name : current));
+      setSlug((current) => (current === savedSlug ? saved.slug : current));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewerId, organizationId, savedName, savedSlug]);
+
+  useEffect(() => {
+    if (state.status !== "error" || state.code !== "unauthenticated") {
+      return;
+    }
+    if (expiredSavedState.current === state) {
+      return;
+    }
+    expiredSavedState.current = state;
+    writeOrganizationSettingsDraft(
+      { viewerId, organizationId },
+      { name: state.values.name, slug: state.values.slug },
+    );
+  }, [state, viewerId, organizationId]);
 
   // Focus is a DOM side effect, so it belongs in an effect rather than render.
   useEffect(() => {
@@ -427,6 +469,7 @@ export function OrganizationSettingsForm({
   }
 
   function handleDiscard() {
+    clearOrganizationSettingsDraft({ viewerId, organizationId });
     setName(savedName);
     setSlug(savedSlug);
     confirmedRef.current = false;

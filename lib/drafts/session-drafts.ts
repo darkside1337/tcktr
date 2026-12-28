@@ -6,6 +6,10 @@
 export const DRAFT_STORAGE_PREFIX = "tcktr:draft:v1";
 export const PENDING_STORAGE_PREFIX = "tcktr:pending:v1";
 export const CREATE_TICKET_STORAGE_PREFIX = "tcktr:create-ticket:v1";
+export const CREATE_ORGANIZATION_STORAGE_PREFIX =
+  "tcktr:create-organization:v1";
+export const ORGANIZATION_SETTINGS_STORAGE_PREFIX =
+  "tcktr:organization-settings:v1";
 
 const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -32,6 +36,27 @@ export type SavedCreateTicketDraft = {
   subject: string;
   description: string;
   idempotencyKey: string;
+  savedAt: string;
+};
+
+export type CreateOrganizationDraftScope = {
+  viewerId: string;
+};
+
+export type SavedCreateOrganizationDraft = {
+  name: string;
+  slug: string;
+  savedAt: string;
+};
+
+export type OrganizationSettingsDraftScope = {
+  viewerId: string;
+  organizationId: string;
+};
+
+export type SavedOrganizationSettingsDraft = {
+  name: string;
+  slug: string;
   savedAt: string;
 };
 
@@ -69,6 +94,23 @@ function createTicketKey(scope: CreateTicketDraftScope): string {
     CREATE_TICKET_STORAGE_PREFIX,
     encodeURIComponent(scope.viewerId),
     encodeURIComponent(scope.orgSlug),
+  ].join(":");
+}
+
+function createOrganizationKey(scope: CreateOrganizationDraftScope): string {
+  return [
+    CREATE_ORGANIZATION_STORAGE_PREFIX,
+    encodeURIComponent(scope.viewerId),
+  ].join(":");
+}
+
+function organizationSettingsKey(
+  scope: OrganizationSettingsDraftScope,
+): string {
+  return [
+    ORGANIZATION_SETTINGS_STORAGE_PREFIX,
+    encodeURIComponent(scope.viewerId),
+    encodeURIComponent(scope.organizationId),
   ].join(":");
 }
 
@@ -276,6 +318,175 @@ export function clearCreateTicketDraft(scope: CreateTicketDraftScope): void {
   }
 }
 
+function parseOrganizationDraft(
+  raw: string,
+): SavedCreateOrganizationDraft | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const { name, slug, savedAt } = value as {
+    name?: unknown;
+    slug?: unknown;
+    savedAt?: unknown;
+  };
+  if (typeof name !== "string" || typeof slug !== "string") {
+    return null;
+  }
+  if (name.trim().length === 0 && slug.trim().length === 0) {
+    return null;
+  }
+  if (typeof savedAt !== "string" || !Number.isFinite(Date.parse(savedAt))) {
+    return null;
+  }
+  return { name, slug, savedAt };
+}
+
+export function readCreateOrganizationDraft(
+  scope: CreateOrganizationDraftScope,
+): SavedCreateOrganizationDraft | null {
+  const storage = sessionStorageOrNull();
+  if (!storage) {
+    return null;
+  }
+
+  const key = createOrganizationKey(scope);
+  let raw: string | null;
+  try {
+    raw = storage.getItem(key);
+  } catch {
+    return null;
+  }
+  if (raw === null) {
+    return null;
+  }
+
+  const draft = parseOrganizationDraft(raw);
+  if (!draft || Date.now() - Date.parse(draft.savedAt) > DRAFT_TTL_MS) {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // A failing remove must not break the dialog either.
+    }
+    return null;
+  }
+  return draft;
+}
+
+export function writeCreateOrganizationDraft(
+  scope: CreateOrganizationDraftScope,
+  draft: { name: string; slug: string },
+  savedAt: string = new Date().toISOString(),
+): void {
+  const storage = sessionStorageOrNull();
+  if (!storage) {
+    return;
+  }
+
+  const key = createOrganizationKey(scope);
+  try {
+    if (draft.name.trim().length === 0 && draft.slug.trim().length === 0) {
+      storage.removeItem(key);
+      return;
+    }
+    storage.setItem(
+      key,
+      JSON.stringify({ name: draft.name, slug: draft.slug, savedAt }),
+    );
+  } catch {
+    // Storage can be full or disabled; losing a draft must never block a submit.
+  }
+}
+
+export function clearCreateOrganizationDraft(
+  scope: CreateOrganizationDraftScope,
+): void {
+  const storage = sessionStorageOrNull();
+  if (!storage) {
+    return;
+  }
+  try {
+    storage.removeItem(createOrganizationKey(scope));
+  } catch {
+    // Nothing to recover: the next read simply finds no usable draft.
+  }
+}
+
+export function readOrganizationSettingsDraft(
+  scope: OrganizationSettingsDraftScope,
+): SavedOrganizationSettingsDraft | null {
+  const storage = sessionStorageOrNull();
+  if (!storage) {
+    return null;
+  }
+
+  const key = organizationSettingsKey(scope);
+  let raw: string | null;
+  try {
+    raw = storage.getItem(key);
+  } catch {
+    return null;
+  }
+  if (raw === null) {
+    return null;
+  }
+
+  const draft = parseOrganizationDraft(raw);
+  if (!draft || Date.now() - Date.parse(draft.savedAt) > DRAFT_TTL_MS) {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // A failing remove must not break the form either.
+    }
+    return null;
+  }
+  return draft;
+}
+
+export function writeOrganizationSettingsDraft(
+  scope: OrganizationSettingsDraftScope,
+  draft: { name: string; slug: string },
+  savedAt: string = new Date().toISOString(),
+): void {
+  const storage = sessionStorageOrNull();
+  if (!storage) {
+    return;
+  }
+
+  const key = organizationSettingsKey(scope);
+  try {
+    if (draft.name.trim().length === 0 && draft.slug.trim().length === 0) {
+      storage.removeItem(key);
+      return;
+    }
+    storage.setItem(
+      key,
+      JSON.stringify({ name: draft.name, slug: draft.slug, savedAt }),
+    );
+  } catch {
+    // Storage can be full or disabled; losing a draft must never block a submit.
+  }
+}
+
+export function clearOrganizationSettingsDraft(
+  scope: OrganizationSettingsDraftScope,
+): void {
+  const storage = sessionStorageOrNull();
+  if (!storage) {
+    return;
+  }
+  try {
+    storage.removeItem(organizationSettingsKey(scope));
+  } catch {
+    // Nothing to recover: the next read simply finds no usable draft.
+  }
+}
+
 // FNV-1a over code points, trimmed first: the server action receives
 // z.string().trim(), so a draft that differs only in surrounding whitespace is
 // the same payload and must keep the same idempotency key. Synchronous on
@@ -396,7 +607,9 @@ export function clearAllDrafts(): void {
       if (
         key?.startsWith(`${DRAFT_STORAGE_PREFIX}:`) ||
         key?.startsWith(`${PENDING_STORAGE_PREFIX}:`) ||
-        key?.startsWith(`${CREATE_TICKET_STORAGE_PREFIX}:`)
+        key?.startsWith(`${CREATE_TICKET_STORAGE_PREFIX}:`) ||
+        key?.startsWith(`${CREATE_ORGANIZATION_STORAGE_PREFIX}:`) ||
+        key?.startsWith(`${ORGANIZATION_SETTINGS_STORAGE_PREFIX}:`)
       ) {
         keys.push(key);
       }

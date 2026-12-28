@@ -321,7 +321,7 @@ test.describe("P-21 not found and no access", () => {
     const signIn = dialog.getByRole("link", { name: "Sign in again" });
     await expect(signIn).toHaveAttribute(
       "href",
-      "/login?reason=session-expired&next=%2Forganisations",
+      "/login?reason=session-expired&next=%2Forganisations%3Fcreate%3D1",
     );
 
     // The expired action created nothing.
@@ -330,6 +330,17 @@ test.describe("P-21 not found and no access", () => {
       [slug],
     );
     expect(created.rowCount).toBe(0);
+
+    await run.signIn(request, context, outsider);
+    await page.goto("/organisations?create=1");
+    const restoredDialog = page.getByRole("dialog", {
+      name: "Create organisation",
+    });
+    await expect(restoredDialog).toBeVisible();
+    await expect(restoredDialog.getByLabel("Organisation name")).toHaveValue(
+      name,
+    );
+    await expect(restoredDialog.getByLabel("Web address")).toHaveValue(slug);
     await expectNoBlockingAxe(page);
   });
 });

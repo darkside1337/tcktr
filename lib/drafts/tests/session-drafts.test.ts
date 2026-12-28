@@ -1,21 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearAllDrafts,
+  clearCreateOrganizationDraft,
   clearCreateTicketDraft,
   clearDraft,
+  clearOrganizationSettingsDraft,
   clearPendingSend,
+  CREATE_ORGANIZATION_STORAGE_PREFIX,
   CREATE_TICKET_STORAGE_PREFIX,
   DRAFT_STORAGE_PREFIX,
   hashBody,
+  ORGANIZATION_SETTINGS_STORAGE_PREFIX,
   PENDING_STORAGE_PREFIX,
+  readCreateOrganizationDraft,
   readCreateTicketDraft,
   readDraft,
+  readOrganizationSettingsDraft,
   readPendingSend,
+  writeCreateOrganizationDraft,
   writeCreateTicketDraft,
   writeDraft,
+  writeOrganizationSettingsDraft,
   writePendingSend,
+  type CreateOrganizationDraftScope,
   type CreateTicketDraftScope,
   type DraftScope,
+  type OrganizationSettingsDraftScope,
 } from "@/lib/drafts/session-drafts";
 
 class MemoryStorage implements Storage {
@@ -579,6 +589,382 @@ describe("create ticket draft", () => {
     clearAllDrafts();
 
     expect(readCreateTicketDraft(createTicketScope())).toBeNull();
+    expect(storage.getItem("tcktr:other")).toBe("keep");
+    expect(storage.getItem("unrelated")).toBe("keep");
+  });
+});
+
+const CREATE_ORGANIZATION_SCOPE: CreateOrganizationDraftScope = {
+  viewerId: "90000000-0000-4000-8000-000000000001",
+};
+
+const CREATE_ORGANIZATION_DRAFT = {
+  name: "Acme Support",
+  slug: "acme-support",
+};
+
+function createOrganizationScope(
+  overrides: Partial<CreateOrganizationDraftScope> = {},
+): CreateOrganizationDraftScope {
+  return { ...CREATE_ORGANIZATION_SCOPE, ...overrides };
+}
+
+describe("create organisation draft", () => {
+  it("round-trips the draft and separates the viewer", () => {
+    writeCreateOrganizationDraft(
+      createOrganizationScope(),
+      CREATE_ORGANIZATION_DRAFT,
+    );
+
+    expect(
+      readCreateOrganizationDraft(createOrganizationScope()),
+    ).toMatchObject(CREATE_ORGANIZATION_DRAFT);
+    expect(
+      readCreateOrganizationDraft(
+        createOrganizationScope({ viewerId: "another-viewer" }),
+      ),
+    ).toBeNull();
+  });
+
+  it("writes only the viewer into the key and allowlisted fields into the value", () => {
+    const draftWithExtra = {
+      ...CREATE_ORGANIZATION_DRAFT,
+      extra: "must-not-store",
+    };
+    writeCreateOrganizationDraft(createOrganizationScope(), draftWithExtra);
+
+    const key = storage.key(0) ?? "";
+    expect(key).toBe(
+      [
+        CREATE_ORGANIZATION_STORAGE_PREFIX,
+        encodeURIComponent(CREATE_ORGANIZATION_SCOPE.viewerId),
+      ].join(":"),
+    );
+    const stored = JSON.parse(storage.getItem(key) ?? "{}");
+    expect(Object.keys(stored).sort()).toEqual(["name", "savedAt", "slug"]);
+  });
+
+  it("returns null and deletes an expired draft", () => {
+    const savedAt = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+    writeCreateOrganizationDraft(
+      createOrganizationScope(),
+      CREATE_ORGANIZATION_DRAFT,
+      savedAt,
+    );
+
+    expect(readCreateOrganizationDraft(createOrganizationScope())).toBeNull();
+    expect(storage.length).toBe(0);
+  });
+
+  it("keeps a draft inside the 24 hour window", () => {
+    const savedAt = new Date(Date.now() - 23 * 60 * 60 * 1000).toISOString();
+    writeCreateOrganizationDraft(
+      createOrganizationScope(),
+      CREATE_ORGANIZATION_DRAFT,
+      savedAt,
+    );
+
+    expect(readCreateOrganizationDraft(createOrganizationScope())?.slug).toBe(
+      CREATE_ORGANIZATION_DRAFT.slug,
+    );
+  });
+
+  it("returns null for malformed JSON or an invalid shape", () => {
+    writeCreateOrganizationDraft(
+      createOrganizationScope(),
+      CREATE_ORGANIZATION_DRAFT,
+    );
+    const key = storage.key(0) ?? "";
+    const now = new Date().toISOString();
+
+    storage.setItem(key, "not-json");
+    expect(readCreateOrganizationDraft(createOrganizationScope())).toBeNull();
+
+    for (const candidate of [
+      { ...CREATE_ORGANIZATION_DRAFT, name: 1, savedAt: now },
+      { ...CREATE_ORGANIZATION_DRAFT, slug: null, savedAt: now },
+      { name: " ", slug: " ", savedAt: now },
+      { ...CREATE_ORGANIZATION_DRAFT, savedAt: "not-a-date" },
+      { name: "Only name", savedAt: now },
+    ]) {
+      storage.setItem(key, JSON.stringify(candidate));
+      expect(readCreateOrganizationDraft(createOrganizationScope())).toBeNull();
+    }
+  });
+
+  it("removes the entry when both fields are empty", () => {
+    writeCreateOrganizationDraft(
+      createOrganizationScope(),
+      CREATE_ORGANIZATION_DRAFT,
+    );
+    writeCreateOrganizationDraft(createOrganizationScope(), {
+      name: "   ",
+      slug: " \n ",
+    });
+
+    expect(storage.length).toBe(0);
+  });
+
+  it("never throws when storage access throws", () => {
+    const throwing = {
+      get length(): number {
+        throw new Error("storage disabled");
+      },
+      getItem() {
+        throw new Error("storage disabled");
+      },
+      setItem() {
+        throw new Error("storage disabled");
+      },
+      removeItem() {
+        throw new Error("storage disabled");
+      },
+      key() {
+        throw new Error("storage disabled");
+      },
+      clear() {
+        throw new Error("storage disabled");
+      },
+    } as unknown as Storage;
+    vi.stubGlobal("window", { sessionStorage: throwing });
+
+    expect(readCreateOrganizationDraft(createOrganizationScope())).toBeNull();
+    expect(() =>
+      writeCreateOrganizationDraft(
+        createOrganizationScope(),
+        CREATE_ORGANIZATION_DRAFT,
+      ),
+    ).not.toThrow();
+    expect(() =>
+      clearCreateOrganizationDraft(createOrganizationScope()),
+    ).not.toThrow();
+  });
+
+  it("is a no-op during server rendering", () => {
+    vi.stubGlobal("window", undefined);
+
+    expect(readCreateOrganizationDraft(createOrganizationScope())).toBeNull();
+    expect(() =>
+      writeCreateOrganizationDraft(
+        createOrganizationScope(),
+        CREATE_ORGANIZATION_DRAFT,
+      ),
+    ).not.toThrow();
+    expect(() =>
+      clearCreateOrganizationDraft(createOrganizationScope()),
+    ).not.toThrow();
+  });
+
+  it("clears one scope without touching another scope or other drafts", () => {
+    writeCreateOrganizationDraft(
+      createOrganizationScope(),
+      CREATE_ORGANIZATION_DRAFT,
+    );
+    writeCreateOrganizationDraft(
+      createOrganizationScope({ viewerId: "another-viewer" }),
+      { ...CREATE_ORGANIZATION_DRAFT, slug: "other-org" },
+    );
+    writeDraft(scope(), "Reply draft");
+
+    clearCreateOrganizationDraft(createOrganizationScope());
+
+    expect(readCreateOrganizationDraft(createOrganizationScope())).toBeNull();
+    expect(
+      readCreateOrganizationDraft(
+        createOrganizationScope({ viewerId: "another-viewer" }),
+      )?.slug,
+    ).toBe("other-org");
+    expect(readDraft(scope())?.body).toBe("Reply draft");
+  });
+
+  it("clears create organisation drafts with all drafts but leaves unrelated keys", () => {
+    writeCreateOrganizationDraft(
+      createOrganizationScope(),
+      CREATE_ORGANIZATION_DRAFT,
+    );
+    storage.setItem("tcktr:other", "keep");
+    storage.setItem("unrelated", "keep");
+
+    clearAllDrafts();
+
+    expect(readCreateOrganizationDraft(createOrganizationScope())).toBeNull();
+    expect(storage.getItem("tcktr:other")).toBe("keep");
+    expect(storage.getItem("unrelated")).toBe("keep");
+  });
+});
+
+const SETTINGS_SCOPE: OrganizationSettingsDraftScope = {
+  viewerId: "90000000-0000-4000-8000-000000000001",
+  organizationId: "20000000-0000-4000-8000-000000000001",
+};
+
+const SETTINGS_DRAFT = {
+  name: "Acme Support Renamed",
+  slug: "acme-support-renamed",
+};
+
+function settingsScope(
+  overrides: Partial<OrganizationSettingsDraftScope> = {},
+): OrganizationSettingsDraftScope {
+  return { ...SETTINGS_SCOPE, ...overrides };
+}
+
+describe("organisation settings draft", () => {
+  it("round-trips the draft and separates viewer and organisation", () => {
+    writeOrganizationSettingsDraft(settingsScope(), SETTINGS_DRAFT);
+
+    expect(readOrganizationSettingsDraft(settingsScope())).toMatchObject(
+      SETTINGS_DRAFT,
+    );
+    expect(
+      readOrganizationSettingsDraft(settingsScope({ viewerId: "another" })),
+    ).toBeNull();
+    expect(
+      readOrganizationSettingsDraft(
+        settingsScope({
+          organizationId: "20000000-0000-4000-8000-000000000002",
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("writes only viewer and organisation into the key and allowlisted fields into the value", () => {
+    const draftWithExtra = {
+      ...SETTINGS_DRAFT,
+      extra: "must-not-store",
+    };
+    writeOrganizationSettingsDraft(settingsScope(), draftWithExtra);
+
+    const key = storage.key(0) ?? "";
+    expect(key).toBe(
+      [
+        ORGANIZATION_SETTINGS_STORAGE_PREFIX,
+        encodeURIComponent(SETTINGS_SCOPE.viewerId),
+        encodeURIComponent(SETTINGS_SCOPE.organizationId),
+      ].join(":"),
+    );
+    const stored = JSON.parse(storage.getItem(key) ?? "{}");
+    expect(Object.keys(stored).sort()).toEqual(["name", "savedAt", "slug"]);
+  });
+
+  it("returns null and deletes an expired draft", () => {
+    const savedAt = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+    writeOrganizationSettingsDraft(settingsScope(), SETTINGS_DRAFT, savedAt);
+
+    expect(readOrganizationSettingsDraft(settingsScope())).toBeNull();
+    expect(storage.length).toBe(0);
+  });
+
+  it("keeps a draft inside the 24 hour window", () => {
+    const savedAt = new Date(Date.now() - 23 * 60 * 60 * 1000).toISOString();
+    writeOrganizationSettingsDraft(settingsScope(), SETTINGS_DRAFT, savedAt);
+
+    expect(readOrganizationSettingsDraft(settingsScope())?.name).toBe(
+      SETTINGS_DRAFT.name,
+    );
+  });
+
+  it("returns null for malformed JSON or an invalid shape", () => {
+    writeOrganizationSettingsDraft(settingsScope(), SETTINGS_DRAFT);
+    const key = storage.key(0) ?? "";
+    const now = new Date().toISOString();
+
+    storage.setItem(key, "not-json");
+    expect(readOrganizationSettingsDraft(settingsScope())).toBeNull();
+
+    for (const candidate of [
+      { ...SETTINGS_DRAFT, name: 1, savedAt: now },
+      { ...SETTINGS_DRAFT, slug: null, savedAt: now },
+      { name: " ", slug: " ", savedAt: now },
+      { ...SETTINGS_DRAFT, savedAt: "not-a-date" },
+      { slug: "only-slug", savedAt: now },
+    ]) {
+      storage.setItem(key, JSON.stringify(candidate));
+      expect(readOrganizationSettingsDraft(settingsScope())).toBeNull();
+    }
+  });
+
+  it("removes the entry when both fields are empty", () => {
+    writeOrganizationSettingsDraft(settingsScope(), SETTINGS_DRAFT);
+    writeOrganizationSettingsDraft(settingsScope(), {
+      name: "   ",
+      slug: " \n ",
+    });
+
+    expect(storage.length).toBe(0);
+  });
+
+  it("never throws when storage access throws", () => {
+    const throwing = {
+      get length(): number {
+        throw new Error("storage disabled");
+      },
+      getItem() {
+        throw new Error("storage disabled");
+      },
+      setItem() {
+        throw new Error("storage disabled");
+      },
+      removeItem() {
+        throw new Error("storage disabled");
+      },
+      key() {
+        throw new Error("storage disabled");
+      },
+      clear() {
+        throw new Error("storage disabled");
+      },
+    } as unknown as Storage;
+    vi.stubGlobal("window", { sessionStorage: throwing });
+
+    expect(readOrganizationSettingsDraft(settingsScope())).toBeNull();
+    expect(() =>
+      writeOrganizationSettingsDraft(settingsScope(), SETTINGS_DRAFT),
+    ).not.toThrow();
+    expect(() => clearOrganizationSettingsDraft(settingsScope())).not.toThrow();
+  });
+
+  it("is a no-op during server rendering", () => {
+    vi.stubGlobal("window", undefined);
+
+    expect(readOrganizationSettingsDraft(settingsScope())).toBeNull();
+    expect(() =>
+      writeOrganizationSettingsDraft(settingsScope(), SETTINGS_DRAFT),
+    ).not.toThrow();
+    expect(() => clearOrganizationSettingsDraft(settingsScope())).not.toThrow();
+  });
+
+  it("clears one scope without touching another scope or other drafts", () => {
+    writeOrganizationSettingsDraft(settingsScope(), SETTINGS_DRAFT);
+    writeOrganizationSettingsDraft(
+      settingsScope({
+        organizationId: "20000000-0000-4000-8000-000000000002",
+      }),
+      { ...SETTINGS_DRAFT, name: "Other organisation" },
+    );
+    writeDraft(scope(), "Reply draft");
+
+    clearOrganizationSettingsDraft(settingsScope());
+
+    expect(readOrganizationSettingsDraft(settingsScope())).toBeNull();
+    expect(
+      readOrganizationSettingsDraft(
+        settingsScope({
+          organizationId: "20000000-0000-4000-8000-000000000002",
+        }),
+      )?.name,
+    ).toBe("Other organisation");
+    expect(readDraft(scope())?.body).toBe("Reply draft");
+  });
+
+  it("clears organisation settings drafts with all drafts but leaves unrelated keys", () => {
+    writeOrganizationSettingsDraft(settingsScope(), SETTINGS_DRAFT);
+    storage.setItem("tcktr:other", "keep");
+    storage.setItem("unrelated", "keep");
+
+    clearAllDrafts();
+
+    expect(readOrganizationSettingsDraft(settingsScope())).toBeNull();
     expect(storage.getItem("tcktr:other")).toBe("keep");
     expect(storage.getItem("unrelated")).toBe("keep");
   });
