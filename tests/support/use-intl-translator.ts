@@ -1,5 +1,5 @@
 import { createTranslator } from "use-intl";
-import enMessages from "@/messages/en.json";
+import enMessages from "@/messages/en.json" with { type: "json" };
 
 // Shared by the next-intl test doubles: one English translator over the real
 // catalog, scoped to a namespace the way the hooks are.

@@ -1,4 +1,4 @@
-import enMessages from "@/messages/en.json";
+import enMessages from "@/messages/en.json" with { type: "json" };
 import { scopedTranslator } from "./use-intl-translator";
 
 // Server-side counterpart of ./next-intl for the unit project. Async Server

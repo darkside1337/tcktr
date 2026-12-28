@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import enMessages from "@/messages/en.json";
+import enMessages from "@/messages/en.json" with { type: "json" };
 import { scopedTranslator } from "./use-intl-translator";
 
 // Unit tests render views with `renderToStaticMarkup`, outside a Next request

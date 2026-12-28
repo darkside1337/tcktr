@@ -1,7 +1,7 @@
 import { createTranslator } from "use-intl";
 import { createPseudoMessages } from "@/i18n/pseudo";
-import arMessages from "@/messages/ar.json";
-import enMessages from "@/messages/en.json";
+import arMessages from "@/messages/ar.json" with { type: "json" };
+import enMessages from "@/messages/en.json" with { type: "json" };
 
 type TestLocale = "en-GB" | "ar-u-ca-gregory-nu-latn" | "pseudo-rtl";
 
