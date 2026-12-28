@@ -6,7 +6,6 @@ import type {
   NodePgQueryResultHKT,
 } from "drizzle-orm/node-postgres";
 import { getDb } from "./client";
-import { getWorkerDatabaseRequest, isWorkersRuntime } from "./request-client";
 import {
   DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS,
   DATABASE_STATEMENT_TIMEOUT_MS,
@@ -51,16 +50,5 @@ export async function withUserTransaction<T>(
     : "{}";
   const sub = verifiedClaims?.sub ?? "";
 
-  const workerRequest = getWorkerDatabaseRequest();
-  if (workerRequest) {
-    return workerRequest.runTransaction((db) =>
-      runTransaction(db, claimsJson, sub, fn),
-    );
-  }
-  if (isWorkersRuntime()) {
-    throw new Error(
-      "Request-path database access under Cloudflare Workers requires withWorkerDatabaseRequest; no Node pool fallback is available",
-    );
-  }
   return runTransaction(getDb(), claimsJson, sub, fn);
 }

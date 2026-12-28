@@ -183,15 +183,15 @@ describe("Playwright config drift guard", () => {
     );
   });
 
-  it("build script generates Worker types before next build", () => {
+  it("build script runs next build", () => {
     const packageJson = JSON.parse(
       readFileSync(join(process.cwd(), "package.json"), "utf8"),
     ) as { scripts?: Record<string, string> };
     const build = packageJson.scripts?.build;
     assertRule(
-      "build script type generation",
-      build === "cf workers types && next build",
-      `package.json build script must run "cf workers types && next build"; found ${JSON.stringify(build)}`,
+      "build script",
+      build === "next build",
+      `package.json build script must run "next build"; found ${JSON.stringify(build)}`,
     );
   });
 

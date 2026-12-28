@@ -2,7 +2,6 @@ import "server-only";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { buildDatabaseConnectionConfig } from "./connection-config";
-import { isWorkersRuntime } from "./request-client";
 import {
   DATABASE_CONNECTION_TIMEOUT_MS,
   DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS,
@@ -56,16 +55,7 @@ export function resetTestPoolConfig(): void {
   database = undefined;
 }
 
-function assertNodeDatabaseRuntime(): void {
-  if (isWorkersRuntime()) {
-    throw new Error(
-      "Node database pool is unavailable under Cloudflare Workers; request-path database access must use withWorkerDatabaseRequest",
-    );
-  }
-}
-
 export function getPool(): pg.Pool {
-  assertNodeDatabaseRuntime();
   pool ??= new pg.Pool({
     ...buildDatabaseConnectionConfig(requiredEnv("DATABASE_URL")),
     // One connection per pool in tests makes identity leakage between
@@ -81,7 +71,6 @@ export function getPool(): pg.Pool {
 }
 
 export function getDb(): NodePgDatabase {
-  assertNodeDatabaseRuntime();
   database ??= drizzle({ client: getPool() });
   return database;
 }

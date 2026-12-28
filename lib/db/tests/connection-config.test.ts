@@ -3,7 +3,6 @@ import pg from "pg";
 import { describe, expect, it } from "vitest";
 import {
   buildDatabaseConnectionConfig,
-  buildWorkerDatabaseConnectionConfig,
   DatabaseConfigError,
 } from "@/lib/db/connection-config";
 
@@ -232,88 +231,4 @@ describe("buildDatabaseConnectionConfig", () => {
       ).ssl,
     ).toBe(false);
   });
-});
-
-describe("buildWorkerDatabaseConnectionConfig", () => {
-  it.each([
-    "postgresql://tcktr_login:pw@hyperdrive.example.com:5432/postgres",
-    "postgresql://tcktr_login:pw@hyperdrive.example.com:5432/postgres?sslmode=require",
-    "postgresql://tcktr_login:pw@127.0.0.1:54322/postgres",
-  ])(
-    "preserves the Hyperdrive connection string %s without DATABASE_SSL_CA",
-    (connectionString) => {
-      const originalCa = process.env.DATABASE_SSL_CA;
-      delete process.env.DATABASE_SSL_CA;
-      try {
-        const config = buildWorkerDatabaseConnectionConfig(connectionString);
-
-        expect(config).toEqual({ connectionString });
-      } finally {
-        if (originalCa !== undefined) {
-          process.env.DATABASE_SSL_CA = originalCa;
-        }
-      }
-    },
-  );
-
-  it("lets pg parse Hyperdrive TLS parameters without injecting a CA", () => {
-    const connectionString =
-      "postgresql://tcktr_login:pw@hyperdrive.example.com:5432/postgres?sslmode=require";
-    const config = buildWorkerDatabaseConnectionConfig(connectionString);
-    const client = new pg.Client({
-      connectionString: config.connectionString,
-    });
-    const params = (client as unknown as ClientInternals).connectionParameters;
-
-    expect(params.host).toBe("hyperdrive.example.com");
-    expect(params.ssl).toBeTruthy();
-    expect(params.ssl).not.toHaveProperty("ca");
-
-    // The Node/local path still rejects the same query parameter.
-    expect(
-      captureError(() =>
-        buildDatabaseConnectionConfig(
-          connectionString,
-          env({ DATABASE_SSL_CA: VALID_CA }),
-        ),
-      ),
-    ).toBeInstanceOf(DatabaseConfigError);
-  });
-
-  it.each(["host=127.0.0.1", "hostaddr=127.0.0.1", "Host=other.example.com"])(
-    "rejects the host redirect query parameter %s",
-    (query) => {
-      const error = captureError(() =>
-        buildWorkerDatabaseConnectionConfig(
-          `postgresql://tcktr_login:pw@hyperdrive.example.com:5432/postgres?${query}`,
-        ),
-      );
-
-      expect(error).toBeInstanceOf(DatabaseConfigError);
-      expect(error.message).not.toContain("super-secret-password");
-    },
-  );
-
-  it.each([
-    [
-      "malformed URL",
-      "not a url postgres://user:super-secret-password@host/db",
-    ],
-    ["non-postgres protocol", "mysql://user:super-secret-password@host/db"],
-    ["missing host", "postgresql:///postgres"],
-    ["empty string", ""],
-  ])(
-    "rejects %s without echoing the connection string",
-    (_label, connectionString) => {
-      const error = captureError(() =>
-        buildWorkerDatabaseConnectionConfig(connectionString),
-      );
-
-      expect(error).toBeInstanceOf(DatabaseConfigError);
-      expect(error.message).not.toContain("super-secret-password");
-      if (connectionString) {
-        expect(error.message).not.toContain(connectionString);
-      }
-    },
-  );
 });

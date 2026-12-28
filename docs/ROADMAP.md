@@ -59,13 +59,13 @@ Invitation revocation and cancel (resend ships in S-02), attachments with file-s
 
 ### Portfolio release
 
-Deployment from documented instructions on Cloudflare Workers + vinext (OpenNext fallback; [ADR-0031](adr/0031-cloudflare-workers-vinext-hosting.md)), the dedicated Showcase demo with the separate disposable Supabase project, seeded demo data, the architecture diagram, the ERD, the complete ADR set, screenshots and a README that lets a reviewer run the product.
+Deployment from documented instructions on Vercel Hobby + Supabase ([ADR-0033](adr/0033-vercel-hobby-hosting.md), superseding ADR-0031/ADR-0032), the dedicated Showcase demo with the separate disposable Supabase project, seeded demo data, the architecture diagram, the ERD, the complete ADR set, screenshots and a README that lets a reviewer run the product.
 
 **Exit criteria**
 
 - PRD §12 criterion 12 holds.
 - The [SPEC §22](SPEC.md#22-definition-of-technical-completion) definition of technical completion holds.
-- Hosting, Worker-path A2, hosted Storage/Realtime/avatar and dedicated-demo isolation/purge gates are recorded as passed, not asserted.
+- Hosting (Vercel Hobby), hosted Vercel database-path/Data API closure, hosted Storage/Realtime/avatar and dedicated-demo isolation/purge gates are recorded as passed, not asserted.
 - Every SPEC §19 ADR exists, and every gate above has a recorded result rather than an assertion.
 
 ## 4. Slice catalogue
@@ -87,7 +87,7 @@ Deployment from documented instructions on Cloudflare Workers + vinext (OpenNext
 | S-10 | Audit views                      | Staff see full ticket history; customers see only allowlisted status events; owners and admins see the organisation log.                                                                                              | S-07                                        | feature operation, RLS policy, journey                               | M    |
 | S-11 | Account deletion                 | A non-owner deletes their account; profile anonymised, memberships marked, open tickets unassigned, history retained; an active owner is blocked.                                                                     | S-01                                        | domain, schema, feature operation                                    | S    |
 | S-12 | Dashboard and accessibility gate | Tenant-scoped workload counts, plus five core flows passing automated accessibility checks with zero critical or serious violations and a manual pass.                                                                | S-02, S-04, S-05                            | feature operation, RLS policy, journey                               | M    |
-| S-13 | Portfolio release                | Deployed from documented instructions on Cloudflare Workers + vinext, the dedicated Showcase demo with seeded data, README/ERD/screenshots, complete ADRs and recorded hosted gates, demoable.                        | S-06, S-08, S-09, S-10, S-11, S-12          | journey                                                              | M    |
+| S-13 | Portfolio release                | Deployed from documented instructions on Vercel Hobby + Supabase, the dedicated Showcase demo with seeded data, README/ERD/screenshots, complete ADRs and recorded hosted gates, demoable.                            | S-06, S-08, S-09, S-10, S-11, S-12          | journey                                                              | M    |
 
 ### S-00 — Walking skeleton
 
@@ -201,14 +201,14 @@ Enablers: the DESIGN.md expansion; an accessibility check in the end-to-end suit
 
 ### S-13 — Portfolio release
 
-The Showcase (lobby, guided tour, dedicated demo deployment) is promoted into S-13 as the seeded demo deliverable; execution order and exit tests are owned by [plans/s13-cloudflare-vinext.md](plans/s13-cloudflare-vinext.md) and the hosting decision by [ADR-0031](adr/0031-cloudflare-workers-vinext-hosting.md).
+The Showcase (lobby, guided tour, dedicated demo deployment) is promoted into S-13 as the seeded demo deliverable; execution order and exit tests are owned by [plans/s13-vercel-hobby.md](plans/s13-vercel-hobby.md) and the hosting decision by [ADR-0033](adr/0033-vercel-hobby-hosting.md) (superseding [ADR-0031](adr/0031-cloudflare-workers-vinext-hosting.md) and [ADR-0032](adr/0032-github-actions-deployment-orchestrator.md); historical Cloudflare plan: [s13-cloudflare-vinext.md](plans/s13-cloudflare-vinext.md)).
 
-- **Journey:** deployment from the README on a clean environment completes with no undocumented step, on Cloudflare Workers + vinext (OpenNext fallback).
+- **Journey:** deployment from the README on a clean environment completes with no undocumented step, on Vercel Hobby + Supabase at `https://tcktr.vercel.app` (production from `main`, previews from branches, region `fra1`).
 - **Journey:** the dedicated Showcase deployment and seeded data support the scripted demo from sign-in through invite, ticket, reply, assignment, resolution and notification.
-- **Hosted gates:** Worker-path A2/Data API closure, hosted Storage/Realtime/avatar proofs and dedicated-demo isolation/purge proofs are recorded with results.
+- **Hosted gates:** hosted Vercel verification (preview first, then production), database-path/Data API closure via Supavisor transaction pooler port 6543 with `DATABASE_SSL_CA`, tenant isolation/fixture cleanup, owner Google OAuth at production, hosted Storage/Realtime/avatar/write-action proofs and dedicated-demo isolation/purge proofs are recorded with results.
 - The ADR set is complete and every milestone gate has a recorded result, not an assertion.
 
-Enablers: Cloudflare Workers **Free plan only** (no paid plan/add-ons/overage/upgrade; 10 ms CPU per HTTP request and Cron Trigger must be proven on a deployed Free Worker), account/API token, Hyperdrive configuration and hosted Supabase project access (normal + dedicated demo); vinext migration and Worker-preview spike; seed script/Showcase; README, ERD, architecture diagram, screenshots, 60-second hidden-note video and clean-clone quickstart.
+Enablers: Vercel Hobby (low-traffic personal/non-commercial portfolio showcase; no paid plan/Workers Paid/DO spike), Vercel project and Git integration, Supabase project access (normal `mxkjvdiukaibfgsustwy` + dedicated demo), `DATABASE_URL` Supavisor transaction pooler port 6543 with `DATABASE_SSL_CA` retained, one `CRON_SECRET`, daily attachment cleanup cron, separate demo Vercel project/deployment + external 10-minute scheduler before demo enablement, Cloudflare resource retirement after Vercel verification; seed script/Showcase; README, ERD, architecture diagram, screenshots, 60-second hidden-note video and clean-clone quickstart.
 
 ## 5. Sequencing and critical path
 
@@ -240,7 +240,7 @@ flowchart TD
 
 **Parallel work.** S-04 can run alongside S-05 once S-03 lands. S-06 follows S-04 independently; S-12 follows S-02, S-04 and S-05. S-08 follows S-05 and does not wait for status transitions. S-10 and S-11 can run once their stated dependencies clear, and S-11 is deliberately early because account deletion constrains the membership and assignment model that later slices consume.
 
-**External lead time.** S-02 needs Spike B's two halves: B1 (SSR session lifecycle, hosted Google sign-in, claims shape, cache headers) before code, and B2 (`AUTH-07` against `/invite/[token]`) before final review. Spike A0 and A2 need hosted project access, which is a prerequisite rather than a task. S-13 now has its deployment target (Cloudflare Workers + vinext, ADR-0031) and needs a Cloudflare account/API token, Hyperdrive configuration and hosted normal + demo Supabase project access during delivery rather than discovered at the end.
+**External lead time.** S-02 needs Spike B's two halves: B1 (SSR session lifecycle, hosted Google sign-in, claims shape, cache headers) before code, and B2 (`AUTH-07` against `/invite/[token]`) before final review. Spike A0 and A2 need hosted project access, which is a prerequisite rather than a task. S-13 now has its deployment target (Vercel Hobby + Supabase, ADR-0033) and needs Vercel project/Git integration access, hosted normal + demo Supabase project access and a demo external scheduler during delivery rather than discovered at the end.
 
 ## 6. Gate status
 
@@ -249,7 +249,7 @@ flowchart TD
 | Foundation    | SPEC §20 Spike A0 before schema, A1 during S-00, A2 before criterion 10 is claimed; SPEC §18 drift gate in CI.                                                                                                 |
 | Core helpdesk | SPEC §20 Spike B1/B2; no open release blocker for shipped flows.                                                                                                                                               |
 | Complete v1   | SPEC §20 Spike C, including the TQ-19 branch; no open release blocker; PRD §11 accessibility requirement.                                                                                                      |
-| Portfolio     | SPEC §22 definition of technical completion; PRD §12 criterion 12; Worker-path A2 and hosted normal + dedicated-demo gates recorded as passed, not asserted; all gates above recorded as passed, not asserted. |
+| Portfolio     | SPEC §22 definition of technical completion; PRD §12 criterion 12; hosted Vercel normal + dedicated-demo and DB-path gates recorded as passed, not asserted; all gates above recorded as passed, not asserted. |
 
 ## 7. Deferred and out of scope
 

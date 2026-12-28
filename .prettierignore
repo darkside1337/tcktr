@@ -1,6 +1,4 @@
 node_modules/
-.cloudflare/**
-.vinext/**
 dist/**
 .next/
 .next-prod/
