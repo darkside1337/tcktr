@@ -22,10 +22,12 @@ export function ProfileSectionLive({
   initialDisplayName,
   email,
   initialAvatarUrl,
+  uploadsOff = false,
 }: {
   initialDisplayName: string;
   email: string;
   initialAvatarUrl: string | null;
+  uploadsOff?: boolean;
 }) {
   const router = useRouter();
   const t = useTranslations("Account");
@@ -105,6 +107,7 @@ export function ProfileSectionLive({
       avatarState={avatarState}
       profilePending={profilePending}
       avatarPending={avatarPending}
+      uploadsOff={uploadsOff}
       formAction={formAction}
       onDisplayNameChange={setDisplayName}
       onFileSelected={handleFileSelected}

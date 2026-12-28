@@ -17,6 +17,7 @@ type AvatarFieldProps = {
   inputId?: string;
   displayName: string;
   avatarUrl: string | null;
+  uploadsOff?: boolean;
   pending?: boolean;
   onFileSelected?: (file: File) => void;
   onRemove?: () => void;
@@ -28,6 +29,7 @@ export function AvatarField({
   inputId = "account-avatar-photo",
   displayName,
   avatarUrl,
+  uploadsOff = false,
   pending = false,
   onFileSelected,
   onRemove,
@@ -55,33 +57,37 @@ export function AvatarField({
         </span>
       )}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <label
-          htmlFor={inputId}
-          className={
-            pending
-              ? "inline-flex h-9 cursor-not-allowed items-center justify-center rounded-full border border-transparent bg-secondary px-4 text-[13px] leading-5 font-medium text-disabled pointer-coarse:h-11"
-              : "inline-flex h-9 cursor-pointer items-center justify-center rounded-full border border-transparent bg-secondary px-4 text-[13px] leading-5 font-medium text-secondary-foreground transition-colors hover:bg-muted focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring pointer-coarse:h-11"
-          }
-        >
-          {t("profile.uploadPhoto")}
-        </label>
-        <input
-          id={inputId}
-          type="file"
-          name="avatar"
-          accept="image/png,image/jpeg,image/webp"
-          disabled={pending}
-          aria-label={t("profile.uploadPhoto")}
-          className="sr-only"
-          onChange={(event) => {
-            const input = event.currentTarget;
-            const file = input.files?.[0];
-            input.value = "";
-            if (file) {
-              onFileSelected?.(file);
-            }
-          }}
-        />
+        {uploadsOff ? null : (
+          <>
+            <label
+              htmlFor={inputId}
+              className={
+                pending
+                  ? "inline-flex h-9 cursor-not-allowed items-center justify-center rounded-full border border-transparent bg-secondary px-4 text-[13px] leading-5 font-medium text-disabled pointer-coarse:h-11"
+                  : "inline-flex h-9 cursor-pointer items-center justify-center rounded-full border border-transparent bg-secondary px-4 text-[13px] leading-5 font-medium text-secondary-foreground transition-colors hover:bg-muted focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring pointer-coarse:h-11"
+              }
+            >
+              {t("profile.uploadPhoto")}
+            </label>
+            <input
+              id={inputId}
+              type="file"
+              name="avatar"
+              accept="image/png,image/jpeg,image/webp"
+              disabled={pending}
+              aria-label={t("profile.uploadPhoto")}
+              className="sr-only"
+              onChange={(event) => {
+                const input = event.currentTarget;
+                const file = input.files?.[0];
+                input.value = "";
+                if (file) {
+                  onFileSelected?.(file);
+                }
+              }}
+            />
+          </>
+        )}
         {avatarUrl ? (
           <Button
             type="button"

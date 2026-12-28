@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser, signOutCurrentSession } from "@/lib/auth/server";
+import { isDemoEnabled, isDemoUploadsEnabled } from "@/lib/demo/config";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import {
   errorCodeOrFallback,
@@ -163,7 +164,7 @@ export type AvatarActionState =
   | { status: "success"; avatarUrl: string | null }
   | {
       status: "error";
-      code: "validation" | "unauthenticated" | "unknown";
+      code: "validation" | "unauthenticated" | "forbidden" | "unknown";
       notice: string;
     };
 
@@ -202,6 +203,13 @@ export async function uploadAvatarAction(
   formData: FormData,
 ): Promise<AvatarActionState> {
   const t = await getActionTranslator();
+  if (isDemoEnabled() && !isDemoUploadsEnabled()) {
+    return {
+      status: "error",
+      code: "forbidden",
+      notice: resolveAccountMessage(t, "avatar_unknown"),
+    };
+  }
   const file = avatarFile(formData);
   if (!file) {
     return {

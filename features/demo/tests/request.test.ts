@@ -174,7 +174,7 @@ describe("demo request helpers", () => {
     expect(hashDemoIp("203.0.113.9")).toBe(sha256("203.0.113.9"));
   });
 
-  it("derives a validated, trimmed IP from x-forwarded-for then x-real-ip", () => {
+  it("derives the rightmost valid IP with Vercel, XFF, then real-IP precedence", () => {
     function request(headers: Record<string, string>) {
       return new Request("http://localhost:3000/api/demo/start", {
         method: "POST",
@@ -185,7 +185,33 @@ describe("demo request helpers", () => {
     expect(
       deriveClientIp(
         request({
+          "x-vercel-forwarded-for": " 198.51.100.10 , 10.0.0.2",
+          "x-forwarded-for": "203.0.113.9",
+          "x-real-ip": "198.51.100.1",
+        }),
+      ),
+    ).toBe("10.0.0.2");
+    expect(
+      deriveClientIp(
+        request({
+          "x-vercel-forwarded-for": "not-an-ip",
+          "x-forwarded-for": "203.0.113.9, 10.0.0.1",
+          "x-real-ip": "198.51.100.1",
+        }),
+      ),
+    ).toBe("10.0.0.1");
+    expect(
+      deriveClientIp(
+        request({
           "x-forwarded-for": " 203.0.113.9 , 10.0.0.1",
+          "x-real-ip": "198.51.100.1",
+        }),
+      ),
+    ).toBe("10.0.0.1");
+    expect(
+      deriveClientIp(
+        request({
+          "x-forwarded-for": "203.0.113.9, garbage",
           "x-real-ip": "198.51.100.1",
         }),
       ),
@@ -198,6 +224,13 @@ describe("demo request helpers", () => {
         }),
       ),
     ).toBe("198.51.100.7");
+    expect(
+      deriveClientIp(
+        request({
+          "x-vercel-forwarded-for": "2001:db8::1",
+        }),
+      ),
+    ).toBe("2001:db8::1");
     expect(deriveClientIp(request({ "x-forwarded-for": "2001:db8::1" }))).toBe(
       "2001:db8::1",
     );

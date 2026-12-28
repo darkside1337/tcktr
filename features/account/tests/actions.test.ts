@@ -164,6 +164,57 @@ describe("updateProfileAction", () => {
 
 describe("avatar actions", () => {
   const idle = { status: "idle" } as const;
+  const avatarForm = () => {
+    const file = new File([PNG_BYTES], "avatar.png", { type: "image/png" });
+    const formData = new FormData();
+    formData.set("avatar", file);
+    return formData;
+  };
+
+  it("rejects demo avatar uploads when demo uploads are not explicitly enabled", async () => {
+    vi.stubEnv("DEMO_ENABLED", "1");
+    for (const uploads of ["", "0", "true"]) {
+      vi.stubEnv("DEMO_UPLOADS_ENABLED", uploads);
+
+      expect(await uploadAvatarAction(idle, avatarForm())).toEqual({
+        status: "error",
+        code: "forbidden",
+        notice:
+          "Avatar could not be uploaded. Nothing has changed. Your current avatar is still in use.",
+      });
+    }
+    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(mocks.uploadOwnAvatar).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("allows demo avatar uploads when demo explicitly enables uploads", async () => {
+    vi.stubEnv("DEMO_ENABLED", "1");
+    vi.stubEnv("DEMO_UPLOADS_ENABLED", "1");
+    mocks.uploadOwnAvatar.mockResolvedValue({
+      avatarUrl: `/api/avatars/${user.id}`,
+    });
+
+    expect(await uploadAvatarAction(idle, avatarForm())).toEqual({
+      status: "success",
+      avatarUrl: `/api/avatars/${user.id}`,
+    });
+    expect(mocks.uploadOwnAvatar).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves normal avatar uploads allowed when demo is off", async () => {
+    vi.stubEnv("DEMO_ENABLED", "0");
+    vi.stubEnv("DEMO_UPLOADS_ENABLED", "0");
+    mocks.uploadOwnAvatar.mockResolvedValue({
+      avatarUrl: `/api/avatars/${user.id}`,
+    });
+
+    expect(await uploadAvatarAction(idle, avatarForm())).toEqual({
+      status: "success",
+      avatarUrl: `/api/avatars/${user.id}`,
+    });
+    expect(mocks.uploadOwnAvatar).toHaveBeenCalledTimes(1);
+  });
 
   it("uploads a valid file and returns the new avatar URL", async () => {
     const file = new File([PNG_BYTES], "avatar.png", { type: "image/png" });

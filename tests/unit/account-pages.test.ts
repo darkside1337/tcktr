@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   DeleteAccountForm: vi.fn(() => null),
   isLanguageSwitcherVisible: vi.fn(),
   getAppLocale: vi.fn(),
+  isDemoEnabled: vi.fn(),
+  isDemoUploadsEnabled: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -54,6 +56,10 @@ vi.mock("@/i18n/server-config", () => ({
 }));
 vi.mock("@/lib/i18n/request-locale", () => ({
   getAppLocale: mocks.getAppLocale,
+}));
+vi.mock("@/lib/demo/config", () => ({
+  isDemoEnabled: mocks.isDemoEnabled,
+  isDemoUploadsEnabled: mocks.isDemoUploadsEnabled,
 }));
 vi.mock("@/features/account/components/account-section", () => ({
   AccountSectionView: mocks.AccountSectionView,
@@ -106,6 +112,8 @@ beforeEach(() => {
   mocks.getAccountOverviewForClaims.mockResolvedValue(OVERVIEW);
   mocks.isLanguageSwitcherVisible.mockReturnValue(false);
   mocks.getAppLocale.mockResolvedValue("en");
+  mocks.isDemoEnabled.mockReturnValue(false);
+  mocks.isDemoUploadsEnabled.mockReturnValue(false);
 });
 
 describe("/account page profile provisioning", () => {
@@ -185,6 +193,25 @@ describe("/account page profile provisioning", () => {
     const props = view.props as { language?: unknown };
     expect(props.language).toBeUndefined();
     expect(mocks.getAppLocale).not.toHaveBeenCalled();
+  });
+
+  it("passes demo uploads-off state into the profile section", async () => {
+    mocks.isDemoEnabled.mockReturnValue(true);
+    mocks.isDemoUploadsEnabled.mockReturnValue(false);
+
+    const offView = await AccountPage();
+    const offProps = offView.props as {
+      profile: ReactElement<{ uploadsOff: boolean }>;
+    };
+    expect(offProps.profile.type).toBe(mocks.ProfileSectionLive);
+    expect(offProps.profile.props.uploadsOff).toBe(true);
+
+    mocks.isDemoUploadsEnabled.mockReturnValue(true);
+    const onView = await AccountPage();
+    const onProps = onView.props as {
+      profile: ReactElement<{ uploadsOff: boolean }>;
+    };
+    expect(onProps.profile.props.uploadsOff).toBe(false);
   });
 });
 

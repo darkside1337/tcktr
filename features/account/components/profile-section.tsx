@@ -26,6 +26,7 @@ export type ProfileSectionViewProps = {
   avatarState?: AvatarActionState;
   profilePending?: boolean;
   avatarPending?: boolean;
+  uploadsOff?: boolean;
   formAction?: React.ComponentProps<"form">["action"];
   onDisplayNameChange?: (value: string) => void;
   onFileSelected?: (file: File) => void;
@@ -52,6 +53,7 @@ export function ProfileSectionView({
   avatarState = { status: "idle" },
   profilePending = false,
   avatarPending = false,
+  uploadsOff = false,
   formAction,
   onDisplayNameChange,
   onFileSelected,
@@ -148,14 +150,16 @@ export function ProfileSectionView({
           tone="error"
           title={t("profile.avatarFailureTitle")}
           action={
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onRetryAvatar}
-            >
-              {common("actions.tryAgain")}
-            </Button>
+            avatarFailure.code === "forbidden" ? undefined : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onRetryAvatar}
+              >
+                {common("actions.tryAgain")}
+              </Button>
+            )
           }
         >
           {t("profile.avatarFailureBody")}
@@ -171,6 +175,7 @@ export function ProfileSectionView({
         <AvatarField
           displayName={displayName}
           avatarUrl={avatarUrl}
+          uploadsOff={uploadsOff}
           pending={avatarPending}
           onFileSelected={onFileSelected}
           onRemove={onRemoveAvatar}

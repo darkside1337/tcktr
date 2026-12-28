@@ -252,7 +252,7 @@ describe("POST /api/demo/start", () => {
       }),
     );
     expect(mocks.start).toHaveBeenCalledWith({
-      ip: "203.0.113.9",
+      ip: "10.0.0.1",
       existingCookies: [
         { name: "tcktr_demo_assignment", value: "old" },
         { name: "sb-127-auth-token", value: "old" },

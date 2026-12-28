@@ -32,20 +32,27 @@ export function isDemoPersonaKey(value: unknown): value is DemoPersonaKey {
   );
 }
 
-function firstValidIp(header: string | null): string | null {
+function rightmostValidIp(header: string | null): string | null {
   if (!header) return null;
-  for (const part of header.split(",")) {
-    const candidate = part.trim();
+  const parts = header.split(",");
+  for (let index = parts.length - 1; index >= 0; index -= 1) {
+    const candidate = parts[index].trim();
     if (candidate && isIP(candidate) !== 0) return candidate;
   }
   return null;
 }
 
+const CLIENT_IP_HEADERS = [
+  "x-vercel-forwarded-for",
+  "x-forwarded-for",
+  "x-real-ip",
+] as const;
+
 export function deriveClientIp(request: Request): string {
-  const forwarded = firstValidIp(request.headers.get("x-forwarded-for"));
-  if (forwarded) return forwarded;
-  const realIp = firstValidIp(request.headers.get("x-real-ip"));
-  if (realIp) return realIp;
+  for (const header of CLIENT_IP_HEADERS) {
+    const ip = rightmostValidIp(request.headers.get(header));
+    if (ip) return ip;
+  }
   return "unknown";
 }
 

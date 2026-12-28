@@ -41,3 +41,4 @@ Number records sequentially in the order listed in SPEC §19. Keep an existing n
 | ADR-0031 | Cloudflare Workers and vinext hosting (superseded by ADR-0033)     | [Cloudflare Workers and vinext hosting with Supabase](0031-cloudflare-workers-vinext-hosting.md)                |
 | ADR-0032 | GitHub Actions deploy orchestrator (superseded by ADR-0033)        | [GitHub Actions deployment orchestrator for Cloudflare Workers](0032-github-actions-deployment-orchestrator.md) |
 | ADR-0033 | Vercel Hobby hosting with Supabase                                 | [Vercel Hobby hosting with Supabase](0033-vercel-hobby-hosting.md)                                              |
+| ADR-0034 | Showcase demo on the existing Vercel project and Supabase database | [Showcase demo on the existing Vercel project and Supabase database](0034-demo-on-existing-project.md)          |

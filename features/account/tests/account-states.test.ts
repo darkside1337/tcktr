@@ -296,6 +296,41 @@ describe("P-19 account page composition", () => {
     );
   });
 
+  it("suppresses retry for a forbidden avatar upload", () => {
+    const html = render(ProfileSectionView, {
+      displayName: "Tom Okafor",
+      email: EMAIL,
+      avatarUrl: "/api/avatars/98000000-0000-4000-8000-000000000001",
+      profileState: idleProfile,
+      avatarState: {
+        status: "error",
+        code: "forbidden",
+        notice: "Avatar could not be uploaded.",
+      },
+      onRetryAvatar: () => undefined,
+    });
+
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Avatar could not be uploaded");
+    expect(html).not.toContain("Try again");
+  });
+
+  it("hides avatar upload controls while keeping Remove when uploads are off", () => {
+    const html = render(ProfileSectionView, {
+      displayName: "Tom Okafor",
+      email: EMAIL,
+      avatarUrl: "/api/avatars/98000000-0000-4000-8000-000000000001",
+      profileState: idleProfile,
+      avatarState: idleAvatar,
+      uploadsOff: true,
+      onRemoveAvatar: () => undefined,
+    });
+
+    expect(html).not.toContain("Upload photo");
+    expect(html).not.toContain('type="file"');
+    expect(html).toContain(">Remove</button>");
+  });
+
   it("maps an expired session to a warning with a sign-in link", () => {
     const html = render(ProfileSectionView, {
       displayName: "Tom Okafor",
@@ -452,6 +487,18 @@ describe("AvatarField", () => {
     );
     expect(html).toContain(">Remove</button>");
     expect(html).not.toContain(">TO<");
+  });
+
+  it("hides the upload control but keeps Remove when uploads are off", () => {
+    const html = render(AvatarField, {
+      displayName: "Tom Okafor",
+      avatarUrl: "/api/avatars/98000000-0000-4000-8000-000000000001",
+      uploadsOff: true,
+    });
+
+    expect(html).not.toContain("Upload photo");
+    expect(html).not.toContain('type="file"');
+    expect(html).toContain(">Remove</button>");
   });
 
   it("derives initials from display names", () => {
