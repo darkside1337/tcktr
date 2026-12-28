@@ -189,9 +189,10 @@ The main E2E suite now runs against a production build instead of `next dev`
 ([ADR-0027](adr/0027-production-build-e2e.md)). Configuration facts, not
 measurements:
 
-- Server: `next build && next start` on port 3100, `NEXT_DIST_DIR=.next-prod`,
-  webServer timeout 240 s. `.next-prod` is isolated from the `.next/` a
-  developer's dev server uses.
+- Server: `pnpm run build` (`cf workers types && next build`) followed by
+  `pnpm exec next start --port 3100`, `NEXT_DIST_DIR=.next-prod`, webServer
+  timeout 240 s. `.next-prod` is isolated from the `.next/` a developer's dev
+  server uses.
 - Forced-RTL exception (Phase 2 follow-up `7f0feb1`,
   [ADR-0029](adr/0029-forced-rtl-dev-server.md)): `i18n-rtl.spec.ts` and
   `mobile-i18n-rtl.spec.ts` run against a second `next dev` server on port
@@ -207,17 +208,30 @@ measurements:
   run is reported and its artifacts are written instead of being killed
   silently.
 - CI checks out pull-request merge refs for pull requests (not the head branch
-  alone) and `github.sha` for pushes to `main`, then runs the combined tree in
-  three parallel jobs: `static` (generated-file check, `format:check`,
-  `typecheck`, `lint`, build, unit tests), `database` (schema and integration
-  gates), and `e2e` (named "Full gate", Playwright). It does not run a single
-  `pnpm run verify:full` job.
+  alone) and `github.sha` for pushes to `main`, then runs a `changes` job that
+  classifies changed files. `static` stays unconditional (generated-file check,
+  `format:check`, `typecheck`, `lint`, build, unit tests), while `database`
+  (schema and integration gates) and `e2e` (named "Full gate", Playwright) run
+  only when `heavy=true`. Only diffs whose every changed path matches `docs/**`
+  or `*.md` set `heavy=false`; a missing, zero or unknown base, a failed or
+  empty diff, or any other path defaults to `heavy=true`. The combined tree is
+  tested in those parallel jobs; there is no single `pnpm run verify:full` job.
+  [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) owns the
+  classification.
 - CI caches `.next-prod/cache` and `.next-rtl/dev/cache` with separate exact
   keys hashing the lockfile and all source inputs, and no `restore-keys`.
   Playwright browsers are keyed on the exact installed Playwright version with
   no broad restore key. `setup-node` uses `cache: pnpm`. The browser suite
-  still runs a fresh `next build && next start` and `next dev`, so a restored
-  cache cannot change test results.
+  still runs a fresh `pnpm run build` and `pnpm exec next start` plus
+  `next dev`, so a restored cache cannot change test results.
+- CI also has an experimental Supabase Docker image cache of
+  `~/.cache/supabase-images/images.tar`, keyed on runner OS, Supabase CLI
+  version and hashes of `supabase/supabase.lock` and `supabase/config.jsonc`.
+  `database` restores and saves on miss; `e2e` is restore-only. A failed cache
+  restore or `docker load` is non-fatal and falls back to pulling images. Keep
+  it only if a measured cache hit beats the 48-53 s `supabase start` baseline;
+  [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) owns the key and
+  steps.
 - CI pins `ubuntu-24.04`, Node 26 and the Node 24 action majors
   (checkout v7, setup-node v7, pnpm/action-setup v6, cache v6,
   upload-artifact v7). `permissions` is `contents: read`; only pull-request runs

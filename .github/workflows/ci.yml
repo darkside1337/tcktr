@@ -53,13 +53,13 @@ jobs:
           zero="0000000000000000000000000000000000000000"
           if [ "$EVENT_NAME" = "pull_request" ]; then
             if [ -n "$PR_BASE" ] && [ "$PR_BASE" != "$zero" ]; then
-              if files="$(git diff --name-only "$PR_BASE...HEAD")"; then
+              if files="$(git diff --no-renames --name-only "$PR_BASE...HEAD")"; then
                 diff_ok=true
               fi
             fi
           elif [ "$EVENT_NAME" = "push" ]; then
             if [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "$zero" ] && [ -n "$PUSH_HEAD" ]; then
-              if files="$(git diff --name-only "$PUSH_BEFORE" "$PUSH_HEAD")"; then
+              if files="$(git diff --no-renames --name-only "$PUSH_BEFORE" "$PUSH_HEAD")"; then
                 diff_ok=true
               fi
             fi
@@ -149,18 +149,24 @@ jobs:
       - name: Resolve Supabase CLI version
         id: supabase-version
         run: |
-          version="$(pnpm exec supabase --version 2>/dev/null | head -n 1 | tr -d '[:space:]')"
+          version="$(pnpm exec supabase --version 2>/dev/null | head -n 1 | tr -d '[:space:]')" || true
+          version="${version//[[:space:]]/}"
+          if [ -z "$version" ]; then
+            echo "::warning::Could not resolve Supabase CLI version; disabling Supabase image cache."
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Restore Supabase image cache
         id: supabase-cache
+        if: steps.supabase-version.outputs.version != ''
+        continue-on-error: true
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/supabase-images
           key: supabase-images-${{ runner.os }}-${{ steps.supabase-version.outputs.version }}-${{ hashFiles('supabase/supabase.lock', 'supabase/config.jsonc') }}
 
       - name: Load cached Supabase images
-        if: steps.supabase-cache.outputs.cache-hit == 'true'
+        if: steps.supabase-version.outputs.version != '' && steps.supabase-cache.outputs.cache-hit == 'true'
         run: |
           set -euo pipefail
           archive="$HOME/.cache/supabase-images/images.tar"
@@ -203,7 +209,7 @@ jobs:
       # restore-only. Failures here are warnings so the main job still runs.
       - name: Archive running Supabase images
         id: supabase-images-save
-        if: steps.supabase-cache.outputs.cache-hit != 'true'
+        if: steps.supabase-version.outputs.version != '' && steps.supabase-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           mapfile -t images < <(docker ps --format '{{.Image}}' | grep -E '(^|/)supabase/' | sort -u || true)
@@ -222,7 +228,7 @@ jobs:
           printf 'Saved %d Supabase images to %s\n' "${#images[@]}" "$archive"
 
       - name: Save Supabase image cache
-        if: steps.supabase-cache.outputs.cache-hit != 'true' && steps.supabase-images-save.outputs.saved == 'true'
+        if: steps.supabase-version.outputs.version != '' && steps.supabase-cache.outputs.cache-hit != 'true' && steps.supabase-images-save.outputs.saved == 'true'
         continue-on-error: true
         uses: actions/cache/save@v6
         with:
@@ -360,18 +366,24 @@ jobs:
       - name: Resolve Supabase CLI version
         id: supabase-version
         run: |
-          version="$(pnpm exec supabase --version 2>/dev/null | head -n 1 | tr -d '[:space:]')"
+          version="$(pnpm exec supabase --version 2>/dev/null | head -n 1 | tr -d '[:space:]')" || true
+          version="${version//[[:space:]]/}"
+          if [ -z "$version" ]; then
+            echo "::warning::Could not resolve Supabase CLI version; disabling Supabase image cache."
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Restore Supabase image cache
         id: supabase-cache
+        if: steps.supabase-version.outputs.version != ''
+        continue-on-error: true
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/supabase-images
           key: supabase-images-${{ runner.os }}-${{ steps.supabase-version.outputs.version }}-${{ hashFiles('supabase/supabase.lock', 'supabase/config.jsonc') }}
 
       - name: Load cached Supabase images
-        if: steps.supabase-cache.outputs.cache-hit == 'true'
+        if: steps.supabase-version.outputs.version != '' && steps.supabase-cache.outputs.cache-hit == 'true'
         run: |
           set -euo pipefail
           archive="$HOME/.cache/supabase-images/images.tar"

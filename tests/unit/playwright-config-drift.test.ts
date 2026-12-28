@@ -174,12 +174,12 @@ describe("Playwright config drift guard", () => {
       server.env?.NEXT_DIST_DIR === ".next-prod",
       `prodWebServer NEXT_DIST_DIR must be .next-prod; found ${String(server.env?.NEXT_DIST_DIR)}`,
     );
-    const buildIndex = server.command.indexOf("pnpm run build");
-    const startIndex = server.command.indexOf("next start --port 3100");
+    const expectedCommand =
+      "pnpm run build && pnpm exec next start --port 3100";
     assertRule(
       "prodWebServer command",
-      buildIndex !== -1 && startIndex > buildIndex,
-      `prodWebServer command must run pnpm run build then next start on port 3100; found ${server.command}`,
+      server.command === expectedCommand,
+      `prodWebServer command must be exactly "${expectedCommand}"; found ${server.command}`,
     );
   });
 
