@@ -52,32 +52,38 @@ is accepted below.
    existing production Vercel project `tcktr` and existing Supabase project
    `mxkjvdiukaibfgsustwy`; preview deployments stay at `DEMO_ENABLED=0`.
    Production sets `DEMO_ENABLED=1` (production scope only),
-   `DEMO_UPLOADS_ENABLED=0`, leaves `DEMO_SIGN_IN_URL` unset and reuses the
-   existing `CRON_SECRET`, database and Supabase credentials. With
+   `DEMO_UPLOADS_ENABLED=0`, leaves `DEMO_SIGN_IN_URL` unset, and rotates
+   `CRON_SECRET` to a new value shared with the Worker (the existing
+   write-only value was unrecoverable); database and Supabase credentials are
+   reused. With
    `DEMO_SIGN_IN_URL` unset the lobby hides its Sign in link; the owner
    navigates to `/login` directly. No schema, RLS, policy or grant change is
    part of this decision.
 
 2. **External scheduler and lazy sweep fallback.** A new Cloudflare scheduled
-   Worker `tcktr-demo-cron` with cron `*/10 * * * *` is to call
+   Worker `tcktr-demo-cron` (deployed version
+   `c6eae37b-d595-4e3d-b553-170afad43728` on the Free account; workers.dev and
+   preview URLs disabled) with cron `*/10 * * * *` calls
    `GET https://tcktr.vercel.app/api/cron/demo` with
-   `Authorization: Bearer CRON_SECRET`. The Worker binds `CRON_SECRET` as a
-   Worker secret, logs the response status and does not expose the secret. The
-   legacy Cloudflare `tcktr` Worker, Hyperdrive and CA stay retained and
-   untouched pending separate retirement approval. `/api/cron/demo` keeps its
-   blank-401-without-secret and idempotent bounded, resumable sweep contract;
-   it remains out of `vercel.json` because Vercel Hobby cron is daily-only.
-   The bounded lazy sweep at demo start/switch/reset remains the fallback when
-   the scheduler fails or misses a run, so expired assignments do not wait
-   indefinitely to free cap slots; failed purges keep their snapshot and are
-   retried by the next sweep or lazy pass.
+   `Authorization: Bearer CRON_SECRET`; its schedule is verified. The Worker
+   binds `CRON_SECRET` as a Worker secret, logs the response status and does
+   not expose the secret. The legacy Cloudflare `tcktr` Worker, Hyperdrive and
+   CA stay retained and untouched pending separate retirement approval.
+   `/api/cron/demo` keeps its blank-401-without-secret and idempotent bounded,
+   resumable sweep contract; it remains out of `vercel.json` because Vercel
+   Hobby cron is daily-only. The bounded lazy sweep at demo start/switch/reset
+   remains the fallback when the scheduler fails or misses a run, so expired
+   assignments do not wait indefinitely to free cap slots; failed purges keep
+   their snapshot and are retried by the next sweep or lazy pass.
 
-3. **Required fixes for the shared deployment.** The avatar upload Server
-   Action refuses uploads when demo is enabled and uploads are off, matching
-   the attachment refusal. Client IP derivation for the per-IP issuance limit
-   prefers `x-vercel-forwarded-for`, then `x-forwarded-for`, then `x-real-ip`,
-   taking the rightmost valid IP so a visitor-forged leftmost chain entry is
-   not trusted behind an appending proxy.
+3. **Implemented fixes for the shared deployment.** The avatar upload Server
+   Action refuses uploads when demo is enabled and uploads are off (and hides
+   the account avatar control/retry), matching the attachment refusal. Client
+   IP derivation for the per-IP issuance limit prefers
+   `x-vercel-forwarded-for`, then `x-forwarded-for`, then `x-real-ip`, taking
+   the rightmost valid IP so a visitor-forged leftmost chain entry is not
+   trusted behind an appending proxy. Both fixes have tests and passed local
+   verification (268 files / 3024 tests, build, fresh review clean).
 
 4. **Demo before pilot, other gates open.** Enabling demo before the pilot is
    an owner decision and sequencing change only. It does not mark any other
@@ -140,18 +146,26 @@ is accepted below.
     SMTP); no CAPTCHA is present; rightmost-IP header parsing improves per-IP
     accounting on Vercel but cannot stop arbitrary headers outside Vercel or a
     trusted proxy.
-- Verification status: **pending**. Deploy with `DEMO_ENABLED=0` first and
-  verify normal `/`, `/login`, the scheduler with demo off, and the existing
-  owner baseline; then set `DEMO_ENABLED=1` on production only, redeploy, and
-  run the full hosted demo verification (lobby, start, mission, persona switch,
-  reset, exit, purge/cron, caps/limits, upload refusal, cookies/no-store,
-  `/login`, and owner accounts/organisations unchanged), then verify kill
-  switch off and restore on. Record results in [PROGRESS](../PROGRESS.md); do
-  not claim them passed before they are recorded.
-- Rotating `CRON_SECRET` requires updating the Vercel production variable and
+- Verification status: **verified (2026-12-28)**, with full evidence in
+  [PROGRESS](../PROGRESS.md). Commit `1f24ed7` was merged/pushed to `main`.
+  Demo-off production deploy `dpl_3MUtXodxwEAuDNxiaDKzbxnrzY3G` passed the
+  demo-off/kill-switch check 20/20; production-only `DEMO_ENABLED=1` deploy
+  `dpl_5hwHjAdSUm5R7qZd2NxRbAQvwhhh` passed 100/100 hosted full demo smoke
+  checks; kill-switch redeploy
+  `dpl_CEpFVdMSNZmS1JHG8jdCsozmcou6` passed 20/20; restored demo-on deploy
+  `dpl_9EK9FeaikKmiHkDAxLn5e2kRL7Jt` is READY with root 200 lobby, `/login`
+  200, callback 307, exact owner baseline and zero demo tables. Local
+  verification passed 268 files / 3024 tests plus build and fresh review.
+  Cloudflare Worker deployment and schedule verification passed; scheduled
+  invocation verified (2026-12-28T21:30:02Z, cron-demo status 200, outcome
+  ok). Other launch gates listed in decision 4 remain open/unclaimed.
+- Rotating `CRON_SECRET` requires updating the Vercel production variable,
   redeploying, and updating the Cloudflare `tcktr-demo-cron` Worker secret in
-  the same change. Retiring or deleting `tcktr-demo-cron` is separate from the
-  retained legacy Cloudflare resources.
+  the same change; the initial deployment rotated it because the existing
+  write-only value was unrecoverable, setting the same new value on Vercel
+  production/preview and the Worker and removing the temporary copy. Retiring
+  or deleting `tcktr-demo-cron` is separate from the retained legacy Cloudflare
+  resources.
 
 ## References
 

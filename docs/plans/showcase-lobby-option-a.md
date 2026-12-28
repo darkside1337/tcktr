@@ -1,6 +1,6 @@
 # Showcase lobby Option A — local implementation plan
 
-**Status:** execution complete locally (2026-12-26) and **merged to `main`** (`37c6064`, ancestor of `main` at `0c686ba`, followed by tour refinement `a2672b0`). Hosting, deployment, public enablement and hosted-demo claims remain deferred and unclaimed; S-13 execution is owned by [s13-vercel-hobby.md](s13-vercel-hobby.md), with demo on the existing project/database approved by [ADR-0034](../adr/0034-demo-on-existing-project.md) and hosted demo verification pending.
+**Status:** execution complete locally (2026-12-26) and **merged to `main`** (`37c6064`, ancestor of `main` at `0c686ba`, followed by tour refinement `a2672b0`). Hosting, deployment and public enablement remain deferred and unclaimed; S-13 execution is owned by [s13-vercel-hobby.md](s13-vercel-hobby.md), with demo on the existing project/database approved by [ADR-0034](../adr/0034-demo-on-existing-project.md) and hosted demo verification passed and recorded in [PROGRESS](../PROGRESS.md).
 
 **Branch (historical):** `feat/showcase-lobby-option-a`, created from local `main` at `eacc10c` (which includes the portfolio showcase implementation and `docs/plans/portfolio-showcase.md`). The branch-local instructions below are preserved as history.
 

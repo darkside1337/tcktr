@@ -1,6 +1,6 @@
 # Showcase tour refinement — local implementation plan
 
-**Status:** design finalized (two-agent debate + Claude review, 2026-12-26); implemented and verified locally and **merged to `main`** (`a2672b0`, ancestor of `main` at `0c686ba`). Local gates, review rounds and visual review are complete; owner copy/frame approval (`TR-01`–`TR-12` Draft) and manual 90-second timing remain open; hosting/deployment/public enablement remain unclaimed. See [PROGRESS](../PROGRESS.md) and the [S-13 plan](s13-vercel-hobby.md); demo on the existing project/database is owner-approved by [ADR-0034](../adr/0034-demo-on-existing-project.md) with hosted verification pending.
+**Status:** design finalized (two-agent debate + Claude review, 2026-12-26); implemented and verified locally and **merged to `main`** (`a2672b0`, ancestor of `main` at `0c686ba`). Local gates, review rounds and visual review are complete; owner copy/frame approval (`TR-01`–`TR-12` Draft) and manual 90-second timing remain open; hosting/deployment/public enablement remain unclaimed. See [PROGRESS](../PROGRESS.md) and the [S-13 plan](s13-vercel-hobby.md); demo on the existing project/database is owner-approved by [ADR-0034](../adr/0034-demo-on-existing-project.md) with hosted demo verification passed and recorded in [PROGRESS](../PROGRESS.md).
 
 **Branch/base (historical):** `feat/showcase-tour-refinement` from the `feat/showcase-lobby-option-a` tip (`37c6064`, itself from `main` `eacc10c`). The branch-local execution instructions below are preserved as history.
 
