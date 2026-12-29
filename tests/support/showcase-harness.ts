@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 
 // Standalone showcase harness facts. Everything lives under `.test-runs/`
 // (already gitignored and ESLint-ignored) so this config never collides with
@@ -24,10 +24,6 @@ export function showcaseRunDir(): string {
   const created = join(SHOWCASE_RUNS_ROOT, randomUUID());
   process.env[SHOWCASE_RUN_DIR_ENV] = created;
   return created;
-}
-
-export function showcaseInvocationId(): string {
-  return basename(showcaseRunDir());
 }
 
 export function showcaseOutputDir(): string {

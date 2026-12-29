@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import enMessages from "@/messages/en.json" with { type: "json" };
 import { scopedTranslator } from "./use-intl-translator";
 
 // Unit tests render views with `renderToStaticMarkup`, outside a Next request
@@ -14,10 +13,6 @@ export function useTranslations(namespace?: string) {
 
 export function useLocale(): string {
   return "en-GB";
-}
-
-export function useMessages(): typeof enMessages {
-  return enMessages;
 }
 
 export function NextIntlClientProvider({

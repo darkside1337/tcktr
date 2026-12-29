@@ -12,11 +12,13 @@ The [seam definitions](../docs/SEAMS.md) say what each altitude proves. This fil
 | `lib/<module>/tests/*.integration.test.ts`       | Database, session, transaction and policy infrastructure.                                                                                                                          | Integration |
 | `tests/unit/*.test.ts(x)`                        | Unit tests for app-level surfaces that have no feature home, such as the root boundary.                                                                                            | Vitest unit |
 | `tests/e2e/*.spec.ts`                            | Playwright browser journeys, including accessibility, geometry and forced-RTL checks (`i18n-rtl.spec.ts`, `mobile-i18n-rtl.spec.ts`).                                              | Playwright  |
+| `tests/showcase/`                                | Standalone showcase journeys and global teardown for the demo sandbox on port 3102.                                                                                                | Playwright  |
 | `tests/support/`                                 | Fixtures and helpers shared by one or both runners, including `rtl.ts` and the physical-utility scan in `physical-utilities.ts` (ratcheted by `tests/unit/rtl-utilities.test.ts`). | —           |
 | `tests/auth.setup.ts`                            | Playwright setup project: one signed-in storage state for the run.                                                                                                                 | Playwright  |
 | `tests/global-teardown.ts`                       | Sweeps e2e users and rows left by interrupted runs in its own invocation's marker directory.                                                                                       | Playwright  |
+| `playwright.showcase.config.ts`                  | Standalone showcase config (`pnpm test:e2e:showcase`): its own port, dist dir and invocation-scoped artifacts.                                                                     | Playwright  |
 
-Naming selects the project: a file ending in `.integration.test.ts(x)` runs only in the integration project; every other `*.test.ts(x)` under `app/`, `features/`, `lib/` or `tests/unit/` runs in the unit project. `tests/e2e/*.spec.ts` is Playwright only.
+Naming selects the project: a file ending in `.integration.test.ts(x)` runs only in the integration project; every other `*.test.ts(x)` under `app/`, `features/`, `lib/` or `tests/unit/` runs in the unit project. `tests/e2e/*.spec.ts` and `tests/showcase/*.spec.ts` are Playwright only.
 
 Put a test at the lowest seam that can catch its bug. A rule or schema goes next to its module; anything that needs real roles, transactions or SQL belongs in the integration project; a whole user story goes in `tests/e2e/`. Do not put database tests in `tests/unit/`, and do not make an integration test prove presentation.
 
@@ -112,20 +114,21 @@ pnpm db:reset
 pnpm db:env
 ```
 
-| Command                 | Runs                                                                                                                                      |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm test:unit`        | Vitest unit project only. No database.                                                                                                    |
-| `pnpm test:integration` | Vitest integration project against local Postgres; one file at a time.                                                                    |
-| `pnpm test:e2e`         | Playwright: setup, desktop/mobile specs against a production build on port 3100, plus forced-RTL specs against a dev server on port 3101. |
-| `pnpm test:e2e:prod`    | Public smoke against the same production build and port 3100 server.                                                                      |
-| `pnpm test`             | Both Vitest projects.                                                                                                                     |
-| `pnpm test:coverage`    | Both Vitest projects with V8 coverage; informational, no thresholds.                                                                      |
-| `pnpm test:clean`       | Tears down `.test-runs/e2e/*` directories older than 24 hours and their fixtures.                                                         |
-| `pnpm verify`           | `format:check`, `typecheck`, `lint` and both Vitest projects.                                                                             |
-| `pnpm verify:unit`      | `verify` without the database: `format:check`, `typecheck`, `lint` and `test:unit`.                                                       |
-| `pnpm verify:full`      | `verify`, then e2e.                                                                                                                       |
+| Command                  | Runs                                                                                                                                      |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm test:unit`         | Vitest unit project only. No database.                                                                                                    |
+| `pnpm test:integration`  | Vitest integration project against local Postgres; one file at a time.                                                                    |
+| `pnpm test:e2e`          | Playwright: setup, desktop/mobile specs against a production build on port 3100, plus forced-RTL specs against a dev server on port 3101. |
+| `pnpm test:e2e:prod`     | Public smoke against the same production build and port 3100 server.                                                                      |
+| `pnpm test:e2e:showcase` | Standalone showcase suite via `playwright.showcase.config.ts` on port 3102.                                                               |
+| `pnpm test`              | Both Vitest projects.                                                                                                                     |
+| `pnpm test:coverage`     | Both Vitest projects with V8 coverage; informational, no thresholds.                                                                      |
+| `pnpm test:clean`        | Tears down `.test-runs/e2e/*` directories older than 24 hours and their fixtures.                                                         |
+| `pnpm verify`            | `check-generated-files.mts`, `format:check`, `typecheck`, `lint` and both Vitest projects.                                                |
+| `pnpm verify:unit`       | `verify` without the database: `check-generated-files.mts`, `format:check`, `typecheck`, `lint` and `test:unit`.                          |
+| `pnpm verify:full`       | `verify`, then e2e.                                                                                                                       |
 
-Coverage writes `text`, `html` and `lcov` reports to `coverage/` (git-ignored). HTML opens at `coverage/index.html`; the text summary is printed to the terminal. It includes `features/**`, `lib/**` and `app/**`, excludes test files and `drizzle/migrations/**`, and never fails on a percentage.
+Coverage writes `text`, `html` and `lcov` reports to `coverage/` (git-ignored). HTML opens at `coverage/index.html`; the text summary is printed to the terminal. It includes `features/**`, `lib/**`, `app/**`, `components/**`, `i18n/**` and `proxy.ts`, excludes test files, `**/tests/**` and `drizzle/migrations/**`, and never fails on a percentage.
 
 The public smoke runs the app's production build on port 3100:
 

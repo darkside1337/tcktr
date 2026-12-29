@@ -5,7 +5,6 @@ import { waitForPageHydration } from "@/tests/support/hydration";
 import { expect, test, type E2eUser, type Run } from "@/tests/support/run";
 
 const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
 
 function hoursAgo(hours: number): string {
   return new Date(Date.now() - hours * HOUR).toISOString();

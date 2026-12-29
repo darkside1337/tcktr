@@ -17,8 +17,7 @@ import {
   demoLandingPath,
 } from "@/features/demo/domain";
 import { assertLocalValue } from "@/lib/db/local-url";
-import { expectNoBlockingAxe } from "./axe";
-import { box, settle } from "./geometry";
+import { box } from "./geometry";
 import { SHOWCASE_BASE_URL } from "./showcase-harness";
 
 export const DEMO_COOKIE = "tcktr_demo_assignment";
@@ -970,14 +969,6 @@ export async function expectRecoveryPanel(
     panel.getByRole("button", { name: "Exit demo", exact: true }),
   ).toBeVisible();
   return panel;
-}
-
-export async function expectAxeAtBothWidths(page: Page): Promise<void> {
-  for (const viewport of ["desktop", "phone"] as const) {
-    await setShowcaseViewport(page, viewport);
-    await settle(page);
-    await expectNoBlockingAxe(page);
-  }
 }
 
 export async function expectMinTouchTarget(
