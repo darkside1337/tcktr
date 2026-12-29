@@ -27,6 +27,7 @@ import {
   type CreateOrganizationActionState,
 } from "@/features/organizations/actions";
 import { deriveSlug } from "@/features/organizations/schemas";
+import { sessionExpiredLoginHref } from "@/lib/auth/session-expired-login";
 
 const INITIAL_STATE: CreateOrganizationActionState = { status: "idle" };
 
@@ -35,10 +36,10 @@ const SLUG_ID = "org-slug";
 const NAME_ERROR_ID = "org-name-error";
 const SLUG_ERROR_ID = "org-slug-error";
 const SLUG_HINT_ID = "org-slug-hint";
-const SIGN_IN_HREF = `/login?${new URLSearchParams({
-  reason: "session-expired",
-  next: "/organisations?create=1",
-}).toString()}`;
+const SIGN_IN_HREF = sessionExpiredLoginHref(
+  "/organisations?create=1",
+  "search-params",
+);
 
 type CreateOrganizationDialogProps = {
   viewerId: string;

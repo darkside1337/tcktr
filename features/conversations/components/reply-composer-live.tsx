@@ -22,6 +22,7 @@ import {
   writePendingSend,
 } from "@/lib/drafts/session-drafts";
 import { createIdempotencyKey } from "@/lib/idempotency-key";
+import { currentSessionExpiredLoginHref } from "@/lib/auth/session-expired-login-browser";
 import { AttachmentHiddenInputs } from "@/features/attachments/components/attachment-hidden-inputs";
 import { AttachmentSessionNotice } from "@/features/attachments/components/attachment-session-notice";
 import {
@@ -41,14 +42,6 @@ import { ReplyComposer } from "./reply-composer";
 import { ReplyComposerExpired } from "./reply-composer-saved";
 
 const INITIAL_STATE: ReplyActionState = { status: "idle" };
-
-function signInHrefForCurrentUrl(): string {
-  const next = `${window.location.pathname}${window.location.search}`;
-  return `/login?${new URLSearchParams({
-    reason: "session-expired",
-    next,
-  }).toString()}`;
-}
 
 type ReplyComposerLiveProps = {
   orgSlug: string;
@@ -147,7 +140,7 @@ function replyNotices({
     sessionExpired,
     sentHandled,
   ) ? (
-    <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />
+    <AttachmentSessionNotice signInHref={currentSessionExpiredLoginHref()} />
   ) : null;
   if (state.status === "error") {
     if (state.code === "conflict") {
@@ -444,7 +437,7 @@ export function ReplyComposerLive({
           <ReplyComposerExpired
             draft={state.values.body}
             savedAt={savedAt ?? undefined}
-            signInHref={signInHrefForCurrentUrl()}
+            signInHref={currentSessionExpiredLoginHref()}
             destinationHref={`/o/${orgSlug}/tickets`}
             destinationLabel={t("Conversations.saved.goToQueue")}
           />

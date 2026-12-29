@@ -11,6 +11,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import type { StaffRole } from "@/lib/permissions/roles";
+import { sessionExpiredLoginHref } from "@/lib/auth/session-expired-login";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
 import { useTranslations } from "next-intl";
 import { assignTicketAction } from "@/features/tickets/actions";
@@ -196,9 +197,7 @@ export function AssigneeControlLive({
     ? ""
     : successAnnouncement(state, version, accepted, t, deletedLabel);
 
-  const signInHref = `/login?reason=session-expired&next=${encodeURIComponent(
-    reviewHref,
-  )}`;
+  const signInHref = sessionExpiredLoginHref(reviewHref);
 
   return (
     <form action={formAction} ref={formRef}>
