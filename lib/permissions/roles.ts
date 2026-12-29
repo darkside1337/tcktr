@@ -1,6 +1,6 @@
-// Role vocabulary and predicates. The capability matrix itself is owned by
-// SPEC §7.2.1 and lands with the slice that consumes it; these helpers only
-// name the role groupings every consumer shares.
+// Role vocabulary and predicates. The capability matrix is owned by
+// lib/permissions/matrix.ts (SPEC §7.2.1); these helpers only name the role
+// groupings every consumer shares.
 
 import type { MessageKey } from "@/lib/i18n/message-key";
 
@@ -29,8 +29,6 @@ export type StaffRole = (typeof STAFF_ROLES)[number];
 export const ADMINISTRATOR_ROLES = ["owner", "admin"] as const;
 
 export type AdministratorRole = (typeof ADMINISTRATOR_ROLES)[number];
-
-export type OwnerRole = "owner";
 
 export const MEMBERSHIP_STATUSES = [
   "active",
@@ -62,8 +60,4 @@ export function isAdministratorRole(
   value: unknown,
 ): value is AdministratorRole {
   return isOneOf(ADMINISTRATOR_ROLES, value);
-}
-
-export function isOwnerRole(value: unknown): value is OwnerRole {
-  return value === "owner";
 }

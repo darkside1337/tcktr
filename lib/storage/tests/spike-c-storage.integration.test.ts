@@ -885,9 +885,11 @@ describe("Spike C local storage", () => {
         rangedGet: rangeObservation,
       };
 
-      // 11. Record evidence before asserting so every probe is captured.
-      console.log("SPIKE_C_EVIDENCE");
-      console.log(JSON.stringify(evidence, null, 2));
+      // 11. Optionally dump evidence before asserting (TCKTR_SPIKE_C_EVIDENCE=1).
+      if (process.env.TCKTR_SPIKE_C_EVIDENCE === "1") {
+        console.log("SPIKE_C_EVIDENCE");
+        console.log(JSON.stringify(evidence, null, 2));
+      }
 
       expect(runBPassed).toBe(true);
       expect(["Branch A", "Branch B"]).toContain(tq19Branch);

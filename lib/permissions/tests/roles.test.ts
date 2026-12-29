@@ -5,7 +5,6 @@ import {
   STAFF_ROLES,
   isAdministratorRole,
   isOrganizationRole,
-  isOwnerRole,
   isStaffRole,
 } from "@/lib/permissions/roles";
 
@@ -29,17 +28,16 @@ describe("organization role vocabulary", () => {
 
 describe("role predicates", () => {
   it.each([
-    ["owner", true, true, true],
-    ["admin", true, true, false],
-    ["agent", true, false, false],
-    ["customer", false, false, false],
+    ["owner", true, true],
+    ["admin", true, true],
+    ["agent", true, false],
+    ["customer", false, false],
   ] as const)(
-    "%s is staff=%s administrator=%s owner=%s",
-    (role, staff, administrator, owner) => {
+    "%s is staff=%s administrator=%s",
+    (role, staff, administrator) => {
       expect(isOrganizationRole(role)).toBe(true);
       expect(isStaffRole(role)).toBe(staff);
       expect(isAdministratorRole(role)).toBe(administrator);
-      expect(isOwnerRole(role)).toBe(owner);
     },
   );
 
@@ -48,7 +46,6 @@ describe("role predicates", () => {
       expect(isOrganizationRole(value), String(value)).toBe(false);
       expect(isStaffRole(value), String(value)).toBe(false);
       expect(isAdministratorRole(value), String(value)).toBe(false);
-      expect(isOwnerRole(value), String(value)).toBe(false);
     }
   });
 });

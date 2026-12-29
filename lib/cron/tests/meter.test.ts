@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createCronMeter, CronBudgetError } from "@/lib/cron/scheduled";
+import { createCronMeter, CronBudgetError } from "@/lib/cron/meter";
 
 describe("createCronMeter", () => {
   it("tracks the wall deadline from the provided clock", () => {

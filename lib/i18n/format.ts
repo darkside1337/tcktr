@@ -81,23 +81,9 @@ const UTC_SHORT_DATE: Intl.DateTimeFormatOptions = {
   timeZone: "UTC",
 };
 
-const UTC_LONG_DATE: Intl.DateTimeFormatOptions = {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-};
-
 const UTC_DAY_MONTH: Intl.DateTimeFormatOptions = {
   day: "numeric",
   month: "long",
-  timeZone: "UTC",
-};
-
-const UTC_TIME: Intl.DateTimeFormatOptions = {
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
   timeZone: "UTC",
 };
 
@@ -117,24 +103,6 @@ export function formatUtcShortDate(
   locale: string = "en-GB",
 ): string {
   return getDateTimeFormatter(resolveIntlLocale(locale), UTC_SHORT_DATE).format(
-    new Date(value),
-  );
-}
-
-export function formatUtcLongDate(
-  value: string | Date,
-  locale: string = "en-GB",
-): string {
-  return getDateTimeFormatter(resolveIntlLocale(locale), UTC_LONG_DATE).format(
-    new Date(value),
-  );
-}
-
-export function formatUtcTime(
-  value: string | Date,
-  locale: string = "en-GB",
-): string {
-  return getDateTimeFormatter(resolveIntlLocale(locale), UTC_TIME).format(
     new Date(value),
   );
 }
@@ -247,8 +215,4 @@ export function formatNumber(
   options: Intl.NumberFormatOptions = {},
 ): string {
   return getNumberFormatter(resolveIntlLocale(locale), options).format(value);
-}
-
-export function formatCount(value: number, locale: string = "en-GB"): string {
-  return formatNumber(value, locale, { maximumFractionDigits: 0 });
 }

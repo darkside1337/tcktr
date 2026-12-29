@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { formats } from "@/i18n/formats";
 import {
   formatAttachmentSize,
-  formatCount,
   formatCountsUpdatedAtUtc,
   formatList,
   formatNumber,
@@ -11,7 +10,6 @@ import {
   formatRelativeTimeLabel,
   formatSavedAtLocalParts,
   formatUtcDayMonth,
-  formatUtcLongDate,
   formatUtcShortDate,
 } from "@/lib/i18n/format";
 import { formatCountsUpdatedAt as existingCountsUpdatedAt } from "@/features/dashboard/domain";
@@ -30,12 +28,6 @@ describe("formatting English parity", () => {
   it("matches existing UTC short date output", () => {
     expect(formatUtcShortDate("2026-12-05T15:04:05Z", "en-GB")).toBe(
       "5 Dec 2026",
-    );
-  });
-
-  it("matches existing UTC long date output", () => {
-    expect(formatUtcLongDate("2026-12-05T15:04:05Z", "en-GB")).toBe(
-      "5 December 2026",
     );
   });
 
@@ -107,7 +99,9 @@ describe("formatting English parity", () => {
   });
 
   it("formats numbers/counts with Latin digits", () => {
-    expect(formatCount(1234, "en-GB")).toBe("1,234");
+    expect(formatNumber(1234, "en-GB", { maximumFractionDigits: 0 })).toBe(
+      "1,234",
+    );
     expect(formatNumber(1234.5, "en-GB", { maximumFractionDigits: 1 })).toBe(
       "1,234.5",
     );
@@ -166,7 +160,9 @@ describe("formatting locale safety (ar-u-ca-gregory-nu-latn)", () => {
     expect(formatList(["أ", "ب", "ج"], ar)).toBe("أ وب وج");
     expect(formatUtcShortDate("2026-12-05T15:04:05Z", ar)).toContain("2026");
     expect(formatUtcShortDate("2026-12-05T15:04:05Z", ar)).not.toMatch(/[٠-٩]/);
-    expect(formatCount(1234, ar)).not.toMatch(/[٠-٩]/);
+    expect(formatNumber(1234, ar, { maximumFractionDigits: 0 })).not.toMatch(
+      /[٠-٩]/,
+    );
   });
 
   it("formats the request-head day and month and the just-now label", () => {

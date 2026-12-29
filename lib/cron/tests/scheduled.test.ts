@@ -12,7 +12,8 @@ vi.mock("@/features/demo/server/purge", () => ({
   runDemoSweep: mocks.runDemoSweep,
 }));
 
-import { createCronMeter, dispatchScheduledCron } from "@/lib/cron/scheduled";
+import { createCronMeter } from "@/lib/cron/meter";
+import { dispatchScheduledCron } from "@/lib/cron/scheduled";
 
 const originalSecret = process.env.CRON_SECRET;
 
@@ -50,10 +51,6 @@ function request(authorization?: string) {
 }
 
 describe("dispatchScheduledCron", () => {
-  it("exports createCronMeter from the scheduled facade", () => {
-    expect(typeof createCronMeter).toBe("function");
-  });
-
   it("fails closed on missing, wrong or unconfigured CRON_SECRET with blank 401", async () => {
     for (const authorization of [undefined, "Bearer wrong"]) {
       const response = await dispatchScheduledCron("attachments", {
