@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import pg from "pg";
 
 import { assertLocalValue } from "../../lib/db/local-url.ts";
+import { LOCAL_DIRECT_URL } from "./local-direct-url.mts";
 import { checkSnapshotChain } from "./snapshot-chain.mts";
 
 // SPEC §18 drift gate. Three parts:
@@ -11,8 +12,6 @@ import { checkSnapshotChain } from "./snapshot-chain.mts";
 //   3. a normalized sorted snapshot of policies, functions, grants and triggers.
 // `--write-snapshot` is deliberate: a snapshot change is reviewed with the
 // migration, never auto-accepted by a normal gate run.
-const LOCAL_DIRECT_URL =
-  "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const SNAPSHOT_PATH = "scripts/db/gate-snapshot.json";
 
 if (existsSync(".env.test")) {
@@ -1289,8 +1288,7 @@ function assertChecks(
     }
     if (
       !internalOnlyRoutines.has(`private.${fn.name}`) &&
-      ((fn.args ?? "").match(/\b(p_)?user_id\b/i) ||
-        (fn.args ?? "").match(/\buser_id\b/i))
+      (fn.args ?? "").match(/\b(p_)?user_id\b/i)
     ) {
       failures.push(`functions: private.${fn.name} accepts a user-id argument`);
     }

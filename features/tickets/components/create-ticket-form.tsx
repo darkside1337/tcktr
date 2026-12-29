@@ -16,6 +16,7 @@ import {
 import { AttachmentHiddenInputs } from "@/features/attachments/components/attachment-hidden-inputs";
 import { AttachmentSessionNotice } from "@/features/attachments/components/attachment-session-notice";
 import { useAttachmentUploads } from "@/features/attachments/components/use-attachment-uploads";
+import { currentSessionExpiredLoginHref } from "@/lib/auth/session-expired-login-browser";
 import {
   clearCreateTicketDraft,
   readCreateTicketDraft,
@@ -70,14 +71,6 @@ function focusField(id: string) {
     }
     field.focus();
   }
-}
-
-function signInHrefForCurrentUrl(): string {
-  const next = `${window.location.pathname}${window.location.search}`;
-  return `/login?${new URLSearchParams({
-    reason: "session-expired",
-    next,
-  }).toString()}`;
 }
 
 function resolveIdempotencyKey(
@@ -240,7 +233,9 @@ function SessionExpiredNotice({ sessionExpired }: { sessionExpired: boolean }) {
   if (!sessionExpired) {
     return null;
   }
-  return <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />;
+  return (
+    <AttachmentSessionNotice signInHref={currentSessionExpiredLoginHref()} />
+  );
 }
 
 function CreateTicketFormFooter({

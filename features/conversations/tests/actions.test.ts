@@ -442,25 +442,34 @@ describe("replyAction version conflicts", () => {
 });
 
 describe("replyAction error mappings", () => {
-  it("formats the rate limit with the complete minute output and a full stop", async () => {
-    mocks.createReply.mockRejectedValue(
-      new RateLimitError({ code: "rate_limit" }, 150),
-    );
+  it.each([
+    [0, "1 minute"],
+    [60, "1 minute"],
+    [61, "2 minutes"],
+    [150, "3 minutes"],
+    [3600, "60 minutes"],
+  ])(
+    "formats a %i-second rate limit as %s with a full stop",
+    async (seconds, minutes) => {
+      mocks.createReply.mockRejectedValue(
+        new RateLimitError({ code: "rate_limit" }, seconds),
+      );
 
-    const state = await replyAction(idle, form({ body: "  Keep this  " }));
+      const state = await replyAction(idle, form({ body: "  Keep this  " }));
 
-    expect(state).toEqual({
-      status: "error",
-      code: "rate-limit",
-      notice: "You've reached the reply limit. Try again in 3 minutes.",
-      fieldErrors: {},
-      values: {
-        body: "  Keep this  ",
-        visibility: "public",
-        idempotencyKey: IDEMPOTENCY_KEY,
-      },
-    });
-  });
+      expect(state).toEqual({
+        status: "error",
+        code: "rate-limit",
+        notice: `You've reached the reply limit. Try again in ${minutes}.`,
+        fieldErrors: {},
+        values: {
+          body: "  Keep this  ",
+          visibility: "public",
+          idempotencyKey: IDEMPOTENCY_KEY,
+        },
+      });
+    },
+  );
 
   it("returns the validation field errors without authenticating", async () => {
     const state = await replyAction(idle, form({ body: "   " }));

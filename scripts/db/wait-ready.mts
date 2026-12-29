@@ -1,33 +1,15 @@
 import { spawnSync } from "node:child_process";
 import { assertLocalValue } from "../../lib/db/local-url.ts";
+import { readSupabaseStatus } from "./supabase-status.mts";
 
 const READY_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_MS = 1_000;
 
-const envOutput = spawnSync(
-  "pnpm",
-  ["exec", "supabase", "status", "-o", "env"],
-  { encoding: "utf8" },
-);
-
-if (envOutput.status !== 0) {
-  process.stderr.write(envOutput.stderr ?? "");
-  console.error("db:wait-ready: could not read `supabase status -o env`");
-  process.exit(1);
-}
-
-const status: Record<string, string> = {};
-for (const line of envOutput.stdout.split("\n")) {
-  const match = /^([A-Z0-9_]+)="(.*)"$/.exec(line.trim());
-  if (match) status[match[1]] = match[2];
-}
-
-for (const key of ["API_URL", "PUBLISHABLE_KEY", "MAILPIT_URL"]) {
-  if (!status[key]) {
-    console.error(`db:wait-ready: missing ${key} in supabase status output`);
-    process.exit(1);
-  }
-}
+const status = readSupabaseStatus("db:wait-ready", [
+  "API_URL",
+  "PUBLISHABLE_KEY",
+  "MAILPIT_URL",
+]);
 
 assertLocalValue("API_URL", status.API_URL);
 assertLocalValue("MAILPIT_URL", status.MAILPIT_URL);

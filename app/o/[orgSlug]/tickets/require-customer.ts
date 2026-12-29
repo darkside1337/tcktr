@@ -1,29 +1,18 @@
-import { notFound } from "next/navigation";
-import {
-  requireOrganizationPage,
-  type OrganizationPageSearchParams,
-} from "@/app/o/[orgSlug]/require-organization-page";
+import type { OrganizationPageSearchParams } from "@/app/o/[orgSlug]/require-organization-page";
+import { requireTicketRolePage } from "@/app/o/[orgSlug]/tickets/require-ticket-page";
 
-// The customer-only guard P-11 and P-12 share. The common session, membership
-// and canonical redirect live in requireOrganizationPage; the role check stays
-// here so the redirect runs before it.
+// The customer-only guard P-11 and P-12 share.
 export async function requireCustomerPage(
   orgSlug: string,
   subPath = "",
   searchParams: OrganizationPageSearchParams = {},
 ) {
-  const { claims, organization, role } = await requireOrganizationPage(
+  const { claims, organization } = await requireTicketRolePage(
     orgSlug,
-    {
-      path: `/tickets${subPath}`,
-      searchParams,
-      loginNext: `/o/${orgSlug}/tickets`,
-    },
+    subPath,
+    searchParams,
+    ["customer"],
   );
-
-  if (role !== "customer") {
-    notFound();
-  }
 
   return { claims, organization };
 }

@@ -9,6 +9,10 @@ import {
   type VerifiedClaims,
 } from "@/lib/db/with-user-transaction";
 import {
+  firstPostgresMessage,
+  readPostgresErrorChain,
+} from "@/lib/db/postgres-error";
+import {
   AttachmentRejectedError,
   ConflictError,
   ForbiddenError,
@@ -74,34 +78,19 @@ type PostgresFailure = {
 };
 
 function postgresFailure(error: unknown): PostgresFailure {
-  let current: unknown = error;
-  let message: string | undefined;
-
-  for (let depth = 0; depth < 8 && current; depth += 1) {
-    if (typeof current !== "object" || current === null) {
-      break;
-    }
-    const record = current as {
-      code?: unknown;
-      constraint?: unknown;
-      message?: unknown;
-      cause?: unknown;
-    };
-    if (typeof record.message === "string" && !message) {
-      message = record.message;
-    }
-    if (typeof record.code === "string") {
-      return {
-        code: record.code,
-        constraint:
-          typeof record.constraint === "string" ? record.constraint : undefined,
-        message,
-      };
-    }
-    current = record.cause;
+  const { nodes, record } = readPostgresErrorChain(error, {
+    maxDepth: 8,
+    stopAtRecord: true,
+  });
+  const message = firstPostgresMessage(nodes);
+  if (!record) {
+    return { message };
   }
-
-  return { message };
+  return {
+    code: record.code,
+    constraint: record.constraint,
+    message,
+  };
 }
 
 function requireClaims(verifiedClaims: VerifiedClaims | null): VerifiedClaims {

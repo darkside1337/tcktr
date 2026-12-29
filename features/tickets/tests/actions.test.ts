@@ -268,40 +268,35 @@ describe("createTicketAction", () => {
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
-  it("maps the rate limit to whole minutes and preserves the values", async () => {
-    mocks.createTicket.mockRejectedValue(
-      new RateLimitError({ code: "rate_limit" }, 61),
-    );
+  it.each([
+    [0, "1 minute"],
+    [60, "1 minute"],
+    [61, "2 minutes"],
+    [120, "2 minutes"],
+    [3600, "60 minutes"],
+  ])(
+    "maps a %i-second rate limit to %s and preserves the values",
+    async (seconds, minutes) => {
+      mocks.createTicket.mockRejectedValue(
+        new RateLimitError({ code: "rate_limit" }, seconds),
+      );
 
-    const state = await createTicketAction(idle, form());
+      const state = await createTicketAction(idle, form());
 
-    expect(state).toMatchObject({
-      status: "error",
-      code: "rate-limit",
-      notice: "You've reached the request limit. Try again in 2 minutes.",
-      values: {
-        subject: SUBJECT,
-        description: DESCRIPTION,
-        idempotencyKey: IDEMPOTENCY_KEY,
-      },
-    });
-    expect(mocks.revalidatePath).not.toHaveBeenCalled();
-    expect(mocks.redirect).not.toHaveBeenCalled();
-  });
-
-  it("rounds a one-minute retry to the singular form", async () => {
-    mocks.createTicket.mockRejectedValue(
-      new RateLimitError({ code: "rate_limit" }, 60),
-    );
-
-    const state = await createTicketAction(idle, form());
-
-    expect(state).toMatchObject({
-      status: "error",
-      code: "rate-limit",
-      notice: "You've reached the request limit. Try again in 1 minute.",
-    });
-  });
+      expect(state).toMatchObject({
+        status: "error",
+        code: "rate-limit",
+        notice: `You've reached the request limit. Try again in ${minutes}.`,
+        values: {
+          subject: SUBJECT,
+          description: DESCRIPTION,
+          idempotencyKey: IDEMPOTENCY_KEY,
+        },
+      });
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+      expect(mocks.redirect).not.toHaveBeenCalled();
+    },
+  );
 
   it("reads repeated attachmentIds fields into the create input", async () => {
     const attachmentA = "f1400000-0000-4000-8000-000000000001";

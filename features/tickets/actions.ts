@@ -16,6 +16,7 @@ import {
   isCodedError,
 } from "@/lib/observability/errors";
 import { logError } from "@/lib/observability/logger";
+import { retryAfterMinutes } from "@/lib/rate-limit";
 import {
   resolveOrganizationForClaims,
   type ResolvedOrganization,
@@ -171,7 +172,7 @@ export async function createTicketAction(
         "rate-limit",
         values,
         resolveMessage(t, TICKETS_MESSAGE_KEYS, "rate_limit", {
-          minutes: Math.max(1, Math.ceil(error.retryAfterSeconds / 60)),
+          minutes: retryAfterMinutes(error.retryAfterSeconds),
         }),
       );
     }

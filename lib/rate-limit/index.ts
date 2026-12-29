@@ -57,7 +57,6 @@ export async function consumeRateLimit(
   }
 }
 
-export function formatRetryAfterMinutes(retryAfterSeconds: number): string {
-  const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60));
-  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+export function retryAfterMinutes(retryAfterSeconds: number): number {
+  return Math.max(1, Math.ceil(retryAfterSeconds / 60));
 }

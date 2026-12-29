@@ -21,6 +21,7 @@ import {
   writePendingSend,
 } from "@/lib/drafts/session-drafts";
 import { createIdempotencyKey } from "@/lib/idempotency-key";
+import { currentSessionExpiredLoginHref } from "@/lib/auth/session-expired-login-browser";
 import { AttachmentHiddenInputs } from "@/features/attachments/components/attachment-hidden-inputs";
 import { AttachmentSessionNotice } from "@/features/attachments/components/attachment-session-notice";
 import { useAttachmentUploads } from "@/features/attachments/components/use-attachment-uploads";
@@ -34,14 +35,6 @@ import { REPLY_BODY_MAX } from "@/features/conversations/schemas";
 import { RequestComposer } from "./request-composer";
 
 const INITIAL_STATE: ReplyActionState = { status: "idle" };
-
-function signInHrefForCurrentUrl(): string {
-  const next = `${window.location.pathname}${window.location.search}`;
-  return `/login?${new URLSearchParams({
-    reason: "session-expired",
-    next,
-  }).toString()}`;
-}
 
 type RequestComposerLiveProps = {
   orgSlug: string;
@@ -112,7 +105,7 @@ function requestNotices({
     sessionExpired,
     sentHandled,
   ) ? (
-    <AttachmentSessionNotice signInHref={signInHrefForCurrentUrl()} />
+    <AttachmentSessionNotice signInHref={currentSessionExpiredLoginHref()} />
   ) : null;
   if (state.status === "error") {
     if (state.code === "conflict") {
@@ -352,7 +345,7 @@ export function RequestComposerLive({
             surface="request"
             draft={state.values.body}
             savedAt={savedAt ?? undefined}
-            signInHref={signInHrefForCurrentUrl()}
+            signInHref={currentSessionExpiredLoginHref()}
             destinationHref={`/o/${orgSlug}/tickets`}
             destinationLabel={t("Tickets.composer.goToRequests")}
           />

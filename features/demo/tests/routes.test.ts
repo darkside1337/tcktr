@@ -18,18 +18,34 @@ vi.mock("@/features/demo/server/purge", () => ({
   runDemoSweep: mocks.runSweep,
 }));
 
-import { GET as startGet, POST as startPost } from "@/app/api/demo/start/route";
 import {
-  PUT as startPut,
-  PATCH as startPatch,
   DELETE as startDelete,
+  GET as startGet,
+  PATCH as startPatch,
+  POST as startPost,
+  PUT as startPut,
 } from "@/app/api/demo/start/route";
-import { PUT as switchPut } from "@/app/api/demo/switch/route";
-import { PUT as resetPut } from "@/app/api/demo/reset/route";
-import { PUT as exitPut } from "@/app/api/demo/exit/route";
-import { POST as switchPost } from "@/app/api/demo/switch/route";
-import { POST as resetPost } from "@/app/api/demo/reset/route";
-import { POST as exitPost } from "@/app/api/demo/exit/route";
+import {
+  DELETE as switchDelete,
+  GET as switchGet,
+  PATCH as switchPatch,
+  POST as switchPost,
+  PUT as switchPut,
+} from "@/app/api/demo/switch/route";
+import {
+  DELETE as resetDelete,
+  GET as resetGet,
+  PATCH as resetPatch,
+  POST as resetPost,
+  PUT as resetPut,
+} from "@/app/api/demo/reset/route";
+import {
+  DELETE as exitDelete,
+  GET as exitGet,
+  PATCH as exitPatch,
+  POST as exitPost,
+  PUT as exitPut,
+} from "@/app/api/demo/exit/route";
 import {
   GET as cronGet,
   dynamic as cronDynamic,
@@ -161,6 +177,117 @@ describe("demo route guards", () => {
       expect(methodResponse.status).toBe(405);
       expect(methodResponse.headers.get("cache-control")).toContain("no-store");
       expect(methodResponse.headers.get("allow")).toBe("POST");
+    }
+  });
+
+  it("rejects every non-POST method on every demo route with 405 no-store and Allow: POST", async () => {
+    const routes: Array<{
+      path: string;
+      handlers: Array<[string, (request?: Request) => Response]>;
+    }> = [
+      {
+        path: "/api/demo/start",
+        handlers: [
+          ["GET", startGet],
+          ["PUT", startPut],
+          ["PATCH", startPatch],
+          ["DELETE", startDelete],
+        ],
+      },
+      {
+        path: "/api/demo/switch",
+        handlers: [
+          ["GET", switchGet],
+          ["PUT", switchPut],
+          ["PATCH", switchPatch],
+          ["DELETE", switchDelete],
+        ],
+      },
+      {
+        path: "/api/demo/reset",
+        handlers: [
+          ["GET", resetGet],
+          ["PUT", resetPut],
+          ["PATCH", resetPatch],
+          ["DELETE", resetDelete],
+        ],
+      },
+      {
+        path: "/api/demo/exit",
+        handlers: [
+          ["GET", exitGet],
+          ["PUT", exitPut],
+          ["PATCH", exitPatch],
+          ["DELETE", exitDelete],
+        ],
+      },
+    ];
+    for (const { path, handlers } of routes) {
+      for (const [method, handler] of handlers) {
+        const response = handler(
+          new Request(`http://localhost:3000${path}`, { method }),
+        );
+        expect(response.status, `${method} ${path}`).toBe(405);
+        expect(response.headers.get("cache-control")).toContain("no-store");
+        expect(response.headers.get("allow")).toBe("POST");
+        expect(response.headers.get("set-cookie")).toBeNull();
+        expect(await response.text()).toBe("");
+      }
+    }
+    expect(mocks.start).not.toHaveBeenCalled();
+    expect(mocks.switchPersona).not.toHaveBeenCalled();
+    expect(mocks.reset).not.toHaveBeenCalled();
+    expect(mocks.exit).not.toHaveBeenCalled();
+  });
+
+  it("returns generic no-store 500 and logs each handler failure with event and route", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const failing = [
+      {
+        path: "/api/demo/start",
+        event: "api.demo.start.failed",
+        handler: startPost,
+        mock: mocks.start,
+      },
+      {
+        path: "/api/demo/switch",
+        event: "api.demo.switch.failed",
+        handler: switchPost,
+        mock: mocks.switchPersona,
+        body: "persona=agent",
+      },
+      {
+        path: "/api/demo/reset",
+        event: "api.demo.reset.failed",
+        handler: resetPost,
+        mock: mocks.reset,
+      },
+      {
+        path: "/api/demo/exit",
+        event: "api.demo.exit.failed",
+        handler: exitPost,
+        mock: mocks.exit,
+      },
+    ];
+    for (const { path, event, handler, mock, body } of failing) {
+      consoleError.mockClear();
+      mock.mockRejectedValueOnce(new Error(`failed ${path}`));
+      const response = await handler(post(path, { body }));
+      expect(response.status, path).toBe(500);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(response.headers.get("set-cookie")).toBeNull();
+      expect(await response.json()).toEqual({ error: "Internal server error" });
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      const record = JSON.parse(String(consoleError.mock.calls[0]?.[0]));
+      expect(record).toMatchObject({
+        level: "error",
+        event,
+        route: path,
+        errorName: "Error",
+      });
+      expect(JSON.stringify(record)).not.toContain("failed /api/demo");
     }
   });
 

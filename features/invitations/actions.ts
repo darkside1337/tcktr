@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ensureProfile } from "@/lib/auth/ensure-profile";
+import { SESSION_EXPIRED_LOGIN_HREF } from "@/lib/auth/session-expired-login";
 import { requireUser } from "@/lib/auth/server";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import {
@@ -16,6 +17,7 @@ import {
   isCodedError,
 } from "@/lib/observability/errors";
 import { logError } from "@/lib/observability/logger";
+import { retryAfterMinutes } from "@/lib/rate-limit";
 import { errorCodeOrFallback } from "@/lib/i18n/error-message";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
 import { getActionTranslator } from "@/lib/i18n/server";
@@ -46,7 +48,6 @@ import {
   type InvitationRole,
 } from "./schemas";
 
-const SIGN_IN_HREF = "/login?reason=session-expired";
 const INVITATIONS_PATH = "/o/[orgSlug]/invitations";
 
 export type InvitationFormValues = {
@@ -263,7 +264,7 @@ function invitationRateLimitNotice(
   error: RateLimitError,
 ): string {
   return resolveInvitationsMessage(t, "rateLimit", {
-    minutes: Math.max(1, Math.ceil(error.retryAfterSeconds / 60)),
+    minutes: retryAfterMinutes(error.retryAfterSeconds),
   });
 }
 
@@ -629,7 +630,7 @@ export async function acceptInvitationAction(
     // A missing session leaves this feature entirely, so the redirect happens
     // here, outside the try, where nothing can swallow it.
     if (error instanceof UnauthenticatedError) {
-      redirect(SIGN_IN_HREF);
+      redirect(SESSION_EXPIRED_LOGIN_HREF);
     }
 
     if (error instanceof ProfileDeletedError) {

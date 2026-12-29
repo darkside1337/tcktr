@@ -246,27 +246,36 @@ describe("createInvitationAction", () => {
     }
   });
 
-  it("maps the rate limit to whole minutes and preserves the values", async () => {
-    mocks.createInvitation.mockRejectedValue(
-      new RateLimitError("Too many requests", 61),
-    );
+  it.each([
+    [0, "1 minute"],
+    [60, "1 minute"],
+    [61, "2 minutes"],
+    [120, "2 minutes"],
+    [3600, "60 minutes"],
+  ])(
+    "maps a %i-second rate limit to %s and preserves the values",
+    async (seconds, minutes) => {
+      mocks.createInvitation.mockRejectedValue(
+        new RateLimitError("Too many requests", seconds),
+      );
 
-    const state = await createInvitationAction(idle, createForm());
+      const state = await createInvitationAction(idle, createForm());
 
-    expect(state).toMatchObject({
-      status: "error",
-      code: "rate-limit",
-      values: {
-        organizationId: ORGANIZATION_ID,
-        email: EMAIL,
-        role: "customer",
-      },
-    });
-    expect(state.status === "error" && state.notice).toBe(
-      "You've reached the invitation limit. Try again in 2 minutes.",
-    );
-    expect(mocks.revalidatePath).not.toHaveBeenCalled();
-  });
+      expect(state).toMatchObject({
+        status: "error",
+        code: "rate-limit",
+        values: {
+          organizationId: ORGANIZATION_ID,
+          email: EMAIL,
+          role: "customer",
+        },
+      });
+      expect(state.status === "error" && state.notice).toBe(
+        `You've reached the invitation limit. Try again in ${minutes}.`,
+      );
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("regenerateInvitationAction", () => {

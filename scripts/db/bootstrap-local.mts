@@ -4,42 +4,18 @@ import { writeFileSync } from "node:fs";
 import pg from "pg";
 
 import { assertLocalValue } from "../../lib/db/local-url.ts";
+import { readSupabaseStatus } from "./supabase-status.mts";
 
 // Local-only bootstrap:
 //   - creates/updates tcktr_login with a generated password (never committed);
 //   - grants tcktr_app with INHERIT FALSE so the login role keeps zero direct
 //     table privileges (fail-closed);
 //   - writes .env.test from `supabase status -o env`.
-const envOutput = spawnSync(
-  "pnpm",
-  ["exec", "supabase", "status", "-o", "env"],
-  {
-    encoding: "utf8",
-  },
+const status = readSupabaseStatus(
+  "db:env",
+  ["DB_URL", "API_URL", "PUBLISHABLE_KEY", "SECRET_KEY"],
+  "; is the local stack running?",
 );
-
-if (envOutput.status !== 0) {
-  process.stderr.write(envOutput.stderr ?? "");
-  console.error(
-    "db:env: could not read `supabase status -o env`; is the local stack running?",
-  );
-  process.exit(1);
-}
-
-const status: Record<string, string> = {};
-for (const line of envOutput.stdout.split("\n")) {
-  const match = /^([A-Z0-9_]+)="(.*)"$/.exec(line.trim());
-  if (match) {
-    status[match[1]] = match[2];
-  }
-}
-
-for (const key of ["DB_URL", "API_URL", "PUBLISHABLE_KEY", "SECRET_KEY"]) {
-  if (!status[key]) {
-    console.error(`db:env: missing ${key} in supabase status output`);
-    process.exit(1);
-  }
-}
 
 assertLocalValue("DB_URL", status.DB_URL);
 assertLocalValue("API_URL", status.API_URL);

@@ -15,6 +15,7 @@ import type {
   TicketMutationNotice,
   UpdateTicketActionState,
 } from "@/features/tickets/schemas";
+import { sessionExpiredLoginHref } from "@/lib/auth/session-expired-login";
 
 const INITIAL_STATE: UpdateTicketActionState = { status: "idle" };
 
@@ -201,9 +202,7 @@ export function useTicketSelectLive<T extends string>({
         formatAnnouncement,
       );
 
-  const signInHref = `/login?reason=session-expired&next=${encodeURIComponent(
-    reviewHref,
-  )}`;
+  const signInHref = sessionExpiredLoginHref(reviewHref);
 
   return {
     formAction,

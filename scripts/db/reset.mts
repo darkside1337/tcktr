@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import pg from "pg";
 
+import { LOCAL_DIRECT_URL } from "./local-direct-url.mts";
 import { ensureLoginRole } from "./login-role.mts";
 
 // Local reset is deliberately two runners with one source of truth:
@@ -9,8 +10,6 @@ import { ensureLoginRole } from "./login-role.mts";
 //   3. Drizzle Kit applies `drizzle/migrations` (the only schema source),
 //   4. the seed file is applied after migrations.
 // `supabase/migrations` stays empty; the CLI must never apply schema.
-const LOCAL_DIRECT_URL =
-  "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
 function run(command: string, args: string[], env: NodeJS.ProcessEnv) {
   const result = spawnSync(command, args, { stdio: "inherit", env });

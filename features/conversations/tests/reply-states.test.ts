@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { formatRelativeTime } from "@/lib/time/relative-time";
+import { formatRelativeTimeLabel } from "@/lib/i18n/format";
 import type { ThreadMessage } from "@/features/conversations/queries";
 import { AttachmentHiddenInputs } from "@/features/attachments/components/attachment-hidden-inputs";
 import type { AttachmentFileState } from "@/features/attachments/components/attachment-state";
@@ -134,7 +134,7 @@ describe("P-10 internal note treatment", () => {
     expect(html).toContain("<svg");
     expect(html).toContain('dateTime="2026-12-05T10:00:00.000Z"');
     expect(html).toContain(
-      `>${formatRelativeTime("2026-12-05T10:00:00.000Z")}</time>`,
+      `>${formatRelativeTimeLabel("2026-12-05T10:00:00.000Z", "just now")}</time>`,
     );
   });
 
@@ -193,7 +193,7 @@ describe("P-10 internal note treatment", () => {
     expect(html).toContain("max-w-[660px]");
     expect(html).toContain('dateTime="2026-12-05T10:00:00.000Z"');
     expect(html).toContain(
-      `>${formatRelativeTime("2026-12-05T10:00:00.000Z")}</time>`,
+      `>${formatRelativeTimeLabel("2026-12-05T10:00:00.000Z", "just now")}</time>`,
     );
     expect(html).not.toContain("Only staff can see this");
     expect(html).not.toContain("border-b");

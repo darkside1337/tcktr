@@ -5,6 +5,11 @@ import {
   type DbTransaction,
   type VerifiedClaims,
 } from "@/lib/db/with-user-transaction";
+import { currentUserId } from "@/lib/db/transaction-actor";
+import {
+  joinPostgresMessages,
+  readPostgresErrorChain,
+} from "@/lib/db/postgres-error";
 import { deleteAuthUser } from "@/lib/auth/admin";
 import { matchesMagicBytes } from "@/lib/storage/magic-bytes";
 import { removeAvatarObject, uploadAvatarObject } from "@/lib/storage";
@@ -38,38 +43,11 @@ export type DeleteAccountResult =
 type PostgresFailure = { code?: string; message?: string };
 
 function postgresFailure(error: unknown): PostgresFailure {
-  let current: unknown = error;
-  let code: string | undefined;
-  const messages: string[] = [];
-
-  for (let depth = 0; depth < 8 && current; depth += 1) {
-    if (typeof current === "object" && current !== null) {
-      const record = current as { code?: unknown; message?: unknown };
-      if (code === undefined && typeof record.code === "string") {
-        code = record.code;
-      }
-      if (typeof record.message === "string") {
-        messages.push(record.message);
-      }
-      current = (current as Error).cause;
-    } else {
-      break;
-    }
-  }
-
-  return { code, message: messages.join(" | ") };
-}
-
-async function currentUserId(tx: DbTransaction): Promise<string> {
-  const rows = await tx.execute<{ id: string | null }>(
-    sql`select private.current_user_id()::text as id`,
-    "objects",
-  );
-  const id = rows[0]?.id;
-  if (!id) {
-    throw new UnauthenticatedError();
-  }
-  return id;
+  const { nodes, record } = readPostgresErrorChain(error, { maxDepth: 8 });
+  return {
+    code: record?.code,
+    message: joinPostgresMessages(nodes),
+  };
 }
 
 async function requireClaims(

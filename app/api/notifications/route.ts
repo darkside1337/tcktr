@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/server";
+import { noStoreJson } from "@/lib/http/no-store-json";
 import { UnauthenticatedError } from "@/lib/observability/errors";
 import { logError } from "@/lib/observability/logger";
 import { organizationIdSchema } from "@/features/organizations/schemas";
@@ -22,10 +23,6 @@ const NO_STORE_HEADERS = {
   Expires: "0",
 };
 
-function json(body: unknown, status = 200): NextResponse {
-  return NextResponse.json(body, { status, headers: NO_STORE_HEADERS });
-}
-
 // The bell's read path. RSC seeds the unread count; this GET serves the list and
 // the count re-queries, so refreshes are plain parallel HTTP reads instead of
 // serialized Server Actions. Authorization is unchanged: the request-cookied
@@ -43,15 +40,23 @@ export async function GET(request: Request): Promise<NextResponse> {
       if (rawOrganization !== null) {
         const parsed = organizationIdSchema.safeParse(rawOrganization);
         if (!parsed.success) {
-          return json({ error: "invalid_request" }, 400);
+          return noStoreJson(
+            { error: "invalid_request" },
+            400,
+            NO_STORE_HEADERS,
+          );
         }
         organizationId = parsed.data;
       }
-      return json(await getUnreadCounts(organizationId));
+      return noStoreJson(
+        await getUnreadCounts(organizationId),
+        200,
+        NO_STORE_HEADERS,
+      );
     }
 
     if (resource !== "list") {
-      return json({ error: "invalid_request" }, 400);
+      return noStoreJson({ error: "invalid_request" }, 400, NO_STORE_HEADERS);
     }
 
     const rawLimit = url.searchParams.get("limit");
@@ -62,7 +67,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     // A cursor is both halves or neither: a partial one would silently restart
     // from the newest row.
     if ((beforeCreatedAt === null) !== (beforeId === null)) {
-      return json({ error: "invalid_request" }, 400);
+      return noStoreJson({ error: "invalid_request" }, 400, NO_STORE_HEADERS);
     }
     const parsed = listNotificationsInputSchema.safeParse({
       limit,
@@ -72,17 +77,21 @@ export async function GET(request: Request): Promise<NextResponse> {
           : { createdAt: beforeCreatedAt, id: beforeId },
     });
     if (!parsed.success) {
-      return json({ error: "invalid_request" }, 400);
+      return noStoreJson({ error: "invalid_request" }, 400, NO_STORE_HEADERS);
     }
 
-    return json(await listNotifications(parsed.data));
+    return noStoreJson(
+      await listNotifications(parsed.data),
+      200,
+      NO_STORE_HEADERS,
+    );
   } catch (error) {
     if (error instanceof UnauthenticatedError) {
-      return json({ error: "unauthenticated" }, 401);
+      return noStoreJson({ error: "unauthenticated" }, 401, NO_STORE_HEADERS);
     }
     await logError("api.notifications.failed", error, {
       route: "/api/notifications",
     });
-    return json({ error: "internal_error" }, 500);
+    return noStoreJson({ error: "internal_error" }, 500, NO_STORE_HEADERS);
   }
 }

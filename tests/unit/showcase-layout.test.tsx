@@ -36,7 +36,7 @@ vi.mock("next/headers", () => ({
   headers: async () => ({ get: mocks.headersGet }),
 }));
 
-vi.mock("@/app/organisations/sign-out-action", async () => {
+vi.mock("@/components/shared/sign-out-action", async () => {
   const { createElement: element } = await import("react");
   return {
     SignOutAction: (props: { label: string }) =>

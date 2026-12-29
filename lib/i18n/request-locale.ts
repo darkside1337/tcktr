@@ -23,8 +23,3 @@ export async function getAppLocale(): Promise<AppLocale> {
   const resolved = await getResolvedAppLocale();
   return resolved === "pseudo-rtl" ? "en" : resolved;
 }
-
-export async function getDirection(): Promise<"ltr" | "rtl"> {
-  const locale = await getResolvedAppLocale();
-  return locale === "ar" || locale === "pseudo-rtl" ? "rtl" : "ltr";
-}

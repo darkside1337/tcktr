@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { AccountLine } from "@/components/shared/account-line";
 import { AuthCard } from "@/components/shared/auth-card";
 import { AuthShell } from "@/components/shared/auth-shell";
+import { SignOutAction } from "@/components/shared/sign-out-action";
 import { NotificationBell } from "@/features/notifications/components/notification-bell";
 import { getUnreadCount } from "@/features/notifications/queries";
 import { CreateOrganizationDialog } from "@/features/organizations/components/create-organization-dialog";
@@ -12,7 +13,6 @@ import { ensureProfile } from "@/lib/auth/ensure-profile";
 import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
 import { ProfileDeletedError } from "@/lib/observability/errors";
 import { isStaffRole } from "@/lib/permissions/roles";
-import { SignOutAction } from "./sign-out-action";
 
 export const dynamic = "force-dynamic";
 

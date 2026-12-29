@@ -41,9 +41,7 @@ const baseURL = `${configuredUrl.protocol}//${configuredUrl.hostname}:${port}`;
 // dev-mode server on the next port; every other project keeps the production
 // server. The same host as the base URL keeps cookies and request fixtures on
 // the loopback name Next binds.
-const rtlPort = Number.isFinite(Number(port))
-  ? String(Number(port) + 1)
-  : "3101";
+const rtlPort = String(Number(port) + 1);
 const rtlBaseURL = `${configuredUrl.protocol}//${configuredUrl.hostname}:${rtlPort}`;
 
 // The suite runs against a production build: `next dev` compiles on demand,

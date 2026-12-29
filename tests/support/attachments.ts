@@ -10,10 +10,6 @@ import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 
 export type QueryExecutor = Pick<pg.Client, "query">;
 
-export function makeRunId(): string {
-  return randomUUID().replace(/-/g, "").slice(0, 10);
-}
-
 // The 10-byte PNG shared by the cleanup and RLS integration tests only;
 // storage tests keep their own longer PNG fixture.
 export const PNG_BYTES = new Uint8Array([

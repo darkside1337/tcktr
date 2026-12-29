@@ -40,6 +40,7 @@ import {
   readOrganizationSettingsDraft,
   writeOrganizationSettingsDraft,
 } from "@/lib/drafts/session-drafts";
+import { sessionExpiredLoginHref } from "@/lib/auth/session-expired-login";
 import { bidiIsolatorsFor, LtrIsolate } from "@/lib/i18n/bidi";
 import { useAppLocale } from "@/lib/i18n/use-app-locale";
 
@@ -100,13 +101,6 @@ function resolveViewState(
   };
 }
 
-function signInHrefFor(savedSlug: string) {
-  return `/login?${new URLSearchParams({
-    reason: "session-expired",
-    next: `/o/${savedSlug}/settings`,
-  }).toString()}`;
-}
-
 function SessionExpiredNotice({ savedSlug }: { savedSlug: string }) {
   const t = useTranslations("Organizations.settings.form");
 
@@ -115,7 +109,10 @@ function SessionExpiredNotice({ savedSlug }: { savedSlug: string }) {
       {t.rich("sessionExpiredBody", {
         signIn: (chunks) => (
           <Link
-            href={signInHrefFor(savedSlug)}
+            href={sessionExpiredLoginHref(
+              `/o/${savedSlug}/settings`,
+              "search-params",
+            )}
             className="font-medium text-foreground underline underline-offset-2"
           >
             {chunks}

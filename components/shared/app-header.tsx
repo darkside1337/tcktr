@@ -13,7 +13,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { HeaderActions, OrganisationSwitchLink } from "./header-actions";
-import { TcktrLogo } from "./tcktr-logo";
+import { HeaderLockup } from "./header-lockup";
 
 type AppHeaderProps = {
   organizationName: string;
@@ -25,30 +25,6 @@ type AppHeaderProps = {
   // S-09's live bell, composed by the layout that read the unread count.
   notificationBell?: React.ReactNode;
 };
-
-// The reverse lockup is white and disappears on the light canvas, so light
-// renders the primary (navy) treatment instead. Neither copy carries a name:
-// the enclosing link is labelled.
-function HeaderLockup() {
-  return (
-    <>
-      <TcktrLogo
-        arrangement="horizontal"
-        treatment="reverse"
-        width={84}
-        decorative
-        className="hidden h-[30px] w-auto dark:block"
-      />
-      <TcktrLogo
-        arrangement="horizontal"
-        treatment="primary"
-        width={84}
-        decorative
-        className="block h-[30px] w-auto dark:hidden"
-      />
-    </>
-  );
-}
 
 function MobileNavigationSheet({
   organizationName,
@@ -86,7 +62,7 @@ function MobileNavigationSheet({
             dir="ltr"
             className="inline-flex w-max items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
-            <HeaderLockup />
+            <HeaderLockup width={84} />
           </Link>
           <OrganisationSwitchLink
             organizationName={organizationName}
@@ -129,7 +105,7 @@ export function AppHeader({
           dir="ltr"
           className="hidden shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:inline-flex"
         >
-          <HeaderLockup />
+          <HeaderLockup width={84} />
         </Link>
         <span
           aria-hidden="true"

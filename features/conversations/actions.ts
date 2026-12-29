@@ -15,6 +15,7 @@ import {
   isCodedError,
 } from "@/lib/observability/errors";
 import { logError } from "@/lib/observability/logger";
+import { retryAfterMinutes } from "@/lib/rate-limit";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
 import { getActionTranslator } from "@/lib/i18n/server";
 import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
@@ -216,7 +217,7 @@ export async function replyAction(
         "rate-limit",
         values,
         conversationMessage(t, "rate_limit", {
-          minutes: Math.max(1, Math.ceil(error.retryAfterSeconds / 60)),
+          minutes: retryAfterMinutes(error.retryAfterSeconds),
         }),
       );
     }
