@@ -228,6 +228,24 @@ const expectedIndexes = [
   "tickets_pkey",
 ];
 
+const expectedPrivateIndexes = [
+  "demo_assignments_pkey",
+  "demo_assignments_state_idx",
+  "demo_assignments_token_hash_key",
+  "demo_issuance_ip_issued_idx",
+  "demo_issuance_pkey",
+  "rate_limit_counters_pkey",
+  "ticket_revisions_pkey",
+];
+
+const expectedPrivateUniqueIndexes = [
+  "demo_assignments_pkey",
+  "demo_assignments_token_hash_key",
+  "demo_issuance_pkey",
+  "rate_limit_counters_pkey",
+  "ticket_revisions_pkey",
+];
+
 const expectedUniqueIndexes = [
   "audit_events_pkey",
   "invitations_one_pending_per_email_idx",
@@ -794,6 +812,19 @@ async function collect(client: pg.Client) {
     `)
   ).rows;
 
+  const privateIndexes = (
+    await client.query(`
+      select c.relname as name,
+             i.indisunique as is_unique,
+             pg_get_indexdef(i.indexrelid) as definition
+      from pg_index i
+      join pg_class c on c.oid = i.indexrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'private'
+      order by 1
+    `)
+  ).rows;
+
   const privateTables = (
     await client.query(`
       select c.relname as name,
@@ -930,6 +961,7 @@ async function collect(client: pg.Client) {
     reachableTables,
     reachableFunctions,
     indexes,
+    privateIndexes,
     privateTables,
     privatePolicies,
     privateTableGrants,
@@ -1388,6 +1420,27 @@ function assertChecks(
       failures.push(`indexes: expected unique index ${name} is not UNIQUE`);
     }
   }
+  const privateIndexNames = data.privateIndexes
+    .map((index) => index.name)
+    .sort();
+  for (const index of expectedPrivateIndexes) {
+    if (!privateIndexNames.includes(index)) {
+      failures.push(`indexes: missing expected private index private.${index}`);
+    }
+  }
+  for (const index of privateIndexNames) {
+    if (!expectedPrivateIndexes.includes(index)) {
+      failures.push(`indexes: unexpected private index private.${index}`);
+    }
+  }
+  for (const name of expectedPrivateUniqueIndexes) {
+    const index = data.privateIndexes.find((row) => row.name === name);
+    if (index && !index.is_unique) {
+      failures.push(
+        `indexes: expected unique private index private.${name} is not UNIQUE`,
+      );
+    }
+  }
 
   // 4. Private counter tables: present, owned by postgres, FORCE RLS, the
   //    composite primary key, no policies and no API/app privilege.
@@ -1643,6 +1696,12 @@ function assertChecks(
         definitionHash: hashText(normalize(index.definition) ?? ""),
       })),
     ),
+    privateIndexes: sorted(
+      data.privateIndexes.map((index) => ({
+        name: index.name,
+        definitionHash: hashText(normalize(index.definition) ?? ""),
+      })),
+    ),
     privateTables: sorted(privateTables),
     privatePolicies: sorted(
       privatePolicies.map((policy) => ({
@@ -1684,6 +1743,7 @@ function assertChecks(
       relevantRoutineGrants.length +
       data.schemaPrivileges.length,
     indexes: data.indexes.length,
+    privateIndexes: data.privateIndexes.length,
     constraints: constraints.length,
     reachableSchemas: data.reachableSchemas.length,
     reachableTables: data.reachableTables.length,
@@ -1890,6 +1950,23 @@ try {
       );
     }
 
+    // A dropped private-schema index must fail the index inventory.
+    let privateIndexMutated!: Awaited<ReturnType<typeof run>>;
+    let privateIndexFailure = false;
+    try {
+      await client.query("drop index private.demo_issuance_ip_issued_idx");
+      privateIndexMutated = await run(client, { skipSnapshot: true });
+      privateIndexFailure = privateIndexMutated.failures.some(
+        (failure) =>
+          failure.includes("private index") &&
+          failure.includes("demo_issuance_ip_issued_idx"),
+      );
+    } finally {
+      await client.query(
+        "create index if not exists demo_issuance_ip_issued_idx on private.demo_issuance (ip_hash, issued_at desc)",
+      );
+    }
+
     // (a) A unique index replaced by a non-unique index with the same name.
     let indexMutated!: Awaited<ReturnType<typeof run>>;
     let indexUniqueFailure = false;
@@ -2086,6 +2163,7 @@ try {
     report(privateGrantMutated.failures);
     report(storageBucketMutated.failures);
     report(realtimePublicationMutated.failures);
+    report(privateIndexMutated.failures);
     report(indexMutated.failures);
     report(fkMutated.failures);
     report(reachabilityMutated.failures);
@@ -2103,6 +2181,7 @@ try {
       privateGrantFailure &&
       storageBucketFailure &&
       realtimePublicationFailure &&
+      privateIndexFailure &&
       indexUniqueFailure &&
       indexSnapshotFailure &&
       fkFailure &&
