@@ -5,6 +5,7 @@ import {
   type DbTransaction,
   type VerifiedClaims,
 } from "@/lib/db/with-user-transaction";
+import { currentUserId } from "@/lib/db/transaction-actor";
 import { deleteAuthUser } from "@/lib/auth/admin";
 import { matchesMagicBytes } from "@/lib/storage/magic-bytes";
 import { removeAvatarObject, uploadAvatarObject } from "@/lib/storage";
@@ -58,18 +59,6 @@ function postgresFailure(error: unknown): PostgresFailure {
   }
 
   return { code, message: messages.join(" | ") };
-}
-
-async function currentUserId(tx: DbTransaction): Promise<string> {
-  const rows = await tx.execute<{ id: string | null }>(
-    sql`select private.current_user_id()::text as id`,
-    "objects",
-  );
-  const id = rows[0]?.id;
-  if (!id) {
-    throw new UnauthenticatedError();
-  }
-  return id;
 }
 
 async function requireClaims(
