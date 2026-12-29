@@ -16,6 +16,7 @@ import {
   isCodedError,
 } from "@/lib/observability/errors";
 import { logError } from "@/lib/observability/logger";
+import { retryAfterMinutes } from "@/lib/rate-limit";
 import { errorCodeOrFallback } from "@/lib/i18n/error-message";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
 import { getActionTranslator } from "@/lib/i18n/server";
@@ -263,7 +264,7 @@ function invitationRateLimitNotice(
   error: RateLimitError,
 ): string {
   return resolveInvitationsMessage(t, "rateLimit", {
-    minutes: Math.max(1, Math.ceil(error.retryAfterSeconds / 60)),
+    minutes: retryAfterMinutes(error.retryAfterSeconds),
   });
 }
 

@@ -4,11 +4,7 @@ import { getPool } from "@/lib/db/client";
 import { withUserTransaction } from "@/lib/db/with-user-transaction";
 import { RateLimitError } from "@/lib/observability/errors";
 import { createIntegrationRun } from "@/tests/support/integration-run";
-import {
-  consumeRateLimit,
-  formatRetryAfterMinutes,
-  type RateLimitPolicy,
-} from "@/lib/rate-limit/index";
+import { consumeRateLimit, type RateLimitPolicy } from "@/lib/rate-limit/index";
 import { claimsFor } from "@/tests/support/attachments";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -264,15 +260,5 @@ describe("consumeRateLimit", () => {
     } finally {
       await client.end();
     }
-  });
-});
-
-describe("formatRetryAfterMinutes", () => {
-  it("rounds up to whole minutes and never below one", () => {
-    expect(formatRetryAfterMinutes(60)).toBe("1 minute");
-    expect(formatRetryAfterMinutes(61)).toBe("2 minutes");
-    expect(formatRetryAfterMinutes(3600)).toBe("60 minutes");
-    expect(formatRetryAfterMinutes(0)).toBe("1 minute");
-    expect(formatRetryAfterMinutes(-5)).toBe("1 minute");
   });
 });

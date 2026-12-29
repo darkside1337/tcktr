@@ -220,7 +220,7 @@ The owner approved this copy on 2026-12-12. S-03 records it here; P4 uses it ver
 | P-12 failure       | `Your request could not be created. Nothing was created. Try again.`                                                                                                                                                                            |
 | P-14 rate limit    | `You've reached the invitation limit. Try again in {n} minutes.`                                                                                                                                                                                |
 
-`{n} = Math.max(1, Math.ceil(retryAfterSeconds / 60))`; use singular `minute` when `n` is 1. Both actions use the shared `formatRetryAfterMinutes` from `lib/rate-limit`.
+`{n} = retryAfterMinutes(retryAfterSeconds)` from `lib/rate-limit` (`Math.max(1, Math.ceil(retryAfterSeconds / 60))`); use singular `minute` when `n` is 1. The ticket, reply and invitation actions share this calculation while keeping their own translated copy.
 
 ### 6.2 Showcase surfaces
 
