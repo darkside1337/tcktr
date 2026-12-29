@@ -145,6 +145,8 @@ const expectedFunctions = [
   "user_can_view_ticket",
 ];
 
+const expectedPublicFunctions: string[] = [];
+
 const expectedTriggers = [
   "audit_events_append_only",
   "memberships_apply_status_side_effects",
@@ -625,8 +627,8 @@ async function collect(client: pg.Client) {
              p.proowner::regrole::text as owner
       from pg_proc p
       join pg_namespace n on n.oid = p.pronamespace
-      where n.nspname = 'private'
-      order by 2, 3
+      where n.nspname in ('private', 'public')
+      order by 1, 2, 3
     `)
   ).rows;
 
@@ -1260,19 +1262,31 @@ function assertChecks(
   }
 
   // 3. Explicit assertions: definer helpers.
-  const functionNames = functions.map((fn) => fn.name).sort();
+  const privateFunctions = functions.filter((fn) => fn.schema === "private");
+  const publicFunctions = functions.filter((fn) => fn.schema === "public");
+  const functionNames = privateFunctions.map((fn) => fn.name).sort();
   if (JSON.stringify(functionNames) !== JSON.stringify(expectedFunctions)) {
     failures.push(
       `functions: private functions are [${functionNames.join(", ")}], expected [${expectedFunctions.join(", ")}]`,
     );
   }
+  const publicFunctionNames = publicFunctions.map((fn) => fn.name).sort();
+  if (
+    JSON.stringify(publicFunctionNames) !==
+    JSON.stringify(expectedPublicFunctions)
+  ) {
+    failures.push(
+      `functions: public functions are [${publicFunctionNames.join(", ")}], expected [${expectedPublicFunctions.join(", ")}]`,
+    );
+  }
   for (const fn of functions) {
+    const qualified = `${fn.schema}.${fn.name}`;
     if (!fn.security_definer) {
-      failures.push(`functions: private.${fn.name} must be SECURITY DEFINER`);
+      failures.push(`functions: ${qualified} must be SECURITY DEFINER`);
     }
     if (fn.owner !== "postgres") {
       failures.push(
-        `functions: private.${fn.name} must be owned by postgres, not ${fn.owner}`,
+        `functions: ${qualified} must be owned by postgres, not ${fn.owner}`,
       );
     }
     const config = fn.config ?? [];
@@ -1282,14 +1296,14 @@ function assertChecks(
       )
     ) {
       failures.push(
-        `functions: private.${fn.name} must pin search_path = '' (found ${config.join(", ") || "none"})`,
+        `functions: ${qualified} must pin search_path = '' (found ${config.join(", ") || "none"})`,
       );
     }
     if (
-      !internalOnlyRoutines.has(`private.${fn.name}`) &&
+      !internalOnlyRoutines.has(qualified) &&
       (fn.args ?? "").match(/\b(p_)?user_id\b/i)
     ) {
-      failures.push(`functions: private.${fn.name} accepts a user-id argument`);
+      failures.push(`functions: ${qualified} accepts a user-id argument`);
     }
   }
   const appRoutineGrants = data.routineGrants.filter(
@@ -1776,6 +1790,30 @@ try {
       );
     }
 
+    // A public-schema SECURITY DEFINER helper without a pinned search_path
+    // must not escape the definer-helper assertions.
+    let publicDefinerMutated!: Awaited<ReturnType<typeof run>>;
+    let publicDefinerFailure = false;
+    try {
+      await client.query(
+        "create function public.__gate_selftest_public_definer() returns integer language sql security definer as 'select 1'",
+      );
+      await client.query(
+        "revoke all on function public.__gate_selftest_public_definer() from public",
+      );
+      publicDefinerMutated = await run(client, { skipSnapshot: true });
+      publicDefinerFailure = publicDefinerMutated.failures.some(
+        (failure) =>
+          failure.includes(
+            "functions: public.__gate_selftest_public_definer",
+          ) && failure.includes("search_path"),
+      );
+    } finally {
+      await client.query(
+        "drop function if exists public.__gate_selftest_public_definer()",
+      );
+    }
+
     // An unexpected extra storage bucket must fail the exact bucket inventory.
     let storageBucketMutated!: Awaited<ReturnType<typeof run>>;
     let storageBucketFailure = false;
@@ -1992,6 +2030,7 @@ try {
 
     report(mutated.failures);
     report(definerMutated.failures);
+    report(publicDefinerMutated.failures);
     report(privateGrantMutated.failures);
     report(storageBucketMutated.failures);
     report(indexMutated.failures);
@@ -2007,6 +2046,7 @@ try {
       coverageFailure &&
       grantFailure &&
       definerFailure &&
+      publicDefinerFailure &&
       privateGrantFailure &&
       storageBucketFailure &&
       indexUniqueFailure &&
