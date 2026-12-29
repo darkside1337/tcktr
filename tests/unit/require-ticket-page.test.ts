@@ -240,3 +240,65 @@ describe("requireCustomerPage wrapper", () => {
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
 });
+
+describe.each([
+  {
+    name: "requireTicketPage",
+    guard: requireTicketPage,
+    subPath: "/12",
+    allowedRoles: ["owner", "admin", "agent", "customer"],
+    returnsRole: true,
+  },
+  {
+    name: "requireCustomerPage",
+    guard: requireCustomerPage,
+    subPath: "/new",
+    allowedRoles: ["customer"],
+    returnsRole: false,
+  },
+])("$name role outcomes", ({ guard, subPath, allowedRoles, returnsRole }) => {
+  it.each(["owner", "admin", "agent", "customer", "viewer"])(
+    "pins the %s role outcome and return shape",
+    async (role) => {
+      mocks.resolveOrganization.mockResolvedValue({
+        organization: canonicalOrganization.organization,
+        membership: { role, status: "active" },
+        requestedSlug: "canonical",
+      });
+
+      if (allowedRoles.includes(role)) {
+        const result = await guard("canonical", subPath);
+
+        expect(result).toEqual({
+          claims: { sub: "user-1" },
+          organization: canonicalOrganization.organization,
+          ...(returnsRole ? { role } : {}),
+        });
+        expect(mocks.notFound).not.toHaveBeenCalled();
+        expect(mocks.redirect).not.toHaveBeenCalled();
+      } else {
+        await expect(guard("canonical", subPath)).rejects.toThrow(/^notFound/);
+
+        expect(mocks.notFound).toHaveBeenCalledTimes(1);
+        expect(mocks.redirect).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it("redirects to the canonical path before checking role for a disallowed role", async () => {
+    mocks.resolveOrganization.mockResolvedValue({
+      organization: canonicalOrganization.organization,
+      membership: { role: "viewer", status: "active" },
+      requestedSlug: "old-slug",
+    });
+
+    await expect(guard("old-slug", subPath, { q: "1" })).rejects.toThrow(
+      /^redirect:/,
+    );
+
+    expect(mocks.redirect).toHaveBeenCalledWith(
+      `/o/canonical/tickets${subPath}?q=1`,
+    );
+    expect(mocks.notFound).not.toHaveBeenCalled();
+  });
+});
