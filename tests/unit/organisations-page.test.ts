@@ -66,7 +66,7 @@ vi.mock(
 vi.mock("@/features/organizations/components/org-picker-row", () => ({
   OrgPickerRow: mocks.OrgPickerRow,
 }));
-vi.mock("@/app/organisations/sign-out-action", () => ({
+vi.mock("@/components/shared/sign-out-action", () => ({
   SignOutAction: mocks.SignOutAction,
 }));
 
