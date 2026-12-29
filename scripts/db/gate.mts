@@ -877,7 +877,6 @@ async function collect(client: pg.Client) {
       select id, name, public, file_size_limit::text as file_size_limit,
              allowed_mime_types
       from storage.buckets
-      where id in ('attachments', 'avatars')
       order by id
     `)
   ).rows;
@@ -1777,6 +1776,30 @@ try {
       );
     }
 
+    // An unexpected extra storage bucket must fail the exact bucket inventory.
+    let storageBucketMutated!: Awaited<ReturnType<typeof run>>;
+    let storageBucketFailure = false;
+    try {
+      await client.query(
+        "insert into storage.buckets (id, name, public) values ('__gate_selftest_extra_bucket', '__gate_selftest_extra_bucket', true)",
+      );
+      storageBucketMutated = await run(client, { skipSnapshot: true });
+      storageBucketFailure = storageBucketMutated.failures.some(
+        (failure) =>
+          failure.includes("storage:") &&
+          failure.includes("__gate_selftest_extra_bucket"),
+      );
+    } finally {
+      await client.query("set session_replication_role = replica");
+      try {
+        await client.query(
+          "delete from storage.buckets where id = '__gate_selftest_extra_bucket'",
+        );
+      } finally {
+        await client.query("set session_replication_role = origin");
+      }
+    }
+
     // (a) A unique index replaced by a non-unique index with the same name.
     let indexMutated!: Awaited<ReturnType<typeof run>>;
     let indexUniqueFailure = false;
@@ -1970,6 +1993,7 @@ try {
     report(mutated.failures);
     report(definerMutated.failures);
     report(privateGrantMutated.failures);
+    report(storageBucketMutated.failures);
     report(indexMutated.failures);
     report(fkMutated.failures);
     report(reachabilityMutated.failures);
@@ -1984,6 +2008,7 @@ try {
       grantFailure &&
       definerFailure &&
       privateGrantFailure &&
+      storageBucketFailure &&
       indexUniqueFailure &&
       indexSnapshotFailure &&
       fkFailure &&
