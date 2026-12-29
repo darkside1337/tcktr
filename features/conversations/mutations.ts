@@ -6,6 +6,7 @@ import {
   type VerifiedClaims,
 } from "@/lib/db/with-user-transaction";
 import { currentUserId, lockActorProfile } from "@/lib/db/transaction-actor";
+import { readPostgresErrorChain } from "@/lib/db/postgres-error";
 import {
   ConflictError,
   ForbiddenError,
@@ -37,33 +38,20 @@ export type ReplyTransactionInput = {
 type PostgresFailure = { code?: string; constraint?: string; message?: string };
 
 // Drizzle wraps driver failures, so the SQLSTATE and constraint live on the
-// cause chain. Local to this feature, mirroring the ticket creation guard.
+// cause chain.
 function postgresFailure(error: unknown): PostgresFailure {
-  let current: unknown = error;
-
-  for (let depth = 0; depth < 6 && current; depth += 1) {
-    if (typeof current !== "object" || current === null) {
-      break;
-    }
-    const record = current as {
-      code?: unknown;
-      constraint?: unknown;
-      message?: unknown;
-      cause?: unknown;
-    };
-    if (typeof record.code === "string") {
-      return {
-        code: record.code,
-        constraint:
-          typeof record.constraint === "string" ? record.constraint : undefined,
-        message:
-          typeof record.message === "string" ? record.message : undefined,
-      };
-    }
-    current = record.cause;
+  const { record } = readPostgresErrorChain(error, {
+    maxDepth: 6,
+    stopAtRecord: true,
+  });
+  if (!record) {
+    return {};
   }
-
-  return {};
+  return {
+    code: record.code,
+    constraint: record.constraint,
+    message: record.message,
+  };
 }
 
 type ReplyTicketRow = {

@@ -8,6 +8,10 @@ import {
 } from "@/lib/db/with-user-transaction";
 import { currentUserId, lockActorProfile } from "@/lib/db/transaction-actor";
 import {
+  joinPostgresMessages,
+  readPostgresErrorChain,
+} from "@/lib/db/postgres-error";
+import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
@@ -67,26 +71,11 @@ type PostgresFailure = { code?: string; message: string };
 // Drizzle wraps driver failures, so the SQLSTATE and message live on the cause
 // chain.
 function postgresFailure(error: unknown): PostgresFailure {
-  let current: unknown = error;
-  let code: string | undefined;
-  const messages: string[] = [];
-
-  for (let depth = 0; depth < 6 && current; depth += 1) {
-    if (typeof current === "object" && current !== null) {
-      const record = current as { code?: unknown; message?: unknown };
-      if (code === undefined && typeof record.code === "string") {
-        code = record.code;
-      }
-      if (typeof record.message === "string") {
-        messages.push(record.message);
-      }
-      current = (current as Error).cause;
-    } else {
-      break;
-    }
-  }
-
-  return { code, message: messages.join(" | ") };
+  const { nodes, record } = readPostgresErrorChain(error, { maxDepth: 6 });
+  return {
+    code: record?.code,
+    message: joinPostgresMessages(nodes),
+  };
 }
 
 async function requireAdministrator(

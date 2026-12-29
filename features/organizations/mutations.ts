@@ -4,6 +4,7 @@ import {
   withUserTransaction,
   type VerifiedClaims,
 } from "@/lib/db/with-user-transaction";
+import { readPostgresErrorChain } from "@/lib/db/postgres-error";
 import {
   ConflictError,
   ForbiddenError,
@@ -29,19 +30,11 @@ export type CreatedOrganization = {
 
 // Drizzle wraps driver failures, so the SQLSTATE lives on the cause chain.
 function postgresErrorCode(error: unknown): string | undefined {
-  let current: unknown = error;
-
-  for (let depth = 0; depth < 5 && current; depth += 1) {
-    if (typeof current === "object" && current !== null && "code" in current) {
-      const code = (current as { code?: unknown }).code;
-      if (typeof code === "string") {
-        return code;
-      }
-    }
-    current = current instanceof Error ? current.cause : undefined;
-  }
-
-  return undefined;
+  return readPostgresErrorChain(error, {
+    maxDepth: 5,
+    errorCausesOnly: true,
+    stopAtRecord: true,
+  }).record?.code;
 }
 
 export type UpdatedOrganization = {
