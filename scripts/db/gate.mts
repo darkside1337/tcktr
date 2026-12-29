@@ -498,6 +498,9 @@ const expectedStoragePolicies = [
 // SPEC §13: one realtime.messages SELECT policy, scoped to the caller's own
 // notification topic. Exact inventory: a widened qual, an extra policy or a
 // dropped policy all fail.
+const expectedRealtimePublication = [
+  { schema: "public", table: "notifications" },
+];
 const expectedRealtimePolicies = [
   {
     name: "realtime_messages_select_authenticated",
@@ -903,6 +906,15 @@ async function collect(client: pg.Client) {
     `)
   ).rows;
 
+  const realtimePublication = (
+    await client.query(`
+      select schemaname as schema, tablename as table
+      from pg_publication_tables
+      where pubname = 'supabase_realtime'
+      order by 1, 2
+    `)
+  ).rows;
+
   return {
     tables,
     roles,
@@ -927,6 +939,7 @@ async function collect(client: pg.Client) {
     storageBucket,
     storagePolicies,
     realtimePolicies,
+    realtimePublication,
   };
 }
 
@@ -1555,6 +1568,24 @@ function assertChecks(
       `realtime: realtime.messages policies are ${JSON.stringify(normalizedRealtimePolicies)}, expected ${JSON.stringify(expectedRealtimePolicies)}`,
     );
   }
+  const normalizedRealtimePublication = data.realtimePublication.map((row) => ({
+    schema: row.schema,
+    table: row.table,
+  }));
+  const realtimePublicationNames = normalizedRealtimePublication
+    .map((row) => `${row.schema}.${row.table}`)
+    .sort();
+  const expectedRealtimePublicationNames = expectedRealtimePublication
+    .map((row) => `${row.schema}.${row.table}`)
+    .sort();
+  if (
+    JSON.stringify(realtimePublicationNames) !==
+    JSON.stringify(expectedRealtimePublicationNames)
+  ) {
+    failures.push(
+      `realtime: supabase_realtime publication tables are [${realtimePublicationNames.join(", ")}], expected [${expectedRealtimePublicationNames.join(", ")}]`,
+    );
+  }
 
   // 5. Normalized snapshot.
   const relevantTableGrants = data.tableGrants.filter((row) =>
@@ -1637,6 +1668,7 @@ function assertChecks(
     storageBucket: sorted(normalizedStorageBuckets),
     storagePolicies: sorted(normalizedStoragePolicies),
     realtimePolicies: sorted(normalizedRealtimePolicies),
+    realtimePublication: sorted(normalizedRealtimePublication),
   };
   const hash = createHash("sha256")
     .update(JSON.stringify(canonical))
@@ -1660,6 +1692,7 @@ function assertChecks(
     defaultPrivileges: data.defaultPrivileges.length,
     storagePolicies: data.storagePolicies.length,
     realtimePolicies: data.realtimePolicies.length,
+    realtimePublication: data.realtimePublication.length,
   };
 
   if (!skipSnapshot) {
@@ -1836,6 +1869,25 @@ try {
       } finally {
         await client.query("set session_replication_role = origin");
       }
+    }
+
+    // Missing notifications publication membership must fail the gate.
+    let realtimePublicationMutated!: Awaited<ReturnType<typeof run>>;
+    let realtimePublicationFailure = false;
+    try {
+      await client.query(
+        "alter publication supabase_realtime drop table public.notifications",
+      );
+      realtimePublicationMutated = await run(client, { skipSnapshot: true });
+      realtimePublicationFailure = realtimePublicationMutated.failures.some(
+        (failure) =>
+          failure.includes("realtime:") &&
+          failure.includes("public.notifications"),
+      );
+    } finally {
+      await client.query(
+        "alter publication supabase_realtime add table public.notifications",
+      );
     }
 
     // (a) A unique index replaced by a non-unique index with the same name.
@@ -2033,6 +2085,7 @@ try {
     report(publicDefinerMutated.failures);
     report(privateGrantMutated.failures);
     report(storageBucketMutated.failures);
+    report(realtimePublicationMutated.failures);
     report(indexMutated.failures);
     report(fkMutated.failures);
     report(reachabilityMutated.failures);
@@ -2049,6 +2102,7 @@ try {
       publicDefinerFailure &&
       privateGrantFailure &&
       storageBucketFailure &&
+      realtimePublicationFailure &&
       indexUniqueFailure &&
       indexSnapshotFailure &&
       fkFailure &&
