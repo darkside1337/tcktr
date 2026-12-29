@@ -73,7 +73,11 @@ export function ProfileSectionLive({
       setAvatarState({
         status: "error",
         code: "unknown",
-        notice: t("profile.avatarUnexpected"),
+        operation: request.kind,
+        notice:
+          request.kind === "remove"
+            ? t("profile.avatarRemoveUnexpected")
+            : t("profile.avatarUnexpected"),
       });
     } finally {
       setAvatarPending(false);

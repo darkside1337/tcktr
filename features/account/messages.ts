@@ -13,6 +13,7 @@ export type AccountErrorCode =
   | "profile_unknown"
   | "avatar_validation"
   | "avatar_unknown"
+  | "avatar_remove_unknown"
   | "delete_validation"
   | "delete_mismatch"
   | "delete_owner_block"
@@ -41,6 +42,7 @@ export const ACCOUNT_MESSAGE_KEYS: Record<AccountErrorCode, MessageKey> = {
   profile_unknown: "Account.Errors.profileUnknown",
   avatar_validation: "Account.Errors.avatarValidation",
   avatar_unknown: "Account.Errors.avatarUnknown",
+  avatar_remove_unknown: "Account.Errors.avatarRemoveUnknown",
   delete_validation: "Account.Errors.deleteValidation",
   delete_mismatch: "Account.Errors.deleteMismatch",
   delete_owner_block: "Account.Errors.deleteOwnerBlock",

@@ -191,6 +191,7 @@ describe("P-19 account page composition", () => {
         avatarState: {
           status: "error",
           code: "unknown",
+          operation: "upload",
           notice: "Avatar could not be uploaded.",
         },
       },
@@ -280,6 +281,7 @@ describe("P-19 account page composition", () => {
       avatarState: {
         status: "error",
         code: "unknown",
+        operation: "upload",
         notice: "Avatar could not be uploaded.",
       },
       onRetryAvatar: () => undefined,
@@ -296,6 +298,30 @@ describe("P-19 account page composition", () => {
     );
   });
 
+  it("renders the avatar removal failure copy with Try again", () => {
+    const html = render(ProfileSectionView, {
+      displayName: "Tom Okafor",
+      email: EMAIL,
+      avatarUrl: "/api/avatars/98000000-0000-4000-8000-000000000001",
+      profileState: idleProfile,
+      avatarState: {
+        status: "error",
+        code: "unknown",
+        operation: "remove",
+        notice: "Avatar could not be removed.",
+      },
+      onRetryAvatar: () => undefined,
+    });
+
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Avatar could not be removed");
+    expect(html).toContain(
+      "Nothing has changed. Your current avatar is still in use.",
+    );
+    expect(html).toContain("Try again");
+    expect(html).not.toContain("Avatar could not be uploaded");
+  });
+
   it("suppresses retry for a forbidden avatar upload", () => {
     const html = render(ProfileSectionView, {
       displayName: "Tom Okafor",
@@ -305,6 +331,7 @@ describe("P-19 account page composition", () => {
       avatarState: {
         status: "error",
         code: "forbidden",
+        operation: "upload",
         notice: "Avatar could not be uploaded.",
       },
       onRetryAvatar: () => undefined,

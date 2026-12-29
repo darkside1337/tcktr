@@ -136,7 +136,10 @@
       "removePhoto": "Remove",
       "avatarFailureTitle": "Avatar could not be uploaded",
       "avatarFailureBody": "Nothing has changed. Your current avatar is still in use.",
-      "avatarUnexpected": "Avatar could not be uploaded."
+      "avatarUnexpected": "Avatar could not be uploaded.",
+      "avatarRemoveFailureTitle": "Avatar could not be removed",
+      "avatarRemoveFailureBody": "Nothing has changed. Your current avatar is still in use.",
+      "avatarRemoveUnexpected": "Avatar could not be removed."
     },
     "appearance": {
       "title": "Appearance",
@@ -190,6 +193,7 @@
       "profileUnknown": "The profile could not be saved. Nothing was changed. Try again.",
       "avatarValidation": "Choose a PNG, JPEG or WebP image up to 2 MB.",
       "avatarUnknown": "Avatar could not be uploaded. Nothing has changed. Your current avatar is still in use.",
+      "avatarRemoveUnknown": "Avatar could not be removed. Nothing has changed. Your current avatar is still in use.",
       "deleteValidation": "Type your email address to confirm.",
       "deleteMismatch": "The address must match exactly. Delete account stays held until it does.",
       "deleteOwnerBlock": "Ownership cannot be transferred in this version, so this account cannot be deleted.",
