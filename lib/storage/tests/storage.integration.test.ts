@@ -637,6 +637,40 @@ describe("signed download and inspection", () => {
     ).resolves.toEqual({ status: "missing" });
   });
 
+  it("inspects files smaller, equal to, and larger than the 4096-byte range probe", async () => {
+    for (const [label, size] of [
+      ["smaller", 128],
+      ["equal", 4096],
+      ["larger", 5000],
+    ] as const) {
+      const bytes = new TextEncoder().encode("a".repeat(size));
+      const path = run.trackAttachmentPath();
+      await insertPending({
+        path,
+        uploadedBy: userA.id,
+        contentType: "text/plain",
+        sizeBytes: size,
+        filename: `${label}.txt`,
+      });
+      const uploaded = await uploadAuthenticated({
+        path,
+        accessToken: userA.accessToken,
+        bytes,
+        contentType: "text/plain",
+        filename: `${label}.txt`,
+      });
+      expect(uploaded.ok, `${label}: ${uploaded.body}`).toBe(true);
+
+      await expect(
+        inspectStoredObject({
+          path,
+          reservedSizeBytes: size,
+          contentType: "text/plain",
+        }),
+      ).resolves.toEqual({ status: "ok", sizeBytes: size });
+    }
+  });
+
   it("deletes an object and treats a missing object as confirmed deleted", async () => {
     const path = run.trackAttachmentPath();
     await insertPending({ path, uploadedBy: userA.id });

@@ -165,6 +165,7 @@ export type AvatarActionState =
   | {
       status: "error";
       code: "validation" | "unauthenticated" | "forbidden" | "unknown";
+      operation: "upload" | "remove";
       notice: string;
     };
 
@@ -176,6 +177,7 @@ function avatarActionError(
     return {
       status: "error",
       code: "unauthenticated",
+      operation: "upload",
       notice: resolveAccountMessage(t, "session_expired"),
     };
   }
@@ -188,13 +190,35 @@ function avatarActionError(
     return {
       status: "error",
       code: "validation",
+      operation: "upload",
       notice: resolveAccountMessage(t, code),
     };
   }
   return {
     status: "error",
     code: "unknown",
+    operation: "upload",
     notice: resolveAccountMessage(t, "avatar_unknown"),
+  };
+}
+
+function removeAvatarActionError(
+  t: MessageTranslator,
+  error: unknown,
+): AvatarActionState {
+  if (error instanceof UnauthenticatedError) {
+    return {
+      status: "error",
+      code: "unauthenticated",
+      operation: "remove",
+      notice: resolveAccountMessage(t, "session_expired"),
+    };
+  }
+  return {
+    status: "error",
+    code: "unknown",
+    operation: "remove",
+    notice: resolveAccountMessage(t, "avatar_remove_unknown"),
   };
 }
 
@@ -207,6 +231,7 @@ export async function uploadAvatarAction(
     return {
       status: "error",
       code: "forbidden",
+      operation: "upload",
       notice: resolveAccountMessage(t, "avatar_unknown"),
     };
   }
@@ -215,6 +240,7 @@ export async function uploadAvatarAction(
     return {
       status: "error",
       code: "validation",
+      operation: "upload",
       notice: resolveAccountMessage(t, "avatar_validation"),
     };
   }
@@ -247,7 +273,7 @@ export async function removeAvatarAction(): Promise<AvatarActionState> {
         action: "removeAvatarAction",
       });
     }
-    return avatarActionError(t, error);
+    return removeAvatarActionError(t, error);
   }
 }
 

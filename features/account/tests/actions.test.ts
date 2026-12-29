@@ -179,6 +179,7 @@ describe("avatar actions", () => {
       expect(await uploadAvatarAction(idle, avatarForm())).toEqual({
         status: "error",
         code: "forbidden",
+        operation: "upload",
         notice:
           "Avatar could not be uploaded. Nothing has changed. Your current avatar is still in use.",
       });
@@ -312,6 +313,8 @@ describe("avatar actions", () => {
     expect(await removeAvatarAction()).toMatchObject({
       status: "error",
       code: "unknown",
+      notice:
+        "Avatar could not be removed. Nothing has changed. Your current avatar is still in use.",
     });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });

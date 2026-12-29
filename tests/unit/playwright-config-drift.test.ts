@@ -13,6 +13,7 @@ let originalEnv: NodeJS.ProcessEnv;
 
 beforeAll(async () => {
   originalEnv = { ...process.env };
+  process.env.PW_DRIFT_UNRELATED_3101 = "unrelated-3101";
   config = await import("../../playwright.config");
   prodConfig = await import("../../playwright.prod.config");
 });
@@ -91,6 +92,36 @@ function effectiveProjects(file: string): string[] {
 function portOf(url: string | undefined, label: string): string {
   assertRule(label, Boolean(url), "web server URL is missing");
   return new URL(url as string).port;
+}
+
+type ProductionWebServerFields = {
+  command?: unknown;
+  url?: unknown;
+  port?: unknown;
+  env?: { NEXT_DIST_DIR?: unknown };
+};
+
+function rtlDevReferences(server: ProductionWebServerFields): string[] {
+  const references: string[] = [];
+  const command = typeof server.command === "string" ? server.command : "";
+  if (/\bnext\s+dev\b|3101/.test(command)) {
+    references.push(`command=${JSON.stringify(server.command)}`);
+  }
+  const url = typeof server.url === "string" ? server.url : "";
+  if (url.includes("3101")) {
+    references.push(`url=${JSON.stringify(server.url)}`);
+  }
+  if (server.port === 3101 || server.port === "3101") {
+    references.push(`port=${JSON.stringify(server.port)}`);
+  }
+  const distDir = server.env?.NEXT_DIST_DIR;
+  if (
+    typeof distDir === "string" &&
+    (distDir === ".next-rtl" || distDir.includes("3101"))
+  ) {
+    references.push(`env.NEXT_DIST_DIR=${JSON.stringify(distDir)}`);
+  }
+  return references;
 }
 
 describe("Playwright config drift guard", () => {
@@ -222,11 +253,44 @@ describe("Playwright config drift guard", () => {
       Boolean(webServer) && !Array.isArray(webServer),
       "playwright.prod.config.ts must define exactly one production web server",
     );
+    const references = rtlDevReferences(webServer as ProductionWebServerFields);
     assertRule(
       "production-only web server",
-      !JSON.stringify(webServer).includes("next dev") &&
-        !JSON.stringify(webServer).includes("3101"),
-      "playwright.prod.config.ts must not start or reference the RTL dev server",
+      references.length === 0,
+      `playwright.prod.config.ts must not start or reference the RTL dev server; found ${references.join(", ")}`,
+    );
+    assertRule(
+      "production-only web server",
+      (webServer as ProductionWebServerFields).env?.NEXT_DIST_DIR ===
+        ".next-prod",
+      "playwright.prod.config.ts production web server must explicitly use NEXT_DIST_DIR=.next-prod",
+    );
+  });
+
+  it("flags RTL dev references in production server fields", () => {
+    const production = {
+      command: "pnpm run build && pnpm exec next start --port 3100",
+      url: "http://localhost:3100",
+      port: 3100,
+      env: { NEXT_DIST_DIR: ".next-prod" },
+    };
+    for (const override of [
+      { command: "pnpm exec next dev --port 3101" },
+      { command: "pnpm exec next start --port 3101" },
+      { url: "http://localhost:3101" },
+      { port: 3101 },
+      { env: { NEXT_DIST_DIR: ".next-rtl" } },
+    ] satisfies ProductionWebServerFields[]) {
+      assertRule(
+        "RTL reference fixture",
+        rtlDevReferences({ ...production, ...override }).length > 0,
+        `expected RTL reference to be flagged for ${JSON.stringify(override)}`,
+      );
+    }
+    assertRule(
+      "production server fixture",
+      rtlDevReferences(production).length === 0,
+      "the clean production server must not be flagged",
     );
   });
 

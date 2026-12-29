@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "hash": "03561e12e658b5139b179b695e44c17f0f8ad72302fcae0106696a23c5e77a6c",
+  "hash": "1c8acee418b055d87477f5caf1996fc0b3245b666194d752f985645519910808",
   "counts": {
     "tables": 10,
     "policies": 23,
@@ -8,6 +8,7 @@
     "triggers": 18,
     "grants": 98,
     "indexes": 42,
+    "privateIndexes": 7,
     "constraints": 80,
     "reachableSchemas": 11,
     "reachableTables": 28,
@@ -15,7 +16,8 @@
     "privateTables": 4,
     "defaultPrivileges": 313,
     "storagePolicies": 2,
-    "realtimePolicies": 1
+    "realtimePolicies": 1,
+    "realtimePublication": 1
   },
   "tables": [
     "audit_events",

@@ -148,7 +148,11 @@ export function ProfileSectionView({
       {avatarFailure ? (
         <InlineNotice
           tone="error"
-          title={t("profile.avatarFailureTitle")}
+          title={t(
+            avatarFailure.operation === "remove"
+              ? "profile.avatarRemoveFailureTitle"
+              : "profile.avatarFailureTitle",
+          )}
           action={
             avatarFailure.code === "forbidden" ? undefined : (
               <Button
@@ -162,7 +166,11 @@ export function ProfileSectionView({
             )
           }
         >
-          {t("profile.avatarFailureBody")}
+          {t(
+            avatarFailure.operation === "remove"
+              ? "profile.avatarRemoveFailureBody"
+              : "profile.avatarFailureBody",
+          )}
         </InlineNotice>
       ) : null}
 

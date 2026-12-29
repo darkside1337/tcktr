@@ -4,6 +4,7 @@ import { readSupabaseStatus } from "./supabase-status.mts";
 
 const READY_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_MS = 1_000;
+const HEALTH_CHECK_TIMEOUT_MS = 5_000;
 
 const status = readSupabaseStatus("db:wait-ready", [
   "API_URL",
@@ -71,12 +72,29 @@ function checkPostgres() {
   ]);
 }
 
+const deadline = Date.now() + READY_TIMEOUT_MS;
+
+function remainingTimeoutMs() {
+  return Math.min(HEALTH_CHECK_TIMEOUT_MS, Math.max(1, deadline - Date.now()));
+}
+
 async function checkHttp(name: string, url: string, headers: HeadersInit = {}) {
-  const response = await fetch(url, { headers });
-  if (!response.ok) {
-    throw new Error(`${name} health returned HTTP ${response.status}`);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), remainingTimeoutMs());
+  try {
+    const response = await fetch(url, { headers, signal: controller.signal });
+    if (!response.ok) {
+      throw new Error(`${name} health returned HTTP ${response.status}`);
+    }
+    return response;
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error(`${name} health check timed out`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
   }
-  return response;
 }
 
 async function checkServices() {
@@ -105,7 +123,6 @@ async function checkServices() {
   await checkHttp("mailpit", `${status.MAILPIT_URL}/api/v1/info`);
 }
 
-const deadline = Date.now() + READY_TIMEOUT_MS;
 let lastError = "no health checks completed";
 while (Date.now() < deadline) {
   try {
@@ -116,7 +133,13 @@ while (Date.now() < deadline) {
     process.exit(0);
   } catch (error) {
     lastError = error instanceof Error ? error.message : String(error);
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    const delay = Math.min(
+      POLL_INTERVAL_MS,
+      Math.max(0, deadline - Date.now()),
+    );
+    if (delay > 0) {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
   }
 }
 

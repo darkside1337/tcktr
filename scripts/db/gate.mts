@@ -145,6 +145,8 @@ const expectedFunctions = [
   "user_can_view_ticket",
 ];
 
+const expectedPublicFunctions: string[] = [];
+
 const expectedTriggers = [
   "audit_events_append_only",
   "memberships_apply_status_side_effects",
@@ -224,6 +226,24 @@ const expectedIndexes = [
   "tickets_organization_id_status_idx",
   "tickets_organization_id_updated_at_idx",
   "tickets_pkey",
+];
+
+const expectedPrivateIndexes = [
+  "demo_assignments_pkey",
+  "demo_assignments_state_idx",
+  "demo_assignments_token_hash_key",
+  "demo_issuance_ip_issued_idx",
+  "demo_issuance_pkey",
+  "rate_limit_counters_pkey",
+  "ticket_revisions_pkey",
+];
+
+const expectedPrivateUniqueIndexes = [
+  "demo_assignments_pkey",
+  "demo_assignments_token_hash_key",
+  "demo_issuance_pkey",
+  "rate_limit_counters_pkey",
+  "ticket_revisions_pkey",
 ];
 
 const expectedUniqueIndexes = [
@@ -496,6 +516,9 @@ const expectedStoragePolicies = [
 // SPEC §13: one realtime.messages SELECT policy, scoped to the caller's own
 // notification topic. Exact inventory: a widened qual, an extra policy or a
 // dropped policy all fail.
+const expectedRealtimePublication = [
+  { schema: "public", table: "notifications" },
+];
 const expectedRealtimePolicies = [
   {
     name: "realtime_messages_select_authenticated",
@@ -625,8 +648,8 @@ async function collect(client: pg.Client) {
              p.proowner::regrole::text as owner
       from pg_proc p
       join pg_namespace n on n.oid = p.pronamespace
-      where n.nspname = 'private'
-      order by 2, 3
+      where n.nspname in ('private', 'public')
+      order by 1, 2, 3
     `)
   ).rows;
 
@@ -789,6 +812,19 @@ async function collect(client: pg.Client) {
     `)
   ).rows;
 
+  const privateIndexes = (
+    await client.query(`
+      select c.relname as name,
+             i.indisunique as is_unique,
+             pg_get_indexdef(i.indexrelid) as definition
+      from pg_index i
+      join pg_class c on c.oid = i.indexrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'private'
+      order by 1
+    `)
+  ).rows;
+
   const privateTables = (
     await client.query(`
       select c.relname as name,
@@ -877,7 +913,6 @@ async function collect(client: pg.Client) {
       select id, name, public, file_size_limit::text as file_size_limit,
              allowed_mime_types
       from storage.buckets
-      where id in ('attachments', 'avatars')
       order by id
     `)
   ).rows;
@@ -902,6 +937,15 @@ async function collect(client: pg.Client) {
     `)
   ).rows;
 
+  const realtimePublication = (
+    await client.query(`
+      select schemaname as schema, tablename as table
+      from pg_publication_tables
+      where pubname = 'supabase_realtime'
+      order by 1, 2
+    `)
+  ).rows;
+
   return {
     tables,
     roles,
@@ -917,6 +961,7 @@ async function collect(client: pg.Client) {
     reachableTables,
     reachableFunctions,
     indexes,
+    privateIndexes,
     privateTables,
     privatePolicies,
     privateTableGrants,
@@ -926,6 +971,7 @@ async function collect(client: pg.Client) {
     storageBucket,
     storagePolicies,
     realtimePolicies,
+    realtimePublication,
   };
 }
 
@@ -1261,19 +1307,31 @@ function assertChecks(
   }
 
   // 3. Explicit assertions: definer helpers.
-  const functionNames = functions.map((fn) => fn.name).sort();
+  const privateFunctions = functions.filter((fn) => fn.schema === "private");
+  const publicFunctions = functions.filter((fn) => fn.schema === "public");
+  const functionNames = privateFunctions.map((fn) => fn.name).sort();
   if (JSON.stringify(functionNames) !== JSON.stringify(expectedFunctions)) {
     failures.push(
       `functions: private functions are [${functionNames.join(", ")}], expected [${expectedFunctions.join(", ")}]`,
     );
   }
+  const publicFunctionNames = publicFunctions.map((fn) => fn.name).sort();
+  if (
+    JSON.stringify(publicFunctionNames) !==
+    JSON.stringify(expectedPublicFunctions)
+  ) {
+    failures.push(
+      `functions: public functions are [${publicFunctionNames.join(", ")}], expected [${expectedPublicFunctions.join(", ")}]`,
+    );
+  }
   for (const fn of functions) {
+    const qualified = `${fn.schema}.${fn.name}`;
     if (!fn.security_definer) {
-      failures.push(`functions: private.${fn.name} must be SECURITY DEFINER`);
+      failures.push(`functions: ${qualified} must be SECURITY DEFINER`);
     }
     if (fn.owner !== "postgres") {
       failures.push(
-        `functions: private.${fn.name} must be owned by postgres, not ${fn.owner}`,
+        `functions: ${qualified} must be owned by postgres, not ${fn.owner}`,
       );
     }
     const config = fn.config ?? [];
@@ -1283,14 +1341,14 @@ function assertChecks(
       )
     ) {
       failures.push(
-        `functions: private.${fn.name} must pin search_path = '' (found ${config.join(", ") || "none"})`,
+        `functions: ${qualified} must pin search_path = '' (found ${config.join(", ") || "none"})`,
       );
     }
     if (
-      !internalOnlyRoutines.has(`private.${fn.name}`) &&
+      !internalOnlyRoutines.has(qualified) &&
       (fn.args ?? "").match(/\b(p_)?user_id\b/i)
     ) {
-      failures.push(`functions: private.${fn.name} accepts a user-id argument`);
+      failures.push(`functions: ${qualified} accepts a user-id argument`);
     }
   }
   const appRoutineGrants = data.routineGrants.filter(
@@ -1360,6 +1418,27 @@ function assertChecks(
     const index = data.indexes.find((row) => row.name === name);
     if (index && !index.is_unique) {
       failures.push(`indexes: expected unique index ${name} is not UNIQUE`);
+    }
+  }
+  const privateIndexNames = data.privateIndexes
+    .map((index) => index.name)
+    .sort();
+  for (const index of expectedPrivateIndexes) {
+    if (!privateIndexNames.includes(index)) {
+      failures.push(`indexes: missing expected private index private.${index}`);
+    }
+  }
+  for (const index of privateIndexNames) {
+    if (!expectedPrivateIndexes.includes(index)) {
+      failures.push(`indexes: unexpected private index private.${index}`);
+    }
+  }
+  for (const name of expectedPrivateUniqueIndexes) {
+    const index = data.privateIndexes.find((row) => row.name === name);
+    if (index && !index.is_unique) {
+      failures.push(
+        `indexes: expected unique private index private.${name} is not UNIQUE`,
+      );
     }
   }
 
@@ -1542,6 +1621,24 @@ function assertChecks(
       `realtime: realtime.messages policies are ${JSON.stringify(normalizedRealtimePolicies)}, expected ${JSON.stringify(expectedRealtimePolicies)}`,
     );
   }
+  const normalizedRealtimePublication = data.realtimePublication.map((row) => ({
+    schema: row.schema,
+    table: row.table,
+  }));
+  const realtimePublicationNames = normalizedRealtimePublication
+    .map((row) => `${row.schema}.${row.table}`)
+    .sort();
+  const expectedRealtimePublicationNames = expectedRealtimePublication
+    .map((row) => `${row.schema}.${row.table}`)
+    .sort();
+  if (
+    JSON.stringify(realtimePublicationNames) !==
+    JSON.stringify(expectedRealtimePublicationNames)
+  ) {
+    failures.push(
+      `realtime: supabase_realtime publication tables are [${realtimePublicationNames.join(", ")}], expected [${expectedRealtimePublicationNames.join(", ")}]`,
+    );
+  }
 
   // 5. Normalized snapshot.
   const relevantTableGrants = data.tableGrants.filter((row) =>
@@ -1599,6 +1696,12 @@ function assertChecks(
         definitionHash: hashText(normalize(index.definition) ?? ""),
       })),
     ),
+    privateIndexes: sorted(
+      data.privateIndexes.map((index) => ({
+        name: index.name,
+        definitionHash: hashText(normalize(index.definition) ?? ""),
+      })),
+    ),
     privateTables: sorted(privateTables),
     privatePolicies: sorted(
       privatePolicies.map((policy) => ({
@@ -1624,6 +1727,7 @@ function assertChecks(
     storageBucket: sorted(normalizedStorageBuckets),
     storagePolicies: sorted(normalizedStoragePolicies),
     realtimePolicies: sorted(normalizedRealtimePolicies),
+    realtimePublication: sorted(normalizedRealtimePublication),
   };
   const hash = createHash("sha256")
     .update(JSON.stringify(canonical))
@@ -1639,6 +1743,7 @@ function assertChecks(
       relevantRoutineGrants.length +
       data.schemaPrivileges.length,
     indexes: data.indexes.length,
+    privateIndexes: data.privateIndexes.length,
     constraints: constraints.length,
     reachableSchemas: data.reachableSchemas.length,
     reachableTables: data.reachableTables.length,
@@ -1647,6 +1752,7 @@ function assertChecks(
     defaultPrivileges: data.defaultPrivileges.length,
     storagePolicies: data.storagePolicies.length,
     realtimePolicies: data.realtimePolicies.length,
+    realtimePublication: data.realtimePublication.length,
   };
 
   if (!skipSnapshot) {
@@ -1774,6 +1880,90 @@ try {
     } finally {
       await client.query(
         "revoke select on private.rate_limit_counters from tcktr_login",
+      );
+    }
+
+    // A public-schema SECURITY DEFINER helper without a pinned search_path
+    // must not escape the definer-helper assertions.
+    let publicDefinerMutated!: Awaited<ReturnType<typeof run>>;
+    let publicDefinerFailure = false;
+    try {
+      await client.query(
+        "create function public.__gate_selftest_public_definer() returns integer language sql security definer as 'select 1'",
+      );
+      await client.query(
+        "revoke all on function public.__gate_selftest_public_definer() from public",
+      );
+      publicDefinerMutated = await run(client, { skipSnapshot: true });
+      publicDefinerFailure = publicDefinerMutated.failures.some(
+        (failure) =>
+          failure.includes(
+            "functions: public.__gate_selftest_public_definer",
+          ) && failure.includes("search_path"),
+      );
+    } finally {
+      await client.query(
+        "drop function if exists public.__gate_selftest_public_definer()",
+      );
+    }
+
+    // An unexpected extra storage bucket must fail the exact bucket inventory.
+    let storageBucketMutated!: Awaited<ReturnType<typeof run>>;
+    let storageBucketFailure = false;
+    try {
+      await client.query(
+        "insert into storage.buckets (id, name, public) values ('__gate_selftest_extra_bucket', '__gate_selftest_extra_bucket', true)",
+      );
+      storageBucketMutated = await run(client, { skipSnapshot: true });
+      storageBucketFailure = storageBucketMutated.failures.some(
+        (failure) =>
+          failure.includes("storage:") &&
+          failure.includes("__gate_selftest_extra_bucket"),
+      );
+    } finally {
+      await client.query("set session_replication_role = replica");
+      try {
+        await client.query(
+          "delete from storage.buckets where id = '__gate_selftest_extra_bucket'",
+        );
+      } finally {
+        await client.query("set session_replication_role = origin");
+      }
+    }
+
+    // Missing notifications publication membership must fail the gate.
+    let realtimePublicationMutated!: Awaited<ReturnType<typeof run>>;
+    let realtimePublicationFailure = false;
+    try {
+      await client.query(
+        "alter publication supabase_realtime drop table public.notifications",
+      );
+      realtimePublicationMutated = await run(client, { skipSnapshot: true });
+      realtimePublicationFailure = realtimePublicationMutated.failures.some(
+        (failure) =>
+          failure.includes("realtime:") &&
+          failure.includes("public.notifications"),
+      );
+    } finally {
+      await client.query(
+        "alter publication supabase_realtime add table public.notifications",
+      );
+    }
+
+    // A dropped private-schema index must fail the index inventory.
+    let privateIndexMutated!: Awaited<ReturnType<typeof run>>;
+    let privateIndexFailure = false;
+    try {
+      await client.query("drop index private.demo_issuance_ip_issued_idx");
+      privateIndexMutated = await run(client, { skipSnapshot: true });
+      privateIndexFailure = privateIndexMutated.failures.some(
+        (failure) =>
+          failure.includes("private index") &&
+          failure.includes("demo_issuance_ip_issued_idx"),
+      );
+    } finally {
+      await client.query(
+        "create index if not exists demo_issuance_ip_issued_idx on private.demo_issuance (ip_hash, issued_at desc)",
       );
     }
 
@@ -1969,7 +2159,11 @@ try {
 
     report(mutated.failures);
     report(definerMutated.failures);
+    report(publicDefinerMutated.failures);
     report(privateGrantMutated.failures);
+    report(storageBucketMutated.failures);
+    report(realtimePublicationMutated.failures);
+    report(privateIndexMutated.failures);
     report(indexMutated.failures);
     report(fkMutated.failures);
     report(reachabilityMutated.failures);
@@ -1983,7 +2177,11 @@ try {
       coverageFailure &&
       grantFailure &&
       definerFailure &&
+      publicDefinerFailure &&
       privateGrantFailure &&
+      storageBucketFailure &&
+      realtimePublicationFailure &&
+      privateIndexFailure &&
       indexUniqueFailure &&
       indexSnapshotFailure &&
       fkFailure &&
