@@ -14,7 +14,6 @@ import {
   formatUtcLongDate,
   formatUtcShortDate,
 } from "@/lib/i18n/format";
-import { formatRelativeTime as existingRelativeTime } from "@/lib/time/relative-time";
 import { formatCountsUpdatedAt as existingCountsUpdatedAt } from "@/features/dashboard/domain";
 
 describe("i18n formats config", () => {
@@ -49,21 +48,21 @@ describe("formatting English parity", () => {
 
   it("keeps relative time thresholds and English output byte-identical", () => {
     const now = new Date("2026-12-19T12:00:00Z");
-    const cases = [
-      "2026-12-19T11:59:30Z",
-      "2026-12-19T11:59:00Z",
-      "2026-12-19T11:58:59Z",
-      "2026-12-19T11:00:00Z",
-      "2026-12-19T10:59:59Z",
-      "2026-12-18T12:00:00Z",
-      "2026-11-19T12:00:00Z",
-      "2026-10-20T12:00:00Z",
+    const cases: [string, string][] = [
+      ["2026-12-19T11:59:30Z", "just now"],
+      ["2026-12-19T11:59:00Z", "1 minute ago"],
+      ["2026-12-19T11:58:59Z", "1 minute ago"],
+      ["2026-12-19T11:00:00Z", "1 hour ago"],
+      ["2026-12-19T10:59:59Z", "1 hour ago"],
+      ["2026-12-18T12:00:00Z", "1 day ago"],
+      ["2026-11-19T12:00:00Z", "19 Nov 2026"],
+      ["2026-10-20T12:00:00Z", "20 Oct 2026"],
     ];
 
-    for (const value of cases) {
+    for (const [value, expected] of cases) {
       const result = formatRelativeTime(value, now, "en-GB");
       const text = result.kind === "just-now" ? "just now" : result.text;
-      expect(text).toBe(existingRelativeTime(value, now));
+      expect(text).toBe(expected);
     }
   });
 
@@ -127,7 +126,7 @@ describe("formatting English parity", () => {
     ).toBe("just now");
     expect(
       formatRelativeTimeLabel("2026-12-19T11:00:00Z", "just now", "en-GB", now),
-    ).toBe(existingRelativeTime("2026-12-19T11:00:00Z", now));
+    ).toBe("1 hour ago");
   });
 });
 

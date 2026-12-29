@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import Loading from "@/app/o/[orgSlug]/tickets/[ticketNumber]/loading";
 import { Badge } from "@/components/ui/badge";
-import { formatRelativeTime } from "@/lib/time/relative-time";
+import { formatRelativeTimeLabel } from "@/lib/i18n/format";
 import { MessageEntry } from "@/features/conversations/components/message-entry";
 import { BackToRequests } from "@/features/tickets/components/back-to-requests";
 import { QueueRow } from "@/features/tickets/components/queue-row";
@@ -397,7 +397,7 @@ describe("P-11 request detail states", () => {
     expect(live).toContain("rounded-full");
     expect(live).toContain('dateTime="2026-12-01T09:05:00.000Z"');
     expect(live).toContain(
-      `>${formatRelativeTime("2026-12-01T09:05:00.000Z")}</time>`,
+      `>${formatRelativeTimeLabel("2026-12-01T09:05:00.000Z", "just now")}</time>`,
     );
     expect(live).not.toContain("border-b");
     expect(live).not.toContain("attachment");
