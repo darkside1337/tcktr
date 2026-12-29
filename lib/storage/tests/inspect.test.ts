@@ -36,11 +36,15 @@ function headResponse(headers: Record<string, string>): Response {
   } as Response;
 }
 
-function rangedResponse(bytes: Uint8Array): Response {
+function rangedResponse(
+  bytes: Uint8Array,
+  options: { status?: number; headers?: Record<string, string> } = {},
+): Response {
+  const status = options.status ?? 206;
   return {
-    status: 206,
-    ok: true,
-    headers: new Headers(),
+    status,
+    ok: status >= 200 && status < 300,
+    headers: new Headers(options.headers),
     arrayBuffer: async () => bytes.slice().buffer,
   } as Response;
 }
@@ -92,7 +96,11 @@ describe("inspectStoredObject content-length validation", () => {
       .mockResolvedValueOnce(
         headResponse({ "content-length": "2", "content-type": "text/plain" }),
       )
-      .mockResolvedValueOnce(rangedResponse(new Uint8Array([0x61, 0xc3])));
+      .mockResolvedValueOnce(
+        rangedResponse(new Uint8Array([0x61, 0xc3]), {
+          headers: { "content-range": "bytes 0-1/2" },
+        }),
+      );
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
@@ -116,7 +124,11 @@ describe("inspectStoredObject content-length validation", () => {
           "content-type": "text/plain",
         }),
       )
-      .mockResolvedValueOnce(rangedResponse(probe));
+      .mockResolvedValueOnce(
+        rangedResponse(probe, {
+          headers: { "content-range": "bytes 0-4095/4097" },
+        }),
+      );
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
@@ -131,4 +143,68 @@ describe("inspectStoredObject content-length validation", () => {
       Range: "bytes=0-4095",
     });
   });
+
+  it("rejects a ranged GET that ignores Range with HTTP 200 without reading the body", async () => {
+    const arrayBuffer = vi.fn(
+      async () =>
+        new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).buffer,
+    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        headResponse({ "content-length": "8", "content-type": "image/png" }),
+      )
+      .mockResolvedValueOnce({
+        status: 200,
+        ok: true,
+        headers: new Headers({ "content-range": "bytes 0-7/8" }),
+        arrayBuffer,
+      } as unknown as Response);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      inspectStoredObject({
+        path: randomUUID(),
+        reservedSizeBytes: 8,
+        contentType: "image/png",
+      }),
+    ).rejects.toThrow(/ranged GET.*HTTP 200/i);
+    expect(arrayBuffer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["missing", {}],
+    ["mismatched", { "content-range": "bytes 0-4095/5000" }],
+  ])(
+    "rejects a 206 ranged GET with a %s Content-Range before reading the body",
+    async (_label, headers) => {
+      const arrayBuffer = vi.fn(
+        async () => new Uint8Array(4096).fill(0x61).buffer,
+      );
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(
+          headResponse({
+            "content-length": "4097",
+            "content-type": "text/plain",
+          }),
+        )
+        .mockResolvedValueOnce({
+          status: 206,
+          ok: true,
+          headers: new Headers(headers),
+          arrayBuffer,
+        } as unknown as Response);
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(
+        inspectStoredObject({
+          path: randomUUID(),
+          reservedSizeBytes: 4097,
+          contentType: "text/plain",
+        }),
+      ).rejects.toThrow(/Content-Range/i);
+      expect(arrayBuffer).not.toHaveBeenCalled();
+    },
+  );
 });

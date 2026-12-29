@@ -101,9 +101,16 @@ export async function inspectStoredObject(input: {
     if (ranged.status === 404) {
       return { status: "missing" };
     }
-    if (!ranged.ok) {
+    if (ranged.status !== 206) {
       throw new Error(
         `Stored object ranged GET failed with HTTP ${ranged.status}`,
+      );
+    }
+    const expectedContentRange = `bytes 0-${end}/${actualSizeBytes}`;
+    const contentRange = ranged.headers.get("content-range")?.trim();
+    if (contentRange !== expectedContentRange) {
+      throw new Error(
+        `Stored object ranged GET returned unexpected Content-Range: ${contentRange ?? "none"}`,
       );
     }
     leadingBytes = new Uint8Array(await ranged.arrayBuffer()).subarray(0, 4096);
