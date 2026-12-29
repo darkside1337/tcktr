@@ -1,8 +1,8 @@
 import { cookies } from "next/headers";
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createServerSupabaseClient } from "@/lib/auth/server";
 import { assertLocalValue } from "@/lib/db/local-url";
+import { noStoreJson } from "@/lib/http/no-store-json";
 import { logError } from "@/lib/observability/logger";
 
 export const dynamic = "force-dynamic";
@@ -15,13 +15,6 @@ const bodySchema = z.object({
   email: z.string().regex(E2E_EMAIL),
   password: z.string().min(6).max(72),
 });
-
-function json(status: number, body: unknown) {
-  return NextResponse.json(body, {
-    status,
-    headers: { "Cache-Control": "no-store" },
-  });
-}
 
 function isLoopbackSupabaseUrl() {
   const value = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -47,7 +40,7 @@ function isTestAuthEnabled() {
 
 export async function POST(request: Request) {
   if (!isTestAuthEnabled()) {
-    return json(404, { error: "Not found" });
+    return noStoreJson({ error: "Not found" }, 404);
   }
 
   try {
@@ -55,12 +48,12 @@ export async function POST(request: Request) {
     try {
       body = await request.json();
     } catch {
-      return json(400, { error: "Invalid request" });
+      return noStoreJson({ error: "Invalid request" }, 400);
     }
 
     const parsed = bodySchema.safeParse(body);
     if (!parsed.success) {
-      return json(400, { error: "Invalid request" });
+      return noStoreJson({ error: "Invalid request" }, 400);
     }
 
     const cookieStore = await cookies();
@@ -71,14 +64,14 @@ export async function POST(request: Request) {
     });
 
     if (error) {
-      return json(401, { error: "Could not create the test session." });
+      return noStoreJson({ error: "Could not create the test session." }, 401);
     }
 
-    return json(200, { ok: true });
+    return noStoreJson({ ok: true });
   } catch (error) {
     await logError("api.test.session.failed", error, {
       route: "/api/test/session",
     });
-    return json(500, { error: "Internal server error" });
+    return noStoreJson({ error: "Internal server error" }, 500);
   }
 }
