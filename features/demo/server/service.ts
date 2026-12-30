@@ -15,15 +15,20 @@ import {
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import {
   claimDemoSlot,
+  registerDemoPersonaIdentity,
   resolveDemoAssignment,
   retireDemoAssignment,
   seedAndActivateDemoAssignment,
 } from "./assignments";
-import { createDemoAuthUser } from "./auth-users";
+import {
+  createDemoAuthUser,
+  deleteVerifiedDemoAuthUsers,
+  type DemoAuthUserEntry,
+} from "./auth-users";
 import {
   clearDemoAssignmentCookie,
   clearDemoTourCookie,
-  clearSupabaseAuthCookies,
+  clearDemoAuthCookies,
   demoAssignmentCookie,
   type DemoCookieWrite,
   type RequestCookiePair,
@@ -44,7 +49,7 @@ export type DemoStartResult =
       location: string;
       cookies: DemoCookieWrite[];
     }
-  | { status: "busy"; location: "/?demo=busy" };
+  | { status: "busy"; location: "/demo?demo=busy" };
 
 export type DemoSwitchResult =
   | {
@@ -53,10 +58,10 @@ export type DemoSwitchResult =
       location: string;
       cookies: DemoCookieWrite[];
     }
-  | { status: "expired"; location: "/?demo=expired" };
+  | { status: "expired"; location: "/demo?demo=expired" };
 
 export type DemoResetResult =
-  DemoStartResult | { status: "expired"; location: "/?demo=expired" };
+  DemoStartResult | { status: "expired"; location: "/demo?demo=expired" };
 
 export type DemoExitResult = {
   status: "exited";
@@ -64,8 +69,8 @@ export type DemoExitResult = {
   cookies: DemoCookieWrite[];
 };
 
-const BUSY_LOCATION = "/?demo=busy" as const;
-const EXPIRED_LOCATION = "/?demo=expired" as const;
+const BUSY_LOCATION = "/demo?demo=busy" as const;
+const EXPIRED_LOCATION = "/demo?demo=expired" as const;
 
 function withTourContinueHint(location: string): string {
   const hashIndex = location.indexOf("#");
@@ -137,7 +142,7 @@ async function resolveMissionLocation(input: {
 async function compensateFailedProvisioning(input: {
   assignmentId: string;
   tokenHash: string;
-  createdUserIds: readonly string[];
+  attemptUsers: readonly DemoAuthUserEntry[];
 }): Promise<void> {
   try {
     await retireDemoAssignment(input.tokenHash);
@@ -147,15 +152,52 @@ async function compensateFailedProvisioning(input: {
     });
   }
   try {
-    await purgeDemoAssignment(input.assignmentId, {
-      authUserIds: input.createdUserIds,
-      lookupAuthUsersByEmail: true,
-    });
+    let outcome = await purgeDemoAssignment(input.assignmentId);
+    if (outcome.status === "preflight_failed") {
+      const registered = new Set(
+        Object.values(outcome.personaUserIds).filter(
+          (value): value is string => typeof value === "string",
+        ),
+      );
+      const unregisteredAttemptUsers = input.attemptUsers.filter(
+        (entry) => !registered.has(entry.userId),
+      );
+      if (
+        outcome.failedChecks.includes("orphan_marker_identity") &&
+        unregisteredAttemptUsers.length > 0
+      ) {
+        const deletion = await deleteVerifiedDemoAuthUsers(
+          input.assignmentId,
+          unregisteredAttemptUsers,
+        );
+        if (deletion.unverified.length > 0) {
+          await logError(
+            "demo.provision.compensation.ownership_unverified",
+            new Error("demo provisioning identity ownership unverified"),
+            { route: "demo.service" },
+          );
+          throw new Error(
+            "demo_provisioning_compensation_ownership_unverified",
+          );
+        }
+        outcome = await purgeDemoAssignment(input.assignmentId);
+      }
+      if (outcome.status === "preflight_failed") {
+        await logError(
+          "demo.provision.compensation.preflight_failed",
+          new Error("demo purge preflight failed during compensation"),
+          { route: "demo.service" },
+        );
+        throw new Error("demo_provisioning_compensation_blocked");
+      }
+    }
   } catch (error) {
-    // The assignment keeps its purging snapshot; the sweep retries it.
+    // The assignment keeps its non-active purging state for retry; unverified
+    // Auth identities are left untouched and the failure is surfaced.
     await logError("demo.provision.compensate.failed", error, {
       route: "demo.service",
     });
+    throw error;
   }
 }
 
@@ -176,7 +218,7 @@ async function provisionDemoAssignment(input: {
     throw error;
   }
 
-  const createdUserIds: string[] = [];
+  const attemptUsers: DemoAuthUserEntry[] = [];
   const personaUserIds = {} as Record<DemoPersonaKey, string>;
   try {
     for (const persona of DEMO_PERSONAS) {
@@ -184,7 +226,12 @@ async function provisionDemoAssignment(input: {
         assignmentId: claim.assignmentId,
         persona,
       });
-      createdUserIds.push(user.id);
+      attemptUsers.push({ userId: user.id, persona });
+      await registerDemoPersonaIdentity({
+        assignmentId: claim.assignmentId,
+        persona,
+        userId: user.id,
+      });
       personaUserIds[persona] = user.id;
     }
 
@@ -216,7 +263,7 @@ async function provisionDemoAssignment(input: {
     await compensateFailedProvisioning({
       assignmentId: claim.assignmentId,
       tokenHash,
-      createdUserIds,
+      attemptUsers,
     });
     throw error;
   }
@@ -304,9 +351,10 @@ export async function resetDemoAssignment(input: {
   if (!retired) {
     return { status: "expired", location: EXPIRED_LOCATION };
   }
-  await purgeDemoAssignment(resolved.assignmentId, {
-    authUserIds: Object.values(resolved.personaUserIds),
-  });
+  const purgeOutcome = await purgeDemoAssignment(resolved.assignmentId);
+  if (purgeOutcome.status === "preflight_failed") {
+    throw new Error("demo_purge_preflight_failed");
+  }
   const result = await provisionDemoAssignment({
     ip: input.ip,
     existingCookies: input.existingCookies,
@@ -327,11 +375,7 @@ export async function exitDemoAssignment(input: {
     const retired = await retireDemoAssignment(tokenHash);
     const assignmentId = retired?.assignmentId ?? resolved?.assignmentId;
     if (assignmentId) {
-      const authUserIds =
-        resolved?.assignmentId === assignmentId
-          ? Object.values(resolved.personaUserIds)
-          : undefined;
-      await purgeDemoAssignment(assignmentId, { authUserIds });
+      await purgeDemoAssignment(assignmentId);
     }
   }
   return {
@@ -340,7 +384,7 @@ export async function exitDemoAssignment(input: {
     cookies: [
       clearDemoAssignmentCookie(),
       clearDemoTourCookie(),
-      ...clearSupabaseAuthCookies(existingCookies),
+      ...clearDemoAuthCookies(existingCookies),
     ],
   };
 }

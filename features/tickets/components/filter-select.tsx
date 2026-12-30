@@ -1,6 +1,7 @@
 "use client";
 
 import type { FormEvent } from "react";
+import type { WorkspaceMode } from "@/lib/routing/workspace-mode";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -67,11 +68,13 @@ export function submitFilters(
   organizationSlug: string,
   read: (data: FormData) => Omit<QueueFilters, "page">,
   navigate: (href: string) => void,
+  mode: WorkspaceMode = "real",
 ): void {
   submitFilterForm(
     event,
     read,
-    (filters) => buildQueueHref(organizationSlug, { ...filters, page: 1 }),
+    (filters) =>
+      buildQueueHref(organizationSlug, { ...filters, page: 1 }, mode),
     navigate,
   );
 }

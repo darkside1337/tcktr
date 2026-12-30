@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearDemoAssignmentCookie,
   clearDemoTourCookie,
-  clearSupabaseAuthCookies,
+  clearDemoAuthCookies,
   DEMO_ASSIGNMENT_COOKIE,
   DEMO_TOUR_COOKIE,
   demoAssignmentCookie,
@@ -143,16 +143,31 @@ describe("demo cookie helpers", () => {
     ).toEqual({ mode: "active", clear: true });
   });
 
-  it("clears every Supabase auth cookie without touching unrelated cookies", () => {
-    const writes = clearSupabaseAuthCookies([
-      { name: "sb-127-auth-token", value: "session" },
-      { name: "sb-127-auth-token.0", value: "chunk" },
+  it("clears only demo-namespace auth cookies including all chunk suffixes", () => {
+    const writes = clearDemoAuthCookies([
+      { name: "tcktr-demo-auth-token", value: "session" },
+      { name: "tcktr-demo-auth-token.0", value: "chunk0" },
+      { name: "tcktr-demo-auth-token.1", value: "chunk1" },
+      { name: "tcktr-demo-auth-token.2", value: "chunk2" },
+      { name: "tcktr-real-auth-token", value: "real" },
+      { name: "tcktr-real-auth-token.0", value: "real0" },
+      { name: "sb-127-auth-token", value: "legacy" },
       { name: "tcktr_locale", value: "en" },
     ]);
     const names = writes.map((write) => write.name);
-    expect(names).toContain("sb-127-auth-token");
-    expect(names).toContain("sb-127-auth-token.0");
+    expect(names).toContain("tcktr-demo-auth-token");
+    expect(names).toContain("tcktr-demo-auth-token.0");
+    expect(names).toContain("tcktr-demo-auth-token.1");
+    expect(names).toContain("tcktr-demo-auth-token.2");
+    expect(names).toContain("tcktr-demo-auth-token.3");
+    expect(names).toContain("tcktr-demo-auth-token-code-verifier");
+    expect(names).not.toContain("tcktr-real-auth-token");
+    expect(names).not.toContain("tcktr-real-auth-token.0");
+    expect(names).not.toContain("sb-127-auth-token");
     expect(names).not.toContain("tcktr_locale");
+    expect(
+      names.every((name) => name.startsWith("tcktr-demo-auth-token")),
+    ).toBe(true);
     for (const write of writes) {
       expect(write.value).toBe("");
       expect(write.options.maxAge).toBe(0);

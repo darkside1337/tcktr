@@ -105,18 +105,31 @@ const expectedFunctions = [
   "can_view_ticket",
   "consume_rate_limit",
   "create_organization",
+  "current_user_can_read",
   "current_user_id",
+  "current_user_is_real",
   "delete_account",
   "demo_begin_purge",
   "demo_claim_slot",
   "demo_complete_purge",
+  "demo_current_identity",
+  "demo_finish_storage_reconciliation",
+  "demo_identity_status",
   "demo_list_due_assignments",
+  "demo_persona_marker_valid",
+  "demo_provisioning_pair_ok",
   "demo_purge_domain",
+  "demo_purge_preflight",
   "demo_reap_stale_provisioning",
+  "demo_register_persona_identity",
   "demo_resolve_assignment",
   "demo_retire_assignment",
   "demo_seed_activate",
   "enforce_attachment_lifecycle",
+  "enforce_demo_attachment_upload",
+  "enforce_demo_invitation_scope",
+  "enforce_demo_membership_scope",
+  "enforce_demo_profile_avatar",
   "enforce_membership_status_side_effects",
   "enforce_ticket_change_audit",
   "enforce_ticket_membership_roles",
@@ -127,11 +140,16 @@ const expectedFunctions = [
   "is_active_admin_or_owner",
   "is_active_customer",
   "is_active_staff",
+  "is_demo_organization",
+  "is_demo_user",
   "lock_membership_for_assignment",
+  "membership_scope_visible",
+  "my_accessible_profile_ids",
   "my_active_admin_or_owner_org_ids",
   "my_active_customer_org_ids",
   "my_active_staff_org_ids",
   "my_customer_ticket_ids",
+  "my_real_admin_or_owner_org_ids",
   "preview_invitation",
   "protect_organization_next_ticket_number",
   "protect_organization_storage_used_bytes",
@@ -143,20 +161,25 @@ const expectedFunctions = [
   "set_updated_at",
   "ticket_revision",
   "user_can_view_ticket",
+  "user_org_scope_ok",
 ];
 
 const expectedPublicFunctions: string[] = [];
 
 const expectedTriggers = [
   "audit_events_append_only",
+  "invitations_enforce_demo_scope",
   "memberships_apply_status_side_effects",
+  "memberships_enforce_demo_scope",
   "memberships_protect_single_owner",
   "memberships_set_updated_at",
+  "message_attachments_enforce_demo_upload",
   "message_attachments_enforce_lifecycle",
   "organizations_protect_next_ticket_number",
   "organizations_protect_storage_used_bytes",
   "organizations_record_slug",
   "organizations_set_updated_at",
+  "profiles_enforce_demo_avatar",
   "profiles_set_updated_at",
   "tickets_assign_number",
   "tickets_bump_revision_delete",
@@ -352,7 +375,14 @@ const allowedAuthenticatedRoutineKeys = new Set(
 // the no-user-id invariant (SPEC §6.5 scopes it to routines granted to
 // authenticated/anon) and from the tcktr_app EXECUTE assertion, and the checks
 // below assert they stay ungranted instead.
-const internalOnlyRoutines = new Set(["private.user_can_view_ticket"]);
+const internalOnlyRoutines = new Set([
+  "private.user_can_view_ticket",
+  "private.demo_identity_status",
+  "private.demo_persona_marker_valid",
+  "private.demo_provisioning_pair_ok",
+  "private.is_demo_user",
+  "private.user_org_scope_ok",
+]);
 // Supabase's local stack grants EXECUTE to the API roles on these helper
 // schemas by default. They are inventoried explicitly so any added routine
 // reachable by tcktr_app or authenticated is a gate failure, not snapshot noise.

@@ -4,6 +4,10 @@ import { RoleDenied } from "@/components/shared/role-denied";
 import { buttonVariants } from "@/components/ui/button";
 import { isolateAutoOnRtl } from "@/lib/i18n/bidi";
 import { isRtlLocale } from "@/lib/i18n/locale";
+import {
+  workspacePath,
+  type WorkspaceMode,
+} from "@/lib/routing/workspace-mode";
 
 // P-23 in the shell: an agent reads the audit-log boundary, a customer keeps
 // the existing staff-route copy. The layout is never the boundary.
@@ -11,10 +15,12 @@ export function AuditLogAccessDenied({
   organizationName,
   organizationSlug,
   isAgent,
+  mode = "real",
 }: {
   organizationName: string;
   organizationSlug: string;
   isAgent: boolean;
+  mode?: WorkspaceMode;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -46,7 +52,7 @@ export function AuditLogAccessDenied({
         explanation={copy.explanation}
         action={
           <Link
-            href={`/o/${organizationSlug}/tickets`}
+            href={workspacePath(mode, organizationSlug, "/tickets")}
             className={buttonVariants()}
           >
             {copy.action}

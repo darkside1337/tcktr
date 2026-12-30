@@ -30,7 +30,7 @@ export function TourSwitchButton({
 
   return (
     <form
-      action="/api/demo/switch"
+      action="/demo/api/switch"
       method="post"
       className={fullWidthOnPhone ? "max-[720px]:w-full" : undefined}
       onSubmit={() => {

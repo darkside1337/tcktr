@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  workspacePath,
+  type WorkspaceMode,
+} from "@/lib/routing/workspace-mode";
 import type { MessageKey } from "@/lib/i18n/message-key";
 
 export const AUDIT_LOG_PAGE_SIZE = 8;
@@ -119,6 +123,7 @@ export function parseAuditLogSearchParams(
 export function buildAuditLogHref(
   organizationSlug: string,
   filters: AuditLogFilters,
+  mode: WorkspaceMode = "real",
 ): string {
   const params = new URLSearchParams();
 
@@ -129,7 +134,7 @@ export function buildAuditLogHref(
   if (filters.asOf) params.set("asOf", filters.asOf);
 
   const query = params.toString();
-  return `/o/${organizationSlug}/audit${query ? `?${query}` : ""}`;
+  return `${workspacePath(mode, organizationSlug, "/audit")}${query ? `?${query}` : ""}`;
 }
 
 export function hasAuditLogFilters(filters: AuditLogFilters): boolean {
@@ -142,11 +147,16 @@ export function freshAuditLogHref(
   organizationSlug: string,
   filters: AuditLogFilters,
   overrides: Partial<AuditLogFilters> = {},
+  mode: WorkspaceMode = "real",
 ): string {
-  return buildAuditLogHref(organizationSlug, {
-    ...filters,
-    asOf: undefined,
-    ...overrides,
-    page: 1,
-  });
+  return buildAuditLogHref(
+    organizationSlug,
+    {
+      ...filters,
+      asOf: undefined,
+      ...overrides,
+      page: 1,
+    },
+    mode,
+  );
 }

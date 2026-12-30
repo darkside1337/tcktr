@@ -39,7 +39,7 @@ export function demoResumeRouteMatches(
     return false;
   }
   const path = pathname.split(/[?#]/, 1)[0].replace(/\/+$/, "");
-  const base = `/o/${organizationSlug}`;
+  const base = `/demo/o/${organizationSlug}`;
   if (persona === "owner") {
     return path === base;
   }

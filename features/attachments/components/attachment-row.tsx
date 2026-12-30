@@ -9,6 +9,7 @@ import {
   formatAttachmentSize,
 } from "./attachment-copy";
 import type { AttachmentSummary } from "@/features/attachments/schemas";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
 
 export function AttachmentRow({
   attachment,
@@ -16,12 +17,13 @@ export function AttachmentRow({
   attachment: AttachmentSummary;
 }): ReactNode {
   const t = useTranslations();
+  const mode = useWorkspaceMode();
   const isolate = bidiIsolatorsFor(isRtlLocale(useLocale())).ltr;
   const size = formatAttachmentSize(attachment.sizeBytes);
   return (
     <a
       data-attachment-row
-      href={attachmentDownloadHref(attachment.id)}
+      href={attachmentDownloadHref(attachment.id, mode)}
       aria-label={attachmentDownloadLabel(
         t,
         attachment.originalFilename,

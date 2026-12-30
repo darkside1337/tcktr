@@ -2,6 +2,10 @@ import type pg from "pg";
 import { createServerClient } from "@supabase/ssr";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import type { DemoCookieWrite } from "@/features/demo/server/cookies";
+import {
+  authCookieNameForMode,
+  isAuthCookieNameForMode,
+} from "@/lib/auth/cookies";
 
 export type DemoJar = Map<string, string>;
 
@@ -84,13 +88,19 @@ export function postRequest(
   });
 }
 
-export async function sessionFromJar(jar: ReadonlyMap<string, string>) {
-  const list = [...jar].map(([name, value]) => ({ name, value }));
+export async function sessionFromJar(
+  jar: ReadonlyMap<string, string>,
+  mode: "real" | "demo" = "demo",
+) {
+  const list = [...jar]
+    .filter(([name]) => isAuthCookieNameForMode(name, mode))
+    .map(([name, value]) => ({ name, value }));
   const client = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
       cookieOptions: {
+        name: authCookieNameForMode(mode),
         secure: process.env.NODE_ENV === "production",
       },
       cookies: {
@@ -192,10 +202,7 @@ export async function baselineAssignmentIds(
 export async function purgeAndDeleteNewAssignments(
   postgres: pg.Client,
   baseline: ReadonlySet<string>,
-  purge: (
-    assignmentId: string,
-    options: { lookupAuthUsersByEmail: boolean },
-  ) => Promise<unknown>,
+  purge: (assignmentId: string) => Promise<unknown>,
 ): Promise<string[]> {
   const result = await postgres.query<{ id: string }>(
     "select id from private.demo_assignments",
@@ -205,7 +212,7 @@ export async function purgeAndDeleteNewAssignments(
     .filter((id) => !baseline.has(id));
   for (const id of created) {
     try {
-      await purge(id, { lookupAuthUsersByEmail: true });
+      await purge(id);
     } catch {
       // The after-suite cleanup still removes the registry rows; tests fail
       // separately on the assertions they own.
@@ -250,4 +257,38 @@ export async function countDemoAssignmentsOutsideBaseline(
     [[...baseline]],
   );
   return result.rows[0]?.total ?? 0;
+}
+
+export type DemoAuthUserRow = {
+  id: string;
+  email: string;
+  persona: string;
+  appMetadata: Record<string, unknown>;
+};
+
+export async function demoAuthUsersForAssignment(
+  postgres: pg.Client,
+  assignmentId: string,
+): Promise<DemoAuthUserRow[]> {
+  const result = await postgres.query<{
+    id: string;
+    email: string;
+    persona: string;
+    app_metadata: Record<string, unknown>;
+  }>(
+    `select id, email,
+            raw_app_meta_data ->> 'demo_persona' as persona,
+            raw_app_meta_data as app_metadata
+       from auth.users
+      where raw_app_meta_data ->> 'tcktr_demo' = 'true'
+        and raw_app_meta_data ->> 'demo_assignment_id' = $1
+      order by email`,
+    [assignmentId],
+  );
+  return result.rows.map((row) => ({
+    id: row.id,
+    email: row.email,
+    persona: row.persona,
+    appMetadata: row.app_metadata ?? {},
+  }));
 }

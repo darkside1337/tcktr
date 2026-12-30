@@ -9,6 +9,8 @@ import {
 } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
+import { workspacePath } from "@/lib/routing/workspace-mode";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { FormErrorSummary } from "@/components/shared/form-error-summary";
 import { SettingsSection } from "@/components/shared/settings-section";
@@ -103,16 +105,21 @@ function resolveViewState(
 
 function SessionExpiredNotice({ savedSlug }: { savedSlug: string }) {
   const t = useTranslations("Organizations.settings.form");
+  const mode = useWorkspaceMode();
 
   return (
     <InlineNotice tone="warning" title={t("sessionExpiredTitle")}>
       {t.rich("sessionExpiredBody", {
         signIn: (chunks) => (
           <Link
-            href={sessionExpiredLoginHref(
-              `/o/${savedSlug}/settings`,
-              "search-params",
-            )}
+            href={
+              mode === "demo"
+                ? "/demo?demo=expired"
+                : sessionExpiredLoginHref(
+                    workspacePath(mode, savedSlug, "/settings"),
+                    "search-params",
+                  )
+            }
             className="font-medium text-foreground underline underline-offset-2"
           >
             {chunks}
@@ -155,6 +162,7 @@ function SettingsFailure({
   savedSlug: string;
 }) {
   const t = useTranslations("Organizations.settings.form");
+  const mode = useWorkspaceMode();
 
   return (
     <div className="flex flex-col items-start gap-2">
@@ -177,7 +185,7 @@ function SettingsFailure({
       ) : null}
       {state.code === "stale" ? (
         <Link
-          href={`/o/${savedSlug}/settings`}
+          href={workspacePath(mode, savedSlug, "/settings")}
           className={buttonVariants({ variant: "outline", size: "sm" })}
         >
           {t("reloadLatest")}

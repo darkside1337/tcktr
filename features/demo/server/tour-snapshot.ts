@@ -10,7 +10,6 @@ import {
 } from "@/features/conversations/queries";
 import {
   DEMO_MISSION_TICKET,
-  DEMO_PERSONAS,
   type DemoAssignmentSummary,
   type DemoPersonaKey,
 } from "@/features/demo/domain";
@@ -29,9 +28,9 @@ import {
   getStaffTicketDetail,
   getTicketDetail,
 } from "@/features/tickets/queries";
-import { getVerifiedClaims } from "@/lib/auth/server";
+import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import {
-  resolveOrganization,
+  resolveOrganizationForClaims,
   type ResolvedOrganization,
 } from "@/lib/tenant/resolve-organization";
 import { readDemoTourMode } from "./cookies";
@@ -85,10 +84,10 @@ function emptyTourContext(
 
 function parseTourRoute(pathname: string | null): TourRoute {
   if (!pathname) return { kind: "other" };
-  if (/^\/o\/[^/]+\/?$/.test(pathname)) {
+  if (/^\/demo\/o\/[^/]+\/?$/.test(pathname)) {
     return { kind: "dashboard" };
   }
-  const ticket = /^\/o\/[^/]+\/tickets\/(\d+)\/?$/.exec(pathname);
+  const ticket = /^\/demo\/o\/[^/]+\/tickets\/(\d+)\/?$/.exec(pathname);
   if (ticket) {
     const ticketNumber = Number.parseInt(ticket[1], 10);
     if (Number.isSafeInteger(ticketNumber)) {
@@ -96,16 +95,6 @@ function parseTourRoute(pathname: string | null): TourRoute {
     }
   }
   return { kind: "other" };
-}
-
-function personaForClaims(
-  assignment: DemoAssignmentSummary,
-  userId: string,
-): DemoPersonaKey | null {
-  for (const persona of DEMO_PERSONAS) {
-    if (assignment.personaUserIds[persona] === userId) return persona;
-  }
-  return null;
 }
 
 function resolveAccess(
@@ -176,7 +165,7 @@ function missionTicketFrom(
 }
 
 async function loadCustomerMission(
-  claims: NonNullable<Awaited<ReturnType<typeof getVerifiedClaims>>>,
+  claims: VerifiedClaims,
   organizationId: string,
 ): Promise<MissionData> {
   let detail;
@@ -205,7 +194,7 @@ async function loadCustomerMission(
 }
 
 async function loadStaffMission(
-  claims: NonNullable<Awaited<ReturnType<typeof getVerifiedClaims>>>,
+  claims: VerifiedClaims,
   organizationId: string,
 ): Promise<MissionData> {
   let detail;
@@ -243,6 +232,8 @@ export const getDemoTourContext = cache(
     const demo = await getDemoRequestContext();
     if (
       demo.status !== "active" ||
+      !demo.claims ||
+      !demo.persona ||
       demo.assignment.organizationSlug !== orgSlug
     ) {
       return emptyTourContext(demo, null, 0);
@@ -250,21 +241,13 @@ export const getDemoTourContext = cache(
 
     const assignment = demo.assignment;
     const remainingSeconds = demoRemainingSeconds(assignment);
-    const [claims, resolved, cookieStore, headerStore] = await Promise.all([
-      getVerifiedClaims(),
-      resolveOrganization(orgSlug),
+    const claims = demo.claims;
+    const persona = demo.persona;
+    const [resolved, cookieStore, headerStore] = await Promise.all([
+      resolveOrganizationForClaims(claims, orgSlug),
       cookies(),
       headers(),
     ]);
-
-    if (!claims) {
-      return emptyTourContext(demo, assignment, remainingSeconds);
-    }
-
-    const persona = personaForClaims(assignment, claims.sub);
-    if (!persona) {
-      return emptyTourContext(demo, assignment, remainingSeconds);
-    }
 
     const tourCookie = readDemoTourMode(
       cookieStore.getAll(),

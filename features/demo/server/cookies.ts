@@ -119,37 +119,16 @@ export function readDemoTourMode(
   return { mode: "active", clear: true };
 }
 
-function defaultSupabaseAuthCookieName(): string | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!url) return null;
-  try {
-    const hostname = new URL(url).hostname;
-    return `sb-${hostname.split(".")[0]}-auth-token`;
-  } catch {
-    return null;
-  }
-}
+import { clearModeAuthCookies, type AuthCookieWrite } from "@/lib/auth/cookies";
 
-function isSupabaseAuthCookieName(name: string): boolean {
-  return name.startsWith("sb-");
-}
-
-export function clearSupabaseAuthCookies(
-  existingCookies: readonly RequestCookiePair[],
-): DemoCookieWrite[] {
-  const names = new Set<string>();
-  const baseName = defaultSupabaseAuthCookieName();
-  if (baseName) names.add(baseName);
-  for (const cookie of existingCookies) {
-    if (isSupabaseAuthCookieName(cookie.name)) names.add(cookie.name);
-  }
-  const options: CookieOptions = {
-    httpOnly: false,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 0,
-    expires: new Date(0),
-    secure: shouldUseSecureDemoCookies(),
-  };
-  return [...names].map((name) => ({ name, value: "", options }));
+// Demo exit/login clears only the demo namespace's auth cookies (base, chunks
+// and PKCE verifier); never real named cookies and never broad sb-* names.
+export function clearDemoAuthCookies(
+  existingCookies: readonly RequestCookiePair[] = [],
+): AuthCookieWrite[] {
+  return clearModeAuthCookies(
+    "demo",
+    existingCookies,
+    shouldUseSecureDemoCookies(),
+  );
 }

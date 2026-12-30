@@ -57,7 +57,27 @@ export type DemoPurgeCompletion = {
   avatarPaths: string[];
 };
 
-export type DemoDueReason = "expired" | "purging" | "stale_provisioning";
+export type DemoPurgePreflightResult = {
+  assignmentId: string;
+  ok: boolean;
+  state: DemoAssignmentState;
+  failedChecks: string[];
+  unexpected: Record<string, unknown>;
+  personaUserIds: Record<DemoPersonaKey, string | null>;
+  attachmentPaths: string[];
+  avatarPaths: string[];
+  checkedAt: string;
+};
+
+export type DemoStorageReconciliation = {
+  assignmentId: string;
+  state: DemoAssignmentState;
+  storageReconciledAt: string | null;
+  storageReconcileUntil: string | null;
+};
+
+export type DemoDueReason =
+  "expired" | "purging" | "stale_provisioning" | "storage_reconciliation";
 
 export type DemoDueAssignment = {
   assignmentId: string;
@@ -86,6 +106,10 @@ function stringArray(value: unknown): string[] {
   return value.filter((entry): entry is string => typeof entry === "string");
 }
 
+function nullableString(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
 export async function claimDemoSlot(input: {
   tokenHash: string;
   ipHash: string;
@@ -110,6 +134,31 @@ export async function claimDemoSlot(input: {
     tokenHash: row.token_hash,
     createdAt: iso(row.created_at),
   };
+}
+
+export async function registerDemoPersonaIdentity(input: {
+  assignmentId: string;
+  persona: DemoPersonaKey;
+  userId: string;
+}): Promise<void> {
+  const rows = await withUserTransaction(null, (tx) =>
+    tx.execute<{
+      assignment_id: string;
+      persona: string;
+      persona_user_id: string;
+    }>(
+      sql`select assignment_id, persona, persona_user_id
+            from private.demo_register_persona_identity(
+              ${input.assignmentId}::uuid,
+              ${input.persona}::text,
+              ${input.userId}::uuid
+            )`,
+      "objects",
+    ),
+  );
+  if (!rows[0]) {
+    throw new Error("demo_register_persona_identity returned no row");
+  }
 }
 
 export async function seedAndActivateDemoAssignment(input: {
@@ -237,6 +286,83 @@ export async function beginDemoPurge(
     organizationIds: stringArray(row.organization_ids),
     attachmentPaths: stringArray(row.attachment_paths),
     avatarPaths: stringArray(row.avatar_paths),
+  };
+}
+
+export async function runDemoPurgePreflight(
+  assignmentId: string,
+): Promise<DemoPurgePreflightResult> {
+  const rows = await withUserTransaction(null, (tx) =>
+    tx.execute<{
+      assignment_id: string;
+      ok: boolean;
+      state: DemoAssignmentState;
+      failed_checks: unknown;
+      unexpected: unknown;
+      personas: unknown;
+      attachment_paths: unknown;
+      avatar_paths: unknown;
+      checked_at: Timestamp;
+    }>(
+      sql`select assignment_id, ok, state, failed_checks, unexpected,
+                 personas, attachment_paths, avatar_paths, checked_at
+            from private.demo_purge_preflight(${assignmentId}::uuid)`,
+      "objects",
+    ),
+  );
+  const row = rows[0];
+  if (!row) {
+    throw new Error("demo_purge_preflight returned no row");
+  }
+  const personaRecord =
+    typeof row.personas === "object" && row.personas !== null
+      ? (row.personas as Record<string, unknown>)
+      : {};
+  const unexpectedRecord =
+    typeof row.unexpected === "object" && row.unexpected !== null
+      ? (row.unexpected as Record<string, unknown>)
+      : {};
+  return {
+    assignmentId: row.assignment_id,
+    ok: row.ok,
+    state: row.state,
+    failedChecks: stringArray(row.failed_checks),
+    unexpected: unexpectedRecord,
+    personaUserIds: {
+      customer: nullableString(personaRecord.customer),
+      agent: nullableString(personaRecord.agent),
+      owner: nullableString(personaRecord.owner),
+    },
+    attachmentPaths: stringArray(row.attachment_paths),
+    avatarPaths: stringArray(row.avatar_paths),
+    checkedAt: iso(row.checked_at),
+  };
+}
+
+export async function finishDemoStorageReconciliation(
+  assignmentId: string,
+): Promise<DemoStorageReconciliation> {
+  const rows = await withUserTransaction(null, (tx) =>
+    tx.execute<{
+      assignment_id: string;
+      state: DemoAssignmentState;
+      storage_reconciled_at: Timestamp | null;
+      storage_reconcile_until: Timestamp | null;
+    }>(
+      sql`select assignment_id, state, storage_reconciled_at, storage_reconcile_until
+            from private.demo_finish_storage_reconciliation(${assignmentId}::uuid)`,
+      "objects",
+    ),
+  );
+  const row = rows[0];
+  if (!row) {
+    throw new Error("demo_finish_storage_reconciliation returned no row");
+  }
+  return {
+    assignmentId: row.assignment_id,
+    state: row.state,
+    storageReconciledAt: isoOrNull(row.storage_reconciled_at),
+    storageReconcileUntil: isoOrNull(row.storage_reconcile_until),
   };
 }
 

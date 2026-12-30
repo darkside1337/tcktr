@@ -24,28 +24,28 @@ import {
   PATCH as startPatch,
   POST as startPost,
   PUT as startPut,
-} from "@/app/api/demo/start/route";
+} from "@/app/demo/api/start/route";
 import {
   DELETE as switchDelete,
   GET as switchGet,
   PATCH as switchPatch,
   POST as switchPost,
   PUT as switchPut,
-} from "@/app/api/demo/switch/route";
+} from "@/app/demo/api/switch/route";
 import {
   DELETE as resetDelete,
   GET as resetGet,
   PATCH as resetPatch,
   POST as resetPost,
   PUT as resetPut,
-} from "@/app/api/demo/reset/route";
+} from "@/app/demo/api/reset/route";
 import {
   DELETE as exitDelete,
   GET as exitGet,
   PATCH as exitPatch,
   POST as exitPost,
   PUT as exitPut,
-} from "@/app/api/demo/exit/route";
+} from "@/app/demo/api/exit/route";
 import {
   GET as cronGet,
   dynamic as cronDynamic,
@@ -73,7 +73,7 @@ const DEMO_COOKIE_WRITE = {
   },
 };
 const AUTH_COOKIE_WRITE = {
-  name: "sb-127-auth-token",
+  name: "tcktr-demo-auth-token",
   value: "auth-value",
   options: {
     httpOnly: false,
@@ -134,10 +134,10 @@ describe("demo route guards", () => {
   it("returns 404 no-store with no cookies or provisioning when DEMO_ENABLED is off", async () => {
     delete process.env.DEMO_ENABLED;
     const responses = await Promise.all([
-      startPost(post("/api/demo/start")),
-      switchPost(post("/api/demo/switch", { body: "persona=agent" })),
-      resetPost(post("/api/demo/reset")),
-      exitPost(post("/api/demo/exit")),
+      startPost(post("/demo/api/start")),
+      switchPost(post("/demo/api/switch", { body: "persona=agent" })),
+      resetPost(post("/demo/api/reset")),
+      exitPost(post("/demo/api/exit")),
     ]);
 
     for (const response of responses) {
@@ -154,7 +154,7 @@ describe("demo route guards", () => {
 
   it("rejects non-POST methods with 405 no-store and no provisioning", async () => {
     const response = await startGet(
-      new Request("http://localhost:3000/api/demo/start", { method: "GET" }),
+      new Request("http://localhost:3000/demo/api/start", { method: "GET" }),
     );
     expect(response.status).toBe(405);
     expect(response.headers.get("cache-control")).toContain("no-store");
@@ -172,7 +172,7 @@ describe("demo route guards", () => {
       exitPut,
     ]) {
       const methodResponse = await methodHandler(
-        new Request("http://localhost:3000/api/demo/x", { method: "PUT" }),
+        new Request("http://localhost:3000/demo/api/x", { method: "PUT" }),
       );
       expect(methodResponse.status).toBe(405);
       expect(methodResponse.headers.get("cache-control")).toContain("no-store");
@@ -186,7 +186,7 @@ describe("demo route guards", () => {
       handlers: Array<[string, (request?: Request) => Response]>;
     }> = [
       {
-        path: "/api/demo/start",
+        path: "/demo/api/start",
         handlers: [
           ["GET", startGet],
           ["PUT", startPut],
@@ -195,7 +195,7 @@ describe("demo route guards", () => {
         ],
       },
       {
-        path: "/api/demo/switch",
+        path: "/demo/api/switch",
         handlers: [
           ["GET", switchGet],
           ["PUT", switchPut],
@@ -204,7 +204,7 @@ describe("demo route guards", () => {
         ],
       },
       {
-        path: "/api/demo/reset",
+        path: "/demo/api/reset",
         handlers: [
           ["GET", resetGet],
           ["PUT", resetPut],
@@ -213,7 +213,7 @@ describe("demo route guards", () => {
         ],
       },
       {
-        path: "/api/demo/exit",
+        path: "/demo/api/exit",
         handlers: [
           ["GET", exitGet],
           ["PUT", exitPut],
@@ -246,26 +246,26 @@ describe("demo route guards", () => {
       .mockImplementation(() => {});
     const failing = [
       {
-        path: "/api/demo/start",
+        path: "/demo/api/start",
         event: "api.demo.start.failed",
         handler: startPost,
         mock: mocks.start,
       },
       {
-        path: "/api/demo/switch",
+        path: "/demo/api/switch",
         event: "api.demo.switch.failed",
         handler: switchPost,
         mock: mocks.switchPersona,
         body: "persona=agent",
       },
       {
-        path: "/api/demo/reset",
+        path: "/demo/api/reset",
         event: "api.demo.reset.failed",
         handler: resetPost,
         mock: mocks.reset,
       },
       {
-        path: "/api/demo/exit",
+        path: "/demo/api/exit",
         event: "api.demo.exit.failed",
         handler: exitPost,
         mock: mocks.exit,
@@ -292,30 +292,33 @@ describe("demo route guards", () => {
   });
 
   it("accepts a same-origin form POST whose Origin is null or absent", async () => {
-    mocks.start.mockResolvedValue({ status: "busy", location: "/?demo=busy" });
+    mocks.start.mockResolvedValue({
+      status: "busy",
+      location: "/demo?demo=busy",
+    });
     for (const origin of [undefined, "null"]) {
       const headers: Record<string, string> = {
         "sec-fetch-site": "same-origin",
       };
       if (origin !== undefined) headers.origin = origin;
       const response = await startPost(
-        new Request("http://localhost:3000/api/demo/start", {
+        new Request("http://localhost:3000/demo/api/start", {
           method: "POST",
           headers,
         }),
       );
       expect(response.status, String(origin)).toBe(303);
-      expect(response.headers.get("location")).toBe("/?demo=busy");
+      expect(response.headers.get("location")).toBe("/demo?demo=busy");
     }
     expect(mocks.start).toHaveBeenCalledTimes(2);
   });
 
   it("rejects missing or cross-origin POSTs with 403 no-store before provisioning", async () => {
     const requests = [
-      { path: "/api/demo/start", handler: startPost },
-      { path: "/api/demo/switch", handler: switchPost, body: "persona=agent" },
-      { path: "/api/demo/reset", handler: resetPost },
-      { path: "/api/demo/exit", handler: exitPost },
+      { path: "/demo/api/start", handler: startPost },
+      { path: "/demo/api/switch", handler: switchPost, body: "persona=agent" },
+      { path: "/demo/api/reset", handler: resetPost },
+      { path: "/demo/api/exit", handler: exitPost },
     ];
     for (const { path, handler, body } of requests) {
       for (const bad of [
@@ -342,12 +345,15 @@ describe("demo route guards", () => {
   });
 });
 
-describe("POST /api/demo/start", () => {
+describe("POST /demo/api/start", () => {
   it("redirects busy starts to the lobby without cookies", async () => {
-    mocks.start.mockResolvedValue({ status: "busy", location: "/?demo=busy" });
-    const response = await startPost(post("/api/demo/start"));
+    mocks.start.mockResolvedValue({
+      status: "busy",
+      location: "/demo?demo=busy",
+    });
+    const response = await startPost(post("/demo/api/start"));
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/?demo=busy");
+    expect(response.headers.get("location")).toBe("/demo?demo=busy");
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(response.headers.get("set-cookie")).toBeNull();
     expect(mocks.start).toHaveBeenCalledWith({
@@ -367,14 +373,14 @@ describe("POST /api/demo/start", () => {
         idleExpiresAt: "2026-12-25T22:00:00.000Z",
         expiresAt: "2026-12-25T23:00:00.000Z",
       },
-      location: "/o/harbour-supply/tickets/1046",
+      location: "/demo/o/harbour-supply/tickets/1046",
       cookies: [DEMO_COOKIE_WRITE, AUTH_COOKIE_WRITE],
     });
     const response = await startPost(
-      post("/api/demo/start", {
+      post("/demo/api/start", {
         headers: {
           "x-forwarded-for": " 203.0.113.9 , 10.0.0.1",
-          cookie: "tcktr_demo_assignment=old; sb-127-auth-token=old",
+          cookie: "tcktr_demo_assignment=old; tcktr-demo-auth-token=old",
         },
       }),
     );
@@ -382,12 +388,12 @@ describe("POST /api/demo/start", () => {
       ip: "10.0.0.1",
       existingCookies: [
         { name: "tcktr_demo_assignment", value: "old" },
-        { name: "sb-127-auth-token", value: "old" },
+        { name: "tcktr-demo-auth-token", value: "old" },
       ],
     });
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe(
-      "/o/harbour-supply/tickets/1046",
+      "/demo/o/harbour-supply/tickets/1046",
     );
     expect(response.headers.get("cache-control")).toContain("no-store");
     const cookies = requestCookies(response);
@@ -395,7 +401,7 @@ describe("POST /api/demo/start", () => {
     expect(cookies).toMatch(/HttpOnly/i);
     expect(cookies).toMatch(/SameSite=lax/i);
     expect(cookies).toContain("Path=/");
-    expect(cookies).toContain("sb-127-auth-token=auth-value");
+    expect(cookies).toContain("tcktr-demo-auth-token=auth-value");
   });
 
   it("returns generic no-store 500 and logs without sensitive request details", async () => {
@@ -408,7 +414,7 @@ describe("POST /api/demo/start", () => {
       ),
     );
     const response = await startPost(
-      post("/api/demo/start", {
+      post("/demo/api/start", {
         headers: { "x-forwarded-for": "203.0.113.9" },
       }),
     );
@@ -424,7 +430,7 @@ describe("POST /api/demo/start", () => {
   });
 });
 
-describe("POST /api/demo/switch", () => {
+describe("POST /demo/api/switch", () => {
   it("rejects invalid, missing and malformed persona bodies with 400", async () => {
     for (const body of [
       "persona=admin",
@@ -433,7 +439,7 @@ describe("POST /api/demo/switch", () => {
       "{not-json",
     ]) {
       const response = await switchPost(
-        post("/api/demo/switch", {
+        post("/demo/api/switch", {
           headers: { "content-type": "application/json" },
           body,
         }),
@@ -449,13 +455,13 @@ describe("POST /api/demo/switch", () => {
     mocks.switchPersona.mockResolvedValue({
       status: "switched",
       persona: "agent",
-      location: "/o/harbour-supply",
+      location: "/demo/o/harbour-supply",
       cookies: [AUTH_COOKIE_WRITE],
     });
     const formResponse = await switchPost(
-      post("/api/demo/switch", {
+      post("/demo/api/switch", {
         headers: {
-          cookie: "tcktr_demo_assignment=raw-token; sb-127-auth-token=old",
+          cookie: "tcktr_demo_assignment=raw-token; tcktr-demo-auth-token=old",
           "content-type": "application/x-www-form-urlencoded",
         },
         body: "persona=agent",
@@ -466,14 +472,14 @@ describe("POST /api/demo/switch", () => {
       persona: "agent",
       existingCookies: [
         { name: "tcktr_demo_assignment", value: "raw-token" },
-        { name: "sb-127-auth-token", value: "old" },
+        { name: "tcktr-demo-auth-token", value: "old" },
       ],
     });
     expect(formResponse.status).toBe(303);
-    expect(formResponse.headers.get("location")).toBe("/o/harbour-supply");
+    expect(formResponse.headers.get("location")).toBe("/demo/o/harbour-supply");
     expect(formResponse.headers.get("cache-control")).toContain("no-store");
     expect(requestCookies(formResponse)).toContain(
-      "sb-127-auth-token=auth-value",
+      "tcktr-demo-auth-token=auth-value",
     );
     expect(requestCookies(formResponse)).not.toContain(
       "tcktr_demo_assignment=",
@@ -482,11 +488,11 @@ describe("POST /api/demo/switch", () => {
     mocks.switchPersona.mockResolvedValueOnce({
       status: "switched",
       persona: "owner",
-      location: "/o/harbour-supply",
+      location: "/demo/o/harbour-supply",
       cookies: [AUTH_COOKIE_WRITE],
     });
     const jsonResponse = await switchPost(
-      post("/api/demo/switch", {
+      post("/demo/api/switch", {
         headers: {
           cookie: "tcktr_demo_assignment=raw-token",
           "content-type": "application/json",
@@ -509,7 +515,7 @@ describe("POST /api/demo/switch", () => {
       "persona=agent&intent=mission%20",
     ]) {
       const response = await switchPost(
-        post("/api/demo/switch", {
+        post("/demo/api/switch", {
           headers: { "content-type": "application/x-www-form-urlencoded" },
           body,
         }),
@@ -526,11 +532,11 @@ describe("POST /api/demo/switch", () => {
     mocks.switchPersona.mockResolvedValue({
       status: "switched",
       persona: "agent",
-      location: "/o/harbour-supply/tickets/1046",
+      location: "/demo/o/harbour-supply/tickets/1046",
       cookies: [AUTH_COOKIE_WRITE],
     });
     const formResponse = await switchPost(
-      post("/api/demo/switch", {
+      post("/demo/api/switch", {
         headers: {
           "content-type": "application/x-www-form-urlencoded",
           cookie: "tcktr_demo_assignment=raw-token; tcktr_demo_tour=free:keep",
@@ -549,18 +555,18 @@ describe("POST /api/demo/switch", () => {
     });
     expect(formResponse.status).toBe(303);
     expect(formResponse.headers.get("location")).toBe(
-      "/o/harbour-supply/tickets/1046",
+      "/demo/o/harbour-supply/tickets/1046",
     );
     expect(requestCookies(formResponse)).not.toContain(DEMO_TOUR_COOKIE);
 
     mocks.switchPersona.mockResolvedValueOnce({
       status: "switched",
       persona: "owner",
-      location: "/o/harbour-supply",
+      location: "/demo/o/harbour-supply",
       cookies: [AUTH_COOKIE_WRITE],
     });
     const jsonResponse = await switchPost(
-      post("/api/demo/switch", {
+      post("/demo/api/switch", {
         headers: {
           "content-type": "application/json",
           cookie: "tcktr_demo_assignment=raw-token",
@@ -579,11 +585,11 @@ describe("POST /api/demo/switch", () => {
     mocks.switchPersona.mockResolvedValueOnce({
       status: "switched",
       persona: "customer",
-      location: "/o/harbour-supply/tickets",
+      location: "/demo/o/harbour-supply/tickets",
       cookies: [AUTH_COOKIE_WRITE],
     });
     await switchPost(
-      post("/api/demo/switch", {
+      post("/demo/api/switch", {
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: "persona=customer&intent=",
       }),
@@ -598,13 +604,13 @@ describe("POST /api/demo/switch", () => {
   it("redirects expired or missing assignments to the expired lobby without minting", async () => {
     mocks.switchPersona.mockResolvedValue({
       status: "expired",
-      location: "/?demo=expired",
+      location: "/demo?demo=expired",
     });
     const response = await switchPost(
-      post("/api/demo/switch", { body: "persona=customer" }),
+      post("/demo/api/switch", { body: "persona=customer" }),
     );
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/?demo=expired");
+    expect(response.headers.get("location")).toBe("/demo?demo=expired");
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(response.headers.get("set-cookie")).toBeNull();
     expect(mocks.switchPersona).toHaveBeenCalledWith({
@@ -615,28 +621,28 @@ describe("POST /api/demo/switch", () => {
   });
 });
 
-describe("POST /api/demo/reset and /api/demo/exit", () => {
+describe("POST /demo/api/reset and /demo/api/exit", () => {
   it("maps reset busy, expired and started results", async () => {
     mocks.reset.mockResolvedValueOnce({
       status: "busy",
-      location: "/?demo=busy",
+      location: "/demo?demo=busy",
     });
     const busy = await resetPost(
-      post("/api/demo/reset", {
+      post("/demo/api/reset", {
         headers: { cookie: "tcktr_demo_assignment=token" },
       }),
     );
     expect(busy.status).toBe(303);
-    expect(busy.headers.get("location")).toBe("/?demo=busy");
+    expect(busy.headers.get("location")).toBe("/demo?demo=busy");
     expect(busy.headers.get("set-cookie")).toBeNull();
 
     mocks.reset.mockResolvedValueOnce({
       status: "expired",
-      location: "/?demo=expired",
+      location: "/demo?demo=expired",
     });
-    const expired = await resetPost(post("/api/demo/reset"));
+    const expired = await resetPost(post("/demo/api/reset"));
     expect(expired.status).toBe(303);
-    expect(expired.headers.get("location")).toBe("/?demo=expired");
+    expect(expired.headers.get("location")).toBe("/demo?demo=expired");
     expect(expired.headers.get("set-cookie")).toBeNull();
 
     mocks.reset.mockResolvedValueOnce({
@@ -649,11 +655,11 @@ describe("POST /api/demo/reset and /api/demo/exit", () => {
         idleExpiresAt: "2026-12-25T22:00:00.000Z",
         expiresAt: "2026-12-25T23:00:00.000Z",
       },
-      location: "/o/harbour-supply/tickets/1046",
+      location: "/demo/o/harbour-supply/tickets/1046",
       cookies: [DEMO_COOKIE_WRITE, AUTH_COOKIE_WRITE, clearDemoTourCookie()],
     });
     const started = await resetPost(
-      post("/api/demo/reset", {
+      post("/demo/api/reset", {
         headers: { cookie: "tcktr_demo_assignment=token" },
       }),
     );
@@ -664,7 +670,7 @@ describe("POST /api/demo/reset and /api/demo/exit", () => {
     });
     expect(started.status).toBe(303);
     expect(started.headers.get("location")).toBe(
-      "/o/harbour-supply/tickets/1046",
+      "/demo/o/harbour-supply/tickets/1046",
     );
     const resetCookies = requestCookies(started);
     expect(resetCookies).toContain("tcktr_demo_assignment=demo-token");
@@ -691,7 +697,7 @@ describe("POST /api/demo/reset and /api/demo/exit", () => {
         },
         clearDemoTourCookie(),
         {
-          name: "sb-127-auth-token",
+          name: "tcktr-demo-auth-token",
           value: "",
           options: {
             httpOnly: false,
@@ -705,9 +711,9 @@ describe("POST /api/demo/reset and /api/demo/exit", () => {
       ],
     });
     const response = await exitPost(
-      post("/api/demo/exit", {
+      post("/demo/api/exit", {
         headers: {
-          cookie: "tcktr_demo_assignment=token; sb-127-auth-token=session",
+          cookie: "tcktr_demo_assignment=token; tcktr-demo-auth-token=session",
         },
       }),
     );
@@ -715,7 +721,7 @@ describe("POST /api/demo/reset and /api/demo/exit", () => {
       token: "token",
       existingCookies: [
         { name: "tcktr_demo_assignment", value: "token" },
-        { name: "sb-127-auth-token", value: "session" },
+        { name: "tcktr-demo-auth-token", value: "session" },
       ],
     });
     expect(response.status).toBe(303);
@@ -724,7 +730,7 @@ describe("POST /api/demo/reset and /api/demo/exit", () => {
     const cookies = requestCookies(response);
     expect(cookies).toContain("tcktr_demo_assignment=;");
     expect(cookies).toContain(`${DEMO_TOUR_COOKIE}=;`);
-    expect(cookies).toContain("sb-127-auth-token=;");
+    expect(cookies).toContain("tcktr-demo-auth-token=;");
     expect(cookies).toContain("Max-Age=0");
   });
 
@@ -734,7 +740,7 @@ describe("POST /api/demo/reset and /api/demo/exit", () => {
       location: "/",
       cookies: [],
     });
-    const response = await exitPost(post("/api/demo/exit"));
+    const response = await exitPost(post("/demo/api/exit"));
     expect(mocks.exit).toHaveBeenCalledWith({
       token: null,
       existingCookies: [],

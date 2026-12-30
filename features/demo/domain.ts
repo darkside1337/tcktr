@@ -8,7 +8,7 @@ export type DemoPersonaKey = (typeof DEMO_PERSONAS)[number];
 export const DEMO_PEOPLE = {
   customer: { name: "Maya Chen", initials: "MC", label: "Customer" },
   agent: { name: "Jordan Blake", initials: "JB", label: "Agent" },
-  owner: { name: "Priya Nair", initials: "PN", label: "Owner" },
+  owner: { name: "Paul Novak", initials: "PN", label: "Owner" },
 } as const satisfies Readonly<
   Record<
     DemoPersonaKey,
@@ -48,10 +48,16 @@ export type DemoAssignmentSummary = {
   readonly expiresAt: string;
 };
 
+export function demoWorkspacePath(orgSlug: string, path = ""): string {
+  return `/demo/o/${orgSlug}${path}`;
+}
+
 export function demoLandingPath(persona: DemoPersonaKey, slug: string): string {
-  return persona === "customer" ? `/o/${slug}/tickets` : `/o/${slug}`;
+  return persona === "customer"
+    ? demoWorkspacePath(slug, "/tickets")
+    : demoWorkspacePath(slug);
 }
 
 export function demoMissionTicketPath(orgSlug: string): string {
-  return `/o/${orgSlug}/tickets/${DEMO_MISSION_TICKET.number}`;
+  return demoWorkspacePath(orgSlug, `/tickets/${DEMO_MISSION_TICKET.number}`);
 }

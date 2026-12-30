@@ -1,13 +1,12 @@
 import { createHash } from "node:crypto";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { POST as startRoute } from "@/app/api/demo/start/route";
-import { POST as resetRoute } from "@/app/api/demo/reset/route";
-import { POST as switchRoute } from "@/app/api/demo/switch/route";
+import { POST as startRoute } from "@/app/demo/api/start/route";
+import { POST as resetRoute } from "@/app/demo/api/reset/route";
+import { POST as switchRoute } from "@/app/demo/api/switch/route";
 import { DEMO_ASSIGNMENT_COOKIE } from "@/features/demo/server/cookies";
 import { hashDemoIp, hashDemoToken } from "@/features/demo/server/request";
 import { purgeDemoAssignment } from "@/features/demo/server/purge";
-import { findDemoAuthUsersForAssignment } from "@/features/demo/server/auth-users";
 import { requiredEnv } from "@/tests/support/env";
 import {
   activeDemoCount,
@@ -29,15 +28,15 @@ async function start(
   ip: string,
 ): Promise<{ jar: DemoJar; token: string; response: Response }> {
   const response = await startRoute(
-    postRequest("/api/demo/start", { headers: { "x-forwarded-for": ip } }),
+    postRequest("/demo/api/start", { headers: { "x-forwarded-for": ip } }),
   );
   const jar = jarFromResponse(response);
   return { response, jar, token: jar.get(DEMO_ASSIGNMENT_COOKIE) ?? "" };
 }
 
 async function exit(jar: DemoJar): Promise<void> {
-  const { POST: exitRoute } = await import("@/app/api/demo/exit/route");
-  await exitRoute(postRequest("/api/demo/exit", { jar }));
+  const { POST: exitRoute } = await import("@/app/demo/api/exit/route");
+  await exitRoute(postRequest("/demo/api/exit", { jar }));
 }
 
 beforeAll(async () => {
@@ -50,8 +49,8 @@ beforeAll(async () => {
 
 afterEach(async () => {
   process.env.DEMO_ENABLED = "1";
-  await purgeAndDeleteNewAssignments(postgres, baseline, (id, options) =>
-    purgeDemoAssignment(id, options),
+  await purgeAndDeleteNewAssignments(postgres, baseline, (id) =>
+    purgeDemoAssignment(id),
   );
 });
 
@@ -78,7 +77,7 @@ describe("demo capacity and per-IP ledger", () => {
         const result = await start(`203.0.113.${100 + index}`);
         expect(result.response.status).toBe(303);
         expect(result.response.headers.get("location")).toMatch(
-          /^\/o\/[a-z0-9-]+\/tickets\/1046$/,
+          /^\/demo\/o\/[a-z0-9-]+\/tickets\/1046$/,
         );
         expect(result.jar.get(DEMO_ASSIGNMENT_COOKIE)).toBeTruthy();
         started.push(result);
@@ -88,12 +87,12 @@ describe("demo capacity and per-IP ledger", () => {
       expect(authUsersAtCap).toBe(24);
       const busyIp = "198.51.100.200";
       const busy = await startRoute(
-        postRequest("/api/demo/start", {
+        postRequest("/demo/api/start", {
           headers: { "x-forwarded-for": busyIp },
         }),
       );
       expect(busy.status).toBe(303);
-      expect(busy.headers.get("location")).toBe("/?demo=busy");
+      expect(busy.headers.get("location")).toBe("/demo?demo=busy");
       expect(busy.headers.get("cache-control")).toContain("no-store");
       expect(busy.headers.get("set-cookie")).toBeNull();
       expect(busy.headers.getSetCookie()).toEqual([]);
@@ -108,14 +107,14 @@ describe("demo capacity and per-IP ledger", () => {
       );
       expect(targetRow).not.toBeNull();
       const resetResponse = await resetRoute(
-        postRequest("/api/demo/reset", {
+        postRequest("/demo/api/reset", {
           jar: target.jar,
           headers: { "x-forwarded-for": "203.0.113.100" },
         }),
       );
       expect(resetResponse.status).toBe(303);
       expect(resetResponse.headers.get("location")).toBe(
-        "/o/harbour-supply/tickets/1046",
+        "/demo/o/harbour-supply/tickets/1046",
       );
       expect(resetResponse.headers.get("cache-control")).toContain("no-store");
       const newJar = jarFromResponse(resetResponse, target.jar);
@@ -133,15 +132,15 @@ describe("demo capacity and per-IP ledger", () => {
       expect(newRow?.state).toBe("active");
       expect(newRow?.id).not.toBe(targetRow!.id);
       expect(await countDemoAuthUsers(postgres)).toBe(authUsersAtCap);
-      expect(await findDemoAuthUsersForAssignment(targetRow!.id)).toEqual([]);
+      expect(await countDemoAuthUsers(postgres, targetRow!.id)).toBe(0);
 
       const stillBusy = await startRoute(
-        postRequest("/api/demo/start", {
+        postRequest("/demo/api/start", {
           headers: { "x-forwarded-for": "198.51.100.201" },
         }),
       );
       expect(stillBusy.status).toBe(303);
-      expect(stillBusy.headers.get("location")).toBe("/?demo=busy");
+      expect(stillBusy.headers.get("location")).toBe("/demo?demo=busy");
       expect(stillBusy.headers.get("set-cookie")).toBeNull();
 
       started[0] = { jar: newJar, token: newToken };
@@ -186,14 +185,14 @@ describe("demo capacity and per-IP ledger", () => {
     );
 
     const reset1 = await resetRoute(
-      postRequest("/api/demo/reset", {
+      postRequest("/demo/api/reset", {
         jar: first.jar,
         headers: { "x-forwarded-for": ip },
       }),
     );
     expect(reset1.status).toBe(303);
     expect(reset1.headers.get("location")).toBe(
-      "/o/harbour-supply/tickets/1046",
+      "/demo/o/harbour-supply/tickets/1046",
     );
     const jar2 = jarFromResponse(reset1, first.jar);
     const token2 = jar2.get(DEMO_ASSIGNMENT_COOKIE) ?? "";
@@ -202,14 +201,14 @@ describe("demo capacity and per-IP ledger", () => {
     expect(row2?.state).toBe("active");
 
     const reset2 = await resetRoute(
-      postRequest("/api/demo/reset", {
+      postRequest("/demo/api/reset", {
         jar: jar2,
         headers: { "x-forwarded-for": ip },
       }),
     );
     expect(reset2.status).toBe(303);
     expect(reset2.headers.get("location")).toBe(
-      "/o/harbour-supply/tickets/1046",
+      "/demo/o/harbour-supply/tickets/1046",
     );
     const jar3 = jarFromResponse(reset2, jar2);
     const token3 = jar3.get(DEMO_ASSIGNMENT_COOKIE) ?? "";
@@ -227,13 +226,13 @@ describe("demo capacity and per-IP ledger", () => {
       baseline,
     );
     const busy = await resetRoute(
-      postRequest("/api/demo/reset", {
+      postRequest("/demo/api/reset", {
         jar: jar3,
         headers: { "x-forwarded-for": ip },
       }),
     );
     expect(busy.status).toBe(303);
-    expect(busy.headers.get("location")).toBe("/?demo=busy");
+    expect(busy.headers.get("location")).toBe("/demo?demo=busy");
     expect(busy.headers.get("cache-control")).toContain("no-store");
     expect(busy.headers.get("set-cookie")).toBeNull();
     expect(busy.headers.getSetCookie()).toEqual([]);
@@ -256,14 +255,14 @@ describe("demo capacity and per-IP ledger", () => {
     expect(await activeDemoCount(postgres)).toBe(0);
 
     const staleSwitch = await switchRoute(
-      postRequest("/api/demo/switch", {
+      postRequest("/demo/api/switch", {
         jar: jar3,
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: "persona=customer",
       }),
     );
     expect(staleSwitch.status).toBe(303);
-    expect(staleSwitch.headers.get("location")).toBe("/?demo=expired");
+    expect(staleSwitch.headers.get("location")).toBe("/demo?demo=expired");
     expect(staleSwitch.headers.get("set-cookie")).toBeNull();
   }, 120_000);
 });

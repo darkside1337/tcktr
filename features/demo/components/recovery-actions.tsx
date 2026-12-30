@@ -103,8 +103,8 @@ export function RecoveryActions() {
           </AlertDialogContent>
         ) : null}
       </AlertDialog>
-      <form ref={resetForm} action="/api/demo/reset" method="post" hidden />
-      <form ref={exitForm} action="/api/demo/exit" method="post" hidden />
+      <form ref={resetForm} action="/demo/api/reset" method="post" hidden />
+      <form ref={exitForm} action="/demo/api/exit" method="post" hidden />
     </>
   );
 }

@@ -166,8 +166,10 @@ export function notificationTitleText(
 export function notificationHref(
   organizationSlug: string,
   ticketNumber: number | null,
+  mode: "real" | "demo" = "real",
 ): string {
+  const base = mode === "demo" ? "/demo/o" : "/o";
   return ticketNumber === null
-    ? `/o/${organizationSlug}/tickets`
-    : `/o/${organizationSlug}/tickets/${ticketNumber}`;
+    ? `${base}/${organizationSlug}/tickets`
+    : `${base}/${organizationSlug}/tickets/${ticketNumber}`;
 }

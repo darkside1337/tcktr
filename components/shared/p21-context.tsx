@@ -6,6 +6,12 @@ import { getTranslations } from "next-intl/server";
 import { buttonVariants } from "@/components/ui/button";
 import { getVerifiedClaims } from "@/lib/auth/server";
 import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
+import { getDemoRequestContext } from "@/features/demo/server/guard";
+import {
+  workspaceModeFromPathname,
+  workspacePath,
+  type WorkspaceMode,
+} from "@/lib/routing/workspace-mode";
 import { SignOutAction } from "./sign-out-action";
 
 const P21_PATH_HEADER = "x-tcktr-pathname";
@@ -15,13 +21,14 @@ export type P21Context = {
   exitLabel: string;
   exitHref: string;
   authenticated: boolean;
+  mode: WorkspaceMode;
 };
 
 // The ticket segment is the only P-21 entry that leaves the organisation
 // picker for a role's own list; the exit itself is the same queue URL for both
 // roles, so only its label needs the membership read.
 function ticketSlug(pathname: string): string | null {
-  const match = /^\/o\/([^/]+)\/tickets\/[^/]+\/?$/.exec(pathname);
+  const match = /^(?:\/demo)?\/o\/([^/]+)\/tickets\/[^/]+\/?$/.exec(pathname);
   if (!match) return null;
 
   try {
@@ -34,7 +41,53 @@ function ticketSlug(pathname: string): string | null {
 export const readP21Context = cache(async (): Promise<P21Context> => {
   const t = await getTranslations("Common.notFound");
   const pathname = (await headers()).get(P21_PATH_HEADER) ?? "";
+  const mode = workspaceModeFromPathname(pathname);
   const slug = ticketSlug(pathname);
+
+  if (mode === "demo") {
+    const demo = await getDemoRequestContext();
+    if (demo.status === "active" && demo.claims) {
+      const resolved = await resolveOrganizationForClaims(
+        demo.claims,
+        slug ?? demo.assignment.organizationSlug,
+      );
+      if (slug && resolved) {
+        return {
+          title: t("documentTitle.ticket"),
+          exitLabel:
+            resolved.membership.role === "customer"
+              ? t("exitRequests")
+              : t("exitQueue"),
+          exitHref: workspacePath(
+            "demo",
+            resolved.organization.slug,
+            "/tickets",
+          ),
+          authenticated: true,
+          mode,
+        };
+      }
+      return {
+        title: pathname.startsWith("/demo/o/")
+          ? t("documentTitle.noAccess")
+          : t("documentTitle.page"),
+        exitLabel: t("exitOrganisations"),
+        exitHref: "/demo",
+        authenticated: true,
+        mode,
+      };
+    }
+    return {
+      title: pathname.startsWith("/demo/o/")
+        ? t("documentTitle.noAccess")
+        : t("documentTitle.page"),
+      exitLabel: t("exitOrganisations"),
+      exitHref: "/demo",
+      authenticated: false,
+      mode,
+    };
+  }
+
   const claims = await getVerifiedClaims();
   const authenticated = claims !== null;
 
@@ -50,6 +103,7 @@ export const readP21Context = cache(async (): Promise<P21Context> => {
             : t("exitQueue"),
         exitHref: `/o/${resolved.organization.slug}/tickets`,
         authenticated,
+        mode,
       };
     }
   }
@@ -61,6 +115,7 @@ export const readP21Context = cache(async (): Promise<P21Context> => {
     exitLabel: t("exitOrganisations"),
     exitHref: "/organisations",
     authenticated,
+    mode,
   };
 });
 
@@ -75,6 +130,7 @@ type P21NotFoundActionsProps = Pick<
 > & {
   switchAccountLabel: string;
   signInLabel: string;
+  mode?: WorkspaceMode;
 };
 
 export function P21NotFoundActions({
@@ -83,6 +139,7 @@ export function P21NotFoundActions({
   authenticated,
   switchAccountLabel,
   signInLabel,
+  mode = "real",
 }: P21NotFoundActionsProps) {
   return (
     <>
@@ -95,14 +152,26 @@ export function P21NotFoundActions({
         {exitLabel}
       </Link>
       {authenticated ? (
-        <SignOutAction
-          label={switchAccountLabel}
-          variant="button"
-          className="pointer-coarse:h-11"
-        />
+        mode === "demo" ? (
+          <Link
+            href="/demo"
+            className={buttonVariants({
+              variant: "default",
+              className: "pointer-coarse:h-11",
+            })}
+          >
+            {switchAccountLabel}
+          </Link>
+        ) : (
+          <SignOutAction
+            label={switchAccountLabel}
+            variant="button"
+            className="pointer-coarse:h-11"
+          />
+        )
       ) : (
         <Link
-          href="/login"
+          href={mode === "demo" ? "/demo" : "/login"}
           className={buttonVariants({
             variant: "outline",
             className: "pointer-coarse:h-11",

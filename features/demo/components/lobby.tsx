@@ -145,7 +145,7 @@ function LobbyHeader({
   return (
     <header className="mx-auto flex w-[calc(100%-3rem)] max-w-[1280px] flex-none flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2 min-[901px]:h-[72px] min-[901px]:w-[calc(100%-10rem)] min-[901px]:flex-nowrap min-[901px]:gap-6 min-[901px]:py-0">
       <Link
-        href="/"
+        href="/demo"
         aria-label={t("Demo.lobby.homeLabel")}
         dir="ltr"
         className="inline-flex min-h-11 shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
@@ -280,7 +280,7 @@ export function Lobby({ signInHref }: { signInHref: string | null }) {
             {t("Demo.lobby.lead")}
           </p>
           <form
-            action="/api/demo/start"
+            action="/demo/api/start"
             method="post"
             className="mt-6 flex w-full flex-col items-stretch gap-3 md:w-auto md:flex-row md:items-center"
           >
@@ -370,7 +370,7 @@ export function LobbyUnavailable({
             className={surfaceClassName}
             actions={
               <Link
-                href="/"
+                href="/demo"
                 className={buttonVariants({
                   className: "h-11 max-md:w-full",
                 })}
@@ -429,7 +429,7 @@ export function LobbyUnavailable({
           className={surfaceClassName}
           actions={
             <form
-              action="/api/demo/start"
+              action="/demo/api/start"
               method="post"
               className="w-full md:w-auto"
             >

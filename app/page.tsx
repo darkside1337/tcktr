@@ -4,7 +4,7 @@ import {
   LobbyUnavailable,
   parseLobbyState,
 } from "@/features/demo/components/lobby";
-import { getVerifiedClaims } from "@/lib/auth/server";
+import { getRealVerifiedClaims } from "@/lib/auth/server";
 import { isDemoEnabled } from "@/lib/demo/config";
 import { getDemoSignInHref } from "@/lib/demo/sign-in-link";
 
@@ -15,9 +15,15 @@ type HomePageProps = {
 };
 
 export default async function HomePage({ searchParams }: HomePageProps) {
+  // Real authenticated users always go to the organisation picker, even when
+  // the Showcase demo is enabled. Demo cookies never authenticate this route.
+  const claims = await getRealVerifiedClaims();
+  if (claims) {
+    redirect("/organisations");
+  }
+
   if (!isDemoEnabled()) {
-    const claims = await getVerifiedClaims();
-    redirect(claims ? "/organisations" : "/login");
+    redirect("/login");
   }
 
   const signInHref = getDemoSignInHref();

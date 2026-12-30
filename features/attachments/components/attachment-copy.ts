@@ -108,8 +108,13 @@ export function attachmentUploadedAnnouncement(
   return t("Attachments.announce.uploaded", { name: isolate(name) });
 }
 
-export function attachmentDownloadHref(id: string): string {
-  return `${ATTACHMENT_DOWNLOAD_HREF_PREFIX}/${id}/download`;
+export function attachmentDownloadHref(
+  id: string,
+  mode: "real" | "demo" = "real",
+): string {
+  const prefix =
+    mode === "demo" ? "/demo/api/attachments" : ATTACHMENT_DOWNLOAD_HREF_PREFIX;
+  return `${prefix}/${id}/download`;
 }
 
 export function attachmentDownloadLabel(

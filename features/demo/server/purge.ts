@@ -7,19 +7,26 @@ import {
   type CronMeter,
 } from "@/lib/cron/meter";
 import {
+  DEMO_PERSONAS,
+  type DemoAssignmentState,
+} from "@/features/demo/domain";
+import {
   beginDemoPurge,
   completeDemoPurge,
+  finishDemoStorageReconciliation,
   listDueDemoAssignments,
   purgeDemoDomain,
   reapStaleDemoProvisioning,
   retireDemoAssignment,
+  runDemoPurgePreflight,
   type DemoDueAssignment,
   type DemoPurgeCompletion,
+  type DemoPurgePreflightResult,
   type DemoRetiredAssignment,
 } from "./assignments";
 import {
-  deleteDemoAuthUsersByIds,
-  findDemoAuthUsersForAssignment,
+  deleteVerifiedDemoAuthUsers,
+  type DemoAuthUserEntry,
 } from "./auth-users";
 
 export const DEMO_SWEEP_BUDGET_MS = 25_000;
@@ -28,10 +35,26 @@ export const DEMO_LAZY_SWEEP_MAX_EXTERNAL_CALLS = 20;
 export const DEMO_SWEEP_DEFAULT_LIMIT = 25;
 
 export type PurgeDemoAssignmentOptions = {
-  authUserIds?: readonly string[];
-  lookupAuthUsersByEmail?: boolean;
   meter?: CronMeter;
 };
+
+export type DemoPurgePreflightFailure = {
+  status: "preflight_failed";
+  assignmentId: string;
+  state: DemoAssignmentState;
+  failedChecks: string[];
+  unexpected: Record<string, unknown>;
+  personaUserIds: Record<(typeof DEMO_PERSONAS)[number], string | null>;
+  checkedAt: string;
+};
+
+export type DemoPurgeCompletionOutcome = DemoPurgeCompletion & {
+  status: "purged" | "reconciling";
+  storageReconciledAt: string | null;
+};
+
+export type DemoPurgeOutcome =
+  DemoPurgeCompletionOutcome | DemoPurgePreflightFailure;
 
 export type DemoSweepSummary = {
   reaped: number;
@@ -79,45 +102,132 @@ function reserveExternalCalls(meter: CronMeter | undefined, count = 1): void {
   }
 }
 
+function personaEntries(
+  personaUserIds: Readonly<Record<string, string | null>>,
+): DemoAuthUserEntry[] {
+  const entries: DemoAuthUserEntry[] = [];
+  for (const persona of DEMO_PERSONAS) {
+    const userId = personaUserIds[persona];
+    if (typeof userId === "string" && userId !== "") {
+      entries.push({ userId, persona });
+    }
+  }
+  return entries;
+}
+
+function failureFromPreflight(
+  preflight: DemoPurgePreflightResult,
+): DemoPurgePreflightFailure {
+  return {
+    status: "preflight_failed",
+    assignmentId: preflight.assignmentId,
+    state: preflight.state,
+    failedChecks: preflight.failedChecks,
+    unexpected: preflight.unexpected,
+    personaUserIds: preflight.personaUserIds,
+    checkedAt: preflight.checkedAt,
+  };
+}
+
+function emitPreflightFailureLog(failure: DemoPurgePreflightFailure): void {
+  const record = {
+    timestamp: new Date().toISOString(),
+    level: "error",
+    event: "demo.purge.preflight_failed",
+    assignmentId: failure.assignmentId,
+    state: failure.state,
+    failedChecks: failure.failedChecks,
+    unexpected: failure.unexpected,
+  };
+  console.error(JSON.stringify(record));
+}
+
+async function deleteSnapshotPaths(
+  input: {
+    attachmentPaths: readonly string[];
+    avatarPaths: readonly string[];
+  },
+  meter: CronMeter | undefined,
+): Promise<void> {
+  if (input.attachmentPaths.length > 0) {
+    reserveExternalCalls(meter);
+    await deleteStoredObjects(input.attachmentPaths);
+  }
+  if (input.avatarPaths.length > 0) {
+    reserveExternalCalls(meter);
+    await removeAvatarObjects(input.avatarPaths);
+  }
+}
+
 export async function purgeDemoAssignment(
   assignmentId: string,
   options: PurgeDemoAssignmentOptions = {},
-): Promise<DemoPurgeCompletion> {
+): Promise<DemoPurgeOutcome> {
   const meter = options.meter;
   reserveExternalCalls(meter);
   const snapshot = await beginDemoPurge(assignmentId);
-  if (snapshot.state === "purged") {
-    reserveExternalCalls(meter);
-    return completeDemoPurge(assignmentId);
+
+  reserveExternalCalls(meter);
+  const preflight = await runDemoPurgePreflight(assignmentId);
+  if (!preflight.ok) {
+    const failure = failureFromPreflight(preflight);
+    emitPreflightFailureLog(failure);
+    return failure;
   }
 
-  const authUserIds = new Set(options.authUserIds ?? []);
-  if (authUserIds.size === 0 || options.lookupAuthUsersByEmail) {
+  if (snapshot.state === "purged") {
+    await deleteSnapshotPaths(
+      {
+        attachmentPaths: preflight.attachmentPaths,
+        avatarPaths: preflight.avatarPaths,
+      },
+      meter,
+    );
     reserveExternalCalls(meter);
-    const discovered = await findDemoAuthUsersForAssignment(assignmentId, {
-      ...(meter ? { meter, firstPageReserved: true } : {}),
-    });
-    for (const user of discovered) authUserIds.add(user.id);
+    const finished = await finishDemoStorageReconciliation(assignmentId);
+    reserveExternalCalls(meter);
+    const completion = await completeDemoPurge(assignmentId);
+    const reconciled = finished.storageReconciledAt !== null;
+    return {
+      ...completion,
+      status: reconciled ? "purged" : "reconciling",
+      storageReconciledAt: finished.storageReconciledAt,
+    };
   }
-  if (authUserIds.size > 0) {
-    reserveExternalCalls(meter, authUserIds.size);
-    await deleteDemoAuthUsersByIds([...authUserIds]);
+
+  const entries = personaEntries(preflight.personaUserIds);
+  if (entries.length > 0) {
+    reserveExternalCalls(meter, entries.length * 2);
+    const deletion = await deleteVerifiedDemoAuthUsers(assignmentId, entries);
+    if (deletion.unverified.length > 0) {
+      const failure: DemoPurgePreflightFailure = {
+        ...failureFromPreflight(preflight),
+        failedChecks: ["admin_auth_ownership_mismatch"],
+        unexpected: { admin_auth_ownership_mismatch: deletion.unverified },
+      };
+      emitPreflightFailureLog(failure);
+      return failure;
+    }
   }
 
   reserveExternalCalls(meter);
   await purgeDemoDomain(assignmentId);
 
-  if (snapshot.attachmentPaths.length > 0) {
-    reserveExternalCalls(meter);
-    await deleteStoredObjects(snapshot.attachmentPaths);
-  }
-  if (snapshot.avatarPaths.length > 0) {
-    reserveExternalCalls(meter);
-    await removeAvatarObjects(snapshot.avatarPaths);
-  }
+  await deleteSnapshotPaths(
+    {
+      attachmentPaths: preflight.attachmentPaths,
+      avatarPaths: preflight.avatarPaths,
+    },
+    meter,
+  );
 
   reserveExternalCalls(meter);
-  return completeDemoPurge(assignmentId);
+  const completion = await completeDemoPurge(assignmentId);
+  return {
+    ...completion,
+    status: "purged",
+    storageReconciledAt: null,
+  };
 }
 
 export async function purgeDemoTokenByHash(
@@ -187,7 +297,18 @@ export async function runDemoSweep(
       break;
     }
     try {
-      await purge(entry.assignmentId, { meter });
+      const outcome = await purge(entry.assignmentId, { meter });
+      if (outcome.status === "preflight_failed") {
+        meter.tryItems(1);
+        failed += 1;
+        meter.recordFailed(1);
+        await logSweepError(
+          "demo.sweep.purge.preflight_failed",
+          new Error("demo purge preflight failed"),
+          { route: "demo.sweep" },
+        );
+        continue;
+      }
       meter.tryItems(1);
       purged += 1;
       meter.recordProcessed(1);

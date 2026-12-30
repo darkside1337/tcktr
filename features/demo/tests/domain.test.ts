@@ -27,7 +27,7 @@ describe("demo domain", () => {
     expect(DEMO_PEOPLE).toEqual({
       customer: { name: "Maya Chen", initials: "MC", label: "Customer" },
       agent: { name: "Jordan Blake", initials: "JB", label: "Agent" },
-      owner: { name: "Priya Nair", initials: "PN", label: "Owner" },
+      owner: { name: "Paul Novak", initials: "PN", label: "Owner" },
     });
   });
 
@@ -54,19 +54,19 @@ describe("demo domain", () => {
 
   it("maps personas to their landing route", () => {
     expect(demoLandingPath("customer", "harbour-supply")).toBe(
-      "/o/harbour-supply/tickets",
+      "/demo/o/harbour-supply/tickets",
     );
     expect(demoLandingPath("agent", "harbour-supply")).toBe(
-      "/o/harbour-supply",
+      "/demo/o/harbour-supply",
     );
     expect(demoLandingPath("owner", "harbour-supply")).toBe(
-      "/o/harbour-supply",
+      "/demo/o/harbour-supply",
     );
   });
 
   it("maps organisations to the mission ticket route", () => {
     expect(demoMissionTicketPath("harbour-supply")).toBe(
-      "/o/harbour-supply/tickets/1046",
+      "/demo/o/harbour-supply/tickets/1046",
     );
   });
 });

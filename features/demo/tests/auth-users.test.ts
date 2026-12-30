@@ -1,123 +1,219 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
+  deleteAuthUser: vi.fn(),
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: mocks.createClient,
 }));
+vi.mock("@/lib/auth/admin", () => ({
+  deleteAuthUser: mocks.deleteAuthUser,
+}));
 
-import { createCronMeter } from "@/lib/cron/meter";
-import { findDemoAuthUsersForAssignment } from "@/features/demo/server/auth-users";
+import {
+  createDemoAuthUser,
+  deleteVerifiedDemoAuthUsers,
+  DemoAuthUserError,
+  verifyDemoAuthUser,
+} from "@/features/demo/server/auth-users";
 
-function fullPage() {
-  return Array.from({ length: 1000 }, (_, index) => ({
-    id: `user-${index}`,
-    email: `other-${index}@example.com`,
-  }));
-}
+const ASSIGNMENT_ID = "11111111-1111-4111-8111-111111111111";
 
-let listUsers: ReturnType<typeof vi.fn>;
+let createUser: ReturnType<typeof vi.fn>;
+let getUserById: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
   vi.stubEnv("SUPABASE_SECRET_KEY", "test-secret-key");
-  listUsers = vi.fn();
+  createUser = vi.fn();
+  getUserById = vi.fn();
   mocks.createClient.mockReturnValue({
-    auth: { admin: { listUsers } },
+    auth: { admin: { createUser, getUserById } },
   });
+  mocks.deleteAuthUser.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("findDemoAuthUsersForAssignment bounded pagination", () => {
-  it("meters each listUsers page and aborts before exceeding the budget", async () => {
-    listUsers.mockResolvedValue({ data: { users: fullPage() }, error: null });
-    const meter = createCronMeter({
-      job: "demo",
-      now: () => 0,
-      deadlineAt: 100,
-      maxExternalCalls: 2,
-      maxItems: 10,
-    });
-
-    await expect(
-      findDemoAuthUsersForAssignment("assignment", { meter }),
-    ).rejects.toMatchObject({
-      name: "CronBudgetExceededError",
-      reason: "external_calls",
-    });
-    expect(listUsers).toHaveBeenCalledTimes(2);
-    expect(listUsers).toHaveBeenNthCalledWith(1, { page: 1, perPage: 1000 });
-    expect(listUsers).toHaveBeenNthCalledWith(2, { page: 2, perPage: 1000 });
-    expect(meter.snapshot().budget.externalCalls).toBe(2);
-  });
-
-  it("aborts pagination when the meter deadline expires between pages", async () => {
-    let time = 0;
-    listUsers.mockImplementation(async ({ page }: { page: number }) => {
-      const users = fullPage();
-      if (page === 1) time = 50;
-      return { data: { users }, error: null };
-    });
-    const meter = createCronMeter({
-      job: "demo",
-      now: () => time,
-      deadlineAt: 10,
-      maxExternalCalls: 10,
-      maxItems: 10,
-    });
-
-    await expect(
-      findDemoAuthUsersForAssignment("assignment", { meter }),
-    ).rejects.toMatchObject({
-      name: "CronBudgetExceededError",
-      reason: "deadline",
-    });
-    expect(listUsers).toHaveBeenCalledTimes(1);
-  });
-
-  it("aborts pagination on a deadline without a meter", async () => {
-    let time = 0;
-    listUsers.mockImplementation(async ({ page }: { page: number }) => {
-      const users = fullPage();
-      if (page === 1) time = 50;
-      return { data: { users }, error: null };
-    });
-
-    await expect(
-      findDemoAuthUsersForAssignment("assignment", {
-        deadlineAt: 10,
-        now: () => time,
-      }),
-    ).rejects.toMatchObject({
-      name: "CronBudgetExceededError",
-      reason: "deadline",
-    });
-    expect(listUsers).toHaveBeenCalledTimes(1);
-  });
-
-  it("returns matching users and stops at the first short page", async () => {
-    listUsers.mockResolvedValue({
+describe("createDemoAuthUser admin metadata", () => {
+  it("sets the administrator-controlled demo marker at creation and keeps display metadata separate", async () => {
+    createUser.mockResolvedValue({
       data: {
-        users: [
-          {
-            id: "u1",
-            email: "demo-assignment-customer@demo.invalid",
-          },
-          { id: "u2", email: "someone@example.com" },
-        ],
+        user: {
+          id: "user-1",
+          email: `demo-${ASSIGNMENT_ID}-customer@demo.invalid`,
+        },
       },
       error: null,
     });
 
-    await expect(findDemoAuthUsersForAssignment("assignment")).resolves.toEqual(
-      [{ id: "u1", email: "demo-assignment-customer@demo.invalid" }],
+    await expect(
+      createDemoAuthUser({ assignmentId: ASSIGNMENT_ID, persona: "customer" }),
+    ).resolves.toMatchObject({ id: "user-1" });
+
+    expect(createUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        app_metadata: {
+          tcktr_demo: true,
+          demo_assignment_id: ASSIGNMENT_ID,
+          demo_persona: "customer",
+        },
+        user_metadata: { full_name: "Maya Chen" },
+        email_confirm: true,
+      }),
     );
-    expect(listUsers).toHaveBeenCalledTimes(1);
+  });
+
+  it("surfaces a distinct duplicate-email error without touching an existing user", async () => {
+    createUser.mockResolvedValue({
+      data: { user: null },
+      error: {
+        code: "email_exists",
+        status: 422,
+        message: "A user with this email address has already been registered",
+      },
+    });
+
+    const error = await createDemoAuthUser({
+      assignmentId: ASSIGNMENT_ID,
+      persona: "agent",
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(DemoAuthUserError);
+    expect((error as DemoAuthUserError).code).toBe("duplicate_email");
+    expect(mocks.deleteAuthUser).not.toHaveBeenCalled();
+    expect(getUserById).not.toHaveBeenCalled();
+  });
+});
+
+describe("verified demo Auth identity deletion", () => {
+  it("treats a matching admin marker as verified and missing 404 as tolerated", async () => {
+    getUserById.mockImplementation(async (id: string) => {
+      if (id === "missing") {
+        return {
+          data: { user: null },
+          error: { status: 404, message: "User not found" },
+        };
+      }
+      return {
+        data: {
+          user: {
+            id,
+            app_metadata: {
+              tcktr_demo: true,
+              demo_assignment_id: ASSIGNMENT_ID,
+              demo_persona: "customer",
+            },
+          },
+        },
+        error: null,
+      };
+    });
+
+    await expect(
+      verifyDemoAuthUser(ASSIGNMENT_ID, {
+        userId: "verified",
+        persona: "customer",
+      }),
+    ).resolves.toBe("verified");
+    await expect(
+      verifyDemoAuthUser(ASSIGNMENT_ID, {
+        userId: "missing",
+        persona: "customer",
+      }),
+    ).resolves.toBe("missing");
+  });
+
+  it("refuses to delete any identity when one identity marker disagrees", async () => {
+    getUserById.mockImplementation(async (id: string) => ({
+      data: {
+        user: {
+          id,
+          app_metadata:
+            id === "unverified"
+              ? {
+                  tcktr_demo: true,
+                  demo_assignment_id: ASSIGNMENT_ID,
+                  demo_persona: "owner",
+                }
+              : {
+                  tcktr_demo: true,
+                  demo_assignment_id: ASSIGNMENT_ID,
+                  demo_persona: "customer",
+                },
+        },
+      },
+      error: null,
+    }));
+
+    await expect(
+      deleteVerifiedDemoAuthUsers(ASSIGNMENT_ID, [
+        { userId: "verified", persona: "customer" },
+        { userId: "unverified", persona: "customer" },
+      ]),
+    ).resolves.toEqual({
+      deleted: [],
+      missing: [],
+      unverified: [{ userId: "unverified", persona: "customer" }],
+    });
+    expect(mocks.deleteAuthUser).not.toHaveBeenCalled();
+  });
+
+  it("deletes only verified IDs and tolerates already-missing users", async () => {
+    getUserById.mockImplementation(async (id: string) => {
+      if (id === "missing") {
+        return {
+          data: { user: null },
+          error: { status: 404, message: "User not found" },
+        };
+      }
+      return {
+        data: {
+          user: {
+            id,
+            app_metadata: {
+              tcktr_demo: true,
+              demo_assignment_id: ASSIGNMENT_ID,
+              demo_persona: "agent",
+            },
+          },
+        },
+        error: null,
+      };
+    });
+
+    await expect(
+      deleteVerifiedDemoAuthUsers(ASSIGNMENT_ID, [
+        { userId: "verified", persona: "agent" },
+        { userId: "missing", persona: "customer" },
+      ]),
+    ).resolves.toEqual({
+      deleted: ["verified"],
+      missing: ["missing"],
+      unverified: [],
+    });
+    expect(mocks.deleteAuthUser).toHaveBeenCalledTimes(1);
+    expect(mocks.deleteAuthUser).toHaveBeenCalledWith("verified");
+  });
+});
+
+describe("demo Auth discovery removal", () => {
+  it("contains no email-pattern Auth discovery or deletion helpers in demo server code", () => {
+    for (const file of [
+      "features/demo/server/auth-users.ts",
+      "features/demo/server/purge.ts",
+      "features/demo/server/service.ts",
+    ]) {
+      const source = readFileSync(file, "utf8");
+      expect(source, file).not.toContain("listUsers");
+      expect(source, file).not.toContain("findDemoAuthUsersForAssignment");
+      expect(source, file).not.toContain("lookupAuthUsersByEmail");
+    }
   });
 });

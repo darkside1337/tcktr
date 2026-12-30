@@ -14,9 +14,12 @@ import {
   reapStaleDemoProvisioning,
   resolveDemoAssignment,
   retireDemoAssignment,
+  runDemoPurgePreflight,
   seedAndActivateDemoAssignment,
   touchDemoAssignment,
 } from "@/features/demo/server/assignments";
+import { purgeDemoAssignment } from "@/features/demo/server/purge";
+import { createMarkedDemoPersona } from "./demo-fixtures";
 
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 const appDatabaseUrl = requiredEnv("DATABASE_URL");
@@ -39,10 +42,7 @@ const directAssignmentIds: string[] = [];
 
 async function cleanupSeeded() {
   for (const id of seededAssignments) {
-    await postgres.query(
-      "select * from private.demo_complete_purge($1::uuid)",
-      [id],
-    );
+    await purgeDemoAssignment(id).catch(() => undefined);
   }
   if (seededAssignments.length > 0) {
     await postgres.query(
@@ -127,11 +127,23 @@ async function claimOnOwnConnection(
 
 async function seedAssignment(label: string) {
   const hashes = freshHashes();
-  const maya = await run.createConfirmedUser(`${label}-maya`);
-  const jordan = await run.createConfirmedUser(`${label}-jordan`);
-  const priya = await run.createConfirmedUser(`${label}-priya`);
   const claimed = await claimDemoSlot(hashes);
   seededAssignments.push(claimed.assignmentId);
+  const maya = await createMarkedDemoPersona({
+    run,
+    assignmentId: claimed.assignmentId,
+    persona: "customer",
+  });
+  const jordan = await createMarkedDemoPersona({
+    run,
+    assignmentId: claimed.assignmentId,
+    persona: "agent",
+  });
+  const priya = await createMarkedDemoPersona({
+    run,
+    assignmentId: claimed.assignmentId,
+    persona: "owner",
+  });
   const activation = await seedAndActivateDemoAssignment({
     assignmentId: claimed.assignmentId,
     personaUserIds: {
@@ -351,45 +363,13 @@ describe("showcase resolve, retire and purge lifecycle", () => {
     expect(await retireDemoAssignment("not-a-token-hash")).toBeNull();
   });
 
-  it("transitions retire -> begin purge -> purge domain -> complete and is idempotent", async () => {
+  it("transitions retire -> begin purge -> preflight -> purge domain -> complete and is idempotent", async () => {
     await cleanupDirect();
     const seeded = await seedAssignment("purge");
-    const avatarPath = `${run.id}-maya-avatar.png`;
+    const avatarPath = `${seeded.maya.id}/${run.uuid()}`;
     await postgres.query(
       "update public.profiles set avatar_path = $2 where id = $1",
       [seeded.maya.id, avatarPath],
-    );
-
-    const strayOrgId = run.uuid();
-    const straySlug = run.slug("stray-demo");
-    run.trackOrganization(strayOrgId);
-    await postgres.query(
-      "insert into public.organizations (id, name, slug) values ($1, 'Stray Demo', $2)",
-      [strayOrgId, straySlug],
-    );
-    await postgres.query(
-      "insert into public.organization_slugs (slug, organization_id) values ($1, $2)",
-      [straySlug, strayOrgId],
-    );
-    await postgres.query(
-      `insert into public.memberships (organization_id, user_id, role, status)
-       values ($1, $2, 'owner', 'active')`,
-      [strayOrgId, seeded.maya.id],
-    );
-    const strayAuditId = run.uuid();
-    await postgres.query(
-      `insert into public.audit_events
-         (id, organization_id, actor_user_id, actor_type, entity_type, entity_id, event_type, payload)
-       values ($1, $2, $3, 'user', 'organization', $2, 'organization.created',
-               jsonb_build_object('name', 'Stray Demo', 'slug', $4::text))`,
-      [strayAuditId, strayOrgId, seeded.maya.id, straySlug],
-    );
-    const strayNotificationId = run.uuid();
-    await postgres.query(
-      `insert into public.notifications
-         (id, recipient_user_id, organization_id, type, payload)
-       values ($1, $2, $3, 'ticket.reply_public_staff', '{}'::jsonb)`,
-      [strayNotificationId, seeded.maya.id, strayOrgId],
     );
     const attachmentId = run.uuid();
     await postgres.query(
@@ -397,7 +377,7 @@ describe("showcase resolve, retire and purge lifecycle", () => {
          (id, organization_id, message_id, uploaded_by, storage_path,
           original_filename, content_type, size_bytes, status)
        values ($1, $2, null, $3, $4::text, 'receipt.pdf', 'application/pdf', 128, 'pending')`,
-      [attachmentId, strayOrgId, seeded.maya.id, attachmentId],
+      [attachmentId, seeded.organizationId, seeded.maya.id, attachmentId],
     );
     await postgres.query(
       `insert into private.rate_limit_counters (user_id, bucket, window_start, count)
@@ -419,15 +399,23 @@ describe("showcase resolve, retire and purge lifecycle", () => {
     const snapshot = await beginDemoPurge(seeded.assignmentId);
     expect(snapshot.state).toBe("purging");
     expect(snapshot.purgingStartedAt).not.toBeNull();
-    expect([...snapshot.organizationIds].sort()).toEqual(
-      [seeded.organizationId, strayOrgId].sort(),
-    );
+    expect(snapshot.organizationIds).toEqual([seeded.organizationId]);
     expect(snapshot.attachmentPaths).toEqual([attachmentId]);
     expect(snapshot.avatarPaths).toEqual([avatarPath]);
     const snapshotAgain = await beginDemoPurge(seeded.assignmentId);
     expect(snapshotAgain.organizationIds).toEqual(snapshot.organizationIds);
     expect(snapshotAgain.attachmentPaths).toEqual(snapshot.attachmentPaths);
     expect(snapshotAgain.avatarPaths).toEqual(snapshot.avatarPaths);
+
+    const preflight = await runDemoPurgePreflight(seeded.assignmentId);
+    expect(preflight).toMatchObject({
+      assignmentId: seeded.assignmentId,
+      ok: true,
+      state: "purging",
+      failedChecks: [],
+    });
+    expect(preflight.attachmentPaths).toEqual([attachmentId]);
+    expect(preflight.avatarPaths).toEqual([avatarPath]);
 
     const domain = await purgeDemoDomain(seeded.assignmentId);
     expect(domain).toMatchObject({
@@ -438,47 +426,44 @@ describe("showcase resolve, retire and purge lifecycle", () => {
 
     for (const [sqlText, params] of [
       [
-        "select count(*)::int as total from public.organizations where id = any($1::uuid[])",
-        [[seeded.organizationId, strayOrgId]],
+        "select count(*)::int as total from public.organizations where id = $1",
+        [seeded.organizationId],
       ],
       [
-        "select count(*)::int as total from public.organization_slugs where organization_id = any($1::uuid[])",
-        [[seeded.organizationId, strayOrgId]],
+        "select count(*)::int as total from public.organization_slugs where organization_id = $1",
+        [seeded.organizationId],
       ],
       [
-        "select count(*)::int as total from public.memberships where organization_id = any($1::uuid[]) or user_id = any($2::uuid[])",
-        [
-          [seeded.organizationId, strayOrgId],
-          [seeded.maya.id, seeded.jordan.id, seeded.priya.id],
-        ],
+        "select count(*)::int as total from public.memberships where organization_id = $1",
+        [seeded.organizationId],
       ],
       [
-        "select count(*)::int as total from public.tickets where organization_id = any($1::uuid[])",
-        [[seeded.organizationId, strayOrgId]],
+        "select count(*)::int as total from public.tickets where organization_id = $1",
+        [seeded.organizationId],
       ],
       [
-        "select count(*)::int as total from public.messages where organization_id = any($1::uuid[])",
-        [[seeded.organizationId, strayOrgId]],
+        "select count(*)::int as total from public.messages where organization_id = $1",
+        [seeded.organizationId],
       ],
       [
-        "select count(*)::int as total from public.audit_events where organization_id = any($1::uuid[])",
-        [[seeded.organizationId, strayOrgId]],
+        "select count(*)::int as total from public.audit_events where organization_id = $1",
+        [seeded.organizationId],
       ],
       [
-        "select count(*)::int as total from public.notifications where organization_id = any($1::uuid[])",
-        [[seeded.organizationId, strayOrgId]],
+        "select count(*)::int as total from public.notifications where organization_id = $1",
+        [seeded.organizationId],
       ],
       [
-        "select count(*)::int as total from public.message_attachments where organization_id = any($1::uuid[])",
-        [[seeded.organizationId, strayOrgId]],
+        "select count(*)::int as total from public.message_attachments where organization_id = $1",
+        [seeded.organizationId],
       ],
       [
         "select count(*)::int as total from public.profiles where id = any($1::uuid[])",
         [[seeded.maya.id, seeded.jordan.id, seeded.priya.id]],
       ],
       [
-        "select count(*)::int as total from private.ticket_revisions where organization_id = any($1::uuid[])",
-        [[seeded.organizationId, strayOrgId]],
+        "select count(*)::int as total from private.ticket_revisions where organization_id = $1",
+        [seeded.organizationId],
       ],
       [
         "select count(*)::int as total from private.rate_limit_counters where user_id = any($1::uuid[])",
@@ -493,14 +478,16 @@ describe("showcase resolve, retire and purge lifecycle", () => {
       state: string;
       domain_purged_at: Date | null;
       snapshot_captured: boolean;
+      customer_user_id: string | null;
     }>(
-      `select state, domain_purged_at, snapshot_captured
+      `select state, domain_purged_at, snapshot_captured, customer_user_id
          from private.demo_assignments where id = $1`,
       [seeded.assignmentId],
     );
     expect(mid.rows[0]?.state).toBe("purging");
     expect(mid.rows[0]?.domain_purged_at).not.toBeNull();
     expect(mid.rows[0]?.snapshot_captured).toBe(true);
+    expect(mid.rows[0]?.customer_user_id).toBe(seeded.maya.id);
 
     const completed = await completeDemoPurge(seeded.assignmentId);
     expect(completed.state).toBe("purged");
@@ -555,6 +542,9 @@ describe("showcase resolve, retire and purge lifecycle", () => {
     expect(
       dueAfter.find((entry) => entry.assignmentId === stale.assignmentId),
     ).toMatchObject({ state: "purging", reason: "purging" });
+    const preflight = await runDemoPurgePreflight(stale.assignmentId);
+    expect(preflight.ok).toBe(true);
+    await purgeDemoDomain(stale.assignmentId);
     const purged = await completeDemoPurge(stale.assignmentId);
     expect(purged.state).toBe("purged");
     expect(purged.organizationIds).toEqual([]);
@@ -562,18 +552,36 @@ describe("showcase resolve, retire and purge lifecycle", () => {
 });
 
 describe("showcase seed and activate atomicity", () => {
-  it("leaves the assignment provisioning and writes nothing when a persona identity is unavailable", async () => {
+  it("leaves the assignment provisioning and writes nothing when a registered persona profile is unavailable", async () => {
     const hashes = freshHashes();
     const claimed = await claimDemoSlot(hashes);
     seededAssignments.push(claimed.assignmentId);
-    const existingProfileId = run.uuid();
-    run.trackProfile(existingProfileId);
+    const customerId = (
+      await createMarkedDemoPersona({
+        run,
+        assignmentId: claimed.assignmentId,
+        persona: "customer",
+      })
+    ).id;
+    const agentId = (
+      await createMarkedDemoPersona({
+        run,
+        assignmentId: claimed.assignmentId,
+        persona: "agent",
+      })
+    ).id;
+    const ownerId = (
+      await createMarkedDemoPersona({
+        run,
+        assignmentId: claimed.assignmentId,
+        persona: "owner",
+      })
+    ).id;
     await postgres.query(
       "insert into public.profiles (id, display_name) values ($1, 'Existing Persona')",
-      [existingProfileId],
+      [agentId],
     );
-    const customerId = run.uuid();
-    const ownerId = run.uuid();
+    run.trackProfile(agentId);
     const existingOrganizations = await postgres.query<{ id: string }>(
       "select id from public.organizations",
     );
@@ -584,7 +592,7 @@ describe("showcase seed and activate atomicity", () => {
       assignmentId: claimed.assignmentId,
       personaUserIds: {
         customer: customerId,
-        agent: existingProfileId,
+        agent: agentId,
         owner: ownerId,
       },
     }).catch((error: unknown) => error);
@@ -615,6 +623,29 @@ describe("showcase seed and activate atomicity", () => {
       },
     }).catch((error: unknown) => error);
     expect(sqlState(duplicate)).toBe("22023");
+  });
+
+  it("rejects seeding when persona identities were not registered with matching markers", async () => {
+    const hashes = freshHashes();
+    const claimed = await claimDemoSlot(hashes);
+    seededAssignments.push(claimed.assignmentId);
+    const customerId = run.uuid();
+    const agentId = run.uuid();
+    const ownerId = run.uuid();
+    const error = await seedAndActivateDemoAssignment({
+      assignmentId: claimed.assignmentId,
+      personaUserIds: {
+        customer: customerId,
+        agent: agentId,
+        owner: ownerId,
+      },
+    }).catch((failure: unknown) => failure);
+    expect(sqlState(error)).toBe("23514");
+    const assignment = await postgres.query<{ state: string }>(
+      "select state from private.demo_assignments where id = $1",
+      [claimed.assignmentId],
+    );
+    expect(assignment.rows[0]?.state).toBe("provisioning");
   });
 
   it("allocates a free fallback slug after a sandbox renames Harbour Supply", async () => {

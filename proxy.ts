@@ -1,7 +1,18 @@
-import { createServerClient } from "@supabase/ssr";
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { invitationTokenSchema } from "./features/invitations/schemas";
 import { getSupabasePublishableKey, getSupabaseUrl } from "./lib/auth/env";
+import {
+  REAL_AUTH_COOKIE,
+  authCookieNameForMode,
+  clearLegacyAuthCookies,
+  isAuthCookieNameForMode,
+  isCookieNameForBase,
+  legacyDefaultAuthCookieName,
+  type AuthMode,
+} from "./lib/auth/cookies";
+import { classifyCurrentIdentity } from "./lib/auth/identity";
+import { isRealIdentity } from "./lib/auth/identity";
 import {
   applyNoStoreHeaders,
   copyCacheHeaders,
@@ -12,6 +23,12 @@ export const INVITE_RETURN_COOKIE = "tcktr_invite_return";
 const INVITE_RETURN_MAX_AGE = 15 * 60;
 const INVITE_PATH_PREFIX = "/invite/";
 const REQUEST_ID_HEADER = "x-request-id";
+
+type StoredCookie = {
+  name: string;
+  value: string;
+  options: CookieOptions;
+};
 
 function withRequestId(
   response: NextResponse,
@@ -49,6 +66,27 @@ function verifiedSubject(claims: unknown): boolean {
   return typeof sub === "string" && sub !== "";
 }
 
+function isDemoNamespace(pathname: string): boolean {
+  return pathname === "/demo" || pathname.startsWith("/demo/");
+}
+
+function isCronRoute(pathname: string): boolean {
+  return pathname.startsWith("/api/cron/");
+}
+
+function demoEnabled(): boolean {
+  return process.env.DEMO_ENABLED === "1";
+}
+
+function secureCookies(): boolean {
+  return process.env.NODE_ENV === "production";
+}
+
+function mappedLegacyName(name: string, legacyBase: string): string {
+  if (name === legacyBase) return REAL_AUTH_COOKIE;
+  return `${REAL_AUTH_COOKIE}${name.slice(legacyBase.length)}`;
+}
+
 // Session refresh and routing hints only. This is never an authorization
 // boundary: pages, actions and queries re-verify identity and membership.
 export async function proxy(request: NextRequest) {
@@ -62,72 +100,219 @@ export async function proxy(request: NextRequest) {
     return withRequestId(NextResponse.next({ request }), requestId);
   }
 
+  if (isCronRoute(pathname)) {
+    // Internal service-owned cron routes authenticate with their own bearer
+    // secret and never touch browser session cookies.
+    return withRequestId(NextResponse.next({ request }), requestId);
+  }
+
   // The not-found boundary cannot receive params, so the request path rides a
   // request header for it to pick the P-21 context exit from.
   request.headers.set("x-tcktr-pathname", pathname);
 
   const invitePath = inviteReturnPath(pathname);
+  const responseCookies = new Map<string, StoredCookie>();
   let response = withRequestId(NextResponse.next({ request }), requestId);
+  let cacheHeaders: Record<string, string> = {};
 
-  const supabase = createServerClient(
-    getSupabaseUrl(),
-    getSupabasePublishableKey(),
-    {
-      cookieOptions: { secure: process.env.NODE_ENV === "production" },
+  function rebuildResponse() {
+    response = withRequestId(NextResponse.next({ request }), requestId);
+    for (const cookie of responseCookies.values()) {
+      response.cookies.set(cookie.name, cookie.value, cookie.options);
+    }
+    if (Object.keys(cacheHeaders).length > 0) {
+      copyCacheHeaders(response.headers, cacheHeaders);
+    }
+  }
+
+  function applyCookie(name: string, value: string, options: CookieOptions) {
+    if (options.maxAge === 0 || value === "") {
+      request.cookies.delete(name);
+      responseCookies.set(name, { name, value: "", options });
+    } else {
+      request.cookies.set(name, value);
+      responseCookies.set(name, { name, value, options });
+    }
+    rebuildResponse();
+  }
+
+  function applySetAll(
+    cookiesToSet: ReadonlyArray<StoredCookie>,
+    headers?: Record<string, string>,
+  ) {
+    for (const cookie of cookiesToSet) {
+      if (cookie.options?.maxAge === 0 || cookie.value === "") {
+        request.cookies.delete(cookie.name);
+      } else {
+        request.cookies.set(cookie.name, cookie.value);
+      }
+      responseCookies.set(cookie.name, {
+        ...cookie,
+        options: cookie.options ?? {},
+      });
+    }
+    if (headers) {
+      cacheHeaders = { ...cacheHeaders, ...headers };
+    }
+    rebuildResponse();
+  }
+
+  function finalize(target: NextResponse): NextResponse {
+    for (const cookie of responseCookies.values()) {
+      target.cookies.set(cookie.name, cookie.value, cookie.options);
+    }
+    if (Object.keys(cacheHeaders).length > 0) {
+      copyCacheHeaders(target.headers, cacheHeaders);
+    }
+    applyNoStoreHeaders(target.headers);
+    return withRequestId(target, requestId);
+  }
+
+  function createModeClient(mode: AuthMode) {
+    const name = authCookieNameForMode(mode);
+    return createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
+      cookieOptions: { name, secure: secureCookies() },
       cookies: {
-        getAll: () => request.cookies.getAll(),
+        getAll: () =>
+          request.cookies
+            .getAll()
+            .filter((cookie) => isAuthCookieNameForMode(cookie.name, mode)),
         setAll: (cookiesToSet, headers) => {
-          for (const { name, value } of cookiesToSet) {
-            request.cookies.set(name, value);
-          }
-
-          response = withRequestId(NextResponse.next({ request }), requestId);
-
-          for (const { name, value, options } of cookiesToSet) {
-            response.cookies.set(name, value, options);
-          }
-
-          copyCacheHeaders(response.headers, headers);
+          applySetAll(
+            cookiesToSet.filter((cookie) =>
+              isAuthCookieNameForMode(cookie.name, mode),
+            ),
+            headers,
+          );
         },
       },
-    },
-  );
+    });
+  }
 
-  const { data } = await supabase.auth.getClaims();
+  function readLegacyClaims() {
+    const legacyBase = legacyDefaultAuthCookieName();
+    if (!legacyBase) return null;
+    return createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
+      cookieOptions: { secure: secureCookies() },
+      cookies: {
+        getAll: () =>
+          request.cookies
+            .getAll()
+            .filter((cookie) => isCookieNameForBase(cookie.name, legacyBase)),
+        setAll: () => {
+          // Read-only: legacy cookies are only cleared or migrated here.
+        },
+      },
+    });
+  }
 
-  // Authenticated responses must never be statically or CDN cached, even when
-  // this request did not need to rewrite a cookie.
-  applyNoStoreHeaders(response.headers);
+  // Legacy default cookie handling: classify positively through the DB and
+  // clear only the identified legacy demo cookie, or migrate a real legacy
+  // session to the named real cookie without overwriting an existing one.
+  const legacyBase = legacyDefaultAuthCookieName();
+  const legacyCookies = legacyBase
+    ? request.cookies
+        .getAll()
+        .filter((cookie) => isCookieNameForBase(cookie.name, legacyBase))
+    : [];
+  if (legacyBase && legacyCookies.length > 0) {
+    const legacyClient = readLegacyClaims();
+    const { data } = legacyClient
+      ? await legacyClient.auth.getClaims()
+      : { data: null };
+    const legacyClaims = data?.claims;
+    if (
+      legacyClaims &&
+      verifiedSubject(legacyClaims) &&
+      typeof legacyClaims.sub === "string"
+    ) {
+      const typedClaims = {
+        sub: legacyClaims.sub,
+        claims: Object.fromEntries(Object.entries(legacyClaims)),
+      };
+      const identity = await classifyCurrentIdentity(typedClaims);
+      if (isRealIdentity(identity)) {
+        const hasNamedReal = request.cookies
+          .getAll()
+          .some((cookie) => isAuthCookieNameForMode(cookie.name, "real"));
+        if (!hasNamedReal) {
+          const migrationOptions: CookieOptions = {
+            httpOnly: false,
+            sameSite: "lax",
+            path: "/",
+            maxAge: 60 * 60 * 24 * 400,
+            secure: secureCookies(),
+          };
+          for (const cookie of legacyCookies) {
+            applyCookie(
+              mappedLegacyName(cookie.name, legacyBase),
+              cookie.value,
+              migrationOptions,
+            );
+          }
+        }
+      } else {
+        // Positively identified legacy demo identity: clear only legacy
+        // base/chunks/verifier names, never named real or demo cookies.
+        const clears = clearLegacyAuthCookies(
+          request.cookies.getAll(),
+          secureCookies(),
+          legacyBase,
+        );
+        for (const write of clears) {
+          applyCookie(write.name, write.value, write.options);
+        }
+        if (isDemoNamespace(pathname) || pathname === "/") {
+          // Demo routes continue with demo logic; root treats as visitor.
+        } else if (pathname.startsWith("/api/")) {
+          return finalize(
+            NextResponse.json(
+              { error: "demo_session_expired" },
+              { status: 401 },
+            ),
+          );
+        } else {
+          const location = demoEnabled()
+            ? "/demo?demo=expired"
+            : "/login?reason=session-expired";
+          return finalize(
+            NextResponse.redirect(new URL(location, request.url)),
+          );
+        }
+      }
+    }
+  }
+
+  if (isDemoNamespace(pathname)) {
+    // Demo routes refresh only the demo-named cookie. The real cookie is never
+    // read or written here.
+    const demoClient = createModeClient("demo");
+    await demoClient.auth.getClaims();
+    return finalize(response);
+  }
+
+  // Real routes refresh only the real-named cookie (including legacy real
+  // sessions migrated above). The demo cookie is ignored.
+  const realClient = createModeClient("real");
+  const { data } = await realClient.auth.getClaims();
 
   if (invitePath) {
     // Path=/ so the cookie reaches /auth/callback; it is HttpOnly and short
     // lived because it carries the invitation through the sign-in round trip.
-    response.cookies.set(INVITE_RETURN_COOKIE, invitePath, {
+    applyCookie(INVITE_RETURN_COOKIE, invitePath, {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      secure: secureCookies(),
       path: "/",
       maxAge: INVITE_RETURN_MAX_AGE,
     });
 
     if (!verifiedSubject(data?.claims)) {
-      const login = withRequestId(
-        NextResponse.redirect(new URL("/login", request.url)),
-        requestId,
-      );
-
-      // Carry any session-refresh cookies and the no-store headers onto the
-      // redirect; a replaced response must never drop them.
-      for (const cookie of response.cookies.getAll()) {
-        login.cookies.set(cookie);
-      }
-      applyNoStoreHeaders(login.headers);
-
-      return login;
+      return finalize(NextResponse.redirect(new URL("/login", request.url)));
     }
   }
 
-  return response;
+  return finalize(response);
 }
 
 export const config = {

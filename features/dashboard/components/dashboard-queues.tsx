@@ -4,6 +4,10 @@ import { QueueRow } from "@/features/tickets/components/queue-row";
 import type { QueueTicket } from "@/features/tickets/queries";
 import { buildQueueHref } from "@/features/tickets/schemas";
 import { DASHBOARD_PREVIEW_LIMIT } from "@/features/dashboard/domain";
+import {
+  workspacePath,
+  type WorkspaceMode,
+} from "@/lib/routing/workspace-mode";
 
 type DashboardQueuesProps = {
   organizationSlug: string;
@@ -12,6 +16,7 @@ type DashboardQueuesProps = {
     assigned: QueueTicket[];
     unassigned: QueueTicket[];
   };
+  mode?: WorkspaceMode;
 };
 
 type QueuePanelProps = {
@@ -21,6 +26,7 @@ type QueuePanelProps = {
   queueHref: string;
   organizationSlug: string;
   rows: QueueTicket[];
+  mode: WorkspaceMode;
 };
 
 // One preview panel: heading, one View queue link and at most six rows. The
@@ -33,6 +39,7 @@ function QueuePanel({
   queueHref,
   organizationSlug,
   rows,
+  mode,
 }: QueuePanelProps) {
   const t = useTranslations("Dashboard.queues");
   const preview = rows.slice(0, DASHBOARD_PREVIEW_LIMIT);
@@ -68,9 +75,11 @@ function QueuePanel({
             >
               <QueueRow
                 ticket={ticket}
-                href={`/o/${organizationSlug}/tickets/${ticket.number}?from=${encodeURIComponent(
-                  queueHref,
-                )}`}
+                href={`${workspacePath(
+                  mode,
+                  organizationSlug,
+                  `/tickets/${ticket.number}`,
+                )}?from=${encodeURIComponent(queueHref)}`}
               />
             </li>
           ))}
@@ -84,6 +93,7 @@ export function DashboardQueues({
   organizationSlug,
   viewerUserId,
   queues,
+  mode = "real",
 }: DashboardQueuesProps) {
   const t = useTranslations("Dashboard.queues");
   const assigneeT = useTranslations("Common.assignee");
@@ -96,25 +106,35 @@ export function DashboardQueues({
           id="dashboard-your-work"
           title={t("yourWork")}
           viewQueueName={t("viewAssigned")}
-          queueHref={buildQueueHref(organizationSlug, {
-            q: "",
-            assignee: viewerUserId,
-            page: 1,
-          })}
+          queueHref={buildQueueHref(
+            organizationSlug,
+            {
+              q: "",
+              assignee: viewerUserId,
+              page: 1,
+            },
+            mode,
+          )}
           organizationSlug={organizationSlug}
           rows={queues.assigned}
+          mode={mode}
         />
         <QueuePanel
           id="dashboard-unassigned"
           title={unassignedTitle}
           viewQueueName={t("viewUnassigned")}
-          queueHref={buildQueueHref(organizationSlug, {
-            q: "",
-            assignee: "unassigned",
-            page: 1,
-          })}
+          queueHref={buildQueueHref(
+            organizationSlug,
+            {
+              q: "",
+              assignee: "unassigned",
+              page: 1,
+            },
+            mode,
+          )}
           organizationSlug={organizationSlug}
           rows={queues.unassigned}
+          mode={mode}
         />
       </div>
     </section>

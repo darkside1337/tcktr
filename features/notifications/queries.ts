@@ -2,7 +2,10 @@ import "server-only";
 
 import { sql } from "drizzle-orm";
 import { getVerifiedClaims } from "@/lib/auth/server";
-import { withUserTransaction } from "@/lib/db/with-user-transaction";
+import {
+  withUserTransaction,
+  type VerifiedClaims,
+} from "@/lib/db/with-user-transaction";
 import { notificationHref } from "./domain";
 import type { ListNotificationsInput } from "./schemas";
 
@@ -37,10 +40,11 @@ type NotificationRow = {
 };
 
 // Newest first, under the caller's RLS; `before` is a keyset cursor.
-export async function listNotifications(
+export async function listNotificationsForClaims(
+  claims: VerifiedClaims | null,
   input: ListNotificationsInput,
+  mode: "real" | "demo" = "real",
 ): Promise<NotificationDto[]> {
-  const claims = await getVerifiedClaims();
   if (!claims) {
     return [];
   }
@@ -75,11 +79,17 @@ export async function listNotifications(
     organizationId: row.organization_id,
     organizationName: row.organization_name,
     ticketNumber: row.ticket_number,
-    href: notificationHref(row.organization_slug, row.ticket_number),
+    href: notificationHref(row.organization_slug, row.ticket_number, mode),
     createdAt: new Date(row.created_at).toISOString(),
     cursorCreatedAt: row.created_at_exact,
     readAt: row.read_at === null ? null : new Date(row.read_at).toISOString(),
   }));
+}
+
+export async function listNotifications(
+  input: ListNotificationsInput,
+): Promise<NotificationDto[]> {
+  return listNotificationsForClaims(await getVerifiedClaims(), input);
 }
 
 export type UnreadCounts = {
@@ -91,10 +101,10 @@ export type UnreadCounts = {
 
 // One query proves both counts: the bell and the list stay user-global while
 // mark-all is organisation-scoped and may only be offered for its own rows.
-export async function getUnreadCounts(
+export async function getUnreadCountsForClaims(
+  claims: VerifiedClaims | null,
   organizationId?: string,
 ): Promise<UnreadCounts> {
-  const claims = await getVerifiedClaims();
   if (!claims) {
     return { total: 0, organization: 0 };
   }
@@ -113,6 +123,18 @@ export async function getUnreadCounts(
   return rows[0] ?? { total: 0, organization: 0 };
 }
 
+export async function getUnreadCounts(
+  organizationId?: string,
+): Promise<UnreadCounts> {
+  return getUnreadCountsForClaims(await getVerifiedClaims(), organizationId);
+}
+
 export async function getUnreadCount(): Promise<number> {
   return (await getUnreadCounts()).total;
+}
+
+export async function getUnreadCountForClaims(
+  claims: VerifiedClaims | null,
+): Promise<number> {
+  return (await getUnreadCountsForClaims(claims)).total;
 }

@@ -37,6 +37,8 @@ import {
 } from "@/features/tickets/components/filter-select";
 import { isolateAutoOnRtl } from "@/lib/i18n/bidi";
 import { isRtlLocale } from "@/lib/i18n/locale";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
+import { workspacePath } from "@/lib/routing/workspace-mode";
 
 // A form value is untrusted like any other: the same parser that reads the
 // URL validates it, so a hand-crafted submission falls back to defaults.
@@ -93,14 +95,15 @@ export function AuditLogToolbar({
 }) {
   const t = useTranslations("Audit.toolbar");
   const tAll = useTranslations();
+  const mode = useWorkspaceMode();
   const router = useRouter();
   const locale = useLocale();
   const rtl = isRtlLocale(locale);
-  const canonicalHref = buildAuditLogHref(organizationSlug, filters);
+  const canonicalHref = buildAuditLogHref(organizationSlug, filters, mode);
   // A filter change starts a fresh snapshot: the pinned boundary only makes
   // sense while the same result set is being paged through.
   const sheetHref = (overrides: Partial<AuditLogFilters>) =>
-    freshAuditLogHref(organizationSlug, filters, overrides);
+    freshAuditLogHref(organizationSlug, filters, overrides, mode);
 
   const typeChoices: { value: AuditLogEventType | ""; label: string }[] = [
     { value: "", label: t("allEventTypes") },
@@ -131,7 +134,7 @@ export function AuditLogToolbar({
     submitFilterForm(
       event,
       readAuditLogFilterForm,
-      (filters) => buildAuditLogHref(organizationSlug, filters),
+      (filters) => buildAuditLogHref(organizationSlug, filters, mode),
       (href) => router.push(href),
     );
   }
@@ -140,7 +143,7 @@ export function AuditLogToolbar({
     <form
       key={canonicalHref}
       method="get"
-      action={`/o/${organizationSlug}/audit`}
+      action={workspacePath(mode, organizationSlug, "/audit")}
       onSubmit={handleSubmit}
       data-audit-filters
       className="flex items-center gap-2 border-b border-border p-4 md:pt-6"
@@ -206,7 +209,9 @@ export function AuditLogToolbar({
                 hrefFor={(value) => sheetHref({ range: value })}
               />
               {hasAuditLogFilters(filters) ? (
-                <ClearFiltersLink href={`/o/${organizationSlug}/audit`} />
+                <ClearFiltersLink
+                  href={workspacePath(mode, organizationSlug, "/audit")}
+                />
               ) : null}
             </div>
           </SheetContent>

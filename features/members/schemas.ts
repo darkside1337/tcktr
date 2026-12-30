@@ -1,5 +1,9 @@
 import { z } from "zod";
 import {
+  workspacePath,
+  type WorkspaceMode,
+} from "@/lib/routing/workspace-mode";
+import {
   MEMBERSHIP_STATUSES,
   ORGANIZATION_ROLES,
   type MembershipStatus,
@@ -40,6 +44,7 @@ export function parseMemberListSearchParams(
 export function buildMemberListHref(
   organizationSlug: string,
   filters: MemberListFilters,
+  mode: WorkspaceMode = "real",
 ): string {
   const params = new URLSearchParams();
 
@@ -49,7 +54,7 @@ export function buildMemberListHref(
   if (filters.page > 1) params.set("page", String(filters.page));
 
   const query = params.toString();
-  return `/o/${organizationSlug}/members${query ? `?${query}` : ""}`;
+  return `${workspacePath(mode, organizationSlug, "/members")}${query ? `?${query}` : ""}`;
 }
 
 export function hasMemberListFilters(filters: MemberListFilters): boolean {

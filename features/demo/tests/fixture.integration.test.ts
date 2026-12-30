@@ -8,6 +8,8 @@ import {
   claimDemoSlot,
   seedAndActivateDemoAssignment,
 } from "@/features/demo/server/assignments";
+import { purgeDemoAssignment } from "@/features/demo/server/purge";
+import { createMarkedDemoPersona } from "./demo-fixtures";
 import { getDashboardSnapshotForClaims } from "@/features/dashboard/queries";
 import {
   listPublicMessages,
@@ -30,10 +32,7 @@ const ipHash = hash(`ip:${randomUUID()}`);
 
 async function cleanupAssignments() {
   for (const id of assignmentIds) {
-    await postgres.query(
-      "select * from private.demo_complete_purge($1::uuid)",
-      [id],
-    );
+    await purgeDemoAssignment(id).catch(() => undefined);
   }
   if (assignmentIds.length > 0) {
     await postgres.query(
@@ -59,13 +58,25 @@ afterAll(async () => {
 
 describe("showcase fixture baseline", () => {
   it("seeds Harbour Supply with the exact 10-ticket baseline, audit, notifications and no counters", async () => {
-    const maya = await run.createConfirmedUser("maya");
-    const jordan = await run.createConfirmedUser("jordan");
-    const priya = await run.createConfirmedUser("priya");
-
     const claimed = await claimDemoSlot({ tokenHash, ipHash });
     assignmentIds.push(claimed.assignmentId);
     expect(claimed.tokenHash).toBe(tokenHash);
+
+    const maya = await createMarkedDemoPersona({
+      run,
+      assignmentId: claimed.assignmentId,
+      persona: "customer",
+    });
+    const jordan = await createMarkedDemoPersona({
+      run,
+      assignmentId: claimed.assignmentId,
+      persona: "agent",
+    });
+    const priya = await createMarkedDemoPersona({
+      run,
+      assignmentId: claimed.assignmentId,
+      persona: "owner",
+    });
 
     const activation = await seedAndActivateDemoAssignment({
       assignmentId: claimed.assignmentId,
@@ -126,7 +137,7 @@ describe("showcase fixture baseline", () => {
       {
         role: "owner",
         status: "active",
-        display_name: "Priya Nair",
+        display_name: "Paul Novak",
         user_id: priya.id,
       },
     ]);
@@ -156,7 +167,7 @@ describe("showcase fixture baseline", () => {
         status: "in_progress",
         priority: "normal",
         version: 3,
-        assignee: "Priya Nair",
+        assignee: "Paul Novak",
         customer: "Maya Chen",
       },
       {
@@ -284,10 +295,10 @@ describe("showcase fixture baseline", () => {
       [activation.organizationId],
     );
     // Baseline plus the mission self-assignment (TCK-1046 -> Jordan) yields
-    // Priya 1 / Unassigned 3 / Jordan 6.
+    // Paul 1 / Unassigned 3 / Jordan 6.
     expect(assigneeTotals.rows).toEqual([
       { assignee: "Jordan Blake", total: 5 },
-      { assignee: "Priya Nair", total: 1 },
+      { assignee: "Paul Novak", total: 1 },
       { assignee: "Unassigned", total: 4 },
     ]);
 
@@ -421,7 +432,7 @@ describe("showcase fixture baseline", () => {
         has_event_payload: true,
       },
       {
-        recipient: "Priya Nair",
+        recipient: "Paul Novak",
         type: "ticket.reply_public_customer",
         ticket_number: 1052,
         read_at: null,

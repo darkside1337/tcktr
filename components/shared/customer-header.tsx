@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 import { CustomerRequestsLink } from "./customer-requests-link";
 import { HeaderActions, OrganisationSwitchLink } from "./header-actions";
 import { HeaderLockup } from "./header-lockup";
+import type { WorkspaceMode } from "@/lib/routing/workspace-mode";
 
 type CustomerHeaderProps = {
   organizationName: string;
@@ -12,6 +13,7 @@ type CustomerHeaderProps = {
   userName?: string;
   // S-09's live bell, composed by the layout that read the unread count.
   notificationBell?: React.ReactNode;
+  mode?: WorkspaceMode;
 };
 
 // Customer chrome: one calm bar inset to the 880 column, no rail, and the role
@@ -25,15 +27,17 @@ export function CustomerHeader({
   userEmail,
   userName,
   notificationBell,
+  mode = "real",
 }: CustomerHeaderProps) {
   const t = useTranslations("Common");
+  const homeHref = mode === "demo" ? "/demo" : "/";
 
   return (
     <header className="flex h-14 w-full shrink-0 items-center border-b border-border bg-card px-4 md:px-0">
       <div className="mx-auto flex h-14 w-full min-w-0 max-w-[880px] items-center gap-2 md:gap-4">
         <div className="flex h-full min-w-0 items-center gap-2 md:gap-4">
           <Link
-            href="/"
+            href={homeHref}
             aria-label={t("header.home")}
             dir="ltr"
             className="hidden shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:inline-flex"

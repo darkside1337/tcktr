@@ -3,7 +3,6 @@ import { randomBytes } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { deleteAuthUser } from "@/lib/auth/admin";
 import { getSupabaseUrl } from "@/lib/auth/env";
-import { CronBudgetExceededError, type CronMeter } from "@/lib/cron/meter";
 import {
   DEMO_PEOPLE,
   DEMO_PERSONAS,
@@ -15,8 +14,28 @@ export type DemoAuthUser = {
   email: string;
 };
 
-const LIST_PAGE_SIZE = 1000;
-const LIST_MAX_PAGES = 1000;
+export type DemoAuthUserEntry = {
+  userId: string;
+  persona: DemoPersonaKey;
+};
+
+export type DemoAuthOwnershipState = "verified" | "missing" | "unverified";
+
+export type DemoAuthDeletionResult = {
+  deleted: string[];
+  missing: string[];
+  unverified: DemoAuthUserEntry[];
+};
+
+export class DemoAuthUserError extends Error {
+  readonly code: "duplicate_email" | "create_failed";
+
+  constructor(code: "duplicate_email" | "create_failed", message: string) {
+    super(message);
+    this.name = "DemoAuthUserError";
+    this.code = code;
+  }
+}
 
 function requiredSecretKey(): string {
   const value = process.env.SUPABASE_SECRET_KEY;
@@ -57,6 +76,36 @@ export function isDemoPersonaEmailForAssignment(
   );
 }
 
+function isDuplicateEmailError(error: {
+  code?: string;
+  message?: string;
+  status?: number;
+}): boolean {
+  const code = (error.code ?? "").toLowerCase();
+  if (
+    code === "email_exists" ||
+    code === "user_already_exists" ||
+    code === "email_address_exists"
+  ) {
+    return true;
+  }
+  return /already.*(registered|exists)|email.*exists/i.test(
+    error.message ?? "",
+  );
+}
+
+function isNotFoundUserError(error: {
+  status?: number;
+  statusCode?: string | number;
+  message?: string;
+}): boolean {
+  const status = Number(error.status ?? error.statusCode);
+  if (status === 404) return true;
+  return /not found|does not exist|no such user|user_not_found/i.test(
+    error.message ?? "",
+  );
+}
+
 export async function createDemoAuthUser(input: {
   assignmentId: string;
   persona: DemoPersonaKey;
@@ -67,10 +116,24 @@ export async function createDemoAuthUser(input: {
     email,
     password,
     email_confirm: true,
+    app_metadata: {
+      tcktr_demo: true,
+      demo_assignment_id: input.assignmentId,
+      demo_persona: input.persona,
+    },
     user_metadata: { full_name: DEMO_PEOPLE[input.persona].name },
   });
   if (error || !data.user) {
-    throw new Error("Could not create a demo auth user");
+    if (error && isDuplicateEmailError(error)) {
+      throw new DemoAuthUserError(
+        "duplicate_email",
+        "A demo persona email already exists; existing user was left untouched",
+      );
+    }
+    throw new DemoAuthUserError(
+      "create_failed",
+      "Could not create a demo auth user",
+    );
   }
   return { id: data.user.id, email: data.user.email ?? email };
 }
@@ -88,73 +151,61 @@ export async function updateDemoAuthUserPassword(
   return password;
 }
 
-export type FindDemoAuthUsersOptions = {
-  meter?: CronMeter;
-  deadlineAt?: number;
-  now?: () => number;
-  firstPageReserved?: boolean;
-};
-
-function budgetErrorFor(meter: CronMeter): CronBudgetExceededError {
-  const reason = meter.snapshot().stopReason;
-  return new CronBudgetExceededError(
-    reason === "deadline" || reason === "items" ? reason : "external_calls",
-  );
-}
-
-export async function findDemoAuthUsersForAssignment(
+export async function verifyDemoAuthUser(
   assignmentId: string,
-  options: FindDemoAuthUsersOptions = {},
-): Promise<DemoAuthUser[]> {
-  const admin = demoAdminClient();
-  const found: DemoAuthUser[] = [];
-  const meter = options.meter;
-  const now = options.now ?? meter?.now ?? Date.now;
-  const deadlineAt =
-    options.deadlineAt ?? meter?.deadlineAt ?? Number.POSITIVE_INFINITY;
-  for (let page = 1; page <= LIST_MAX_PAGES; page += 1) {
-    if (meter?.isExpired() || now() >= deadlineAt) {
-      meter?.stop("deadline");
-      throw new CronBudgetExceededError("deadline");
-    }
-    const firstReserved = page === 1 && options.firstPageReserved === true;
-    if (!firstReserved && meter && !meter.tryExternalCall()) {
-      throw budgetErrorFor(meter);
-    }
-    const { data, error } = await admin.auth.admin.listUsers({
-      page,
-      perPage: LIST_PAGE_SIZE,
-    });
-    if (error) {
-      throw new Error("Could not list demo auth users");
-    }
-    const users = data.users ?? [];
-    for (const user of users) {
-      if (
-        user.email &&
-        isDemoPersonaEmailForAssignment(user.email, assignmentId)
-      ) {
-        found.push({ id: user.id, email: user.email });
-      }
-    }
-    if (users.length < LIST_PAGE_SIZE) break;
+  entry: DemoAuthUserEntry,
+): Promise<DemoAuthOwnershipState> {
+  const { data, error } = await demoAdminClient().auth.admin.getUserById(
+    entry.userId,
+  );
+  if (error) {
+    if (isNotFoundUserError(error)) return "missing";
+    throw new Error("Could not verify a demo auth user");
   }
-  return found;
+  if (!data.user) return "missing";
+  const meta = data.user.app_metadata as Record<string, unknown> | undefined;
+  if (
+    meta?.tcktr_demo === true &&
+    meta.demo_assignment_id === assignmentId &&
+    meta.demo_persona === entry.persona &&
+    DEMO_PERSONAS.includes(entry.persona)
+  ) {
+    return "verified";
+  }
+  return "unverified";
 }
 
-export async function deleteDemoAuthUsersByIds(
-  ids: readonly string[],
-): Promise<void> {
-  const unique = [...new Set(ids)];
-  const failures: unknown[] = [];
-  for (const id of unique) {
-    try {
-      await deleteAuthUser(id);
-    } catch (error) {
-      failures.push(error);
+// Deletes only identities whose admin-controlled metadata matches the exact
+// assignment/persona slot. All entries are verified first: if any one is
+// unverified nothing is deleted. Missing users are tolerated for retries.
+export async function deleteVerifiedDemoAuthUsers(
+  assignmentId: string,
+  entries: readonly DemoAuthUserEntry[],
+): Promise<DemoAuthDeletionResult> {
+  const unique = new Map<string, DemoAuthUserEntry>();
+  for (const entry of entries) {
+    unique.set(`${entry.persona}:${entry.userId}`, entry);
+  }
+  const verified: DemoAuthUserEntry[] = [];
+  const missing: string[] = [];
+  const unverified: DemoAuthUserEntry[] = [];
+  for (const entry of unique.values()) {
+    const state = await verifyDemoAuthUser(assignmentId, entry);
+    if (state === "verified") {
+      verified.push(entry);
+    } else if (state === "missing") {
+      missing.push(entry.userId);
+    } else {
+      unverified.push(entry);
     }
   }
-  if (failures.length > 0) {
-    throw new Error("Could not delete one or more demo auth users");
+  if (unverified.length > 0) {
+    return { deleted: [], missing, unverified };
   }
+  const deleted: string[] = [];
+  for (const entry of verified) {
+    await deleteAuthUser(entry.userId);
+    deleted.push(entry.userId);
+  }
+  return { deleted, missing, unverified: [] };
 }

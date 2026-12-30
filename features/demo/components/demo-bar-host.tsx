@@ -141,15 +141,15 @@ export function DemoBarHost({
           ref={(element) => {
             switchForms.current[key] = element;
           }}
-          action="/api/demo/switch"
+          action="/demo/api/switch"
           method="post"
           hidden
         >
           <input type="hidden" name="persona" value={key} />
         </form>
       ))}
-      <form ref={resetForm} action="/api/demo/reset" method="post" hidden />
-      <form ref={exitForm} action="/api/demo/exit" method="post" hidden />
+      <form ref={resetForm} action="/demo/api/reset" method="post" hidden />
+      <form ref={exitForm} action="/demo/api/exit" method="post" hidden />
     </>
   );
 }

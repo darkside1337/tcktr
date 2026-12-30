@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  workspacePath,
+  type WorkspaceMode,
+} from "@/lib/routing/workspace-mode";
 import { ATTACHMENT_MAX_FILES_PER_MESSAGE } from "@/features/attachments/schemas";
 import { validationCode } from "./messages";
 
@@ -122,6 +126,7 @@ export function parseRequestSearchParams(
 export function buildQueueHref(
   organizationSlug: string,
   filters: QueueFilters,
+  mode: WorkspaceMode = "real",
 ): string {
   const params = new URLSearchParams();
 
@@ -132,7 +137,7 @@ export function buildQueueHref(
   if (filters.page > 1) params.set("page", String(filters.page));
 
   const query = params.toString();
-  return `/o/${organizationSlug}/tickets${query ? `?${query}` : ""}`;
+  return `${workspacePath(mode, organizationSlug, "/tickets")}${query ? `?${query}` : ""}`;
 }
 
 export const TICKET_SUBJECT_MAX = 200;

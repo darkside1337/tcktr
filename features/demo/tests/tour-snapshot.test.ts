@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getDemoRequestContext: vi.fn(),
-  getVerifiedClaims: vi.fn(),
   resolveOrganization: vi.fn(),
   cookies: vi.fn(),
   headers: vi.fn(),
@@ -23,11 +22,8 @@ vi.mock("next/headers", () => ({
 vi.mock("@/features/demo/server/guard", () => ({
   getDemoRequestContext: mocks.getDemoRequestContext,
 }));
-vi.mock("@/lib/auth/server", () => ({
-  getVerifiedClaims: mocks.getVerifiedClaims,
-}));
 vi.mock("@/lib/tenant/resolve-organization", () => ({
-  resolveOrganization: mocks.resolveOrganization,
+  resolveOrganizationForClaims: mocks.resolveOrganization,
 }));
 vi.mock("@/features/tickets/queries", () => ({
   getTicketDetail: mocks.getTicketDetail,
@@ -65,8 +61,8 @@ const assignment = {
 } as const;
 
 const ORG_ID = assignment.organizationId;
-const TICKET_PATH = `/o/${ORG_SLUG}/tickets/1046`;
-const DASHBOARD_PATH = `/o/${ORG_SLUG}`;
+const TICKET_PATH = `/demo/o/${ORG_SLUG}/tickets/1046`;
+const DASHBOARD_PATH = `/demo/o/${ORG_SLUG}`;
 
 const customerTicket = {
   id: "ticket-1",
@@ -93,9 +89,39 @@ function resolvedOrg(role: string) {
   };
 }
 
+function demoContextFor(
+  persona: DemoPersonaKey,
+  claims: { sub: string; claims: Record<string, unknown> } = {
+    sub: assignment.personaUserIds[persona],
+    claims: {},
+  },
+) {
+  return {
+    status: "active" as const,
+    assignment,
+    claims,
+    identity: {
+      status: "active_demo" as const,
+      assignmentId: assignment.assignmentId,
+      organizationId: assignment.organizationId,
+      organizationSlug: assignment.organizationSlug,
+      persona,
+      assignmentState: "active",
+      idleExpiresAt: assignment.idleExpiresAt,
+      expiresAt: assignment.expiresAt,
+    },
+    persona,
+  };
+}
+
 function asPersona(persona: DemoPersonaKey) {
-  const claims = { sub: assignment.personaUserIds[persona], claims: {} };
-  mocks.getVerifiedClaims.mockResolvedValue(claims);
+  const claims = {
+    sub: assignment.personaUserIds[persona],
+    claims: {} as Record<string, unknown>,
+  };
+  mocks.getDemoRequestContext.mockResolvedValue(
+    demoContextFor(persona, claims),
+  );
   mocks.resolveOrganization.mockResolvedValue(resolvedOrg(persona));
   return claims;
 }
@@ -181,10 +207,6 @@ function setNow(iso: string) {
 beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
   setNow(NOW);
-  mocks.getDemoRequestContext.mockResolvedValue({
-    status: "active",
-    assignment,
-  });
   asPersona("customer");
   setTourCookie();
   stubPathname(TICKET_PATH);
@@ -216,7 +238,6 @@ describe("getDemoTourContext inactive and unauthenticated contexts", () => {
         resumeStep: null,
         remainingSeconds: 0,
       });
-      expect(mocks.getVerifiedClaims).not.toHaveBeenCalled();
       expect(mocks.resolveOrganization).not.toHaveBeenCalled();
       expect(mocks.cookies).not.toHaveBeenCalled();
       expect(mocks.headers).not.toHaveBeenCalled();
@@ -244,38 +265,34 @@ describe("getDemoTourContext inactive and unauthenticated contexts", () => {
       resumeStep: null,
       remainingSeconds: 0,
     });
-    expect(mocks.getVerifiedClaims).not.toHaveBeenCalled();
     expect(mocks.resolveOrganization).not.toHaveBeenCalled();
     expect(mocks.cookies).not.toHaveBeenCalled();
     expect(mocks.headers).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["missing claims", null],
-    ["unknown user claims", { sub: "unknown-user", claims: {} }],
-  ])(
-    "returns an empty context for %s and keeps the server remaining time",
-    async (_label, claims) => {
-      mocks.getVerifiedClaims.mockResolvedValue(claims);
+  it("returns an empty context when the active demo context lacks session claims/persona", async () => {
+    mocks.getDemoRequestContext.mockResolvedValue({
+      status: "active",
+      assignment,
+    });
 
-      const context = await getDemoTourContext(ORG_SLUG);
+    const context = await getDemoTourContext(ORG_SLUG);
 
-      expect(context).toMatchObject({
-        demo: { status: "active", assignment },
-        assignment,
-        persona: null,
-        snapshot: null,
-        tourCookieFree: false,
-        canResume: false,
-        resumeStep: null,
-        remainingSeconds: 3600,
-      });
-      expect(mocks.getTicketDetail).not.toHaveBeenCalled();
-      expect(mocks.getStaffTicketDetail).not.toHaveBeenCalled();
-      expect(mocks.listPublicMessages).not.toHaveBeenCalled();
-      expect(mocks.listThreadMessages).not.toHaveBeenCalled();
-    },
-  );
+    expect(context).toMatchObject({
+      demo: { status: "active", assignment },
+      assignment: null,
+      persona: null,
+      snapshot: null,
+      tourCookieFree: false,
+      canResume: false,
+      resumeStep: null,
+      remainingSeconds: 0,
+    });
+    expect(mocks.getTicketDetail).not.toHaveBeenCalled();
+    expect(mocks.getStaffTicketDetail).not.toHaveBeenCalled();
+    expect(mocks.listPublicMessages).not.toHaveBeenCalled();
+    expect(mocks.listThreadMessages).not.toHaveBeenCalled();
+  });
 });
 
 describe("getDemoTourContext persona and access resolution", () => {
@@ -300,7 +317,7 @@ describe("getDemoTourContext persona and access resolution", () => {
       });
       expect(context.canResume).toBe(false);
       expect(context.resumeStep).toBeNull();
-      expect(mocks.resolveOrganization).toHaveBeenCalledWith(ORG_SLUG);
+      expect(mocks.resolveOrganization).toHaveBeenCalledWith(claims, ORG_SLUG);
       if (persona === "customer") {
         expect(mocks.getTicketDetail).toHaveBeenCalledWith(
           claims,
@@ -362,10 +379,7 @@ describe("getDemoTourContext persona and access resolution", () => {
   ] as const)(
     "maps a %s persona holding the %s role to role_lost",
     async (persona, role) => {
-      mocks.getVerifiedClaims.mockResolvedValue({
-        sub: assignment.personaUserIds[persona],
-        claims: {},
-      });
+      asPersona(persona);
       mocks.resolveOrganization.mockResolvedValue(resolvedOrg(role));
       stubPathname(persona === "owner" ? DASHBOARD_PATH : TICKET_PATH);
 
@@ -392,10 +406,7 @@ describe("getDemoTourContext persona and access resolution", () => {
   ] as const)(
     "shows FREE with the access issue and cannot resume when free access is %s",
     async (issue, role) => {
-      mocks.getVerifiedClaims.mockResolvedValue({
-        sub: assignment.personaUserIds.customer,
-        claims: {},
-      });
+      asPersona("customer");
       mocks.resolveOrganization.mockResolvedValue(
         role === null ? null : resolvedOrg(role),
       );
@@ -422,11 +433,11 @@ describe("getDemoTourContext persona and access resolution", () => {
 
 describe("getDemoTourContext route parsing", () => {
   it.each([
-    ["/o/harbour-supply", true],
-    ["/o/harbour-supply/", true],
-    ["/o/harbour-supply/tickets/1046", false],
-    ["/o/harbour-supply/tickets/1046/", false],
-    ["/o/harbour-supply/tickets", false],
+    ["/demo/o/harbour-supply", true],
+    ["/demo/o/harbour-supply/", true],
+    ["/demo/o/harbour-supply/tickets/1046", false],
+    ["/demo/o/harbour-supply/tickets/1046/", false],
+    ["/demo/o/harbour-supply/tickets", false],
     ["/elsewhere", false],
     [null, false],
   ] as const)(
@@ -465,12 +476,12 @@ describe("getDemoTourContext route parsing", () => {
   );
 
   it.each([
-    ["/o/harbour-supply/tickets/1046", true],
-    ["/o/harbour-supply/tickets/1046/", true],
-    ["/o/harbour-supply/tickets/1045", false],
-    ["/o/harbour-supply", false],
-    ["/o/harbour-supply/tickets/1046/extra", false],
-    ["/o/harbour-supply/tickets", false],
+    ["/demo/o/harbour-supply/tickets/1046", true],
+    ["/demo/o/harbour-supply/tickets/1046/", true],
+    ["/demo/o/harbour-supply/tickets/1045", false],
+    ["/demo/o/harbour-supply", false],
+    ["/demo/o/harbour-supply/tickets/1046/extra", false],
+    ["/demo/o/harbour-supply/tickets", false],
     [null, false],
   ] as const)(
     "parses customer pathname %s as mission ticket=%s",
@@ -882,7 +893,7 @@ describe("getDemoTourContext mission ticket state and resume", () => {
   it("loads canonical guide data for FREE on a non-guide route with resumeStep but cannot resume", async () => {
     const claims = asPersona("customer");
     setTourCookie(`free:${assignment.assignmentId}`);
-    stubPathname(`/o/${ORG_SLUG}/tickets`);
+    stubPathname(`/demo/o/${ORG_SLUG}/tickets`);
     mocks.listPublicMessages.mockResolvedValue(page([MAYA_1, MAYA_2]));
 
     const context = await getDemoTourContext(ORG_SLUG);
@@ -1000,7 +1011,7 @@ describe("getDemoTourContext mission ticket state and resume", () => {
     expect((await getDemoTourContext(ORG_SLUG)).remainingSeconds).toBe(3600);
 
     mocks.getDemoRequestContext.mockResolvedValue({
-      status: "active",
+      ...demoContextFor("customer"),
       assignment: {
         ...assignment,
         idleExpiresAt: "2026-12-25T23:30:00.000Z",

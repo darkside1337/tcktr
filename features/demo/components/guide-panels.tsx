@@ -8,6 +8,10 @@ import { RevealCard } from "@/components/showcase/reveal-card";
 import { TourGuide } from "@/components/showcase/tour-guide";
 import { DEMO_MISSION_TICKET } from "@/features/demo/domain";
 import { LtrIsolateTicketKeys } from "@/lib/i18n/bidi";
+import {
+  workspacePath,
+  type WorkspaceMode,
+} from "@/lib/routing/workspace-mode";
 import { isRtlLocale } from "@/lib/i18n/locale";
 import type {
   OffScriptReason,
@@ -201,16 +205,22 @@ export function Step4Guide({
   anchorId,
   evidence,
   missingEvidence,
+  mode = "real",
 }: {
   assignmentSlug: string;
   anchorId: string | null;
   evidence: OwnerEvidence;
   missingEvidence: readonly OwnerEvidenceKey[];
+  mode?: WorkspaceMode;
 }) {
   const t = useTranslations();
   const locale = useLocale();
   const rtl = isRtlLocale(locale);
-  const historyHref = `/o/${assignmentSlug}/tickets/${DEMO_MISSION_TICKET.number}`;
+  const historyHref = workspacePath(
+    mode,
+    assignmentSlug,
+    `/tickets/${DEMO_MISSION_TICKET.number}`,
+  );
   const ready = missingEvidence.length === 0;
 
   let label: string;

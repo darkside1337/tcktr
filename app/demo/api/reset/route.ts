@@ -19,7 +19,7 @@ export const PATCH = demoMethodNotAllowed;
 export const DELETE = demoMethodNotAllowed;
 
 export const POST = withDemoRoute(
-  { event: "api.demo.reset.failed", route: "/api/demo/reset" },
+  { event: "api.demo.reset.failed", route: "/demo/api/reset" },
   async (request) => {
     const existingCookies = parseCookieHeader(request.headers.get("cookie"));
     const token = readRequestCookie(existingCookies, DEMO_ASSIGNMENT_COOKIE);

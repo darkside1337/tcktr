@@ -3,6 +3,8 @@
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
+import { workspacePath } from "@/lib/routing/workspace-mode";
 import {
   buildQueueHref,
   TICKET_STATUSES,
@@ -30,6 +32,7 @@ export function RequestToolbar({
   filters,
 }: RequestToolbarProps) {
   const router = useRouter();
+  const mode = useWorkspaceMode();
   const t = useTranslations("Tickets.list.toolbar");
   const statusT = useTranslations();
 
@@ -42,8 +45,12 @@ export function RequestToolbar({
   ];
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    submitFilters(event, organizationSlug, readRequestFilterForm, (href) =>
-      router.push(href),
+    submitFilters(
+      event,
+      organizationSlug,
+      readRequestFilterForm,
+      (href) => router.push(href),
+      mode,
     );
   }
 
@@ -51,9 +58,9 @@ export function RequestToolbar({
     <form
       // The controls are uncontrolled, so a client navigation to another
       // filter set must remount them; otherwise they keep stale DOM values.
-      key={buildQueueHref(organizationSlug, filters)}
+      key={buildQueueHref(organizationSlug, filters, mode)}
       method="get"
-      action={`/o/${organizationSlug}/tickets`}
+      action={workspacePath(mode, organizationSlug, "/tickets")}
       onSubmit={handleSubmit}
       className="flex flex-col items-stretch gap-2 border-b border-border p-4 md:flex-row md:items-center md:pt-6"
     >

@@ -1280,8 +1280,8 @@
         "role": "Agent"
       },
       "priya": {
-        "name": "Priya Nair",
-        "label": "Priya",
+        "name": "Paul Novak",
+        "label": "Paul",
         "role": "Owner"
       }
     },
@@ -1290,7 +1290,7 @@
       "resume": "Resume tour",
       "continueAsJordan": "Continue as Jordan",
       "continueAsMaya": "Continue as Maya",
-      "continueAsPriya": "Continue as Priya",
+      "continueAsPriya": "Continue as Paul",
       "skip": "Skip tour",
       "openHistory": "Open ticket history",
       "exploreFreely": "Explore freely",
@@ -1326,13 +1326,13 @@
         },
         "owner": {
           "label": "Step 4 of 4",
-          "title": "Priya sees the whole record",
-          "body": "You are Priya, the owner. TCK-1046 now shows the work:",
+          "title": "Paul sees the whole record",
+          "body": "You are Paul, the owner. TCK-1046 now shows the work:",
           "nextLabel": "Step 4 of 4 · Next step",
           "nextTitle": "One record is still missing",
-          "nextBody": "You are Priya, the owner. One record is still missing for TCK-1046.",
+          "nextBody": "You are Paul, the owner. One record is still missing for TCK-1046.",
           "awaitingMayaTitle": "Start with Maya's reply",
-          "awaitingMayaBody": "You are Priya, the owner. The receipt needs Maya's tour reply first.",
+          "awaitingMayaBody": "You are Paul, the owner. The receipt needs Maya's tour reply first.",
           "missing": {
             "history": "Assign TCK-1046 to Jordan to complete the receipt.",
             "conversation": "Send Jordan's public reply to complete the receipt.",
@@ -1447,7 +1447,7 @@
       },
       "eyebrow": "Live demo · no sign-up",
       "title": "Try a real helpdesk in ninety seconds.",
-      "lead": "You are Maya, Jordan and Priya in one private, seeded workspace. Reply as a customer, answer as support, then switch back and see what Maya never receives.",
+      "lead": "You are Maya, Jordan and Paul in one private, seeded workspace. Reply as a customer, answer as support, then switch back and see what Maya never receives.",
       "cta": "Take the 90-second tour",
       "caption": "Every visit gets a fresh, temporary workspace.",
       "outlineLabel": "Tour outline",
@@ -1469,7 +1469,7 @@
         },
         "stop4": {
           "lead": "See ",
-          "strong": "Priya's receipt",
+          "strong": "Paul's receipt",
           "tail": ", the owner"
         }
       },

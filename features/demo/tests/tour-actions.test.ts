@@ -4,11 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   cookies: vi.fn(),
   resolve: vi.fn(),
+  getDemoSession: vi.fn(),
 }));
 
 vi.mock("next/headers", () => ({ cookies: mocks.cookies }));
 vi.mock("@/features/demo/server/assignments", () => ({
   resolveDemoAssignment: mocks.resolve,
+}));
+vi.mock("@/lib/auth/server", () => ({
+  getDemoSession: mocks.getDemoSession,
 }));
 
 import {
@@ -55,6 +59,23 @@ beforeEach(() => {
   process.env.DEMO_ENABLED = "1";
   cookieStore.get.mockReturnValue(undefined);
   mocks.cookies.mockResolvedValue(cookieStore);
+  mocks.getDemoSession.mockResolvedValue({
+    status: "active",
+    claims: {
+      sub: assignment.personaUserIds.customer,
+      claims: { sub: assignment.personaUserIds.customer },
+    },
+    identity: {
+      status: "active_demo",
+      assignmentId: assignment.assignmentId,
+      organizationId: assignment.organizationId,
+      organizationSlug: assignment.organizationSlug,
+      persona: "customer",
+      assignmentState: "active",
+      idleExpiresAt: assignment.idleExpiresAt,
+      expiresAt: assignment.expiresAt,
+    },
+  });
 });
 
 afterEach(() => {
@@ -164,6 +185,7 @@ describe("setDemoTourModeAction", () => {
     expect(mocks.cookies).not.toHaveBeenCalled();
     expect(cookieStore.set).not.toHaveBeenCalled();
     expect(mocks.resolve).not.toHaveBeenCalled();
+    expect(mocks.getDemoSession).not.toHaveBeenCalled();
   });
 
   it("rejects missing or malformed assignment tokens without writes", async () => {
@@ -211,6 +233,59 @@ describe("setDemoTourModeAction", () => {
     });
 
     expect(cookieStore.set).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["missing session", { status: "unauthenticated" }],
+    ["rejected session", { status: "rejected", identity: null }],
+  ])("rejects a %s without writing cookies", async (_label, session) => {
+    stubAssignmentCookie(TOKEN);
+    mocks.resolve.mockResolvedValue(assignment);
+    mocks.getDemoSession.mockResolvedValue(session);
+
+    await expect(setDemoTourModeAction("free")).resolves.toEqual({
+      ok: false,
+    });
+    await expect(setDemoTourModeAction("resume")).resolves.toEqual({
+      ok: false,
+    });
+    expect(cookieStore.set).not.toHaveBeenCalled();
+  });
+
+  it("rejects a demo session bound to a different assignment or org", async () => {
+    for (const identity of [
+      {
+        ...(await mocks.getDemoSession()).identity,
+        assignmentId: "11111111-1111-4111-8111-111111111111",
+      },
+      {
+        ...(await mocks.getDemoSession()).identity,
+        organizationId: "11111111-1111-4111-8111-111111111111",
+      },
+      {
+        ...(await mocks.getDemoSession()).identity,
+        organizationSlug: "other-org",
+      },
+      {
+        ...(await mocks.getDemoSession()).identity,
+        persona: "owner",
+      },
+    ]) {
+      stubAssignmentCookie(TOKEN);
+      mocks.resolve.mockResolvedValue(assignment);
+      mocks.getDemoSession.mockResolvedValue({
+        status: "active",
+        claims: {
+          sub: assignment.personaUserIds.customer,
+          claims: { sub: assignment.personaUserIds.customer },
+        },
+        identity,
+      });
+      await expect(setDemoTourModeAction("free")).resolves.toEqual({
+        ok: false,
+      });
+      expect(cookieStore.set).not.toHaveBeenCalled();
+    }
   });
 
   it("never redirects and reads no URL, query or localStorage state", async () => {

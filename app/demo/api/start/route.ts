@@ -1,14 +1,11 @@
-import {
-  parseCookieHeader,
-  readRequestCookie,
-  DEMO_ASSIGNMENT_COOKIE,
-} from "@/features/demo/server/cookies";
+import { parseCookieHeader } from "@/features/demo/server/cookies";
+import { deriveClientIp } from "@/features/demo/server/request";
 import {
   demoMethodNotAllowed,
   demoRedirect,
   withDemoRoute,
 } from "@/features/demo/server/route";
-import { exitDemoAssignment } from "@/features/demo/server/service";
+import { startDemoAssignment } from "@/features/demo/server/service";
 
 export const dynamic = "force-dynamic";
 
@@ -18,14 +15,16 @@ export const PATCH = demoMethodNotAllowed;
 export const DELETE = demoMethodNotAllowed;
 
 export const POST = withDemoRoute(
-  { event: "api.demo.exit.failed", route: "/api/demo/exit" },
+  { event: "api.demo.start.failed", route: "/demo/api/start" },
   async (request) => {
     const existingCookies = parseCookieHeader(request.headers.get("cookie"));
-    const token = readRequestCookie(existingCookies, DEMO_ASSIGNMENT_COOKIE);
-    const result = await exitDemoAssignment({
-      token,
+    const result = await startDemoAssignment({
+      ip: deriveClientIp(request),
       existingCookies,
     });
+    if (result.status === "busy") {
+      return demoRedirect(result.location);
+    }
     return demoRedirect(result.location, result.cookies);
   },
 );

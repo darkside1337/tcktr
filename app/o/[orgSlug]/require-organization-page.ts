@@ -1,30 +1,22 @@
-import { notFound, redirect } from "next/navigation";
-import { getVerifiedClaims } from "@/lib/auth/server";
-import { resolveOrganization } from "@/lib/tenant/resolve-organization";
+import {
+  canonicalOrganizationHrefForMode,
+  requireWorkspaceOrganizationPage,
+  type OrganizationPageSearchParams,
+} from "@/app/_workspace/guards";
 
-export type OrganizationPageSearchParams = Record<
-  string,
-  string | string[] | undefined
->;
+export type { OrganizationPageSearchParams };
 
-// The canonical address always stays inside this organisation's own path, so
-// the incoming search can be forwarded without becoming an off-site target.
-// `path` is a route constant supplied by code, never an untrusted URL.
 export function canonicalOrganizationHref(
   canonicalSlug: string,
   path: string,
   searchParams: OrganizationPageSearchParams = {},
 ): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(searchParams)) {
-    if (Array.isArray(value)) {
-      for (const entry of value) search.append(key, entry);
-    } else if (value !== undefined) {
-      search.append(key, value);
-    }
-  }
-  const query = search.toString();
-  return `/o/${canonicalSlug}${path}${query ? `?${query}` : ""}`;
+  return canonicalOrganizationHrefForMode(
+    "real",
+    canonicalSlug,
+    path,
+    searchParams,
+  );
 }
 
 // The shared organisation-page guard. Order is security-relevant and
@@ -39,31 +31,5 @@ export async function requireOrganizationPage(
     loginNext?: string;
   },
 ) {
-  const claims = await getVerifiedClaims();
-  if (!claims) {
-    const next = encodeURIComponent(
-      options.loginNext ?? `/o/${orgSlug}${options.path}`,
-    );
-    redirect(`/login?next=${next}`);
-  }
-
-  // Reuse the request-cached tenant read the layout already made: same slug,
-  // same request-scoped claims, same active-membership filter (ADR-0015).
-  const resolved = await resolveOrganization(orgSlug);
-  if (!resolved) {
-    notFound();
-  }
-
-  const organization = resolved.organization;
-  if (resolved.requestedSlug !== organization.slug) {
-    redirect(
-      canonicalOrganizationHref(
-        organization.slug,
-        options.path,
-        options.searchParams,
-      ),
-    );
-  }
-
-  return { claims, organization, role: resolved.membership.role };
+  return requireWorkspaceOrganizationPage("real", orgSlug, options);
 }

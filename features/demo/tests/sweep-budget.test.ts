@@ -6,12 +6,13 @@ const mocks = vi.hoisted(() => ({
   removeAvatarObjects: vi.fn(),
   beginDemoPurge: vi.fn(),
   completeDemoPurge: vi.fn(),
+  finishDemoStorageReconciliation: vi.fn(),
   listDueDemoAssignments: vi.fn(),
   purgeDemoDomain: vi.fn(),
   reapStaleDemoProvisioning: vi.fn(),
   retireDemoAssignment: vi.fn(),
-  findDemoAuthUsersForAssignment: vi.fn(),
-  deleteDemoAuthUsersByIds: vi.fn(),
+  runDemoPurgePreflight: vi.fn(),
+  deleteVerifiedDemoAuthUsers: vi.fn(),
 }));
 
 vi.mock("@/lib/observability/logger", () => ({
@@ -24,14 +25,15 @@ vi.mock("@/lib/storage", () => ({
 vi.mock("@/features/demo/server/assignments", () => ({
   beginDemoPurge: mocks.beginDemoPurge,
   completeDemoPurge: mocks.completeDemoPurge,
+  finishDemoStorageReconciliation: mocks.finishDemoStorageReconciliation,
   listDueDemoAssignments: mocks.listDueDemoAssignments,
   purgeDemoDomain: mocks.purgeDemoDomain,
   reapStaleDemoProvisioning: mocks.reapStaleDemoProvisioning,
   retireDemoAssignment: mocks.retireDemoAssignment,
+  runDemoPurgePreflight: mocks.runDemoPurgePreflight,
 }));
 vi.mock("@/features/demo/server/auth-users", () => ({
-  findDemoAuthUsersForAssignment: mocks.findDemoAuthUsersForAssignment,
-  deleteDemoAuthUsersByIds: mocks.deleteDemoAuthUsersByIds,
+  deleteVerifiedDemoAuthUsers: mocks.deleteVerifiedDemoAuthUsers,
 }));
 
 import { CronBudgetExceededError, createCronMeter } from "@/lib/cron/meter";
@@ -43,11 +45,14 @@ import {
   runLazyDemoSweep,
 } from "@/features/demo/server/purge";
 
-function dueEntry(id: string) {
+function dueEntry(
+  id: string,
+  reason: "expired" | "storage_reconciliation" = "expired",
+) {
   return {
     assignmentId: id,
-    state: "active" as const,
-    reason: "expired" as const,
+    state: reason === "expired" ? ("active" as const) : ("purged" as const),
+    reason,
     idleExpiresAt: null,
     expiresAt: null,
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -55,10 +60,14 @@ function dueEntry(id: string) {
   };
 }
 
-function snapshot(assignmentId: string, attachmentPaths: string[] = []) {
+function snapshot(
+  assignmentId: string,
+  attachmentPaths: string[] = [],
+  state: "purging" | "purged" = "purging",
+) {
   return {
     assignmentId,
-    state: "purging" as const,
+    state,
     purgingStartedAt: "2026-01-01T00:00:00.000Z",
     organizationIds: [],
     attachmentPaths,
@@ -77,12 +86,42 @@ function completion(assignmentId: string) {
   };
 }
 
+function preflightOk(
+  assignmentId: string,
+  input: {
+    personaUserIds?: Record<string, string | null>;
+    attachmentPaths?: string[];
+    avatarPaths?: string[];
+    state?: "purging" | "purged";
+  } = {},
+) {
+  return {
+    assignmentId,
+    ok: true,
+    state: input.state ?? "purging",
+    failedChecks: [],
+    unexpected: {},
+    personaUserIds: {
+      customer: null,
+      agent: null,
+      owner: null,
+      ...input.personaUserIds,
+    },
+    attachmentPaths: input.attachmentPaths ?? [],
+    avatarPaths: input.avatarPaths ?? [],
+    checkedAt: "2026-01-01T00:00:00.000Z",
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.reapStaleDemoProvisioning.mockResolvedValue([]);
   mocks.listDueDemoAssignments.mockResolvedValue([]);
-  mocks.findDemoAuthUsersForAssignment.mockResolvedValue([]);
-  mocks.deleteDemoAuthUsersByIds.mockResolvedValue(undefined);
+  mocks.deleteVerifiedDemoAuthUsers.mockResolvedValue({
+    deleted: [],
+    missing: [],
+    unverified: [],
+  });
   mocks.deleteStoredObjects.mockResolvedValue(undefined);
   mocks.removeAvatarObjects.mockResolvedValue(undefined);
   mocks.purgeDemoDomain.mockResolvedValue({
@@ -94,6 +133,17 @@ beforeEach(() => {
   mocks.completeDemoPurge.mockImplementation(async (id: string) =>
     completion(id),
   );
+  mocks.finishDemoStorageReconciliation.mockImplementation(
+    async (id: string) => ({
+      assignmentId: id,
+      state: "purged" as const,
+      storageReconciledAt: null,
+      storageReconcileUntil: null,
+    }),
+  );
+  mocks.runDemoPurgePreflight.mockImplementation(async (id: string) =>
+    preflightOk(id),
+  );
 });
 
 describe("runDemoSweep bounded continuation", () => {
@@ -104,18 +154,18 @@ describe("runDemoSweep bounded continuation", () => {
   it("caps the lazy sweep at the lower inline-request external-call budget", async () => {
     expect(DEMO_LAZY_SWEEP_MAX_EXTERNAL_CALLS).toBeLessThanOrEqual(20);
     mocks.listDueDemoAssignments.mockResolvedValue(
-      ["a", "b", "c", "d", "e"].map(dueEntry),
+      ["a", "b", "c", "d", "e"].map((id) => dueEntry(id)),
     );
 
     await runLazyDemoSweep();
 
     // reap(1) + list(1) + four complete purges at 4 calls each = 18, then the
-    // fifth purge reserves begin(19) + find(20) and stops before its domain call.
+    // fifth purge reserves begin(19) + preflight(20) and stops before domain.
     const outbound =
       mocks.reapStaleDemoProvisioning.mock.calls.length +
       mocks.listDueDemoAssignments.mock.calls.length +
       mocks.beginDemoPurge.mock.calls.length +
-      mocks.findDemoAuthUsersForAssignment.mock.calls.length +
+      mocks.runDemoPurgePreflight.mock.calls.length +
       mocks.purgeDemoDomain.mock.calls.length +
       mocks.completeDemoPurge.mock.calls.length;
     expect(outbound).toBe(DEMO_LAZY_SWEEP_MAX_EXTERNAL_CALLS);
@@ -124,9 +174,9 @@ describe("runDemoSweep bounded continuation", () => {
   });
 
   it("stops at the item budget and the next invocation continues deterministically", async () => {
-    const queued = ["a", "b", "c"];
+    let queued = ["a", "b", "c"];
     mocks.listDueDemoAssignments.mockImplementation(async (limit: number) =>
-      queued.slice(0, limit).map(dueEntry),
+      queued.slice(0, limit).map((id) => dueEntry(id)),
     );
     mocks.completeDemoPurge.mockImplementation(async (id: string) => {
       const index = queued.indexOf(id);
@@ -202,8 +252,6 @@ describe("runDemoSweep bounded continuation", () => {
     const summary = await runDemoSweep({ limit: 2, meter });
 
     expect(summary).toEqual({ reaped: 0, due: 2, purged: 2, failed: 0 });
-    // Both purges started before the deadline check between iterations? The
-    // second starts at t=10 which is before 15, so both complete.
     expect(meter.snapshot().budget.deadlineReached).toBe(true);
   });
 
@@ -212,10 +260,6 @@ describe("runDemoSweep bounded continuation", () => {
       dueEntry("a"),
       dueEntry("b"),
     ]);
-    mocks.beginDemoPurge.mockImplementation(async (id: string) =>
-      snapshot(id, [`${id}-1`, `${id}-2`]),
-    );
-    mocks.findDemoAuthUsersForAssignment.mockResolvedValue([]);
 
     const meter = createCronMeter({
       job: "demo",
@@ -226,7 +270,6 @@ describe("runDemoSweep bounded continuation", () => {
     });
     const summary = await runDemoSweep({ limit: 2, meter });
 
-    // Assignment a needs 1 auth-list + 2 deletes; only one delete fits.
     expect(summary).toEqual({ reaped: 0, due: 2, purged: 0, failed: 0 });
     expect(mocks.completeDemoPurge).not.toHaveBeenCalled();
     expect(mocks.logError).not.toHaveBeenCalled();
@@ -271,6 +314,42 @@ describe("runDemoSweep bounded continuation", () => {
       remainingKnown: false,
       stopReason: "batch_limit",
     });
+  });
+
+  it("counts structured preflight failures as failed and continues", async () => {
+    mocks.listDueDemoAssignments.mockResolvedValue([
+      dueEntry("a"),
+      dueEntry("b"),
+    ]);
+    mocks.runDemoPurgePreflight.mockImplementation(async (id: string) =>
+      id === "a"
+        ? {
+            ...preflightOk(id),
+            ok: false,
+            failedChecks: ["unexpected_org_membership"],
+            unexpected: { unexpected_org_membership: [{ userId: "real-1" }] },
+          }
+        : preflightOk(id),
+    );
+
+    const summary = await runDemoSweep({
+      limit: 2,
+      meter: createCronMeter({
+        job: "demo",
+        now: () => 0,
+        deadlineAt: 100,
+        maxExternalCalls: 50,
+        maxItems: 25,
+      }),
+    });
+
+    expect(summary).toEqual({ reaped: 0, due: 2, purged: 1, failed: 1 });
+    expect(mocks.logError).toHaveBeenCalledWith(
+      "demo.sweep.purge.preflight_failed",
+      expect.any(Error),
+      { route: "demo.sweep" },
+    );
+    expect(mocks.purgeDemoDomain).toHaveBeenCalledTimes(1);
   });
 
   it("reports remaining as unknown when reaping exhausts the item budget before listing due work", async () => {
@@ -365,13 +444,12 @@ describe("runDemoSweep bounded continuation", () => {
 });
 
 describe("purgeDemoAssignment bounded external calls", () => {
-  it("does not delete auth users partially when the delete budget is too small", async () => {
-    mocks.beginDemoPurge.mockResolvedValue(snapshot("a"));
-    mocks.findDemoAuthUsersForAssignment.mockResolvedValue([
-      { id: "u1", email: "u1@demo.invalid" },
-      { id: "u2", email: "u2@demo.invalid" },
-      { id: "u3", email: "u3@demo.invalid" },
-    ]);
+  it("does not delete auth users when verification/deletion budget is too small", async () => {
+    mocks.runDemoPurgePreflight.mockResolvedValue(
+      preflightOk("a", {
+        personaUserIds: { customer: "u1", agent: "u2", owner: "u3" },
+      }),
+    );
     const meter = createCronMeter({
       job: "demo",
       now: () => 0,
@@ -383,13 +461,41 @@ describe("purgeDemoAssignment bounded external calls", () => {
     await expect(purgeDemoAssignment("a", { meter })).rejects.toBeInstanceOf(
       CronBudgetExceededError,
     );
-    expect(mocks.deleteDemoAuthUsersByIds).not.toHaveBeenCalled();
+    expect(mocks.deleteVerifiedDemoAuthUsers).not.toHaveBeenCalled();
     expect(mocks.purgeDemoDomain).not.toHaveBeenCalled();
     expect(mocks.completeDemoPurge).not.toHaveBeenCalled();
     expect(meter.snapshot()).toMatchObject({
       stopReason: "external_calls",
       budget: { externalCalls: 2 },
     });
+  });
+
+  it("returns a structured preflight failure before Auth, domain or storage deletion", async () => {
+    mocks.runDemoPurgePreflight.mockResolvedValue({
+      ...preflightOk("a", {
+        personaUserIds: { customer: "u1", agent: "u2", owner: "u3" },
+      }),
+      ok: false,
+      failedChecks: ["persona_foreign_membership"],
+      unexpected: {
+        persona_foreign_membership: [{ membershipId: "m1", userId: "u1" }],
+      },
+    });
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const outcome = await purgeDemoAssignment("a");
+      expect(outcome.status).toBe("preflight_failed");
+      if (outcome.status === "preflight_failed") {
+        expect(outcome.failedChecks).toEqual(["persona_foreign_membership"]);
+      }
+      expect(mocks.deleteVerifiedDemoAuthUsers).not.toHaveBeenCalled();
+      expect(mocks.purgeDemoDomain).not.toHaveBeenCalled();
+      expect(mocks.deleteStoredObjects).not.toHaveBeenCalled();
+      expect(mocks.completeDemoPurge).not.toHaveBeenCalled();
+      expect(errorLog).toHaveBeenCalled();
+    } finally {
+      errorLog.mockRestore();
+    }
   });
 
   it("removes each snapshot's storage paths in one batch call and completes on retry under the same budget", async () => {
@@ -399,7 +505,9 @@ describe("purgeDemoAssignment bounded external calls", () => {
       ...snapshot("a", attachments),
       avatarPaths: avatars,
     });
-    mocks.findDemoAuthUsersForAssignment.mockResolvedValue([]);
+    mocks.runDemoPurgePreflight.mockResolvedValue(
+      preflightOk("a", { attachmentPaths: attachments, avatarPaths: avatars }),
+    );
     mocks.removeAvatarObjects.mockRejectedValueOnce(
       new Error("transient storage"),
     );
@@ -407,7 +515,7 @@ describe("purgeDemoAssignment bounded external calls", () => {
       job: "demo" as const,
       now: () => 0,
       deadlineAt: 100,
-      maxExternalCalls: 6,
+      maxExternalCalls: 10,
       maxItems: 10,
     };
 
@@ -425,7 +533,7 @@ describe("purgeDemoAssignment bounded external calls", () => {
     const resumedMeter = createCronMeter(budget);
     const resumed = await purgeDemoAssignment("a", { meter: resumedMeter });
 
-    expect(resumed.state).toBe("purged");
+    expect(resumed.status).toBe("purged");
     expect(mocks.deleteStoredObjects).toHaveBeenCalledWith(attachments);
     expect(mocks.removeAvatarObjects).toHaveBeenCalledWith(avatars);
     expect(mocks.completeDemoPurge).toHaveBeenCalledWith("a");
@@ -433,8 +541,6 @@ describe("purgeDemoAssignment bounded external calls", () => {
   });
 
   it("skips storage batch calls for empty snapshots and meters every outbound step", async () => {
-    mocks.beginDemoPurge.mockResolvedValue(snapshot("a"));
-    mocks.findDemoAuthUsersForAssignment.mockResolvedValue([]);
     const meter = createCronMeter({
       job: "demo",
       now: () => 0,
@@ -445,22 +551,21 @@ describe("purgeDemoAssignment bounded external calls", () => {
 
     const result = await purgeDemoAssignment("a", { meter });
 
-    expect(result.state).toBe("purged");
+    expect(result.status).toBe("purged");
     expect(mocks.deleteStoredObjects).not.toHaveBeenCalled();
     expect(mocks.removeAvatarObjects).not.toHaveBeenCalled();
-    // begin, auth lookup page, domain purge, complete.
+    // begin, preflight, domain purge, complete.
     expect(meter.snapshot().budget.externalCalls).toBe(4);
   });
 
-  it("meters auth user deletes, domain, storage and completion calls", async () => {
-    mocks.beginDemoPurge.mockResolvedValue({
-      ...snapshot("a", ["p1"]),
-      avatarPaths: ["v1"],
-    });
-    mocks.findDemoAuthUsersForAssignment.mockResolvedValue([
-      { id: "u1", email: "u1@demo.invalid" },
-      { id: "u2", email: "u2@demo.invalid" },
-    ]);
+  it("meters auth user verification/deletion, domain, storage and completion calls", async () => {
+    mocks.runDemoPurgePreflight.mockResolvedValue(
+      preflightOk("a", {
+        personaUserIds: { customer: "u1", agent: "u2" },
+        attachmentPaths: ["p1"],
+        avatarPaths: ["v1"],
+      }),
+    );
     const meter = createCronMeter({
       job: "demo",
       now: () => 0,
@@ -471,15 +576,19 @@ describe("purgeDemoAssignment bounded external calls", () => {
 
     await purgeDemoAssignment("a", { meter });
 
-    expect(mocks.deleteDemoAuthUsersByIds).toHaveBeenCalledWith(["u1", "u2"]);
-    // begin(1) + find(1) + deletes(2) + domain(1) + attachments(1) +
-    // avatars(1) + complete(1).
-    expect(meter.snapshot().budget.externalCalls).toBe(8);
+    expect(mocks.deleteVerifiedDemoAuthUsers).toHaveBeenCalledWith("a", [
+      { userId: "u1", persona: "customer" },
+      { userId: "u2", persona: "agent" },
+    ]);
+    // begin(1) + preflight(1) + auth verify/delete reserve(4) + domain(1)
+    // + attachments(1) + avatars(1) + complete(1).
+    expect(meter.snapshot().budget.externalCalls).toBe(10);
   });
 
   it("does not start storage work when the budget is exhausted after the domain purge", async () => {
-    mocks.beginDemoPurge.mockResolvedValue(snapshot("a", ["p1", "p2"]));
-    mocks.findDemoAuthUsersForAssignment.mockResolvedValue([]);
+    mocks.runDemoPurgePreflight.mockResolvedValue(
+      preflightOk("a", { attachmentPaths: ["p1", "p2"] }),
+    );
     const meter = createCronMeter({
       job: "demo",
       now: () => 0,
@@ -514,5 +623,34 @@ describe("purgeDemoAssignment bounded external calls", () => {
       CronBudgetExceededError,
     );
     expect(mocks.beginDemoPurge).not.toHaveBeenCalled();
+  });
+
+  it("reconciles purged assignments through preflight, exact snapshot paths and finish", async () => {
+    mocks.beginDemoPurge.mockResolvedValue({
+      ...snapshot("a", ["p1"], "purged"),
+      avatarPaths: ["v1"],
+    });
+    mocks.runDemoPurgePreflight.mockResolvedValue(
+      preflightOk("a", {
+        attachmentPaths: ["p1"],
+        avatarPaths: ["v1"],
+        state: "purged",
+      }),
+    );
+    mocks.finishDemoStorageReconciliation.mockResolvedValue({
+      assignmentId: "a",
+      state: "purged" as const,
+      storageReconciledAt: null,
+      storageReconcileUntil: "2026-01-01T00:15:00.000Z",
+    });
+
+    const outcome = await purgeDemoAssignment("a");
+
+    expect(outcome.status).toBe("reconciling");
+    expect(mocks.deleteStoredObjects).toHaveBeenCalledWith(["p1"]);
+    expect(mocks.removeAvatarObjects).toHaveBeenCalledWith(["v1"]);
+    expect(mocks.purgeDemoDomain).not.toHaveBeenCalled();
+    expect(mocks.deleteVerifiedDemoAuthUsers).not.toHaveBeenCalled();
+    expect(mocks.finishDemoStorageReconciliation).toHaveBeenCalledWith("a");
   });
 });

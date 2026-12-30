@@ -14,6 +14,10 @@ import type {
 import { QueuePagination } from "@/features/tickets/components/queue-pagination";
 import { AuditLogTable } from "./audit-log-table";
 import { AuditLogEmpty, AuditLogFilteredEmpty } from "./audit-log-states";
+import {
+  workspacePath,
+  type WorkspaceMode,
+} from "@/lib/routing/workspace-mode";
 
 // Presentational alias: the page shape lives in browser-safe domain.ts, never
 // the server-only query module.
@@ -27,9 +31,11 @@ const REFRESH_LINK =
 function NewerEvents({
   organizationSlug,
   filters,
+  mode,
 }: {
   organizationSlug: string;
   filters: AuditLogFilters;
+  mode: WorkspaceMode;
 }) {
   const t = useTranslations("Audit");
   return (
@@ -38,7 +44,7 @@ function NewerEvents({
       className="border-b border-border bg-surface-container px-4 py-2 text-[13px] leading-5"
     >
       <Link
-        href={freshAuditLogHref(organizationSlug, filters)}
+        href={freshAuditLogHref(organizationSlug, filters, {}, mode)}
         prefetch={false}
         className={REFRESH_LINK}
       >
@@ -54,14 +60,20 @@ export function AuditLogRecord({
   organizationSlug,
   filters,
   page,
+  mode = "real",
 }: {
   organizationSlug: string;
   filters: AuditLogFilters;
   page: AuditLogRecordPage;
+  mode?: WorkspaceMode;
 }) {
   const t = useTranslations("Audit");
   const newer = page.hasNewer ? (
-    <NewerEvents organizationSlug={organizationSlug} filters={filters} />
+    <NewerEvents
+      organizationSlug={organizationSlug}
+      filters={filters}
+      mode={mode}
+    />
   ) : null;
 
   if (page.entries.length === 0) {
@@ -82,7 +94,7 @@ export function AuditLogRecord({
         <AuditLogFilteredEmpty
           filters={filters}
           actor={actor}
-          clearHref={`/o/${organizationSlug}/audit`}
+          clearHref={workspacePath(mode, organizationSlug, "/audit")}
         />
       </>
     );
@@ -95,6 +107,7 @@ export function AuditLogRecord({
         <AuditLogTable
           entries={page.entries}
           organizationSlug={organizationSlug}
+          mode={mode}
         />
       </div>
       <QueuePagination
@@ -103,7 +116,11 @@ export function AuditLogRecord({
         pageCount={page.pageCount}
         pageSize={AUDIT_LOG_PAGE_SIZE}
         hrefForPage={(target) =>
-          buildAuditLogHref(organizationSlug, { ...filters, page: target })
+          buildAuditLogHref(
+            organizationSlug,
+            { ...filters, page: target },
+            mode,
+          )
         }
       />
       <p className="px-4 pt-3 text-[13px] leading-5 text-muted-foreground">

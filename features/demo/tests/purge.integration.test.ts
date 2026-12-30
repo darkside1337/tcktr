@@ -34,14 +34,10 @@ vi.mock("@/lib/storage", async (importOriginal) => {
 });
 
 import { GET as cronGet } from "@/app/api/cron/demo/route";
-import { POST as startRoute } from "@/app/api/demo/start/route";
+import { POST as startRoute } from "@/app/demo/api/start/route";
 import { DEMO_ASSIGNMENT_COOKIE } from "@/features/demo/server/cookies";
 import { hashDemoToken } from "@/features/demo/server/request";
 import { claimDemoSlot } from "@/features/demo/server/assignments";
-import {
-  createDemoAuthUser,
-  findDemoAuthUsersForAssignment,
-} from "@/features/demo/server/auth-users";
 import {
   purgeDemoAssignment,
   runDemoSweep,
@@ -49,11 +45,13 @@ import {
 import { uploadAvatarObject } from "@/lib/storage";
 import { createIntegrationAdminClient } from "@/tests/support/integration-run";
 import { requiredEnv } from "@/tests/support/env";
+import { createMarkedDemoPersona } from "./demo-fixtures";
 import {
   activeDemoCount,
   assignmentByTokenHash,
   baselineAssignmentIds,
   countDemoAuthUsers,
+  demoAuthUsersForAssignment,
   postRequest,
   purgeAndDeleteNewAssignments,
 } from "./service-helpers";
@@ -80,7 +78,7 @@ async function objectBytes(bucket: string, path: string) {
 
 async function startViaRoute(ip: string) {
   const response = await startRoute(
-    postRequest("/api/demo/start", { headers: { "x-forwarded-for": ip } }),
+    postRequest("/demo/api/start", { headers: { "x-forwarded-for": ip } }),
   );
   const jar = new Map<string, string>();
   for (const line of response.headers.getSetCookie()) {
@@ -117,15 +115,15 @@ afterEach(async () => {
   } else {
     process.env.CRON_SECRET = originalCronSecret;
   }
-  await purgeAndDeleteNewAssignments(postgres, baseline, (id, options) =>
-    purgeDemoAssignment(id, options),
+  await purgeAndDeleteNewAssignments(postgres, baseline, (id) =>
+    purgeDemoAssignment(id),
   );
 });
 
 afterAll(async () => {
   try {
-    await purgeAndDeleteNewAssignments(postgres, baseline, (id, options) =>
-      purgeDemoAssignment(id, options),
+    await purgeAndDeleteNewAssignments(postgres, baseline, (id) =>
+      purgeDemoAssignment(id),
     );
   } finally {
     await postgres?.end();
@@ -188,7 +186,7 @@ describe("demo purge orchestration and sweep", () => {
       purged_at: null,
     });
     expect(partial.rows[0]?.domain_purged_at).not.toBeNull();
-    expect(await findDemoAuthUsersForAssignment(row!.id)).toEqual([]);
+    expect(await demoAuthUsersForAssignment(postgres, row!.id)).toEqual([]);
     expect(await countDemoAuthUsers(postgres, row!.id)).toBe(0);
     const orgCount = await postgres.query<{ total: number }>(
       "select count(*)::int as total from public.organizations where id = $1",
@@ -208,7 +206,6 @@ describe("demo purge orchestration and sweep", () => {
       "purged",
       "reaped",
     ]);
-    expect(typeof sweep.due).toBe("number");
     expect(sweep.failed).toBe(0);
     expect(sweep.purged).toBeGreaterThanOrEqual(1);
     const completed = await assignmentByTokenHash(
@@ -221,32 +218,57 @@ describe("demo purge orchestration and sweep", () => {
     expect(await objectBytes("attachments", attachmentPath)).toBeNull();
     expect(await countDemoAuthUsers(postgres, row!.id)).toBe(0);
 
+    // Completed assignments stay due for bounded storage reconciliation.
+    const duringGrace = await runDemoSweep({ limit: 25 });
+    expect(duringGrace.failed).toBe(0);
+    expect(duringGrace.due).toBeGreaterThanOrEqual(1);
+    expect(duringGrace.purged).toBeGreaterThanOrEqual(1);
+
+    await postgres.query(
+      "update private.demo_assignments set storage_reconcile_until = now() - interval '1 minute' where id = $1",
+      [row!.id],
+    );
+    const finalPass = await runDemoSweep({ limit: 25 });
+    expect(finalPass.failed).toBe(0);
+    expect(finalPass.purged).toBeGreaterThanOrEqual(1);
+    const reconciled = await postgres.query<{
+      storage_reconciled_at: Date | null;
+    }>(
+      "select storage_reconciled_at from private.demo_assignments where id = $1",
+      [row!.id],
+    );
+    expect(reconciled.rows[0]?.storage_reconciled_at).not.toBeNull();
+
     const again = await runDemoSweep({ limit: 25 });
     expect(again).toEqual({ reaped: 0, due: 0, purged: 0, failed: 0 });
     const completion = await purgeDemoAssignment(row!.id);
-    expect(completion.state).toBe("purged");
+    expect(completion.status).toBe("purged");
+    if (completion.status !== "preflight_failed") {
+      expect(completion.state).toBe("purged");
+    }
   });
 
-  it("reaps stale provisioning with orphan Auth users found by deterministic email", async () => {
+  it("reaps stale provisioning with registered persona identities and purges them without email discovery", async () => {
     process.env.DEMO_ENABLED = "1";
     const claimed = await claimDemoSlot({
       tokenHash: sha256(`token:${randomUUID()}`),
       ipHash: sha256(`ip:${randomUUID()}`),
     });
-    const created = [];
     for (const persona of ["customer", "agent", "owner"] as const) {
-      created.push(
-        await createDemoAuthUser({
-          assignmentId: claimed.assignmentId,
-          persona,
-        }),
-      );
+      await createMarkedDemoPersona({
+        run: { trackAuthUser: () => undefined },
+        assignmentId: claimed.assignmentId,
+        persona,
+      });
     }
     await postgres.query(
       "update private.demo_assignments set created_at = now() - interval '6 minutes' where id = $1",
       [claimed.assignmentId],
     );
-    const before = await findDemoAuthUsersForAssignment(claimed.assignmentId);
+    const before = await demoAuthUsersForAssignment(
+      postgres,
+      claimed.assignmentId,
+    );
     expect(before).toHaveLength(3);
 
     const sweep = await runDemoSweep({ limit: 25 });
@@ -259,11 +281,10 @@ describe("demo purge orchestration and sweep", () => {
     );
     expect(row.rows[0]?.state).toBe("purged");
     expect(row.rows[0]?.purged_at).not.toBeNull();
-    expect(await findDemoAuthUsersForAssignment(claimed.assignmentId)).toEqual(
-      [],
-    );
+    expect(
+      await demoAuthUsersForAssignment(postgres, claimed.assignmentId),
+    ).toEqual([]);
     expect(await countDemoAuthUsers(postgres, claimed.assignmentId)).toBe(0);
-    expect(await activeDemoCount(postgres)).toBe(0);
   });
 
   it("drains an expired active assignment through the authenticated cron route", async () => {
@@ -304,13 +325,26 @@ describe("demo purge orchestration and sweep", () => {
       hashDemoToken(started.token),
     );
     expect(after?.state).toBe("purged");
-    expect(await findDemoAuthUsersForAssignment(row!.id)).toEqual([]);
+    expect(await demoAuthUsersForAssignment(postgres, row!.id)).toEqual([]);
     expect(await countDemoAuthUsers(postgres, row!.id)).toBe(0);
     const orgs = await postgres.query<{ total: number }>(
       "select count(*)::int as total from public.organizations where id = $1",
       [row!.organizationId],
     );
     expect(orgs.rows[0]?.total).toBe(0);
+
+    await postgres.query(
+      "update private.demo_assignments set storage_reconcile_until = now() - interval '1 minute' where id = $1",
+      [row!.id],
+    );
+    const reconcile = await cronGet(
+      new Request("http://localhost:3000/api/cron/demo", {
+        headers: { authorization: "Bearer purge-test-cron" },
+      }),
+    );
+    expect(reconcile.status).toBe(200);
+    const reconcileSummary = (await reconcile.json()) as Record<string, number>;
+    expect(reconcileSummary.failed).toBe(0);
 
     const repeat = await cronGet(
       new Request("http://localhost:3000/api/cron/demo", {

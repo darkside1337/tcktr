@@ -1,6 +1,7 @@
 import { useTranslations } from "next-intl";
 import type { OrganizationAuditLogEntry } from "@/features/audit/domain";
 import { AuditRow } from "./audit-row";
+import type { WorkspaceMode } from "@/lib/routing/workspace-mode";
 
 // The record is a real table carrying the explicit ARIA roles the contract
 // names: one table, a hidden caption, header and body rowgroups, rows,
@@ -8,9 +9,11 @@ import { AuditRow } from "./audit-row";
 export function AuditLogTable({
   entries,
   organizationSlug,
+  mode = "real",
 }: {
   entries: readonly OrganizationAuditLogEntry[];
   organizationSlug: string;
+  mode?: WorkspaceMode;
 }) {
   const t = useTranslations("Audit");
   const columns = [
@@ -51,6 +54,7 @@ export function AuditLogTable({
             key={entry.id}
             entry={entry}
             organizationSlug={organizationSlug}
+            mode={mode}
           />
         ))}
       </tbody>

@@ -13,6 +13,9 @@ const mocks = vi.hoisted(() => ({
   failOnCreateCall: 0,
   createCalls: 0,
   failSeed: false,
+  failRegisterOnCall: 0,
+  registerCalls: 0,
+  forceUnverified: false,
 }));
 
 vi.mock("@/features/demo/server/auth-users", async (importOriginal) => {
@@ -32,6 +35,18 @@ vi.mock("@/features/demo/server/auth-users", async (importOriginal) => {
       }
       return actual.createDemoAuthUser(input);
     },
+    deleteVerifiedDemoAuthUsers: async (
+      ...args: Parameters<typeof actual.deleteVerifiedDemoAuthUsers>
+    ) => {
+      if (mocks.forceUnverified) {
+        return {
+          deleted: [],
+          missing: [],
+          unverified: args[1].map((entry) => entry),
+        };
+      }
+      return actual.deleteVerifiedDemoAuthUsers(...args);
+    },
   };
 });
 
@@ -48,25 +63,39 @@ vi.mock("@/features/demo/server/assignments", async (importOriginal) => {
       }
       return actual.seedAndActivateDemoAssignment(input);
     },
+    registerDemoPersonaIdentity: async (
+      input: Parameters<typeof actual.registerDemoPersonaIdentity>[0],
+    ) => {
+      mocks.registerCalls += 1;
+      if (
+        mocks.failRegisterOnCall > 0 &&
+        mocks.registerCalls === mocks.failRegisterOnCall
+      ) {
+        throw new Error("simulated register failure");
+      }
+      return actual.registerDemoPersonaIdentity(input);
+    },
   };
 });
 
 import { startDemoAssignment } from "@/features/demo/server/service";
-import { findDemoAuthUsersForAssignment } from "@/features/demo/server/auth-users";
 import {
   purgeDemoAssignment,
   runDemoSweep,
 } from "@/features/demo/server/purge";
 import { requiredEnv } from "@/tests/support/env";
+import { createIntegrationAdminClient } from "@/tests/support/integration-run";
 import {
   activeDemoCount,
   baselineAssignmentIds,
   countDemoAuthUsers,
+  demoAuthUsersForAssignment,
   purgeAndDeleteNewAssignments,
 } from "./service-helpers";
 
 let postgres: pg.Client;
 let baseline: Set<string>;
+const admin = createIntegrationAdminClient();
 
 async function newAssignments(): Promise<Array<{ id: string; state: string }>> {
   const result = await postgres.query<{ id: string; state: string }>(
@@ -88,15 +117,18 @@ afterEach(async () => {
   mocks.failOnCreateCall = 0;
   mocks.createCalls = 0;
   mocks.failSeed = false;
-  await purgeAndDeleteNewAssignments(postgres, baseline, (id, options) =>
-    purgeDemoAssignment(id, options),
+  mocks.failRegisterOnCall = 0;
+  mocks.registerCalls = 0;
+  mocks.forceUnverified = false;
+  await purgeAndDeleteNewAssignments(postgres, baseline, (id) =>
+    purgeDemoAssignment(id),
   );
 });
 
 afterAll(async () => {
   try {
-    await purgeAndDeleteNewAssignments(postgres, baseline, (id, options) =>
-      purgeDemoAssignment(id, options),
+    await purgeAndDeleteNewAssignments(postgres, baseline, (id) =>
+      purgeDemoAssignment(id),
     );
   } finally {
     await postgres?.end();
@@ -118,7 +150,9 @@ describe("demo provisioning failure compensation", () => {
     expect(created).toHaveLength(1);
     expect(created[0]?.state).toBe("purged");
     const assignmentId = created[0]!.id;
-    expect(await findDemoAuthUsersForAssignment(assignmentId)).toEqual([]);
+    expect(await demoAuthUsersForAssignment(postgres, assignmentId)).toEqual(
+      [],
+    );
     expect(await countDemoAuthUsers(postgres, assignmentId)).toBe(0);
     expect(await activeDemoCount(postgres)).toBe(0);
     const newProfiles = await postgres.query<{ total: number }>(
@@ -128,7 +162,9 @@ describe("demo provisioning failure compensation", () => {
     expect(newProfiles.rows[0]?.total).toBe(0);
     const sweep = await runDemoSweep({ limit: 25 });
     expect(sweep.failed).toBe(0);
-    expect(await findDemoAuthUsersForAssignment(assignmentId)).toEqual([]);
+    expect(await demoAuthUsersForAssignment(postgres, assignmentId)).toEqual(
+      [],
+    );
   });
 
   it("removes all three Auth users and domain rows when seed/activate fails after creation", async () => {
@@ -142,7 +178,9 @@ describe("demo provisioning failure compensation", () => {
     expect(created[0]?.state).toBe("purged");
     const assignmentId = created[0]!.id;
     expect(mocks.createCalls).toBe(3);
-    expect(await findDemoAuthUsersForAssignment(assignmentId)).toEqual([]);
+    expect(await demoAuthUsersForAssignment(postgres, assignmentId)).toEqual(
+      [],
+    );
     expect(await countDemoAuthUsers(postgres, assignmentId)).toBe(0);
     expect(await activeDemoCount(postgres)).toBe(0);
     const row = await postgres.query<{
@@ -155,11 +193,55 @@ describe("demo provisioning failure compensation", () => {
       [assignmentId],
     );
     expect(row.rows[0]?.organization_id).toBeNull();
-    expect(row.rows[0]?.customer_user_id).toBeNull();
+    // The identity mapping survives purge for revocation checks.
+    expect(row.rows[0]?.customer_user_id).not.toBeNull();
     expect(row.rows[0]?.purged_at).not.toBeNull();
 
     const sweep = await runDemoSweep({ limit: 25 });
     expect(sweep.failed).toBe(0);
-    expect(await findDemoAuthUsersForAssignment(assignmentId)).toEqual([]);
+    expect(await demoAuthUsersForAssignment(postgres, assignmentId)).toEqual(
+      [],
+    );
+  });
+
+  it("compensates an exact attempt-created orphan only after verifying its admin marker", async () => {
+    mocks.failRegisterOnCall = 2;
+    await expect(startDemoAssignment({ ip: "203.0.113.63" })).rejects.toThrow(
+      "simulated register failure",
+    );
+
+    const created = await newAssignments();
+    expect(created).toHaveLength(1);
+    expect(created[0]?.state).toBe("purged");
+    expect(mocks.createCalls).toBe(2);
+    expect(await demoAuthUsersForAssignment(postgres, created[0]!.id)).toEqual(
+      [],
+    );
+    expect(await countDemoAuthUsers(postgres, created[0]!.id)).toBe(0);
+    expect(await activeDemoCount(postgres)).toBe(0);
+  });
+
+  it("leaves identities untouched and blocks the assignment when ownership cannot be established", async () => {
+    mocks.failRegisterOnCall = 2;
+    mocks.forceUnverified = true;
+    await expect(startDemoAssignment({ ip: "203.0.113.64" })).rejects.toThrow(
+      "demo_provisioning_compensation_ownership_unverified",
+    );
+
+    const created = await newAssignments();
+    expect(created).toHaveLength(1);
+    const assignmentId = created[0]!.id;
+    expect(created[0]?.state).toBe("purging");
+    expect(await activeDemoCount(postgres)).toBe(0);
+    const users = await demoAuthUsersForAssignment(postgres, assignmentId);
+    expect(users).toHaveLength(2);
+
+    // Cleanup blocked fixture explicitly so later tests see a clean slate.
+    for (const user of users) {
+      await admin.auth.admin.deleteUser(user.id);
+    }
+    await postgres.query("delete from private.demo_assignments where id = $1", [
+      assignmentId,
+    ]);
   });
 });

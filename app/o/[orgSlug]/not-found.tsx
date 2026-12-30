@@ -20,10 +20,8 @@ export async function generateMetadata(): Promise<Metadata> {
 // HideOrgChromeOnMount drops the full shell chrome (path-scoped) for normal
 // org P-21s while the recovery shell (without OrgChrome) keeps DemoBar.
 export default async function OrgNotFound() {
-  const [{ title, exitHref, exitLabel, authenticated }, t] = await Promise.all([
-    readP21Context(),
-    getTranslations("Common"),
-  ]);
+  const [{ title, exitHref, exitLabel, authenticated, mode }, t] =
+    await Promise.all([readP21Context(), getTranslations("Common")]);
 
   return (
     <>
@@ -74,6 +72,7 @@ export default async function OrgNotFound() {
                     authenticated={authenticated}
                     switchAccountLabel={t("notFound.switchAccount")}
                     signInLabel={t("notFound.signIn")}
+                    mode={mode}
                   />
                 }
               />

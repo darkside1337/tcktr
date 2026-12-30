@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
 import { AutoIsolate, bidiIsolatorsFor } from "@/lib/i18n/bidi";
 import { useAppLocale } from "@/lib/i18n/use-app-locale";
 import { useSignOut } from "@/lib/auth/use-sign-out";
@@ -36,9 +37,13 @@ export function OrganisationSwitchLink({
   className: string;
 }) {
   const t = useTranslations("Common");
+  const mode = useWorkspaceMode();
 
   return (
-    <Link href="/organisations" className={className}>
+    <Link
+      href={mode === "demo" ? "/demo" : "/organisations"}
+      className={className}
+    >
       <AutoIsolate className="truncate text-base font-semibold">
         {organizationName}
       </AutoIsolate>
@@ -80,6 +85,7 @@ export function HeaderActions({
   accountLabelTarget?: string;
 }) {
   const t = useTranslations("Common");
+  const mode = useWorkspaceMode();
   const { pending: signingOut, signOut } = useSignOut();
   const initials = initialsFor(userName, userEmail);
   const trimmedTarget = accountLabelTarget?.trim();
@@ -99,6 +105,55 @@ export function HeaderActions({
   ]
     .filter(Boolean)
     .join(", ");
+
+  if (mode === "demo") {
+    // Demo chrome never exposes real account/organisation mutations.
+    if (variant === "drawer") {
+      return (
+        <span
+          aria-label={t("accountMenu.label", { target: drawerTarget })}
+          className="flex min-h-14 w-full items-center gap-2 rounded-md p-2 text-start text-foreground"
+        >
+          <span
+            aria-hidden="true"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-container text-[13px] leading-5 font-medium text-foreground"
+          >
+            {initials}
+          </span>
+          <span className="flex min-w-0 flex-col">
+            {userName ? (
+              <AutoIsolate className="truncate text-[13px] leading-5 font-medium text-foreground">
+                {userName}
+              </AutoIsolate>
+            ) : null}
+            <bdi className="truncate text-[13px] leading-5 text-muted-foreground">
+              {userEmail}
+            </bdi>
+          </span>
+        </span>
+      );
+    }
+    return (
+      <>
+        {notificationBell}
+        <span
+          aria-label={t("accountMenu.label", { target: auto(labelTarget) })}
+          className={
+            avatarOnly
+              ? "inline-flex h-9 w-8 items-center justify-center rounded-full p-0 text-muted-foreground max-md:h-11 max-md:w-11"
+              : "inline-flex h-9 items-center gap-1 rounded-full px-1 text-muted-foreground max-md:h-11 max-md:w-11 max-md:justify-center"
+          }
+        >
+          <span
+            aria-hidden="true"
+            className="inline-flex size-7 items-center justify-center rounded-full bg-muted text-[13px] leading-5 font-medium text-foreground"
+          >
+            {initials}
+          </span>
+        </span>
+      </>
+    );
+  }
 
   const menu = (
     <DropdownMenuContent

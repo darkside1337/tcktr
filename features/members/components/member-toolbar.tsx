@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { ChevronDown, Search, SlidersHorizontal } from "lucide-react";
 import { cn } from "cn";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
+import { workspacePath } from "@/lib/routing/workspace-mode";
 import {
   Sheet,
   SheetContent,
@@ -128,6 +130,7 @@ export function MemberToolbar({
   filters: MemberListFilters;
 }) {
   const router = useRouter();
+  const mode = useWorkspaceMode();
   const t = useTranslations();
   const roleChoices: FilterChoice[] = [
     { value: "", label: t("Members.toolbar.allRoles") },
@@ -143,13 +146,17 @@ export function MemberToolbar({
       label: t(MEMBER_STATUS_KEYS[status]),
     })),
   ];
-  const canonicalHref = buildMemberListHref(organizationSlug, filters);
+  const canonicalHref = buildMemberListHref(organizationSlug, filters, mode);
   const sheetHref = (overrides: Partial<MemberListFilters>) =>
-    buildMemberListHref(organizationSlug, {
-      ...filters,
-      ...overrides,
-      page: 1,
-    });
+    buildMemberListHref(
+      organizationSlug,
+      {
+        ...filters,
+        ...overrides,
+        page: 1,
+      },
+      mode,
+    );
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -157,6 +164,7 @@ export function MemberToolbar({
       buildMemberListHref(
         organizationSlug,
         readMemberToolbarForm(new FormData(event.currentTarget)),
+        mode,
       ),
     );
   }
@@ -165,7 +173,7 @@ export function MemberToolbar({
     <form
       key={canonicalHref}
       method="get"
-      action={`/o/${organizationSlug}/members`}
+      action={workspacePath(mode, organizationSlug, "/members")}
       onSubmit={handleSubmit}
       className="mb-4 flex w-full items-center gap-2"
     >
@@ -244,6 +252,7 @@ export function MemberToolbar({
                   href={buildMemberListHref(
                     organizationSlug,
                     parseMemberListSearchParams(undefined),
+                    mode,
                   )}
                   prefetch={false}
                   className="inline-flex h-11 items-center justify-center rounded-md border border-control px-2 text-[13px] leading-5 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"

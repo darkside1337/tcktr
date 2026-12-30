@@ -13,6 +13,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "cn";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
+import { workspacePath } from "@/lib/routing/workspace-mode";
 
 type NavEntry = {
   key: string;
@@ -108,18 +110,19 @@ export function SidebarNav({
 }: SidebarNavProps) {
   const t = useTranslations("Common.nav");
   const pathname = usePathname() ?? "";
-  const queueHref = `/o/${organizationSlug}/tickets`;
-  const membersHref = `/o/${organizationSlug}/members`;
-  const invitationsHref = `/o/${organizationSlug}/invitations`;
-  const auditHref = `/o/${organizationSlug}/audit`;
-  const settingsHref = `/o/${organizationSlug}/settings`;
+  const mode = useWorkspaceMode();
+  const queueHref = workspacePath(mode, organizationSlug, "/tickets");
+  const membersHref = workspacePath(mode, organizationSlug, "/members");
+  const invitationsHref = workspacePath(mode, organizationSlug, "/invitations");
+  const auditHref = workspacePath(mode, organizationSlug, "/audit");
+  const settingsHref = workspacePath(mode, organizationSlug, "/settings");
 
   const workspace: NavEntry[] = [
     {
       key: "dashboard",
       label: t("dashboard"),
       icon: LayoutDashboard,
-      href: `/o/${organizationSlug}`,
+      href: workspacePath(mode, organizationSlug),
       exact: true,
     },
     {

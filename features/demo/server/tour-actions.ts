@@ -2,6 +2,7 @@
 
 import { cookies } from "next/headers";
 import { isDemoEnabled } from "@/lib/demo/config";
+import { getDemoSession } from "@/lib/auth/server";
 import { DEMO_LIMITS } from "@/features/demo/domain";
 import { demoRemainingSeconds } from "@/features/demo/components/demo-bar-state";
 import { resolveDemoAssignment } from "./assignments";
@@ -32,11 +33,27 @@ export async function setDemoTourModeAction(
     return { ok: false };
   }
 
+  const session = await getDemoSession();
+  if (session.status !== "active") {
+    return { ok: false };
+  }
+
   const resolved = await resolveDemoAssignment({
     tokenHash: hashDemoToken(token),
     touch: false,
   });
   if (!resolved) {
+    return { ok: false };
+  }
+
+  const { identity, claims } = session;
+  if (
+    identity.assignmentId !== resolved.assignmentId ||
+    identity.organizationId !== resolved.organizationId ||
+    identity.organizationSlug !== resolved.organizationSlug ||
+    identity.persona === null ||
+    resolved.personaUserIds[identity.persona] !== claims.sub
+  ) {
     return { ok: false };
   }
 

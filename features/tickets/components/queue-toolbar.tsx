@@ -21,6 +21,8 @@ import {
   type TicketStatus,
 } from "@/features/tickets/schemas";
 import type { AssigneeOption } from "@/features/tickets/queries";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
+import { workspacePath } from "@/lib/routing/workspace-mode";
 import {
   ClearFiltersLink,
   FilterOption,
@@ -109,13 +111,18 @@ export function QueueToolbar({
   assignees,
 }: QueueToolbarProps) {
   const router = useRouter();
+  const mode = useWorkspaceMode();
   const t = useTranslations("Tickets.queue.toolbar");
   const tRoot = useTranslations();
   const tCommon = useTranslations("Common");
   const unassignedLabel = tCommon("assignee.unassigned");
   const closeLabel = tCommon("actions.close");
   const sheetHref = (overrides: Partial<QueueFilters>) =>
-    buildQueueHref(organizationSlug, { ...filters, ...overrides, page: 1 });
+    buildQueueHref(
+      organizationSlug,
+      { ...filters, ...overrides, page: 1 },
+      mode,
+    );
 
   const statusChoices: { value: TicketStatus | ""; label: string }[] = [
     { value: "", label: t("allStatuses") },
@@ -142,8 +149,12 @@ export function QueueToolbar({
   );
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    submitFilters(event, organizationSlug, readQueueFilterForm, (href) =>
-      router.push(href),
+    submitFilters(
+      event,
+      organizationSlug,
+      readQueueFilterForm,
+      (href) => router.push(href),
+      mode,
     );
   }
 
@@ -151,9 +162,9 @@ export function QueueToolbar({
     <form
       // The controls are uncontrolled, so a client navigation to another
       // filter set must remount them; otherwise they keep stale DOM values.
-      key={buildQueueHref(organizationSlug, filters)}
+      key={buildQueueHref(organizationSlug, filters, mode)}
       method="get"
-      action={`/o/${organizationSlug}/tickets`}
+      action={workspacePath(mode, organizationSlug, "/tickets")}
       onSubmit={handleSubmit}
       className="flex items-center gap-2 border-b border-border p-4 md:pt-6"
     >
@@ -228,7 +239,9 @@ export function QueueToolbar({
                 hrefFor={(value) => sheetHref({ assignee: value || undefined })}
               />
               {hasActiveFilters(filters) ? (
-                <ClearFiltersLink href={`/o/${organizationSlug}/tickets`} />
+                <ClearFiltersLink
+                  href={workspacePath(mode, organizationSlug, "/tickets")}
+                />
               ) : null}
             </div>
           </SheetContent>

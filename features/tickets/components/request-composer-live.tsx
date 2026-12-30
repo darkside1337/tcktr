@@ -10,6 +10,8 @@ import {
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { buttonVariants } from "@/components/ui/button";
 import { useTranslations } from "next-intl";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
+import { workspacePath } from "@/lib/routing/workspace-mode";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
 import {
   clearDraft,
@@ -157,6 +159,7 @@ export function RequestComposerLive({
     replyAction,
     INITIAL_STATE,
   );
+  const mode = useWorkspaceMode();
   const t = useTranslations();
   const [draft, setDraft] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState(initialIdempotencyKey);
@@ -346,7 +349,7 @@ export function RequestComposerLive({
             draft={state.values.body}
             savedAt={savedAt ?? undefined}
             signInHref={currentSessionExpiredLoginHref()}
-            destinationHref={`/o/${orgSlug}/tickets`}
+            destinationHref={workspacePath(mode, orgSlug, "/tickets")}
             destinationLabel={t("Tickets.composer.goToRequests")}
           />
         ) : (

@@ -20,7 +20,7 @@ export const PATCH = demoMethodNotAllowed;
 export const DELETE = demoMethodNotAllowed;
 
 export const POST = withDemoRoute(
-  { event: "api.demo.switch.failed", route: "/api/demo/switch" },
+  { event: "api.demo.switch.failed", route: "/demo/api/switch" },
   async (request) => {
     const parsed = await parseDemoSwitchRequest(request);
     if (!parsed.ok) {

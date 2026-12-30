@@ -9,11 +9,11 @@ import {
   it,
   vi,
 } from "vitest";
-import { POST as startRoute } from "@/app/api/demo/start/route";
-import { GET as startGet } from "@/app/api/demo/start/route";
-import { POST as switchRoute } from "@/app/api/demo/switch/route";
-import { POST as resetRoute } from "@/app/api/demo/reset/route";
-import { POST as exitRoute } from "@/app/api/demo/exit/route";
+import { POST as startRoute } from "@/app/demo/api/start/route";
+import { GET as startGet } from "@/app/demo/api/start/route";
+import { POST as switchRoute } from "@/app/demo/api/switch/route";
+import { POST as resetRoute } from "@/app/demo/api/reset/route";
+import { POST as exitRoute } from "@/app/demo/api/exit/route";
 import {
   DEMO_ASSIGNMENT_COOKIE,
   DEMO_TOUR_COOKIE,
@@ -21,7 +21,6 @@ import {
 import { DEMO_PEOPLE, demoMissionTicketPath } from "@/features/demo/domain";
 import { hashDemoIp, hashDemoToken } from "@/features/demo/server/request";
 import { purgeDemoAssignment } from "@/features/demo/server/purge";
-import { findDemoAuthUsersForAssignment } from "@/features/demo/server/auth-users";
 import { createOrganization } from "@/features/organizations/mutations";
 import { listOrganizationsForClaims } from "@/features/organizations/queries";
 import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
@@ -38,6 +37,7 @@ import {
   baselineAssignmentIds,
   countDemoAssignmentsOutsideBaseline,
   countDemoAuthUsers,
+  demoAuthUsersForAssignment,
   jarFromResponse,
   postRequest,
   purgeAndDeleteNewAssignments,
@@ -67,7 +67,7 @@ async function startViaRoute(
   token: string;
 }> {
   const response = await startRoute(
-    postRequest("/api/demo/start", {
+    postRequest("/demo/api/start", {
       jar: previousJar,
       headers: { "x-forwarded-for": ip },
     }),
@@ -85,7 +85,7 @@ async function switchViaRoute(
   const fields: Record<string, string> = { persona };
   if (options.intent) fields.intent = options.intent;
   const response = await switchRoute(
-    postRequest("/api/demo/switch", {
+    postRequest("/demo/api/switch", {
       jar,
       headers: {
         "content-type": options.json
@@ -131,8 +131,8 @@ afterEach(async () => {
   } else {
     process.env.CRON_SECRET = originalCronSecret;
   }
-  await purgeAndDeleteNewAssignments(postgres, baseline, (id, options) =>
-    purgeDemoAssignment(id, options),
+  await purgeAndDeleteNewAssignments(postgres, baseline, (id) =>
+    purgeDemoAssignment(id),
   );
   vi.restoreAllMocks();
 });
@@ -144,8 +144,8 @@ afterAll(async () => {
     } else {
       process.env.DEMO_ENABLED = originalDemoEnabled;
     }
-    await purgeAndDeleteNewAssignments(postgres, baseline, (id, options) =>
-      purgeDemoAssignment(id, options),
+    await purgeAndDeleteNewAssignments(postgres, baseline, (id) =>
+      purgeDemoAssignment(id),
     );
   } finally {
     await postgres?.end();
@@ -160,7 +160,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     expect(response.status).toBe(303);
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(response.headers.get("location")).toBe(
-      "/o/harbour-supply/tickets/1046",
+      "/demo/o/harbour-supply/tickets/1046",
     );
 
     const setCookies = response.headers.getSetCookie();
@@ -172,7 +172,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     expect(demoLine).toMatch(/SameSite=lax/i);
     expect(demoLine).toContain("Path=/");
     expect(
-      setCookies.some((line) => line.startsWith("sb-127-auth-token=")),
+      setCookies.some((line) => line.startsWith("tcktr-demo-auth-token=")),
     ).toBe(true);
 
     const row = await assignmentByTokenHash(postgres, hashDemoToken(token));
@@ -187,7 +187,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     );
     expect(rawTokenRows.rowCount).toBe(0);
 
-    const authUsers = await findDemoAuthUsersForAssignment(row!.id);
+    const authUsers = await demoAuthUsersForAssignment(postgres, row!.id);
     expect(authUsers).toHaveLength(3);
     expect(new Set(authUsers.map((user) => user.email))).toEqual(
       new Set([
@@ -243,13 +243,18 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
       expect(user.data.user?.user_metadata?.full_name).toBe(
         DEMO_PEOPLE[persona].name,
       );
+      expect(user.data.user?.app_metadata).toMatchObject({
+        tcktr_demo: true,
+        demo_assignment_id: row!.id,
+        demo_persona: persona,
+      });
     }
 
     const exited = await exitRoute(
-      postRequest("/api/demo/exit", { jar: started.jar }),
+      postRequest("/demo/api/exit", { jar: started.jar }),
     );
     expect(exited.status).toBe(303);
-    expect(await findDemoAuthUsersForAssignment(row!.id)).toEqual([]);
+    expect(await demoAuthUsersForAssignment(postgres, row!.id)).toEqual([]);
     expect(await countDemoAuthUsers(postgres, row!.id)).toBe(0);
   });
 
@@ -267,13 +272,18 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     jar.set(DEMO_TOUR_COOKIE, tourValue);
 
     const expectations = [
-      ["customer", `/o/${row!.organizationSlug}/tickets`, "customer", false],
-      ["agent", `/o/${row!.organizationSlug}`, "agent", false],
-      ["owner", `/o/${row!.organizationSlug}`, "owner", true],
+      [
+        "customer",
+        `/demo/o/${row!.organizationSlug}/tickets`,
+        "customer",
+        false,
+      ],
+      ["agent", `/demo/o/${row!.organizationSlug}`, "agent", false],
+      ["owner", `/demo/o/${row!.organizationSlug}`, "owner", true],
     ] as const;
 
     for (const [persona, location, role, useJson] of expectations) {
-      const previousAuth = jar.get("sb-127-auth-token");
+      const previousAuth = jar.get("tcktr-demo-auth-token");
       const { response, jar: nextJar } = await switchViaRoute(jar, persona, {
         json: useJson,
       });
@@ -283,7 +293,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
       expect(
         response.headers
           .getSetCookie()
-          .some((line) => line.startsWith("sb-127-auth-token=")),
+          .some((line) => line.startsWith("tcktr-demo-auth-token=")),
       ).toBe(true);
       expect(nextJar.get(DEMO_ASSIGNMENT_COOKIE)).toBe(started.token);
       expect(nextJar.get(DEMO_TOUR_COOKIE)).toBe(tourValue);
@@ -293,7 +303,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
           .some((line) => line.startsWith(`${DEMO_TOUR_COOKIE}=`)),
       ).toBe(false);
       jar = nextJar;
-      expect(jar.get("sb-127-auth-token")).not.toBe(previousAuth);
+      expect(jar.get("tcktr-demo-auth-token")).not.toBe(previousAuth);
 
       const session = await sessionFromJar(jar);
       const expectedId =
@@ -320,7 +330,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     }
   });
 
-  it("switch intent=mission lands Maya and Jordan on the real mission ticket, Priya on the dashboard, preserving the tour cookie", async () => {
+  it("switch intent=mission lands Maya and Jordan on the real mission ticket, Paul on the dashboard, preserving the tour cookie", async () => {
     process.env.DEMO_ENABLED = "1";
     const started = await startViaRoute("203.0.113.20");
     const row = await assignmentByTokenHash(
@@ -347,7 +357,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
       ],
       [
         "owner",
-        `/o/${row!.organizationSlug}?tour=continue`,
+        `/demo/o/${row!.organizationSlug}?tour=continue`,
         row!.ownerId,
         false,
       ],
@@ -397,10 +407,10 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     const fallbacks = [
       [
         "customer",
-        `/o/${row!.organizationSlug}/tickets?tour=continue`,
+        `/demo/o/${row!.organizationSlug}/tickets?tour=continue`,
         row!.customerId,
       ],
-      ["agent", `/o/${row!.organizationSlug}?tour=continue`, row!.agentId],
+      ["agent", `/demo/o/${row!.organizationSlug}?tour=continue`, row!.agentId],
     ] as const;
 
     for (const [persona, location, userId] of fallbacks) {
@@ -446,7 +456,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     const { response, jar } = await switchViaRoute(started.jar, "agent");
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe(
-      `/o/${row!.organizationSlug}`,
+      `/demo/o/${row!.organizationSlug}`,
     );
     const session = await sessionFromJar(jar);
     expect(session.user?.id).toBe(row!.agentId);
@@ -471,16 +481,17 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     const oldSession = await sessionFromJar(started.jar);
     expect(oldSession.user?.id).toBe(oldRow!.customerId);
     expect(oldSession.claims).not.toBeNull();
-    const straySlug = run.slug(`stray-${Date.now()}`);
-    const stray = await createOrganization(oldSession.claims, {
-      name: "Stray Demo Org",
-      slug: straySlug,
-    });
+    await expect(
+      createOrganization(oldSession.claims, {
+        name: "Stray Demo Org",
+        slug: run.slug(`stray-${Date.now()}`),
+      }),
+    ).rejects.toThrow();
     const activeBeforeReset = await activeDemoCount(postgres);
     started.jar.set(DEMO_TOUR_COOKIE, `free:${oldRow!.id}`);
 
     const response = await resetRoute(
-      postRequest("/api/demo/reset", {
+      postRequest("/demo/api/reset", {
         jar: started.jar,
         headers: { "x-forwarded-for": ip },
       }),
@@ -488,7 +499,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     expect(response.status).toBe(303);
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(response.headers.get("location")).toBe(
-      "/o/harbour-supply/tickets/1046",
+      "/demo/o/harbour-supply/tickets/1046",
     );
     const resetSetCookies = response.headers.getSetCookie();
     const resetTourCookie = resetSetCookies.find((line) =>
@@ -500,8 +511,8 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     expect(newJar.has(DEMO_TOUR_COOKIE)).toBe(false);
     const newToken = newJar.get(DEMO_ASSIGNMENT_COOKIE) ?? "";
     expect(newToken).not.toBe(oldToken);
-    expect(newJar.get("sb-127-auth-token")).not.toBe(
-      started.jar.get("sb-127-auth-token"),
+    expect(newJar.get("tcktr-demo-auth-token")).not.toBe(
+      started.jar.get("tcktr-demo-auth-token"),
     );
 
     const newRow = await assignmentByTokenHash(
@@ -549,7 +560,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
       const result = await postgres.query<{ total: number }>(
         `select count(*)::int as total from ${table}
           where ${orgColumn} = any($1::uuid[])`,
-        [[oldRow!.organizationId, stray.organizationId]],
+        [[oldRow!.organizationId]],
       );
       expect(result.rows[0]?.total, table).toBe(0);
     }
@@ -559,7 +570,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
       [[oldRow!.customerId, oldRow!.agentId, oldRow!.ownerId]],
     );
     expect(profilesAfterReset.rows[0]?.total).toBe(0);
-    expect(await findDemoAuthUsersForAssignment(oldRow!.id)).toEqual([]);
+    expect(await demoAuthUsersForAssignment(postgres, oldRow!.id)).toEqual([]);
     expect(await countDemoAuthUsers(postgres, oldRow!.id)).toBe(0);
 
     const newSession = await sessionFromJar(newJar);
@@ -570,7 +581,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     const oldCookieSwitch = await switchViaRoute(started.jar, "agent");
     expect(oldCookieSwitch.response.status).toBe(303);
     expect(oldCookieSwitch.response.headers.get("location")).toBe(
-      "/?demo=expired",
+      "/demo?demo=expired",
     );
     expect(oldCookieSwitch.response.headers.get("set-cookie")).toBeNull();
 
@@ -635,7 +646,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     started.jar.set(DEMO_TOUR_COOKIE, `free:${row!.id}`);
 
     const response = await exitRoute(
-      postRequest("/api/demo/exit", { jar: started.jar }),
+      postRequest("/demo/api/exit", { jar: started.jar }),
     );
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe("/");
@@ -643,19 +654,19 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     const setCookies = response.headers.getSetCookie().join("\n");
     expect(setCookies).toContain(`${DEMO_ASSIGNMENT_COOKIE}=;`);
     expect(setCookies).toContain(`${DEMO_TOUR_COOKIE}=;`);
-    expect(setCookies).toMatch(/sb-127-auth-token=;/);
+    expect(setCookies).toMatch(/tcktr-demo-auth-token=;/);
     expect(setCookies).toContain("Max-Age=0");
     const clearedJar = jarFromResponse(response, started.jar);
     expect(clearedJar.has(DEMO_ASSIGNMENT_COOKIE)).toBe(false);
     expect(clearedJar.has(DEMO_TOUR_COOKIE)).toBe(false);
-    expect(clearedJar.has("sb-127-auth-token")).toBe(false);
+    expect(clearedJar.has("tcktr-demo-auth-token")).toBe(false);
 
     const after = await assignmentByTokenHash(
       postgres,
       hashDemoToken(started.token),
     );
     expect(after?.state).toBe("purged");
-    expect(await findDemoAuthUsersForAssignment(row!.id)).toEqual([]);
+    expect(await demoAuthUsersForAssignment(postgres, row!.id)).toEqual([]);
     expect(await objectBytes("attachments", attachmentPath)).toBeNull();
     expect(await objectBytes("avatars", avatar.path)).toBeNull();
     for (const table of [
@@ -694,11 +705,11 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
       baseline,
     );
     const firstExit = await exitRoute(
-      postRequest("/api/demo/exit", { jar: started.jar }),
+      postRequest("/demo/api/exit", { jar: started.jar }),
     );
     expect(firstExit.status).toBe(303);
     expect(firstExit.headers.get("location")).toBe("/");
-    const noCookieExit = await exitRoute(postRequest("/api/demo/exit"));
+    const noCookieExit = await exitRoute(postRequest("/demo/api/exit"));
     expect(noCookieExit.status).toBe(303);
     expect(noCookieExit.headers.get("location")).toBe("/");
     expect(noCookieExit.headers.get("cache-control")).toContain("no-store");
@@ -722,7 +733,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     const switchExpired = await switchViaRoute(first.jar, "owner");
     expect(switchExpired.response.status).toBe(303);
     expect(switchExpired.response.headers.get("location")).toBe(
-      "/?demo=expired",
+      "/demo?demo=expired",
     );
     expect(switchExpired.response.headers.get("set-cookie")).toBeNull();
     const afterSwitch = await assignmentByTokenHash(
@@ -730,7 +741,9 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
       hashDemoToken(first.token),
     );
     expect(afterSwitch?.state).toBe("purged");
-    expect(await findDemoAuthUsersForAssignment(firstRow!.id)).toEqual([]);
+    expect(await demoAuthUsersForAssignment(postgres, firstRow!.id)).toEqual(
+      [],
+    );
 
     const second = await startViaRoute("203.0.113.16");
     const secondRow = await assignmentByTokenHash(
@@ -744,13 +757,13 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
       baseline,
     );
     const resetExpired = await resetRoute(
-      postRequest("/api/demo/reset", {
+      postRequest("/demo/api/reset", {
         jar: second.jar,
         headers: { "x-forwarded-for": "203.0.113.16" },
       }),
     );
     expect(resetExpired.status).toBe(303);
-    expect(resetExpired.headers.get("location")).toBe("/?demo=expired");
+    expect(resetExpired.headers.get("location")).toBe("/demo?demo=expired");
     expect(resetExpired.headers.get("set-cookie")).toBeNull();
     const afterReset = await assignmentByTokenHash(
       postgres,
@@ -779,7 +792,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     const switchedA = await switchViaRoute(a.jar, "agent");
     expect(switchedA.response.status).toBe(303);
     expect(switchedA.response.headers.get("location")).toBe(
-      `/o/${rowA!.organizationSlug}`,
+      `/demo/o/${rowA!.organizationSlug}`,
     );
     const sessionA = await sessionFromJar(switchedA.jar);
     expect(sessionA.user?.id).toBe(rowA!.agentId);
@@ -788,7 +801,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     const switchedB = await switchViaRoute(b.jar, "owner");
     expect(switchedB.response.status).toBe(303);
     expect(switchedB.response.headers.get("location")).toBe(
-      `/o/${rowB!.organizationSlug}`,
+      `/demo/o/${rowB!.organizationSlug}`,
     );
     const sessionB = await sessionFromJar(switchedB.jar);
     expect(sessionB.user?.id).toBe(rowB!.ownerId);
@@ -806,7 +819,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     const switchedMixed = await switchViaRoute(mixed, "customer");
     expect(switchedMixed.response.status).toBe(303);
     expect(switchedMixed.response.headers.get("location")).toBe(
-      `/o/${rowB!.organizationSlug}/tickets`,
+      `/demo/o/${rowB!.organizationSlug}/tickets`,
     );
     const mixedSession = await sessionFromJar(switchedMixed.jar);
     expect(mixedSession.user?.id).toBe(rowB!.customerId);
@@ -822,23 +835,23 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     const beforeAuthUsers = await countDemoAuthUsers(postgres);
 
     const getStart = await startGet(
-      new Request(`${ORIGIN}/api/demo/start`, { method: "GET" }),
+      new Request(`${ORIGIN}/demo/api/start`, { method: "GET" }),
     );
     expect(getStart.status).toBe(405);
     expect(getStart.headers.get("cache-control")).toContain("no-store");
     expect(getStart.headers.get("set-cookie")).toBeNull();
 
     for (const response of [
-      await startRoute(postRequest("/api/demo/start", { omitOrigin: true })),
-      await resetRoute(postRequest("/api/demo/reset", { omitOrigin: true })),
-      await exitRoute(postRequest("/api/demo/exit", { omitOrigin: true })),
+      await startRoute(postRequest("/demo/api/start", { omitOrigin: true })),
+      await resetRoute(postRequest("/demo/api/reset", { omitOrigin: true })),
+      await exitRoute(postRequest("/demo/api/exit", { omitOrigin: true })),
       await startRoute(
-        postRequest("/api/demo/start", {
+        postRequest("/demo/api/start", {
           headers: { origin: "https://evil.example" },
         }),
       ),
       await switchRoute(
-        postRequest("/api/demo/switch", {
+        postRequest("/demo/api/switch", {
           body: "persona=agent",
           headers: { origin: "https://evil.example" },
         }),
@@ -850,7 +863,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     }
 
     const invalidPersona = await switchRoute(
-      postRequest("/api/demo/switch", {
+      postRequest("/demo/api/switch", {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ persona: "admin" }),
       }),
@@ -860,7 +873,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     expect(invalidPersona.headers.get("set-cookie")).toBeNull();
 
     const invalidIntent = await switchRoute(
-      postRequest("/api/demo/switch", {
+      postRequest("/demo/api/switch", {
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: "persona=agent&intent=free",
       }),
@@ -872,12 +885,12 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
 
     delete process.env.DEMO_ENABLED;
     for (const response of [
-      await startRoute(postRequest("/api/demo/start")),
+      await startRoute(postRequest("/demo/api/start")),
       await switchRoute(
-        postRequest("/api/demo/switch", { body: "persona=agent" }),
+        postRequest("/demo/api/switch", { body: "persona=agent" }),
       ),
-      await resetRoute(postRequest("/api/demo/reset")),
-      await exitRoute(postRequest("/api/demo/exit")),
+      await resetRoute(postRequest("/demo/api/reset")),
+      await exitRoute(postRequest("/demo/api/exit")),
     ]) {
       expect(response.status).toBe(404);
       expect(response.headers.get("cache-control")).toContain("no-store");
@@ -934,7 +947,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
       hashDemoToken(started.token),
     );
     expect(after?.state).toBe("purged");
-    expect(await findDemoAuthUsersForAssignment(row!.id)).toEqual([]);
+    expect(await demoAuthUsersForAssignment(postgres, row!.id)).toEqual([]);
     expect(
       await resolveOrganizationForClaims(
         { sub: row!.customerId!, claims: { sub: row!.customerId! } },

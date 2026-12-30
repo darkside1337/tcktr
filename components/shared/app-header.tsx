@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/sheet";
 import { HeaderActions, OrganisationSwitchLink } from "./header-actions";
 import { HeaderLockup } from "./header-lockup";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
 
 type AppHeaderProps = {
   organizationName: string;
@@ -32,6 +33,8 @@ function MobileNavigationSheet({
   navigation,
 }: Pick<AppHeaderProps, "organizationName" | "roleLabel" | "navigation">) {
   const t = useTranslations("Common");
+  const mode = useWorkspaceMode();
+  const homeHref = mode === "demo" ? "/demo" : "/";
   const [open, setOpen] = useState(false);
 
   return (
@@ -57,7 +60,7 @@ function MobileNavigationSheet({
         <SheetHeader className="gap-6 border-b border-border px-4 pt-6 pb-6">
           <SheetTitle className="sr-only">{t("header.navigation")}</SheetTitle>
           <Link
-            href="/"
+            href={homeHref}
             aria-label={t("header.home")}
             dir="ltr"
             className="inline-flex w-max items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -88,6 +91,8 @@ export function AppHeader({
 }: AppHeaderProps) {
   const t = useTranslations("Common");
   const pathname = usePathname();
+  const mode = useWorkspaceMode();
+  const homeHref = mode === "demo" ? "/demo" : "/";
 
   return (
     <header className="flex h-14 w-full shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-4 max-md:gap-1.5">
@@ -100,7 +105,7 @@ export function AppHeader({
         />
 
         <Link
-          href="/"
+          href={homeHref}
           aria-label={t("header.home")}
           dir="ltr"
           className="hidden shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:inline-flex"

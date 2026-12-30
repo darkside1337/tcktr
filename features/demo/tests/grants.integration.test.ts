@@ -7,15 +7,36 @@ const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 const run = createIntegrationRun("demo-grants");
 
 const NEW_FUNCTIONS = [
+  "private.current_user_can_read()",
+  "private.current_user_is_real()",
   "private.demo_begin_purge(uuid)",
   "private.demo_claim_slot(text,text)",
   "private.demo_complete_purge(uuid)",
+  "private.demo_current_identity()",
+  "private.demo_finish_storage_reconciliation(uuid)",
   "private.demo_list_due_assignments(integer)",
   "private.demo_purge_domain(uuid)",
+  "private.demo_purge_preflight(uuid)",
   "private.demo_reap_stale_provisioning(integer)",
+  "private.demo_register_persona_identity(uuid,text,uuid)",
   "private.demo_resolve_assignment(text,boolean)",
   "private.demo_retire_assignment(text)",
   "private.demo_seed_activate(uuid,uuid,uuid,uuid)",
+  "private.enforce_demo_attachment_upload()",
+  "private.enforce_demo_invitation_scope()",
+  "private.enforce_demo_membership_scope()",
+  "private.enforce_demo_profile_avatar()",
+  "private.is_demo_organization(uuid)",
+  "private.membership_scope_visible(uuid,uuid)",
+  "private.my_accessible_profile_ids()",
+  "private.my_real_admin_or_owner_org_ids()",
+];
+const INTERNAL_IDENTITY_FUNCTIONS = [
+  "private.demo_identity_status(uuid)",
+  "private.demo_persona_marker_valid(uuid,uuid,text)",
+  "private.demo_provisioning_pair_ok(uuid,uuid)",
+  "private.is_demo_user(uuid)",
+  "private.user_org_scope_ok(uuid,uuid)",
 ];
 
 let postgres: pg.Client;
@@ -139,6 +160,24 @@ describe("showcase private schema protection", () => {
         ),
         signature,
       ).toBe(true);
+    }
+  });
+
+  it("keeps internal identity classification helpers ungranted to app and API roles", async () => {
+    for (const signature of INTERNAL_IDENTITY_FUNCTIONS) {
+      for (const role of [
+        "anon",
+        "authenticated",
+        "service_role",
+        "tcktr_app",
+        "tcktr_login",
+      ]) {
+        const result = await postgres.query<{ allowed: boolean }>(
+          "select has_function_privilege($1, $2, 'execute') as allowed",
+          [role, signature],
+        );
+        expect(result.rows[0]?.allowed, `${role} on ${signature}`).toBe(false);
+      }
     }
   });
 

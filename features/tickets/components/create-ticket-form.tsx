@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
+import { workspacePath } from "@/lib/routing/workspace-mode";
 import { InlineNotice } from "@/components/shared/inline-notice";
 import { FormErrorSummary } from "@/components/shared/form-error-summary";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -248,6 +250,7 @@ function CreateTicketFormFooter({
   uploading: boolean;
 }) {
   const t = useTranslations("Tickets.create");
+  const mode = useWorkspaceMode();
   return (
     // Frame parity: on phones the foot is a pinned bar (sticky, the bleed
     // and negative bottom margin cancel the page padding so it meets the
@@ -256,7 +259,7 @@ function CreateTicketFormFooter({
     <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-auto flex flex-col gap-2 border-t border-border bg-background px-4 pt-4 md:static md:mx-0 md:mb-0 md:mt-0 md:flex-row md:items-center md:justify-end md:border-t-0 md:bg-transparent md:px-0 md:pt-0">
       <div className="flex flex-row items-center gap-2 md:contents">
         <Link
-          href={`/o/${organizationSlug}/tickets`}
+          href={workspacePath(mode, organizationSlug, "/tickets")}
           className={buttonVariants({
             variant: "outline",
             className: "flex-1 [@media(pointer:coarse)]:h-11 md:flex-none",
@@ -298,6 +301,7 @@ export function CreateTicketForm({
   attachmentsOff = false,
   attachmentsOffLabel,
 }: CreateTicketFormProps) {
+  const mode = useWorkspaceMode();
   const [state, formAction, pending] = useActionState(
     createTicketAction,
     INITIAL_STATE,

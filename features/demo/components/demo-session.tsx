@@ -15,7 +15,7 @@ export type DemoSessionValue = {
   readonly expired: boolean;
 };
 
-export const DEMO_EXPIRED_REDIRECT_URL = "/?demo=expired";
+export const DEMO_EXPIRED_REDIRECT_URL = "/demo?demo=expired";
 export const DEMO_EXPIRY_REDIRECT_DELAY_MS = 500;
 
 const DEFAULT_DEMO_SESSION: DemoSessionValue = {

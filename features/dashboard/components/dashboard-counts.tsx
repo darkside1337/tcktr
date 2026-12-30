@@ -17,6 +17,10 @@ import {
 } from "@/features/tickets/schemas";
 import type { DashboardCounts as DashboardCountsData } from "@/features/dashboard/domain";
 import { StatCard } from "./stat-card";
+import {
+  workspacePath,
+  type WorkspaceMode,
+} from "@/lib/routing/workspace-mode";
 
 // The frame's explicit order. QUEUE_PRIORITY is a keyed record and must never
 // supply the reading order by map iteration.
@@ -31,6 +35,7 @@ type DashboardCountsProps = {
   organizationSlug: string;
   viewerUserId: string;
   counts: DashboardCountsData;
+  mode?: WorkspaceMode;
 };
 
 function CountGroup({
@@ -56,6 +61,7 @@ export function DashboardCounts({
   organizationSlug,
   viewerUserId,
   counts,
+  mode = "real",
 }: DashboardCountsProps) {
   const t = useTranslations("Dashboard.counts");
   const statusT = useTranslations("Tickets.queueStatus");
@@ -72,11 +78,15 @@ export function DashboardCounts({
         {TICKET_STATUSES.map((status) => (
           <StatCard
             key={status}
-            href={buildQueueHref(organizationSlug, {
-              q: "",
-              status,
-              page: 1,
-            })}
+            href={buildQueueHref(
+              organizationSlug,
+              {
+                q: "",
+                status,
+                page: 1,
+              },
+              mode,
+            )}
             count={counts.byStatus[status]}
             label={statusT(status)}
             total={counts.total}
@@ -88,11 +98,15 @@ export function DashboardCounts({
         {DASHBOARD_PRIORITY_ORDER.map((priority) => (
           <StatCard
             key={priority}
-            href={buildQueueHref(organizationSlug, {
-              q: "",
-              priority,
-              page: 1,
-            })}
+            href={buildQueueHref(
+              organizationSlug,
+              {
+                q: "",
+                priority,
+                page: 1,
+              },
+              mode,
+            )}
             count={counts.byPriority[priority]}
             label={priorityT(priority)}
             total={counts.total}
@@ -102,21 +116,29 @@ export function DashboardCounts({
 
       <CountGroup heading={t("byAssignee")}>
         <StatCard
-          href={buildQueueHref(organizationSlug, {
-            q: "",
-            assignee: viewerUserId,
-            page: 1,
-          })}
+          href={buildQueueHref(
+            organizationSlug,
+            {
+              q: "",
+              assignee: viewerUserId,
+              page: 1,
+            },
+            mode,
+          )}
           count={counts.assignedToViewer}
           label={t("assignedToYou")}
           total={counts.total}
         />
         <StatCard
-          href={buildQueueHref(organizationSlug, {
-            q: "",
-            assignee: "unassigned",
-            page: 1,
-          })}
+          href={buildQueueHref(
+            organizationSlug,
+            {
+              q: "",
+              assignee: "unassigned",
+              page: 1,
+            },
+            mode,
+          )}
           count={counts.unassigned}
           label={unassignedLabel}
           total={counts.total}
@@ -129,6 +151,7 @@ export function DashboardCounts({
 type DashboardZeroTicketsProps = {
   organizationSlug: string;
   canInvite: boolean;
+  mode?: WorkspaceMode;
 };
 
 // Zero tickets is one panel instead of both regions. The capability decision
@@ -136,6 +159,7 @@ type DashboardZeroTicketsProps = {
 export function DashboardZeroTickets({
   organizationSlug,
   canInvite,
+  mode = "real",
 }: DashboardZeroTicketsProps) {
   const t = useTranslations("Dashboard.zero");
 
@@ -155,7 +179,7 @@ export function DashboardZeroTickets({
         <EmptyContent>
           {canInvite ? (
             <Link
-              href={`/o/${organizationSlug}/invitations`}
+              href={workspacePath(mode, organizationSlug, "/invitations")}
               className={buttonVariants({
                 className: "max-md:w-full [@media(pointer:coarse)]:h-11",
               })}

@@ -12,6 +12,10 @@ import {
   type OrganizationAuditLogEntry,
 } from "@/features/audit/domain";
 import { BIDI_ISOLATE } from "@/lib/i18n/bidi";
+import {
+  workspacePath,
+  type WorkspaceMode,
+} from "@/lib/routing/workspace-mode";
 
 const CELL =
   "block min-w-0 max-md:py-0.5 md:table-cell md:px-4 md:align-middle";
@@ -52,17 +56,19 @@ export function auditTargetDirection(
 export function AuditRow({
   entry,
   organizationSlug,
+  mode = "real",
 }: {
   entry: OrganizationAuditLogEntry;
   organizationSlug: string;
+  mode?: WorkspaceMode;
 }) {
   const t = useTranslations();
   const locale = useLocale();
   const rtl = isRtlLocale(locale);
-  const membersHref = `/o/${organizationSlug}/members`;
+  const membersHref = workspacePath(mode, organizationSlug, "/members");
   const targetHref =
     entry.target.kind === "invitation"
-      ? `/o/${organizationSlug}/invitations`
+      ? workspacePath(mode, organizationSlug, "/invitations")
       : membersHref;
   const actorLabel = auditActorLabel(entry.actor, t);
   const targetLabel = describeAuditLogTarget(entry.target, t, rtl);

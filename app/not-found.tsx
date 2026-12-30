@@ -19,10 +19,8 @@ export async function generateMetadata(): Promise<Metadata> {
 // One generic surface deliberately never confirms that a resource exists; the
 // exit is chosen by context and the copy never names the resource.
 export default async function NotFound() {
-  const [{ title, exitHref, exitLabel, authenticated }, t] = await Promise.all([
-    readP21Context(),
-    getTranslations("Common"),
-  ]);
+  const [{ title, exitHref, exitLabel, authenticated, mode }, t] =
+    await Promise.all([readP21Context(), getTranslations("Common")]);
 
   return (
     <>
@@ -42,6 +40,7 @@ export default async function NotFound() {
                 authenticated={authenticated}
                 switchAccountLabel={t("notFound.switchAccount")}
                 signInLabel={t("notFound.signIn")}
+                mode={mode}
               />
             }
           />
