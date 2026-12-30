@@ -102,7 +102,7 @@ test.describe("showcase DemoBar", () => {
     const jordanSession = await authCookieSignature(page);
     expect(jordanSession).not.toBe(mayaSession);
 
-    // Priya: owner landing and persona state.
+    // Paul: owner landing and persona state.
     await bar(page)
       .getByRole("button", { name: PERSONA_UI.owner.switchName })
       .click();

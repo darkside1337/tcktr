@@ -176,7 +176,7 @@ describe("guided mission panels", () => {
     expect(isDisabled(buttonFor(html, "Continue as Maya"))).toBe(false);
   });
 
-  it("renders step 3 RevealCard with note-neutral copy, pinned proof links, skip and mission switch to Priya", () => {
+  it("renders step 3 RevealCard with note-neutral copy, pinned proof links, skip and mission switch to Paul", () => {
     const html = renderToStaticMarkup(<Step3Reveal />);
 
     expect(html).toContain("What just happened · Step 3 of 4");

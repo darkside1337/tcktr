@@ -485,6 +485,7 @@ export async function removeAttachmentUpload(
   deps?: AttachmentStorageDeps,
 ): Promise<void> {
   const claims = requireClaims(verifiedClaims);
+  await assertRealIdentityClaims(claims);
   const orgId = parseOrganizationId(organizationId);
   const id = parseAttachmentId(attachmentId);
   const deleteObject = deps?.deleteObject ?? deleteStoredObject;

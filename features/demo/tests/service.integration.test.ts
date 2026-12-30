@@ -583,7 +583,13 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     expect(oldCookieSwitch.response.headers.get("location")).toBe(
       "/demo?demo=expired",
     );
-    expect(oldCookieSwitch.response.headers.get("set-cookie")).toBeNull();
+    const oldCookieSwitchClears = oldCookieSwitch.response.headers
+      .getSetCookie()
+      .join("\n");
+    expect(oldCookieSwitchClears).toContain(`${DEMO_ASSIGNMENT_COOKIE}=;`);
+    expect(oldCookieSwitchClears).toContain(`${DEMO_TOUR_COOKIE}=;`);
+    expect(oldCookieSwitchClears).toMatch(/tcktr-demo-auth-token=;/);
+    expect(oldCookieSwitchClears).not.toContain("tcktr-real-auth-token");
 
     const oldJarSession = await sessionFromJar(started.jar);
     expect(oldJarSession.user).toBeNull();
@@ -735,7 +741,13 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     expect(switchExpired.response.headers.get("location")).toBe(
       "/demo?demo=expired",
     );
-    expect(switchExpired.response.headers.get("set-cookie")).toBeNull();
+    const switchExpiredClears = switchExpired.response.headers
+      .getSetCookie()
+      .join("\n");
+    expect(switchExpiredClears).toContain(`${DEMO_ASSIGNMENT_COOKIE}=;`);
+    expect(switchExpiredClears).toContain(`${DEMO_TOUR_COOKIE}=;`);
+    expect(switchExpiredClears).toMatch(/tcktr-demo-auth-token=;/);
+    expect(switchExpiredClears).not.toContain("tcktr-real-auth-token");
     const afterSwitch = await assignmentByTokenHash(
       postgres,
       hashDemoToken(first.token),
@@ -764,7 +776,11 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     );
     expect(resetExpired.status).toBe(303);
     expect(resetExpired.headers.get("location")).toBe("/demo?demo=expired");
-    expect(resetExpired.headers.get("set-cookie")).toBeNull();
+    const resetExpiredClears = resetExpired.headers.getSetCookie().join("\n");
+    expect(resetExpiredClears).toContain(`${DEMO_ASSIGNMENT_COOKIE}=;`);
+    expect(resetExpiredClears).toContain(`${DEMO_TOUR_COOKIE}=;`);
+    expect(resetExpiredClears).toMatch(/tcktr-demo-auth-token=;/);
+    expect(resetExpiredClears).not.toContain("tcktr-real-auth-token");
     const afterReset = await assignmentByTokenHash(
       postgres,
       hashDemoToken(second.token),

@@ -11,6 +11,7 @@ const MAX_CAUSE_DEPTH = 8;
 export type LogContext = {
   route?: string;
   action?: string;
+  assignmentId?: string;
 };
 
 type ErrorDetails = {
@@ -31,6 +32,7 @@ type LogRecord = {
   constraint?: string;
   route?: string;
   action?: string;
+  assignmentId?: string;
 };
 
 function safeRead(value: unknown, key: string): unknown {
@@ -157,6 +159,7 @@ export async function logError(
   const details = describeError(error);
   const route = safeContextValue(context.route);
   const action = safeContextValue(context.action);
+  const assignmentId = safeContextValue(context.assignmentId);
 
   const record: LogRecord = {
     timestamp: new Date().toISOString(),
@@ -171,6 +174,7 @@ export async function logError(
       : {}),
     ...(route !== undefined ? { route } : {}),
     ...(action !== undefined ? { action } : {}),
+    ...(assignmentId !== undefined ? { assignmentId } : {}),
   };
 
   console.error(JSON.stringify(record));

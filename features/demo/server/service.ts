@@ -58,10 +58,19 @@ export type DemoSwitchResult =
       location: string;
       cookies: DemoCookieWrite[];
     }
-  | { status: "expired"; location: "/demo?demo=expired" };
+  | {
+      status: "expired";
+      location: "/demo?demo=expired";
+      cookies: DemoCookieWrite[];
+    };
 
 export type DemoResetResult =
-  DemoStartResult | { status: "expired"; location: "/demo?demo=expired" };
+  | DemoStartResult
+  | {
+      status: "expired";
+      location: "/demo?demo=expired";
+      cookies: DemoCookieWrite[];
+    };
 
 export type DemoExitResult = {
   status: "exited";
@@ -71,6 +80,45 @@ export type DemoExitResult = {
 
 const BUSY_LOCATION = "/demo?demo=busy" as const;
 const EXPIRED_LOCATION = "/demo?demo=expired" as const;
+
+function clearDemoCookies(
+  existingCookies: readonly RequestCookiePair[] = [],
+): DemoCookieWrite[] {
+  return [
+    clearDemoAssignmentCookie(),
+    clearDemoTourCookie(),
+    ...clearDemoAuthCookies(existingCookies),
+  ];
+}
+
+function expiredDemoResult(
+  existingCookies: readonly RequestCookiePair[] = [],
+): {
+  status: "expired";
+  location: "/demo?demo=expired";
+  cookies: DemoCookieWrite[];
+} {
+  return {
+    status: "expired",
+    location: EXPIRED_LOCATION,
+    cookies: clearDemoCookies(existingCookies),
+  };
+}
+
+function isCompletedPurge(outcome: { status: string }): boolean {
+  return outcome.status === "purged" || outcome.status === "reconciling";
+}
+
+async function logDemoError(
+  event: string,
+  error: unknown,
+  context: {
+    route: string;
+    assignmentId?: string;
+  },
+): Promise<void> {
+  await logError(event, error, context).catch(() => undefined);
+}
 
 function withTourContinueHint(location: string): string {
   const hashIndex = location.indexOf("#");
@@ -297,14 +345,23 @@ export async function switchDemoPersona(input: {
   existingCookies?: readonly RequestCookiePair[];
 }): Promise<DemoSwitchResult> {
   await runLazyDemoSweep();
+  const existingCookies = input.existingCookies ?? [];
   if (!input.token) {
-    return { status: "expired", location: EXPIRED_LOCATION };
+    return expiredDemoResult(existingCookies);
   }
   const tokenHash = hashDemoToken(input.token);
-  const resolved = await resolveDemoAssignment({ tokenHash, touch: true });
+  let resolved;
+  try {
+    resolved = await resolveDemoAssignment({ tokenHash, touch: true });
+  } catch (error) {
+    await logDemoError("demo.switch.resolve.failed", error, {
+      route: "demo.service",
+    });
+    return expiredDemoResult(existingCookies);
+  }
   if (!resolved) {
     await retireAndPurgeExpiredToken(tokenHash);
-    return { status: "expired", location: EXPIRED_LOCATION };
+    return expiredDemoResult(existingCookies);
   }
   const userId = resolved.personaUserIds[input.persona];
   const cookies = await mintDemoPersonaSession({
@@ -338,22 +395,54 @@ export async function resetDemoAssignment(input: {
   existingCookies?: readonly RequestCookiePair[];
 }): Promise<DemoResetResult> {
   await runLazyDemoSweep();
+  const existingCookies = input.existingCookies ?? [];
   if (!input.token) {
-    return { status: "expired", location: EXPIRED_LOCATION };
+    return expiredDemoResult(existingCookies);
   }
   const tokenHash = hashDemoToken(input.token);
-  const resolved = await resolveDemoAssignment({ tokenHash, touch: false });
+  let resolved;
+  try {
+    resolved = await resolveDemoAssignment({ tokenHash, touch: false });
+  } catch (error) {
+    await logDemoError("demo.reset.resolve.failed", error, {
+      route: "demo.service",
+    });
+    return expiredDemoResult(existingCookies);
+  }
   if (!resolved) {
     await retireAndPurgeExpiredToken(tokenHash);
-    return { status: "expired", location: EXPIRED_LOCATION };
+    return expiredDemoResult(existingCookies);
   }
-  const retired = await retireDemoAssignment(tokenHash);
+  let retired;
+  try {
+    retired = await retireDemoAssignment(tokenHash);
+  } catch (error) {
+    await logDemoError("demo.reset.retire.failed", error, {
+      route: "demo.service",
+      assignmentId: resolved.assignmentId,
+    });
+    return expiredDemoResult(existingCookies);
+  }
   if (!retired) {
-    return { status: "expired", location: EXPIRED_LOCATION };
+    return expiredDemoResult(existingCookies);
   }
-  const purgeOutcome = await purgeDemoAssignment(resolved.assignmentId);
-  if (purgeOutcome.status === "preflight_failed") {
-    throw new Error("demo_purge_preflight_failed");
+  let purgeOutcome;
+  try {
+    purgeOutcome = await purgeDemoAssignment(resolved.assignmentId);
+  } catch (error) {
+    await logDemoError("demo.reset.purge.failed", error, {
+      route: "demo.service",
+      assignmentId: resolved.assignmentId,
+    });
+    return expiredDemoResult(existingCookies);
+  }
+  if (!isCompletedPurge(purgeOutcome)) {
+    await logDemoError(
+      "demo.reset.purge.preflight_failed",
+      new Error("demo purge preflight failed"),
+      { route: "demo.service", assignmentId: resolved.assignmentId },
+    );
+    return expiredDemoResult(existingCookies);
   }
   const result = await provisionDemoAssignment({
     ip: input.ip,
@@ -369,22 +458,34 @@ export async function exitDemoAssignment(input: {
   existingCookies?: readonly RequestCookiePair[];
 }): Promise<DemoExitResult> {
   const existingCookies = input.existingCookies ?? [];
+  let assignmentId: string | undefined;
   if (input.token) {
-    const tokenHash = hashDemoToken(input.token);
-    const resolved = await resolveDemoAssignment({ tokenHash, touch: false });
-    const retired = await retireDemoAssignment(tokenHash);
-    const assignmentId = retired?.assignmentId ?? resolved?.assignmentId;
-    if (assignmentId) {
-      await purgeDemoAssignment(assignmentId);
+    try {
+      const tokenHash = hashDemoToken(input.token);
+      const resolved = await resolveDemoAssignment({ tokenHash, touch: false });
+      assignmentId = resolved?.assignmentId;
+      const retired = await retireDemoAssignment(tokenHash);
+      assignmentId = retired?.assignmentId ?? assignmentId;
+      if (assignmentId) {
+        const outcome = await purgeDemoAssignment(assignmentId);
+        if (!isCompletedPurge(outcome)) {
+          await logDemoError(
+            "demo.exit.purge.preflight_failed",
+            new Error("demo purge preflight failed"),
+            { route: "demo.service", assignmentId },
+          );
+        }
+      }
+    } catch (error) {
+      await logDemoError("demo.exit.cleanup.failed", error, {
+        route: "demo.service",
+        ...(assignmentId === undefined ? {} : { assignmentId }),
+      });
     }
   }
   return {
     status: "exited",
     location: "/",
-    cookies: [
-      clearDemoAssignmentCookie(),
-      clearDemoTourCookie(),
-      ...clearDemoAuthCookies(existingCookies),
-    ],
+    cookies: clearDemoCookies(existingCookies),
   };
 }

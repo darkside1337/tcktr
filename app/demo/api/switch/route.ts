@@ -37,9 +37,6 @@ export const POST = withDemoRoute(
       ...(intent === undefined ? {} : { intent }),
       existingCookies,
     });
-    if (result.status === "expired") {
-      return demoRedirect(result.location);
-    }
     return demoRedirect(result.location, result.cookies);
   },
 );

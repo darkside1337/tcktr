@@ -468,7 +468,7 @@ describe("owner evidence", () => {
     });
   });
 
-  it("gives early Priya next-step guidance with ordered missing evidence", () => {
+  it("gives early Paul next-step guidance with ordered missing evidence", () => {
     const snapshot = buildTourSnapshot(
       snapshotInput("owner", {
         messages: [mayaSeed, jordanSeed],

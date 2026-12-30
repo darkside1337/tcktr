@@ -294,7 +294,7 @@ test.describe("showcase inline guided tour", () => {
     await expect(page.getByText(GUIDE.step4.nextTitle)).toHaveCount(0);
   });
 
-  test("early Priya from the ribbon gets awaiting-Maya guidance and returns to Maya's ticket", async ({
+  test("early Paul from the ribbon gets awaiting-Maya guidance and returns to Maya's ticket", async ({
     page,
   }) => {
     test.setTimeout(180_000);

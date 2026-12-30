@@ -28,7 +28,7 @@ export const POST = withDemoRoute(
       ip: deriveClientIp(request),
       existingCookies,
     });
-    if (result.status !== "started") {
+    if (result.status === "busy") {
       return demoRedirect(result.location);
     }
     return demoRedirect(result.location, result.cookies);

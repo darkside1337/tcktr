@@ -84,6 +84,36 @@ const AUTH_COOKIE_WRITE = {
   },
 };
 
+function expiredCookieWrites() {
+  return [
+    {
+      name: DEMO_ASSIGNMENT_COOKIE,
+      value: "",
+      options: {
+        httpOnly: true,
+        sameSite: "lax" as const,
+        path: "/",
+        maxAge: 0,
+        expires: new Date(0),
+        secure: false,
+      },
+    },
+    clearDemoTourCookie(),
+    {
+      name: "tcktr-demo-auth-token",
+      value: "",
+      options: {
+        httpOnly: false,
+        sameSite: "lax" as const,
+        path: "/",
+        maxAge: 0,
+        expires: new Date(0),
+        secure: false,
+      },
+    },
+  ];
+}
+
 function post(
   path: string,
   options: {
@@ -601,10 +631,11 @@ describe("POST /demo/api/switch", () => {
     });
   });
 
-  it("redirects expired or missing assignments to the expired lobby without minting", async () => {
+  it("redirects expired or missing assignments to the expired lobby with demo cookie clears", async () => {
     mocks.switchPersona.mockResolvedValue({
       status: "expired",
       location: "/demo?demo=expired",
+      cookies: expiredCookieWrites(),
     });
     const response = await switchPost(
       post("/demo/api/switch", { body: "persona=customer" }),
@@ -612,7 +643,12 @@ describe("POST /demo/api/switch", () => {
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe("/demo?demo=expired");
     expect(response.headers.get("cache-control")).toContain("no-store");
-    expect(response.headers.get("set-cookie")).toBeNull();
+    const cookies = requestCookies(response);
+    expect(cookies).toContain(`${DEMO_ASSIGNMENT_COOKIE}=;`);
+    expect(cookies).toContain(`${DEMO_TOUR_COOKIE}=;`);
+    expect(cookies).toContain("tcktr-demo-auth-token=;");
+    expect(cookies).toContain("Max-Age=0");
+    expect(cookies).not.toContain("tcktr-real-auth-token");
     expect(mocks.switchPersona).toHaveBeenCalledWith({
       token: null,
       persona: "customer",
@@ -639,11 +675,16 @@ describe("POST /demo/api/reset and /demo/api/exit", () => {
     mocks.reset.mockResolvedValueOnce({
       status: "expired",
       location: "/demo?demo=expired",
+      cookies: expiredCookieWrites(),
     });
     const expired = await resetPost(post("/demo/api/reset"));
     expect(expired.status).toBe(303);
     expect(expired.headers.get("location")).toBe("/demo?demo=expired");
-    expect(expired.headers.get("set-cookie")).toBeNull();
+    const expiredCookies = requestCookies(expired);
+    expect(expiredCookies).toContain(`${DEMO_ASSIGNMENT_COOKIE}=;`);
+    expect(expiredCookies).toContain(`${DEMO_TOUR_COOKIE}=;`);
+    expect(expiredCookies).toContain("tcktr-demo-auth-token=;");
+    expect(expiredCookies).not.toContain("tcktr-real-auth-token");
 
     mocks.reset.mockResolvedValueOnce({
       status: "started",

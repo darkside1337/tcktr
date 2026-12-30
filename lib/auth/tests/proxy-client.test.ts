@@ -23,6 +23,22 @@ vi.mock("@/lib/auth/identity", () => ({
   classifyCurrentIdentity: mocks.classifyIdentity,
   isRealIdentity: (identity: { status?: string } | null) =>
     identity?.status === "real",
+  isActiveDemoIdentity: (
+    identity: {
+      status?: string;
+      assignmentId?: string | null;
+      organizationId?: string | null;
+      organizationSlug?: string | null;
+      persona?: string | null;
+      assignmentState?: string | null;
+    } | null,
+  ) =>
+    identity?.status === "active_demo" &&
+    typeof identity.assignmentId === "string" &&
+    typeof identity.organizationId === "string" &&
+    typeof identity.organizationSlug === "string" &&
+    typeof identity.persona === "string" &&
+    identity.assignmentState === "active",
 }));
 
 import { DEMO_AUTH_COOKIE, REAL_AUTH_COOKIE } from "@/lib/auth/cookies";
@@ -33,6 +49,17 @@ const env = {
   key: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
 };
 const originalDemoEnabled = process.env.DEMO_ENABLED;
+
+const ACTIVE_DEMO_IDENTITY = {
+  status: "active_demo",
+  assignmentId: "8c0f9a84-4b7c-4bb2-9eb3-2c4f1e4f7a10",
+  organizationId: "9c0f9a84-4b7c-4bb2-9eb3-2c4f1e4f7a10",
+  organizationSlug: "harbour-supply",
+  persona: "customer",
+  assignmentState: "active",
+  idleExpiresAt: "2026-12-25T22:00:00.000Z",
+  expiresAt: "2026-12-25T23:00:00.000Z",
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -228,6 +255,8 @@ describe("proxy namespace refresh isolation", () => {
   });
 
   it("demo routes refresh only the named demo client and never the real cookie", async () => {
+    mocks.classifyIdentity.mockResolvedValue(ACTIVE_DEMO_IDENTITY);
+    mocks.claimsByClient.set(DEMO_AUTH_COOKIE, { sub: "demo-user" });
     const request = new NextRequest("http://localhost/demo/o/harbour-supply", {
       headers: {
         cookie: `${REAL_AUTH_COOKIE}=real; ${DEMO_AUTH_COOKIE}=demo; ${DEMO_AUTH_COOKIE}.1=demo1; sb-127-auth-token=legacy`,
@@ -298,6 +327,7 @@ describe("proxy namespace refresh isolation", () => {
     expect(setCookies(realResponse)).not.toContain(DEMO_AUTH_COOKIE);
 
     mocks.clientNames = [];
+    mocks.classifyIdentity.mockResolvedValue(ACTIVE_DEMO_IDENTITY);
     const demoResponse = await proxy(
       new NextRequest("http://localhost/demo/o/harbour-supply", {
         headers: {
@@ -350,7 +380,7 @@ describe("proxy legacy default cookie treatment", () => {
     expect(mocks.clientNames).toContain(REAL_AUTH_COOKIE);
   });
 
-  it("clears legacy demo on a real page and redirects to the safe expired lobby", async () => {
+  it("clears legacy demo on a real page but continues with a valid named real cookie", async () => {
     legacyClientClaims({ sub: "demo-user" });
     mocks.classifyIdentity.mockResolvedValue({
       status: "legacy_demo",
@@ -368,13 +398,35 @@ describe("proxy legacy default cookie treatment", () => {
       },
     });
     const response = await proxy(request);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    const cookies = setCookies(response);
+    expect(cookies).toContain("sb-127-auth-token=;");
+    expect(cookies).not.toContain(`${REAL_AUTH_COOKIE}=;`);
+    expect(mocks.clientNames).toContain(REAL_AUTH_COOKIE);
+  });
+
+  it("redirects to the safe expired lobby for a legacy demo cookie alone on a real page", async () => {
+    legacyClientClaims({ sub: "demo-user" });
+    mocks.classifyIdentity.mockResolvedValue({
+      status: "legacy_demo",
+      assignmentId: null,
+      organizationId: null,
+      organizationSlug: null,
+      persona: null,
+      assignmentState: null,
+      idleExpiresAt: null,
+      expiresAt: null,
+    });
+    const request = new NextRequest("http://localhost/organisations", {
+      headers: { cookie: "sb-127-auth-token=legacy-demo" },
+    });
+    const response = await proxy(request);
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe(
       "http://localhost/demo?demo=expired",
     );
-    const cookies = setCookies(response);
-    expect(cookies).toContain("sb-127-auth-token=;");
-    expect(cookies).not.toContain(`${REAL_AUTH_COOKIE}=;`);
+    expect(setCookies(response)).toContain("sb-127-auth-token=;");
   });
 
   it("uses the login expired reason when demo is disabled", async () => {
@@ -400,7 +452,33 @@ describe("proxy legacy default cookie treatment", () => {
     );
   });
 
-  it("returns 401 JSON for legacy demo on a real API route and clears only legacy cookies", async () => {
+  it("clears legacy demo on a real API route but continues with a valid named real cookie", async () => {
+    legacyClientClaims({ sub: "demo-user" });
+    mocks.classifyIdentity.mockResolvedValue({
+      status: "legacy_demo",
+      assignmentId: null,
+      organizationId: null,
+      organizationSlug: null,
+      persona: null,
+      assignmentState: null,
+      idleExpiresAt: null,
+      expiresAt: null,
+    });
+    const request = new NextRequest("http://localhost/api/notifications", {
+      headers: {
+        cookie: `sb-127-auth-token=legacy-demo; ${DEMO_AUTH_COOKIE}=demo; ${REAL_AUTH_COOKIE}=real`,
+      },
+    });
+    const response = await proxy(request);
+    expect(response.status).toBe(200);
+    const cookies = setCookies(response);
+    expect(cookies).toContain("sb-127-auth-token=;");
+    expect(cookies).not.toContain(`${DEMO_AUTH_COOKIE}=;`);
+    expect(cookies).not.toContain(`${REAL_AUTH_COOKIE}=;`);
+    expect(mocks.clientNames).toContain(REAL_AUTH_COOKIE);
+  });
+
+  it("returns 401 JSON for a legacy demo cookie alone on a real API route and clears only legacy cookies", async () => {
     legacyClientClaims({ sub: "demo-user" });
     mocks.classifyIdentity.mockResolvedValue({
       status: "legacy_demo",
@@ -500,8 +578,121 @@ describe("proxy legacy default cookie treatment", () => {
     const response = await proxy(request);
     const cookies = setCookies(response);
     expect(cookies).not.toContain(`${REAL_AUTH_COOKIE}=legacy-real`);
+    expect(cookies).not.toContain("sb-127-auth-token=;");
     expect(
       request.cookies.getAll().find((c) => c.name === REAL_AUTH_COOKIE)?.value,
     ).toBe("named-real");
+    expect(
+      request.cookies.getAll().find((c) => c.name === "sb-127-auth-token")
+        ?.value,
+    ).toBe("legacy-real");
+  });
+});
+
+describe("proxy demo namespace stale cookie cleanup", () => {
+  function demoClaimsOnly() {
+    mocks.claimsByClient.set(DEMO_AUTH_COOKIE, { sub: "demo-user" });
+  }
+
+  it("clears non-active demo auth and stale assignment/tour on /demo pages without touching real cookies", async () => {
+    demoClaimsOnly();
+    mocks.classifyIdentity.mockResolvedValue({
+      status: "revoked_demo",
+      assignmentId: null,
+      organizationId: null,
+      organizationSlug: null,
+      persona: null,
+      assignmentState: null,
+      idleExpiresAt: null,
+      expiresAt: null,
+    });
+    const request = new NextRequest(
+      "http://localhost/demo/o/harbour-supply/tickets",
+      {
+        headers: {
+          cookie: `${DEMO_AUTH_COOKIE}=stale; ${DEMO_AUTH_COOKIE}.0=chunk; ${DEMO_AUTH_COOKIE}-code-verifier=verifier; tcktr_demo_assignment=old-assignment; tcktr_demo_tour=free:old; ${REAL_AUTH_COOKIE}=real; sb-127-auth-token=legacy-real`,
+        },
+      },
+    );
+    const response = await proxy(request);
+    expect(response.status).toBe(200);
+    const cookies = setCookies(response);
+    expect(cookies).toContain(`${DEMO_AUTH_COOKIE}=;`);
+    expect(cookies).toContain(`${DEMO_AUTH_COOKIE}.0=;`);
+    expect(cookies).toContain(`${DEMO_AUTH_COOKIE}-code-verifier=;`);
+    expect(cookies).toContain("tcktr_demo_assignment=;");
+    expect(cookies).toContain("tcktr_demo_tour=;");
+    expect(cookies).not.toContain(`${REAL_AUTH_COOKIE}=;`);
+    expect(cookies).not.toContain("sb-127-auth-token=;");
+  });
+
+  it("clears a stale demo auth cookie on /demo/api routes without touching real cookies", async () => {
+    demoClaimsOnly();
+    mocks.classifyIdentity.mockResolvedValue({
+      status: "legacy_demo",
+      assignmentId: null,
+      organizationId: null,
+      organizationSlug: null,
+      persona: null,
+      assignmentState: null,
+      idleExpiresAt: null,
+      expiresAt: null,
+    });
+    const request = new NextRequest("http://localhost/demo/api/notifications", {
+      headers: {
+        cookie: `${DEMO_AUTH_COOKIE}=stale; ${REAL_AUTH_COOKIE}=real`,
+      },
+    });
+    const response = await proxy(request);
+    expect(response.status).toBe(200);
+    const cookies = setCookies(response);
+    expect(cookies).toContain(`${DEMO_AUTH_COOKIE}=;`);
+    expect(cookies).not.toContain(`${REAL_AUTH_COOKIE}=;`);
+  });
+
+  it("keeps active demo auth and assignment cookies on /demo pages", async () => {
+    demoClaimsOnly();
+    mocks.classifyIdentity.mockResolvedValue(ACTIVE_DEMO_IDENTITY);
+    const request = new NextRequest(
+      "http://localhost/demo/o/harbour-supply/tickets",
+      {
+        headers: {
+          cookie: `${DEMO_AUTH_COOKIE}=active; tcktr_demo_assignment=active-assignment; tcktr_demo_tour=free:active; ${REAL_AUTH_COOKIE}=real`,
+        },
+      },
+    );
+    const response = await proxy(request);
+    expect(response.status).toBe(200);
+    const cookies = setCookies(response);
+    expect(cookies).not.toContain(`${DEMO_AUTH_COOKIE}=;`);
+    expect(cookies).not.toContain("tcktr_demo_assignment=;");
+    expect(cookies).not.toContain("tcktr_demo_tour=;");
+    expect(cookies).not.toContain(`${REAL_AUTH_COOKIE}=;`);
+  });
+
+  it("clears stale demo assignment/tour/auth on the expired lobby without touching real cookies", async () => {
+    demoClaimsOnly();
+    mocks.classifyIdentity.mockResolvedValue({
+      status: "revoked_demo",
+      assignmentId: null,
+      organizationId: null,
+      organizationSlug: null,
+      persona: null,
+      assignmentState: null,
+      idleExpiresAt: null,
+      expiresAt: null,
+    });
+    const request = new NextRequest("http://localhost/demo?demo=expired", {
+      headers: {
+        cookie: `${DEMO_AUTH_COOKIE}=stale; tcktr_demo_assignment=old-assignment; tcktr_demo_tour=free:old; ${REAL_AUTH_COOKIE}=real`,
+      },
+    });
+    const response = await proxy(request);
+    expect(response.status).toBe(200);
+    const cookies = setCookies(response);
+    expect(cookies).toContain(`${DEMO_AUTH_COOKIE}=;`);
+    expect(cookies).toContain("tcktr_demo_assignment=;");
+    expect(cookies).toContain("tcktr_demo_tour=;");
+    expect(cookies).not.toContain(`${REAL_AUTH_COOKIE}=;`);
   });
 });

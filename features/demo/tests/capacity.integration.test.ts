@@ -263,6 +263,10 @@ describe("demo capacity and per-IP ledger", () => {
     );
     expect(staleSwitch.status).toBe(303);
     expect(staleSwitch.headers.get("location")).toBe("/demo?demo=expired");
-    expect(staleSwitch.headers.get("set-cookie")).toBeNull();
+    const staleSwitchClears = staleSwitch.headers.getSetCookie().join("\n");
+    expect(staleSwitchClears).toContain("tcktr_demo_assignment=;");
+    expect(staleSwitchClears).toContain("tcktr_demo_tour=;");
+    expect(staleSwitchClears).toMatch(/tcktr-demo-auth-token=;/);
+    expect(staleSwitchClears).not.toContain("tcktr-real-auth-token");
   }, 120_000);
 });

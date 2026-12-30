@@ -1,24 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { supabaseCodeVerifierCookieName } from "@/tests/support/supabase-cookie";
+import { REAL_AUTH_COOKIE } from "@/lib/auth/cookies";
 
-// Source: supabase-js@2.120.0 defaultStorageKey = `sb-${hostname.split(".")[0]}-auth-token`
-// and auth-js/ssr fixed PKCE key = `${storageKey}-code-verifier`.
+// The real browser/server clients use the explicit named storage key, so the
+// PKCE verifier cookie is `${REAL_AUTH_COOKIE}-code-verifier`.
 describe("supabaseCodeVerifierCookieName", () => {
-  it("derives the code-verifier cookie name for a 127.0.0.1 URL", () => {
+  it("uses the named real auth cookie code-verifier key", () => {
     expect(supabaseCodeVerifierCookieName("http://127.0.0.1:54321")).toBe(
-      "sb-127-auth-token-code-verifier",
+      `${REAL_AUTH_COOKIE}-code-verifier`,
     );
   });
 
-  it("derives the code-verifier cookie name for a localhost URL", () => {
-    expect(supabaseCodeVerifierCookieName("http://localhost:54321")).toBe(
+  it("does not depend on the legacy default project-ref key", () => {
+    expect(supabaseCodeVerifierCookieName("http://localhost:54321")).not.toBe(
       "sb-localhost-auth-token-code-verifier",
-    );
-  });
-
-  it("derives the code-verifier cookie name for an IPv6 loopback URL", () => {
-    expect(supabaseCodeVerifierCookieName("http://[::1]:54321")).toBe(
-      "sb-[::1]-auth-token-code-verifier",
     );
   });
 });

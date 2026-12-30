@@ -11,8 +11,16 @@ import {
   legacyDefaultAuthCookieName,
   type AuthMode,
 } from "./lib/auth/cookies";
-import { classifyCurrentIdentity } from "./lib/auth/identity";
-import { isRealIdentity } from "./lib/auth/identity";
+import {
+  classifyCurrentIdentity,
+  isActiveDemoIdentity,
+  isRealIdentity,
+} from "./lib/auth/identity";
+import {
+  clearDemoAssignmentCookie,
+  clearDemoAuthCookies,
+  clearDemoTourCookie,
+} from "./features/demo/server/cookies";
 import {
   applyNoStoreHeaders,
   copyCacheHeaders,
@@ -231,10 +239,10 @@ export async function proxy(request: NextRequest) {
         claims: Object.fromEntries(Object.entries(legacyClaims)),
       };
       const identity = await classifyCurrentIdentity(typedClaims);
+      const hasNamedReal = request.cookies
+        .getAll()
+        .some((cookie) => isAuthCookieNameForMode(cookie.name, "real"));
       if (isRealIdentity(identity)) {
-        const hasNamedReal = request.cookies
-          .getAll()
-          .some((cookie) => isAuthCookieNameForMode(cookie.name, "real"));
         if (!hasNamedReal) {
           const migrationOptions: CookieOptions = {
             httpOnly: false,
@@ -264,6 +272,9 @@ export async function proxy(request: NextRequest) {
         }
         if (isDemoNamespace(pathname) || pathname === "/") {
           // Demo routes continue with demo logic; root treats as visitor.
+        } else if (hasNamedReal) {
+          // A valid named real session coexists with the stale legacy cookie;
+          // continue normal real route logic instead of poisoning it.
         } else if (pathname.startsWith("/api/")) {
           return finalize(
             NextResponse.json(
@@ -286,8 +297,40 @@ export async function proxy(request: NextRequest) {
   if (isDemoNamespace(pathname)) {
     // Demo routes refresh only the demo-named cookie. The real cookie is never
     // read or written here.
+    const hasDemoAuthCookie = request.cookies
+      .getAll()
+      .some((cookie) => isAuthCookieNameForMode(cookie.name, "demo"));
     const demoClient = createModeClient("demo");
-    await demoClient.auth.getClaims();
+    const { data: demoData } = await demoClient.auth.getClaims();
+    let activeDemo = false;
+    const demoClaims = demoData?.claims;
+    if (
+      hasDemoAuthCookie &&
+      demoClaims &&
+      verifiedSubject(demoClaims) &&
+      typeof demoClaims.sub === "string"
+    ) {
+      const identity = await classifyCurrentIdentity({
+        sub: demoClaims.sub,
+        claims: Object.fromEntries(Object.entries(demoClaims)),
+      });
+      activeDemo = isActiveDemoIdentity(identity);
+    }
+    if (hasDemoAuthCookie && !activeDemo) {
+      for (const write of clearDemoAuthCookies(request.cookies.getAll())) {
+        applyCookie(write.name, write.value, write.options);
+      }
+    }
+    if (!pathname.startsWith("/demo/api/") && !activeDemo) {
+      const assignmentClear = clearDemoAssignmentCookie();
+      applyCookie(
+        assignmentClear.name,
+        assignmentClear.value,
+        assignmentClear.options,
+      );
+      const tourClear = clearDemoTourCookie();
+      applyCookie(tourClear.name, tourClear.value, tourClear.options);
+    }
     return finalize(response);
   }
 
