@@ -85,7 +85,7 @@ test.describe("showcase hidden note privacy", () => {
     const notificationsResponse = await page
       .context()
       .request.get(
-        `${SHOWCASE_BASE_URL}/api/notifications?resource=list&limit=30`,
+        `${SHOWCASE_BASE_URL}/demo/api/notifications?resource=list&limit=30`,
         { failOnStatusCode: false },
       );
     expect(notificationsResponse.status()).toBe(200);

@@ -52,11 +52,13 @@ async function InvitationList({
   organizationId,
   organizationSlug,
   mode,
+  readOnly,
 }: {
   claims: VerifiedClaims;
   organizationId: string;
   organizationSlug: string;
   mode: WorkspaceMode;
+  readOnly: boolean;
 }) {
   const t = await getTranslations();
   let invitations: Awaited<ReturnType<typeof listInvitationsForClaims>>;
@@ -95,12 +97,14 @@ async function InvitationList({
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent className="max-w-md">
-          <Link
-            href="#create-invitation"
-            className="inline-flex h-9 items-center justify-center rounded-full border border-transparent bg-secondary px-4 text-[13px] leading-5 font-medium text-secondary-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
-          >
-            {t("Invitations.empty.create")}
-          </Link>
+          {readOnly ? null : (
+            <Link
+              href="#create-invitation"
+              className="inline-flex h-9 items-center justify-center rounded-full border border-transparent bg-secondary px-4 text-[13px] leading-5 font-medium text-secondary-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
+            >
+              {t("Invitations.empty.create")}
+            </Link>
+          )}
         </EmptyContent>
       </Empty>
     );
@@ -112,7 +116,11 @@ async function InvitationList({
       className="m-0 flex min-h-0 list-none flex-col gap-2 p-0 min-[900px]:block"
     >
       {invitations.map((invitation) => (
-        <InvitationRow key={invitation.id} invitation={invitation} />
+        <InvitationRow
+          key={invitation.id}
+          invitation={invitation}
+          readOnly={readOnly}
+        />
       ))}
     </ul>
   );
@@ -203,7 +211,9 @@ export async function WorkspaceInvitationsPage({
       />
 
       <InvitationsPanel organizationId={organization.id}>
-        <InvitationCreateRegion organizationId={organization.id} />
+        {mode === "demo" ? null : (
+          <InvitationCreateRegion organizationId={organization.id} />
+        )}
 
         <section
           aria-labelledby="invitations-heading"
@@ -233,6 +243,7 @@ export async function WorkspaceInvitationsPage({
               organizationId={organization.id}
               organizationSlug={organization.slug}
               mode={mode}
+              readOnly={mode === "demo"}
             />
           </Suspense>
         </section>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useLocale, useTranslations } from "next-intl";
-import { createBrowserSupabaseClient } from "@/lib/auth/browser";
+import { getRealBrowserSupabaseClient } from "@/lib/auth/browser";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/auth/env";
 import { bidiIsolatorsFor } from "@/lib/i18n/bidi";
 import { isRtlLocale } from "@/lib/i18n/locale";
@@ -236,7 +236,7 @@ export function useAttachmentUploads({
 
   function getClient(): SupabaseClient {
     if (!clientRef.current) {
-      clientRef.current = createBrowserSupabaseClient();
+      clientRef.current = getRealBrowserSupabaseClient();
     }
     return clientRef.current;
   }

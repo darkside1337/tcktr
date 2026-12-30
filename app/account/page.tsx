@@ -12,7 +12,6 @@ import { getAccountOverviewForClaims } from "@/features/account/queries";
 import { isLanguageSwitcherVisible } from "@/i18n/server-config";
 import { ensureProfile } from "@/lib/auth/ensure-profile";
 import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
-import { isDemoEnabled, isDemoUploadsEnabled } from "@/lib/demo/config";
 import { getAppLocale } from "@/lib/i18n/request-locale";
 import { ProfileDeletedError } from "@/lib/observability/errors";
 
@@ -50,8 +49,6 @@ export default async function AccountPage() {
   if (isLanguageSwitcherVisible()) {
     languageSection = <LanguageSectionView locale={await getAppLocale()} />;
   }
-  const uploadsOff = isDemoEnabled() && !isDemoUploadsEnabled();
-
   return (
     <AccountView
       profile={
@@ -59,7 +56,6 @@ export default async function AccountPage() {
           initialDisplayName={overview.displayName}
           email={user.email}
           initialAvatarUrl={overview.avatarUrl}
-          uploadsOff={uploadsOff}
         />
       }
       appearance={<AppearanceSectionView toggle={<ThemeToggle />} />}

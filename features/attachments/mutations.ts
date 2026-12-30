@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { assertRealIdentityClaims } from "@/lib/auth/identity";
 import { sql } from "drizzle-orm";
 import type { CronMeter } from "@/lib/cron/meter";
 import { z } from "zod";
@@ -237,6 +238,7 @@ export async function createAttachmentUpload(
   droppedAttachmentIds: string[];
 }> {
   const claims = requireClaims(verifiedClaims);
+  await assertRealIdentityClaims(claims);
   const orgId = parseOrganizationId(organizationId);
 
   // Lazy bounded reaping runs best-effort at the start of every intent.
@@ -367,6 +369,7 @@ export async function verifyAttachmentUpload(
   deps?: AttachmentStorageDeps,
 ): Promise<AttachmentSummary> {
   const claims = requireClaims(verifiedClaims);
+  await assertRealIdentityClaims(claims);
   const orgId = parseOrganizationId(organizationId);
   const id = parseAttachmentId(attachmentId);
   const inspectObject = deps?.inspectObject ?? inspectStoredObject;

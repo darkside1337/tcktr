@@ -20,7 +20,6 @@ import { requiredEnv } from "@/tests/support/env";
 import { claimsFor } from "@/tests/support/attachments";
 import { withUserTransaction } from "@/lib/db/with-user-transaction";
 import { GET as cronGet } from "@/app/api/cron/demo/route";
-import { uploadAvatarObject } from "@/lib/storage";
 import {
   beginDemoPurge,
   purgeDemoDomain,
@@ -176,15 +175,15 @@ afterAll(async () => {
 describe("demo purge preflight safety", () => {
   it("runs preflight before Auth/domain/Storage deletion, surfaces structured failure, retries and preserves decoys", async () => {
     const seeded = await seedActiveDemoAssignment(run, "preflight-fail");
-    const avatar = await uploadAvatarObject({
-      userId: seeded.customer.id,
-      bytes: PNG,
-      contentType: "image/png",
-    });
-    run.trackAvatarPath(avatar.path);
+    const avatarPath = `${seeded.customer.id}/${randomUUID()}`;
+    const avatarUpload = await admin.storage
+      .from("avatars")
+      .upload(avatarPath, PNG, { contentType: "image/png", upsert: false });
+    expect(avatarUpload.error).toBeNull();
+    run.trackAvatarPath(avatarPath);
     await postgres.query(
       "update public.profiles set avatar_path = $1 where id = $2",
-      [avatar.path, seeded.customer.id],
+      [avatarPath, seeded.customer.id],
     );
     const attachmentPath = await createDemoAttachmentFixture(seeded);
     const decoy = await createDecoyOrganization("preflight-decoy");
@@ -240,7 +239,7 @@ describe("demo purge preflight safety", () => {
     );
     expect(ticketsStill.rows[0]?.total).toBe(10);
     expect(await objectExists("attachments", attachmentPath)).toBe(true);
-    expect(await objectExists("avatars", avatar.path)).toBe(true);
+    expect(await objectExists("avatars", avatarPath)).toBe(true);
     const stored = await postgres.query<{
       state: string;
       purge_preflight_passed_at: Date | null;
@@ -259,7 +258,7 @@ describe("demo purge preflight safety", () => {
     const retryFailure = await purgeDemoAssignment(seeded.assignmentId);
     expect(retryFailure.status).toBe("preflight_failed");
     expect(await objectExists("attachments", attachmentPath)).toBe(true);
-    expect(await objectExists("avatars", avatar.path)).toBe(true);
+    expect(await objectExists("avatars", avatarPath)).toBe(true);
     expect(
       (await admin.auth.admin.getUserById(seeded.owner.id)).error,
     ).toBeNull();
@@ -274,7 +273,7 @@ describe("demo purge preflight safety", () => {
       expect(remediated.state).toBe("purged");
     }
     expect(await objectExists("attachments", attachmentPath)).toBe(false);
-    expect(await objectExists("avatars", avatar.path)).toBe(false);
+    expect(await objectExists("avatars", avatarPath)).toBe(false);
     expect(
       await demoAuthUsersForAssignment(postgres, seeded.assignmentId),
     ).toEqual([]);

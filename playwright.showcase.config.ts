@@ -24,7 +24,7 @@ process.env.NEXT_DIST_DIR = SHOWCASE_DIST_DIR;
 
 const showcaseWebServer = {
   // The wrapper reads `.env.test`, enforces local-only Supabase/DB targets and
-  // builds/starts with DEMO_ENABLED=1, DEMO_UPLOADS_ENABLED=0, E2E_TEST_AUTH=1.
+  // builds/starts with DEMO_ENABLED=1, E2E_TEST_AUTH=1.
   command: "node tests/support/showcase-server.mts",
   url: SHOWCASE_BASE_URL,
   reuseExistingServer: false,

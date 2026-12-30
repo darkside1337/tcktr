@@ -285,7 +285,7 @@ describe("TourSwitchButton", () => {
       <TourSwitchButton persona="agent" label="Continue as Jordan" />,
     );
     expect(withoutIntent).toMatch(
-      /<form[^>]*action="\/api\/demo\/switch"[^>]*method="post"/,
+      /<form[^>]*action="\/demo\/api\/switch"[^>]*method="post"/,
     );
     expect(withoutIntent).toMatch(
       /<input[^>]*type="hidden"[^>]*name="persona"[^>]*value="agent"/,
@@ -321,17 +321,17 @@ describe("TourSwitchButton", () => {
   it("disables the button when disabled or expired", () => {
     mocks.expired = true;
     const expiredHtml = renderToStaticMarkup(
-      <TourSwitchButton persona="owner" label="Continue as Priya" />,
+      <TourSwitchButton persona="owner" label="Continue as Paul" />,
     );
-    expect(isDisabledHtml(buttonHtml(expiredHtml, "Continue as Priya"))).toBe(
+    expect(isDisabledHtml(buttonHtml(expiredHtml, "Continue as Paul"))).toBe(
       true,
     );
 
     mocks.expired = false;
     const disabledHtml = renderToStaticMarkup(
-      <TourSwitchButton persona="owner" label="Continue as Priya" disabled />,
+      <TourSwitchButton persona="owner" label="Continue as Paul" disabled />,
     );
-    expect(isDisabledHtml(buttonHtml(disabledHtml, "Continue as Priya"))).toBe(
+    expect(isDisabledHtml(buttonHtml(disabledHtml, "Continue as Paul"))).toBe(
       true,
     );
   });
@@ -342,7 +342,7 @@ describe("TourSwitchButton", () => {
       label: "Continue as Jordan",
       intent: "mission" as const,
     });
-    const form = formWithAction(view.tree(), "/api/demo/switch");
+    const form = formWithAction(view.tree(), "/demo/api/switch");
     const submit = (form.props as Record<string, unknown>)
       .onSubmit as () => void;
     const button = elementWithText(view.tree(), "Continue as Jordan");
@@ -354,7 +354,7 @@ describe("TourSwitchButton", () => {
     expect((pendingButton.props as Record<string, unknown>).disabled).toBe(
       true,
     );
-    const pendingForm = formWithAction(view.tree(), "/api/demo/switch");
+    const pendingForm = formWithAction(view.tree(), "/demo/api/switch");
     ((pendingForm.props as Record<string, unknown>).onSubmit as () => void)();
     expect(effectRecords).toHaveLength(0);
   });
@@ -560,11 +560,11 @@ describe("RecoveryActions", () => {
     expect(exit).toContain("min-h-11");
     expect(exit).toContain("focus-visible:outline-2");
     const resetFormTag =
-      html.match(/<form[^>]*action="\/api\/demo\/reset"[^>]*>/)?.[0] ?? "";
+      html.match(/<form[^>]*action="\/demo\/api\/reset"[^>]*>/)?.[0] ?? "";
     expect(resetFormTag).toContain('method="post"');
     expect(resetFormTag).toContain("hidden");
     const exitFormTag =
-      html.match(/<form[^>]*action="\/api\/demo\/exit"[^>]*>/)?.[0] ?? "";
+      html.match(/<form[^>]*action="\/demo\/api\/exit"[^>]*>/)?.[0] ?? "";
     expect(exitFormTag).toContain('method="post"');
     expect(exitFormTag).toContain("hidden");
     expect(html).not.toContain('data-alert-dialog=""');
@@ -575,8 +575,8 @@ describe("RecoveryActions", () => {
     const view = mount(RecoveryActions, {});
     const resetSubmit = vi.fn();
     const exitSubmit = vi.fn();
-    const resetForm = formWithAction(view.tree(), "/api/demo/reset");
-    const exitForm = formWithAction(view.tree(), "/api/demo/exit");
+    const resetForm = formWithAction(view.tree(), "/demo/api/reset");
+    const exitForm = formWithAction(view.tree(), "/demo/api/exit");
     const resetFormRef = (resetForm.props as Record<string, unknown>).ref as {
       current: unknown;
     };
@@ -618,7 +618,7 @@ describe("RecoveryActions", () => {
   it("cancels a confirmation without submitting the form", () => {
     const view = mount(RecoveryActions, {});
     const resetSubmit = vi.fn();
-    const resetForm = formWithAction(view.tree(), "/api/demo/reset");
+    const resetForm = formWithAction(view.tree(), "/demo/api/reset");
     (
       (resetForm.props as Record<string, unknown>).ref as { current: unknown }
     ).current = { requestSubmit: resetSubmit };

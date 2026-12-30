@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { clearAllDrafts } from "@/lib/drafts/session-drafts";
-import { createBrowserSupabaseClient } from "./browser";
+import { getRealBrowserSupabaseClient } from "./browser";
 
 export function useSignOut() {
   const [pending, setPending] = useState(false);
@@ -10,7 +10,7 @@ export function useSignOut() {
   async function signOut() {
     setPending(true);
 
-    const supabase = createBrowserSupabaseClient();
+    const supabase = getRealBrowserSupabaseClient();
 
     try {
       const { error } = await supabase.auth.signOut();

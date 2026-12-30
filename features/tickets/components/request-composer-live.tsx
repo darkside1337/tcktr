@@ -28,6 +28,7 @@ import { AttachmentHiddenInputs } from "@/features/attachments/components/attach
 import { AttachmentSessionNotice } from "@/features/attachments/components/attachment-session-notice";
 import { useAttachmentUploads } from "@/features/attachments/components/use-attachment-uploads";
 import {
+  demoReplyAction,
   replyAction,
   type ReplyActionState,
 } from "@/features/conversations/actions";
@@ -155,11 +156,11 @@ export function RequestComposerLive({
   attachmentsOffLabel,
   sendVariant = "default",
 }: RequestComposerLiveProps) {
+  const mode = useWorkspaceMode();
   const [state, formAction, pending] = useActionState(
-    replyAction,
+    mode === "demo" ? demoReplyAction : replyAction,
     INITIAL_STATE,
   );
-  const mode = useWorkspaceMode();
   const t = useTranslations();
   const [draft, setDraft] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState(initialIdempotencyKey);

@@ -7,14 +7,14 @@ import { SidebarNav } from "@/components/shared/sidebar-nav";
 import { WorkspaceModeProvider } from "@/components/shared/workspace-mode";
 import { OrgChrome } from "@/components/shared/org-chrome";
 import { NotificationBell } from "@/features/notifications/components/notification-bell";
-import { getUnreadCount } from "@/features/notifications/queries";
+import { getUnreadCountForClaims } from "@/features/notifications/queries";
 import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
 import {
   isAdministratorRole,
   isOrganizationRole,
   ROLE_LABEL_KEYS,
 } from "@/lib/permissions/roles";
-import { resolveOrganization } from "@/lib/tenant/resolve-organization";
+import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
 
 export const dynamic = "force-dynamic";
 
@@ -43,9 +43,9 @@ export default async function OrganizationLayout({
   }
 
   const [resolved, user, unreadCount] = await Promise.all([
-    resolveOrganization(orgSlug),
+    resolveOrganizationForClaims(claims, orgSlug),
     getVerifiedUser(),
-    getUnreadCount(),
+    getUnreadCountForClaims(claims),
   ]);
 
   const hasShellRole =

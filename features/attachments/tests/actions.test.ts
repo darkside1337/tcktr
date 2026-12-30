@@ -16,16 +16,34 @@ const mocks = vi.hoisted(() => ({
   removeAttachmentUpload: vi.fn(),
   revalidatePath: vi.fn(),
   isDemoEnabled: vi.fn(),
-  isDemoUploadsEnabled: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/lib/demo/config", () => ({
   isDemoEnabled: mocks.isDemoEnabled,
-  isDemoUploadsEnabled: mocks.isDemoUploadsEnabled,
 }));
 vi.mock("@/lib/auth/server", () => ({
   requireUser: mocks.requireUser,
+  requireRealUser: mocks.requireUser,
+}));
+vi.mock("@/lib/auth/action-session", () => ({
+  requireRealActionSession: async () => {
+    const user = await mocks.requireUser();
+    return { mode: "real", claims: { sub: user.id, claims: { sub: user.id } } };
+  },
+  requireDemoActionSession: async () => {
+    const user = await mocks.requireUser();
+    return {
+      mode: "demo",
+      claims: { sub: user.id, claims: { sub: user.id } },
+      assignmentId: "00000000-0000-4000-8000-000000000001",
+      organizationId: "00000000-0000-4000-8000-000000000002",
+      organizationSlug: "demo-org",
+      persona: "owner",
+    };
+  },
+  assertDemoOrganizationSlug: () => {},
+  assertDemoOrganizationId: () => {},
 }));
 vi.mock("@/lib/tenant/resolve-organization", () => ({
   resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
@@ -93,7 +111,6 @@ function validFile(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.isDemoEnabled.mockReturnValue(false);
-  mocks.isDemoUploadsEnabled.mockReturnValue(false);
   mocks.requireUser.mockResolvedValue(user);
   mocks.resolveOrganizationForClaims.mockResolvedValue(resolvedOrganization);
   mocks.createAttachmentUpload.mockResolvedValue({
@@ -105,10 +122,10 @@ beforeEach(() => {
   mocks.removeAttachmentUpload.mockResolvedValue(undefined);
 });
 
-describe("demo upload-off gate", () => {
-  it("refuses request and verify under demo config before any mutation", async () => {
-    mocks.isDemoEnabled.mockReturnValue(true);
-    mocks.isDemoUploadsEnabled.mockReturnValue(false);
+describe("upload gate", () => {
+  it("denies a rejected demo identity at request and verify before any mutation", async () => {
+    const { ForbiddenError } = await import("@/lib/observability/errors");
+    mocks.requireUser.mockRejectedValue(new ForbiddenError());
 
     expect(
       await requestAttachmentUploadAction({
@@ -131,15 +148,12 @@ describe("demo upload-off gate", () => {
       notice: NOTICES.upload,
     });
 
-    expect(mocks.requireUser).not.toHaveBeenCalled();
-    expect(mocks.resolveOrganizationForClaims).not.toHaveBeenCalled();
     expect(mocks.createAttachmentUpload).not.toHaveBeenCalled();
     expect(mocks.verifyAttachmentUpload).not.toHaveBeenCalled();
   });
 
-  it("keeps uploads working when demo explicitly enables them", async () => {
+  it("keeps real uploads working while the demo is enabled", async () => {
     mocks.isDemoEnabled.mockReturnValue(true);
-    mocks.isDemoUploadsEnabled.mockReturnValue(true);
 
     expect(
       await requestAttachmentUploadAction({
@@ -157,9 +171,8 @@ describe("demo upload-off gate", () => {
     expect(mocks.verifyAttachmentUpload).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves normal mode unchanged even when demo uploads are unset", async () => {
+  it("leaves normal mode unchanged without a demo flag", async () => {
     mocks.isDemoEnabled.mockReturnValue(false);
-    mocks.isDemoUploadsEnabled.mockReturnValue(false);
 
     expect(
       await requestAttachmentUploadAction({

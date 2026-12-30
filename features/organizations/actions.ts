@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ensureProfile } from "@/lib/auth/ensure-profile";
-import { requireUser } from "@/lib/auth/server";
+import { requireRealUser } from "@/lib/auth/server";
+import { requireRealActionSession } from "@/lib/auth/action-session";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import { errorCodeOrFallback } from "@/lib/i18n/error-message";
 import { getActionTranslator } from "@/lib/i18n/server";
@@ -91,10 +92,6 @@ function readValues(formData: FormData): OrganizationFormValues {
   };
 }
 
-function claimsForUser(user: { id: string }): VerifiedClaims {
-  return { sub: user.id, claims: { sub: user.id } };
-}
-
 function errorState(
   code: CreateOrganizationActionErrorCode,
   values: OrganizationFormValues,
@@ -113,7 +110,8 @@ export async function createOrganizationAction(
   let created: { organizationId: string; slug: string };
 
   try {
-    const user = await requireUser();
+    const { claims } = await requireRealActionSession();
+    const user = await requireRealUser();
     await ensureProfile(user);
 
     const parsed = createOrganizationInputSchema.safeParse(values);
@@ -131,7 +129,7 @@ export async function createOrganizationAction(
       );
     }
 
-    created = await createOrganization(claimsForUser(user), parsed.data);
+    created = await createOrganization(claims, parsed.data);
   } catch (error) {
     if (error instanceof UnauthenticatedError) {
       return errorState(
@@ -246,13 +244,9 @@ export async function updateOrganizationAction(
       );
     }
 
-    const user = await requireUser();
+    const { claims } = await requireRealActionSession();
 
-    updated = await updateOrganization(
-      claimsForUser(user),
-      target.data,
-      parsed.data,
-    );
+    updated = await updateOrganization(claims, target.data, parsed.data);
   } catch (error) {
     if (error instanceof UnauthenticatedError) {
       return updateErrorState(

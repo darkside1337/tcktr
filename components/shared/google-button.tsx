@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Spinner } from "@/components/ui/spinner";
-import { createBrowserSupabaseClient } from "@/lib/auth/browser";
+import { getRealBrowserSupabaseClient } from "@/lib/auth/browser";
 import { InlineNotice } from "./inline-notice";
 
 type GoogleButtonProps = {
@@ -110,7 +110,7 @@ export function GoogleButton({ label, next }: GoogleButtonProps) {
         callback.searchParams.set("next", next);
       }
 
-      const supabase = createBrowserSupabaseClient();
+      const supabase = getRealBrowserSupabaseClient();
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {

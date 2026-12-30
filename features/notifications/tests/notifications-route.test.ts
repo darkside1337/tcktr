@@ -2,21 +2,24 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UnauthenticatedError } from "@/lib/observability/errors";
 
 const mocks = vi.hoisted(() => ({
-  requireUser: vi.fn(),
-  listNotifications: vi.fn(),
-  getUnreadCounts: vi.fn(),
+  requireRealSession: vi.fn(),
+  listNotificationsForClaims: vi.fn(),
+  getUnreadCountsForClaims: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/server", () => ({ requireUser: mocks.requireUser }));
+vi.mock("@/lib/auth/server", () => ({
+  requireRealSession: mocks.requireRealSession,
+}));
 vi.mock("@/features/notifications/queries", () => ({
-  listNotifications: mocks.listNotifications,
-  getUnreadCounts: mocks.getUnreadCounts,
+  listNotificationsForClaims: mocks.listNotificationsForClaims,
+  getUnreadCountsForClaims: mocks.getUnreadCountsForClaims,
 }));
 
 import { GET } from "@/app/api/notifications/route";
 
 const ORGANIZATION_ID = "b1100000-0000-4000-8000-000000000001";
 const NOTIFICATION_ID = "b1200000-0000-4000-8000-000000000001";
+const claims = { sub: "b1000000-0000-4000-8000-000000000001", claims: {} };
 
 const dto = {
   id: NOTIFICATION_ID,
@@ -36,12 +39,17 @@ function get(search = ""): Promise<Response> {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.requireUser.mockResolvedValue({
-    id: ORGANIZATION_ID,
-    email: "agent@example.test",
+  mocks.requireRealSession.mockResolvedValue({
+    status: "real",
+    claims,
+    identity: { status: "real" },
+    source: "real",
   });
-  mocks.listNotifications.mockResolvedValue([dto]);
-  mocks.getUnreadCounts.mockResolvedValue({ total: 3, organization: 1 });
+  mocks.listNotificationsForClaims.mockResolvedValue([dto]);
+  mocks.getUnreadCountsForClaims.mockResolvedValue({
+    total: 3,
+    organization: 1,
+  });
 });
 
 describe("GET /api/notifications", () => {
@@ -50,7 +58,9 @@ describe("GET /api/notifications", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual([dto]);
-    expect(mocks.listNotifications).toHaveBeenCalledWith({ limit: 30 });
+    expect(mocks.listNotificationsForClaims).toHaveBeenCalledWith(claims, {
+      limit: 30,
+    });
   });
 
   it("passes a valid keyset cursor and limit through", async () => {
@@ -63,7 +73,7 @@ describe("GET /api/notifications", () => {
       `?resource=list&limit=20&beforeCreatedAt=${cursor.createdAt}&beforeId=${cursor.id}`,
     );
 
-    expect(mocks.listNotifications).toHaveBeenCalledWith({
+    expect(mocks.listNotificationsForClaims).toHaveBeenCalledWith(claims, {
       limit: 20,
       before: cursor,
     });
@@ -75,26 +85,34 @@ describe("GET /api/notifications", () => {
     );
 
     expect(await response.json()).toEqual({ total: 3, organization: 1 });
-    expect(mocks.getUnreadCounts).toHaveBeenCalledWith(ORGANIZATION_ID);
+    expect(mocks.getUnreadCountsForClaims).toHaveBeenCalledWith(
+      claims,
+      ORGANIZATION_ID,
+    );
   });
 
   it("keeps the global total when no organisation is in scope", async () => {
     await get("?resource=counts");
-    expect(mocks.getUnreadCounts).toHaveBeenCalledWith(undefined);
+    expect(mocks.getUnreadCountsForClaims).toHaveBeenCalledWith(
+      claims,
+      undefined,
+    );
   });
 
   it("rejects an unauthenticated caller before reading anything", async () => {
-    mocks.requireUser.mockRejectedValue(new UnauthenticatedError());
+    mocks.requireRealSession.mockRejectedValue(new UnauthenticatedError());
 
     const response = await get();
 
     expect(response.status).toBe(401);
-    expect(mocks.listNotifications).not.toHaveBeenCalled();
-    expect(mocks.getUnreadCounts).not.toHaveBeenCalled();
+    expect(mocks.listNotificationsForClaims).not.toHaveBeenCalled();
+    expect(mocks.getUnreadCountsForClaims).not.toHaveBeenCalled();
   });
 
   it("returns a generic no-store 500 when requireUser throws unexpectedly", async () => {
-    mocks.requireUser.mockRejectedValue(new Error("auth backend unavailable"));
+    mocks.requireRealSession.mockRejectedValue(
+      new Error("auth backend unavailable"),
+    );
 
     const response = await get();
 
@@ -102,8 +120,8 @@ describe("GET /api/notifications", () => {
     expect(await response.json()).toEqual({ error: "internal_error" });
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(response.headers.get("pragma")).toBe("no-cache");
-    expect(mocks.listNotifications).not.toHaveBeenCalled();
-    expect(mocks.getUnreadCounts).not.toHaveBeenCalled();
+    expect(mocks.listNotificationsForClaims).not.toHaveBeenCalled();
+    expect(mocks.getUnreadCountsForClaims).not.toHaveBeenCalled();
   });
 
   it("rejects a malformed limit, cursor, organisation or resource", async () => {
@@ -119,8 +137,8 @@ describe("GET /api/notifications", () => {
       const response = await get(search);
       expect(response.status, search).toBe(400);
     }
-    expect(mocks.listNotifications).not.toHaveBeenCalled();
-    expect(mocks.getUnreadCounts).not.toHaveBeenCalled();
+    expect(mocks.listNotificationsForClaims).not.toHaveBeenCalled();
+    expect(mocks.getUnreadCountsForClaims).not.toHaveBeenCalled();
   });
 
   it("rejects a limit above the server maximum without reading", async () => {
@@ -128,19 +146,23 @@ describe("GET /api/notifications", () => {
       const response = await get(search);
       expect(response.status, search).toBe(400);
     }
-    expect(mocks.listNotifications).not.toHaveBeenCalled();
-    expect(mocks.getUnreadCounts).not.toHaveBeenCalled();
+    expect(mocks.listNotificationsForClaims).not.toHaveBeenCalled();
+    expect(mocks.getUnreadCountsForClaims).not.toHaveBeenCalled();
   });
 
   it("passes the boundary limit through", async () => {
     const response = await get("?limit=100");
 
     expect(response.status).toBe(200);
-    expect(mocks.listNotifications).toHaveBeenCalledWith({ limit: 100 });
+    expect(mocks.listNotificationsForClaims).toHaveBeenCalledWith(claims, {
+      limit: 100,
+    });
   });
 
   it("returns a generic no-store 500 when a post-auth read throws unexpectedly", async () => {
-    mocks.listNotifications.mockRejectedValue(new Error("db unavailable"));
+    mocks.listNotificationsForClaims.mockRejectedValue(
+      new Error("db unavailable"),
+    );
 
     const response = await get();
 
@@ -155,7 +177,7 @@ describe("GET /api/notifications", () => {
     expect(ok.headers.get("cache-control")).toContain("no-store");
     expect(ok.headers.get("pragma")).toBe("no-cache");
 
-    mocks.requireUser.mockRejectedValue(new UnauthenticatedError());
+    mocks.requireRealSession.mockRejectedValue(new UnauthenticatedError());
     const denied = await get();
     expect(denied.headers.get("cache-control")).toContain("no-store");
   });

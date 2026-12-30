@@ -42,7 +42,7 @@ Normal-mode behavior when `DEMO_ENABLED` is not `1` remains unchanged.
 - Reuse the existing product `LocaleSwitcher` behavior exactly (English | العربية segmented radiogroup and existing `tcktr_locale` cookie/`setLocaleAction`). No new switcher component, control or flag.
 - Visibility uses existing `isLanguageSwitcherVisible()` / `I18N_ARABIC_ENABLED` exactly like login/account. Local runs have it enabled; hosted demo leaves it off until the Arabic release gate passes.
 - Flag off: switcher is absent and a saved Arabic locale cookie must not render the lobby in Arabic (messages/locale fall back to English).
-- Flag on: changing language keeps the user on the lobby and preserves the current query string (for example `?demo=busy`); it creates or resets no demo assignment/session (no `/api/demo/start` or other demo POST, no demo cookie/session side effect).
+- Flag on: changing language keeps the user on the lobby and preserves the current query string (for example `?demo=busy`); it creates or resets no demo assignment/session (no `/demo/api/start` or other demo POST, no demo cookie/session side effect).
 - Existing approved lobby copy and the Demo catalog are not changed where unnecessary; only the new keys needed for this work are added.
 
 ### 2.3 Responsive header/footer layout (all lobby variants)
@@ -141,7 +141,7 @@ Every other file is read-only for a track. No new dependencies. No Doop edits. L
 ### 4.2 Showcase e2e (`tests/showcase/lobby.spec.ts`)
 
 - Unauthenticated local lobby shows Sign in (desktop full label, phone short visible label with full accessible name), opens `/login` in the same tab, and creates no demo assignment.
-- Language switcher visible in local showcase (Arabic on) in header; switching EN → AR keeps the user on the lobby, preserves `?demo=busy`, and triggers no `/api/demo/start` or other demo mutation/POST and no demo assignment cookie.
+- Language switcher visible in local showcase (Arabic on) in header; switching EN → AR keeps the user on the lobby, preserves `?demo=busy`, and triggers no `/demo/api/start` or other demo mutation/POST and no demo assignment cookie.
 - Phone EN and AR at 390px and 320px: header contains brand + switcher + Sign in; project links appear in the footer, not the header; 44px touch targets; one accessible navigation copy; no horizontal overflow/overlap beyond accepted narrow wrap.
 - Desktop: project links in header; footer only tagline + View source; divider present with utility items, absent when unit-tested hidden.
 - Busy/expired states retain the same header/footer placement.

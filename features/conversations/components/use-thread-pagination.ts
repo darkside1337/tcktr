@@ -10,7 +10,11 @@ import {
   useTransition,
 } from "react";
 import { useTranslations } from "next-intl";
-import { loadEarlierRepliesAction } from "@/features/conversations/thread-actions";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
+import {
+  demoLoadEarlierRepliesAction,
+  loadEarlierRepliesAction,
+} from "@/features/conversations/thread-actions";
 
 export type ThreadMessageLike = { id: string };
 
@@ -115,6 +119,7 @@ export function useThreadPagination<T extends ThreadMessageLike>({
   initialNextCursor,
 }: ThreadPaginationInput<T>): ThreadPagination<T> {
   const t = useTranslations("Conversations.thread");
+  const mode = useWorkspaceMode();
   const [messages, setMessages] = useState<T[]>(() => [...initialMessages]);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [nextCursor, setNextCursor] = useState(initialNextCursor);
@@ -232,7 +237,11 @@ export function useThreadPagination<T extends ThreadMessageLike>({
     setError(null);
     startTransition(async () => {
       try {
-        const result = await loadEarlierRepliesAction({
+        const result = await (
+          mode === "demo"
+            ? demoLoadEarlierRepliesAction
+            : loadEarlierRepliesAction
+        )({
           orgSlug,
           ticketId,
           cursor,
@@ -277,7 +286,7 @@ export function useThreadPagination<T extends ThreadMessageLike>({
         }
       }
     });
-  }, [hasMore, nextCursor, orgSlug, pending, t, ticketId]);
+  }, [hasMore, mode, nextCursor, orgSlug, pending, t, ticketId]);
 
   return {
     messages,

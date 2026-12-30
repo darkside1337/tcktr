@@ -6,7 +6,7 @@ const tourActionMocks = vi.hoisted(() => ({
 }));
 
 const navigationMocks = vi.hoisted(() => ({
-  pathname: "/o/harbour-supply/tickets/1046",
+  pathname: "/demo/o/harbour-supply/tickets/1046",
 }));
 
 vi.mock("@/features/demo/server/tour-actions", () => ({
@@ -83,7 +83,7 @@ function buttonFor(html: string, text: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  navigationMocks.pathname = "/o/harbour-supply/tickets/1046";
+  navigationMocks.pathname = "/demo/o/harbour-supply/tickets/1046";
 });
 
 describe("demo bar state helpers", () => {
@@ -141,16 +141,24 @@ describe("demo bar state helpers", () => {
 
   it("matches Resume only on each persona's guide route", () => {
     expect(
-      demoResumeRouteMatches("owner", "harbour-supply", "/o/harbour-supply"),
-    ).toBe(true);
-    expect(
-      demoResumeRouteMatches("owner", "harbour-supply", "/o/harbour-supply/"),
+      demoResumeRouteMatches(
+        "owner",
+        "harbour-supply",
+        "/demo/o/harbour-supply",
+      ),
     ).toBe(true);
     expect(
       demoResumeRouteMatches(
         "owner",
         "harbour-supply",
-        "/o/harbour-supply/tickets/1046",
+        "/demo/o/harbour-supply/",
+      ),
+    ).toBe(true);
+    expect(
+      demoResumeRouteMatches(
+        "owner",
+        "harbour-supply",
+        "/demo/o/harbour-supply/tickets/1046",
       ),
     ).toBe(false);
 
@@ -159,24 +167,28 @@ describe("demo bar state helpers", () => {
         demoResumeRouteMatches(
           persona,
           "harbour-supply",
-          "/o/harbour-supply/tickets/1046",
+          "/demo/o/harbour-supply/tickets/1046",
         ),
       ).toBe(true);
       expect(
         demoResumeRouteMatches(
           persona,
           "harbour-supply",
-          "/o/harbour-supply/tickets/1046/",
+          "/demo/o/harbour-supply/tickets/1046/",
         ),
       ).toBe(true);
       expect(
-        demoResumeRouteMatches(persona, "harbour-supply", "/o/harbour-supply"),
+        demoResumeRouteMatches(
+          persona,
+          "harbour-supply",
+          "/demo/o/harbour-supply",
+        ),
       ).toBe(false);
       expect(
         demoResumeRouteMatches(
           persona,
           "harbour-supply",
-          "/o/harbour-supply/tickets",
+          "/demo/o/harbour-supply/tickets",
         ),
       ).toBe(false);
     }
@@ -185,7 +197,7 @@ describe("demo bar state helpers", () => {
       demoResumeRouteMatches(
         "customer",
         "harbour-supply",
-        "/o/other-org/tickets/1046",
+        "/demo/o/other-org/tickets/1046",
       ),
     ).toBe(false);
     expect(demoResumeRouteMatches("customer", "harbour-supply", null)).toBe(
@@ -216,22 +228,22 @@ describe("DemoBarHost", () => {
     expect(pressed("Switch to Jordan Blake, Agent")).toContain(
       'aria-pressed="true"',
     );
-    expect(pressed("Switch to Priya Nair, Owner")).toContain(
+    expect(pressed("Switch to Paul Novak, Owner")).toContain(
       'aria-pressed="false"',
     );
 
     for (const persona of ["customer", "agent", "owner"]) {
       expect(html).toMatch(
         new RegExp(
-          `<form[^>]*action="/api/demo/switch"[^>]*method="post"[^>]*>[\\s\\S]*?<input[^>]*name="persona"[^>]*value="${persona}"`,
+          `<form[^>]*action="/demo/api/switch"[^>]*method="post"[^>]*>[\\s\\S]*?<input[^>]*name="persona"[^>]*value="${persona}"`,
         ),
       );
     }
     expect(html).toMatch(
-      /<form[^>]*action="\/api\/demo\/reset"[^>]*method="post"/,
+      /<form[^>]*action="\/demo\/api\/reset"[^>]*method="post"/,
     );
     expect(html).toMatch(
-      /<form[^>]*action="\/api\/demo\/exit"[^>]*method="post"/,
+      /<form[^>]*action="\/demo\/api\/exit"[^>]*method="post"/,
     );
     expect(html).toContain("Reset demo");
     expect(html).toContain("Exit demo");
@@ -274,21 +286,21 @@ describe("DemoBarHost", () => {
 
     const nonGuide = renderHost({
       currentUserId: "maya-id",
-      pathname: "/o/harbour-supply/tickets",
+      pathname: "/demo/o/harbour-supply/tickets",
       tourResume,
     });
     expect(nonGuide).not.toContain("Resume tour");
 
     const guide = renderHost({
       currentUserId: "maya-id",
-      pathname: "/o/harbour-supply/tickets/1046",
+      pathname: "/demo/o/harbour-supply/tickets/1046",
       tourResume,
     });
     expect(buttonFor(guide, en("Demo.tour.resume"))).toContain("Resume tour");
 
     const left = renderHost({
       currentUserId: "maya-id",
-      pathname: "/o/harbour-supply",
+      pathname: "/demo/o/harbour-supply",
       tourResume,
     });
     expect(left).not.toContain("Resume tour");
@@ -297,14 +309,14 @@ describe("DemoBarHost", () => {
   it("keeps Resume hidden when the resume step is null or the cookie is not FREE", () => {
     const closed = renderHost({
       currentUserId: "maya-id",
-      pathname: "/o/harbour-supply/tickets/1046",
+      pathname: "/demo/o/harbour-supply/tickets/1046",
       tourResume: { cookieFree: true, resumeStep: null },
     });
     expect(closed).not.toContain("Resume tour");
 
     const active = renderHost({
       currentUserId: "maya-id",
-      pathname: "/o/harbour-supply/tickets/1046",
+      pathname: "/demo/o/harbour-supply/tickets/1046",
       tourResume: { cookieFree: false, resumeStep: "step1" },
     });
     expect(active).not.toContain("Resume tour");
@@ -318,14 +330,14 @@ describe("DemoBarHost", () => {
 
     const ticketRoute = renderHost({
       currentUserId: "priya-id",
-      pathname: "/o/harbour-supply/tickets/1046",
+      pathname: "/demo/o/harbour-supply/tickets/1046",
       tourResume,
     });
     expect(ticketRoute).not.toContain("Resume tour");
 
     const dashboard = renderHost({
       currentUserId: "priya-id",
-      pathname: "/o/harbour-supply",
+      pathname: "/demo/o/harbour-supply",
       tourResume,
     });
     expect(buttonFor(dashboard, en("Demo.tour.resume"))).toContain(
@@ -344,7 +356,7 @@ describe("DemoBarHost", () => {
     for (const label of [
       "Maya",
       "Jordan",
-      "Priya",
+      "Paul",
       "Resume tour",
       "Reset demo",
       "Exit demo",

@@ -39,7 +39,6 @@ const env: NodeJS.ProcessEnv = {
   ...process.env,
   ...fileEnv,
   DEMO_ENABLED: "1",
-  DEMO_UPLOADS_ENABLED: "0",
   E2E_TEST_AUTH: "1",
   I18N_ARABIC_ENABLED: "1",
   NEXT_PUBLIC_APP_URL: SHOWCASE_BASE_URL,

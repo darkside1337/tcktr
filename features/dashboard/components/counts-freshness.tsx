@@ -3,7 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { checkTicketCountsRevisionAction } from "@/features/dashboard/actions";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
+import {
+  checkTicketCountsRevisionAction,
+  demoCheckTicketCountsRevisionAction,
+} from "@/features/dashboard/actions";
 import { isCountsRevisionStale } from "@/features/dashboard/domain";
 import {
   canProbeCounts,
@@ -36,6 +40,7 @@ export function CountsFreshness({
   children,
 }: CountsFreshnessProps) {
   const router = useRouter();
+  const mode = useWorkspaceMode();
   const t = useTranslations("Dashboard.freshness");
   const [staleAt, setStaleAt] = useState<CountsStaleAt | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -64,7 +69,11 @@ export function CountsFreshness({
     const pageRevision = revision;
     const pageUpdatedAt = updatedAt;
     try {
-      const result = await checkTicketCountsRevisionAction(organizationSlug);
+      const result = await (
+        mode === "demo"
+          ? demoCheckTicketCountsRevisionAction
+          : checkTicketCountsRevisionAction
+      )(organizationSlug);
       if (!isCurrentCountsProbe(startedAt, generation.current)) return;
       if (result && isCountsRevisionStale(pageRevision, result.revision)) {
         setStaleAt({ revision: result.revision, updatedAt: pageUpdatedAt });
@@ -76,7 +85,7 @@ export function CountsFreshness({
         checkInFlight.current = false;
       }
     }
-  }, [organizationSlug, revision, updatedAt]);
+  }, [mode, organizationSlug, revision, updatedAt]);
 
   useEffect(() => {
     const onFocus = () => {

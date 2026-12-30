@@ -5,7 +5,6 @@ import {
   workspacePath,
   type WorkspaceMode,
 } from "@/lib/routing/workspace-mode";
-import { resolveOrganization } from "@/lib/tenant/resolve-organization";
 import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
 import { getDemoRequestContext } from "@/features/demo/server/guard";
 import type { OrganizationRole } from "@/lib/permissions/roles";
@@ -88,10 +87,7 @@ export async function requireWorkspaceOrganizationPage(
     options.loginNext ?? workspacePath(mode, orgSlug, options.path),
   );
 
-  const resolved =
-    mode === "real"
-      ? await resolveOrganization(orgSlug)
-      : await resolveOrganizationForClaims(claims, orgSlug);
+  const resolved = await resolveOrganizationForClaims(claims, orgSlug);
   if (!resolved) {
     notFound();
   }

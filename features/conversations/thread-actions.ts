@@ -1,6 +1,10 @@
 "use server";
 
-import { requireUser } from "@/lib/auth/server";
+import {
+  assertDemoOrganizationSlug,
+  requireDemoActionSession,
+  requireRealActionSession,
+} from "@/lib/auth/action-session";
 import {
   UnauthenticatedError,
   ForbiddenError,
@@ -45,7 +49,8 @@ function failure(
 
 // Read-only thread page load. Input is parsed before any session lookup; the
 // client never supplies a role, limit, organization id or visibility.
-export async function loadEarlierRepliesAction(
+async function loadEarlierForMode(
+  mode: "real" | "demo",
   input: LoadEarlierRepliesInput,
 ): Promise<LoadEarlierRepliesResult> {
   const t = await getActionTranslator();
@@ -59,15 +64,26 @@ export async function loadEarlierRepliesAction(
   }
 
   try {
-    const user = await requireUser();
-    const claims = { sub: user.id, claims: { sub: user.id } };
+    const session =
+      mode === "demo"
+        ? await requireDemoActionSession()
+        : await requireRealActionSession();
+    if (session.mode === "demo") {
+      assertDemoOrganizationSlug(session, parsed.data.orgSlug);
+    }
+    const claims = session.claims;
     // The client never supplies the organisation id; the slug is resolved
     // again under the caller's claims.
     const organization = await resolveOrganizationForClaims(
       claims,
       parsed.data.orgSlug,
     );
-    if (!organization || organization.membership.status !== "active") {
+    if (
+      !organization ||
+      organization.membership.status !== "active" ||
+      (session.mode === "demo" &&
+        organization.organization.id !== session.organizationId)
+    ) {
       return failure("forbidden", conversationMessage(t, "thread_forbidden"));
     }
 
@@ -114,9 +130,24 @@ export async function loadEarlierRepliesAction(
     }
     if (!isCodedError(error)) {
       await logError("action.conversations.load_earlier.failed", error, {
-        action: "loadEarlierRepliesAction",
+        action:
+          mode === "demo"
+            ? "demoLoadEarlierRepliesAction"
+            : "loadEarlierRepliesAction",
       });
     }
     return failure("unknown", conversationMessage(t, "thread_failure"));
   }
+}
+
+export async function loadEarlierRepliesAction(
+  input: LoadEarlierRepliesInput,
+): Promise<LoadEarlierRepliesResult> {
+  return loadEarlierForMode("real", input);
+}
+
+export async function demoLoadEarlierRepliesAction(
+  input: LoadEarlierRepliesInput,
+): Promise<LoadEarlierRepliesResult> {
+  return loadEarlierForMode("demo", input);
 }

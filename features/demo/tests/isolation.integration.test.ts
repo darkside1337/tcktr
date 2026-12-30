@@ -11,6 +11,15 @@ import { requiredEnv } from "@/tests/support/env";
 import { claimsFor } from "@/tests/support/attachments";
 import { withUserTransaction } from "@/lib/db/with-user-transaction";
 import { purgeDemoAssignment } from "@/features/demo/server/purge";
+import { claimDemoSlot } from "@/features/demo/server/assignments";
+import {
+  createAttachmentUpload,
+  removeAttachmentUpload,
+  verifyAttachmentUpload,
+} from "@/features/attachments/mutations";
+import { removeOwnAvatar, uploadOwnAvatar } from "@/features/account/mutations";
+import { uploadAvatarObject } from "@/lib/storage";
+import { ForbiddenError } from "@/lib/observability/errors";
 import { updateDemoAuthUserPassword } from "@/features/demo/server/auth-users";
 import { seedActiveDemoAssignment } from "./demo-fixtures";
 import {
@@ -702,6 +711,117 @@ describe("demo/real database isolation", () => {
       organization_id: orgId,
       role: "agent",
     });
+  });
+
+  it("denies demo, orphan and legacy identities at app upload/finalization helpers while real uploads work with demo enabled", async () => {
+    process.env.DEMO_ENABLED = "1";
+    const seeded = await seedActiveDemoAssignment(run, "app-uploads");
+    const demoClaims = claimsFor(seeded.customer.id);
+    const demoFile = new File([PNG], "avatar.png", { type: "image/png" });
+
+    await expect(
+      createAttachmentUpload(demoClaims, seeded.organizationId, {
+        originalFilename: "note.png",
+        contentType: "image/png",
+        sizeBytes: PNG.length,
+        existingAttachmentIds: [],
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      verifyAttachmentUpload(demoClaims, seeded.organizationId, run.uuid()),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(uploadOwnAvatar(demoClaims, demoFile)).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+    await expect(
+      uploadAvatarObject({
+        userId: seeded.customer.id,
+        bytes: PNG,
+        contentType: "image/png",
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+
+    const orphanAuth = await admin.auth.admin.createUser({
+      email: `orphan-upload-${run.id}-${randomUUID()}@example.test`,
+      password: `E2e!${randomUUID()}`,
+      email_confirm: true,
+      app_metadata: {
+        tcktr_demo: true,
+        demo_assignment_id: run.uuid(),
+        demo_persona: "customer",
+      },
+    });
+    expect(orphanAuth.error).toBeNull();
+    const orphanId = orphanAuth.data.user!.id;
+    run.trackAuthUser(orphanId);
+    await expect(
+      uploadAvatarObject({
+        userId: orphanId,
+        bytes: PNG,
+        contentType: "image/png",
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+
+    const legacy = await run.createConfirmedUser("upload-legacy");
+    const legacyClaim = await claimDemoSlot({
+      tokenHash: sha256(`legacy-upload:${randomUUID()}`),
+      ipHash: sha256(`legacy-ip:${randomUUID()}`),
+    });
+    await postgres.query(
+      "update private.demo_assignments set customer_user_id = $2, state = 'active' where id = $1",
+      [legacyClaim.assignmentId, legacy.id],
+    );
+    await expect(
+      uploadAvatarObject({
+        userId: legacy.id,
+        bytes: PNG,
+        contentType: "image/png",
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+
+    const realOwner = await createRealFixture("upload-real-app", true);
+    const realOrg = await createRealOrganization(
+      realOwner.owner.id,
+      "upload-real-app",
+    );
+    const realClaims = claimsFor(realOwner.owner.id);
+    const created = await createAttachmentUpload(realClaims, realOrg.orgId, {
+      originalFilename: "note.png",
+      contentType: "image/png",
+      sizeBytes: PNG.length,
+      existingAttachmentIds: [],
+    });
+    try {
+      const uploaded = await directStorageUpload(
+        realOwner.token!,
+        created.attachmentId,
+      );
+      expect(uploaded.ok).toBe(true);
+      const verified = await verifyAttachmentUpload(
+        realClaims,
+        realOrg.orgId,
+        created.attachmentId,
+      );
+      expect(verified).toEqual({
+        id: created.attachmentId,
+        originalFilename: "note.png",
+        contentType: "image/png",
+        sizeBytes: PNG.length,
+      });
+    } finally {
+      await removeAttachmentUpload(
+        realClaims,
+        realOrg.orgId,
+        created.attachmentId,
+      );
+    }
+
+    const avatar = await uploadOwnAvatar(
+      realClaims,
+      new File([PNG], "avatar.png", { type: "image/png" }),
+    );
+    expect(avatar.avatarUrl).toContain(`/api/avatars/${realOwner.owner.id}`);
+    await removeOwnAvatar(realClaims);
   });
 
   it("denies demo attachment/avatar writes and direct Storage upload while real uploads work", async () => {

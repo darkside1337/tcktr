@@ -321,23 +321,24 @@ async function StaffTickets({
   const countLabel = summary
     ? t("count", { count: summary.total })
     : t("unavailable");
-  const inviteAction = isAdministratorRole(resolved.membership.role) ? (
-    <Link
-      href={workspacePath(mode, organization.slug, "/invitations")}
-      className={buttonVariants({
-        className: "max-md:w-full [@media(pointer:coarse)]:h-11",
-      })}
-    >
-      {t("inviteCustomer")}
-    </Link>
-  ) : (
-    <DisabledAction
-      id="queue-invite-reason"
-      label={t("inviteCustomer")}
-      reason={t("inviteReason")}
-      align="center"
-    />
-  );
+  const inviteAction =
+    mode === "demo" ? null : isAdministratorRole(resolved.membership.role) ? (
+      <Link
+        href={workspacePath(mode, organization.slug, "/invitations")}
+        className={buttonVariants({
+          className: "max-md:w-full [@media(pointer:coarse)]:h-11",
+        })}
+      >
+        {t("inviteCustomer")}
+      </Link>
+    ) : (
+      <DisabledAction
+        id="queue-invite-reason"
+        label={t("inviteCustomer")}
+        reason={t("inviteReason")}
+        align="center"
+      />
+    );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-8 p-4 max-md:pb-0 md:p-8">

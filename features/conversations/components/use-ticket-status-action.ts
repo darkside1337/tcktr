@@ -8,7 +8,11 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { updateTicketAction } from "@/features/tickets/actions";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
+import {
+  demoUpdateTicketAction,
+  updateTicketAction,
+} from "@/features/tickets/actions";
 import type {
   TicketMutationNotice,
   UpdateTicketActionState,
@@ -37,8 +41,9 @@ export function useTicketStatusAction({
   reviewHref,
   reviewSelector,
 }: UseTicketStatusActionOptions) {
+  const mode = useWorkspaceMode();
   const [state, formAction, pending] = useActionState(
-    updateTicketAction,
+    mode === "demo" ? demoUpdateTicketAction : updateTicketAction,
     INITIAL_STATE,
   );
   const [notice, setNotice] = useState<TicketMutationNotice | null>(null);

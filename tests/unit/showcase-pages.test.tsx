@@ -3,12 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  isDemoEnabled: vi.fn(),
-  isDemoUploadsEnabled: vi.fn(),
   getDemoTourContext: vi.fn(),
-  requireCustomerPage: vi.fn(),
-  requireTicketPage: vi.fn(),
-  requireOrganizationPage: vi.fn(),
+  requireWorkspaceCustomerPage: vi.fn(),
+  requireWorkspaceTicketPage: vi.fn(),
+  requireWorkspaceOrganizationPage: vi.fn(),
   getTicketDetail: vi.fn(),
   getStaffTicketDetail: vi.fn(),
   listAssignableStaff: vi.fn(),
@@ -28,11 +26,6 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/o/harbour-supply/tickets/1046",
 }));
 
-vi.mock("@/lib/demo/config", () => ({
-  isDemoEnabled: mocks.isDemoEnabled,
-  isDemoUploadsEnabled: mocks.isDemoUploadsEnabled,
-}));
-
 vi.mock("@/features/demo/server/tour-snapshot", () => ({
   getDemoTourContext: mocks.getDemoTourContext,
 }));
@@ -49,16 +42,12 @@ vi.mock("@/features/demo/components/tour-focus", async () => {
   };
 });
 
-vi.mock("@/app/o/[orgSlug]/tickets/require-customer", () => ({
-  requireCustomerPage: mocks.requireCustomerPage,
-}));
-
-vi.mock("@/app/o/[orgSlug]/tickets/require-ticket-page", () => ({
-  requireTicketPage: mocks.requireTicketPage,
-}));
-
-vi.mock("@/app/o/[orgSlug]/require-organization-page", () => ({
-  requireOrganizationPage: mocks.requireOrganizationPage,
+vi.mock("@/app/_workspace/guards", () => ({
+  requireWorkspaceCustomerPage: mocks.requireWorkspaceCustomerPage,
+  requireWorkspaceTicketPage: mocks.requireWorkspaceTicketPage,
+  requireWorkspaceOrganizationPage: mocks.requireWorkspaceOrganizationPage,
+  requireWorkspaceTicketRolePage: vi.fn(),
+  canonicalOrganizationHrefForMode: () => "",
 }));
 
 vi.mock("@/features/tickets/queries", () => ({
@@ -214,9 +203,9 @@ vi.mock("@/features/dashboard/components/dashboard-queues", () => ({
   DashboardQueues: () => null,
 }));
 
-import TicketDetailPage from "@/app/o/[orgSlug]/tickets/[ticketNumber]/page";
-import NewTicketPage from "@/app/o/[orgSlug]/tickets/new/page";
-import DashboardPage from "@/app/o/[orgSlug]/page";
+import { WorkspaceTicketDetailPage } from "@/app/_workspace/ticket-detail-page";
+import { WorkspaceNewTicketPage } from "@/app/_workspace/new-ticket-page";
+import { WorkspaceDashboardPage } from "@/app/_workspace/dashboard-page";
 import {
   buildTourSnapshot,
   type GuideEvent,
@@ -427,6 +416,7 @@ function staffTicketDetail() {
 }
 
 type TicketRenderOptions = {
+  mode?: "demo" | "real";
   search?: Record<string, string | string[] | undefined>;
   messages?: unknown[];
   thread?: unknown[];
@@ -439,7 +429,7 @@ async function renderTicket(
   role: "customer" | "agent",
   options: TicketRenderOptions = {},
 ) {
-  mocks.requireTicketPage.mockResolvedValue({
+  mocks.requireWorkspaceTicketPage.mockResolvedValue({
     claims: { sub: role === "customer" ? "maya-id" : "jordan-id" },
     organization: ORG,
     role,
@@ -479,7 +469,8 @@ async function renderTicket(
       ...(options.tour ?? {}),
     }),
   );
-  const element = await TicketDetailPage({
+  const element = await WorkspaceTicketDetailPage({
+    mode: options.mode ?? "demo",
     params: Promise.resolve({
       orgSlug: "harbour-supply",
       ticketNumber: "1046",
@@ -490,13 +481,14 @@ async function renderTicket(
 }
 
 type DashboardRenderOptions = {
+  mode?: "demo" | "real";
   search?: Record<string, string | string[] | undefined>;
   snapshot?: TourSnapshot | null;
   tour?: Partial<DemoTourContext>;
 };
 
 async function renderDashboard(options: DashboardRenderOptions = {}) {
-  mocks.requireOrganizationPage.mockResolvedValue({
+  mocks.requireWorkspaceOrganizationPage.mockResolvedValue({
     claims: { sub: "priya-id" },
     organization: ORG,
     role: "owner",
@@ -520,7 +512,8 @@ async function renderDashboard(options: DashboardRenderOptions = {}) {
     }),
   );
   return renderToStaticMarkup(
-    await DashboardPage({
+    await WorkspaceDashboardPage({
+      mode: options.mode ?? "demo",
       params: Promise.resolve({ orgSlug: "harbour-supply" }),
       searchParams: Promise.resolve(options.search ?? {}),
     }),
@@ -535,10 +528,8 @@ beforeEach(() => {
   mocks.redirect.mockImplementation((url: string) => {
     throw new Error(`redirect:${url}`);
   });
-  mocks.isDemoEnabled.mockReturnValue(true);
-  mocks.isDemoUploadsEnabled.mockReturnValue(false);
   mocks.getDemoTourContext.mockResolvedValue(makeContext());
-  mocks.requireCustomerPage.mockResolvedValue({
+  mocks.requireWorkspaceCustomerPage.mockResolvedValue({
     claims: { sub: "maya-id" },
     organization: ORG,
   });
@@ -564,14 +555,14 @@ describe("upload-off page wiring", () => {
   });
 
   it("leaves normal mode uploads enabled", async () => {
-    mocks.isDemoEnabled.mockReturnValue(false);
-    const html = await renderTicket("customer");
+    const html = await renderTicket("customer", { mode: "real" });
     expect(html).toContain('data-attachments-off="false"');
   });
 
   it("forwards the upload-off props on the new-request page", async () => {
     const html = renderToStaticMarkup(
-      await NewTicketPage({
+      await WorkspaceNewTicketPage({
+        mode: "demo",
         params: Promise.resolve({ orgSlug: "harbour-supply" }),
         searchParams: Promise.resolve({}),
       }),
@@ -582,9 +573,9 @@ describe("upload-off page wiring", () => {
       'data-attachments-label="Attachments are off in the demo."',
     );
 
-    mocks.isDemoEnabled.mockReturnValue(false);
     const normal = renderToStaticMarkup(
-      await NewTicketPage({
+      await WorkspaceNewTicketPage({
+        mode: "real",
         params: Promise.resolve({ orgSlug: "harbour-supply" }),
         searchParams: Promise.resolve({}),
       }),
@@ -639,7 +630,7 @@ describe("inline guide page wiring", () => {
 
     expect(html).toContain("What just happened · Step 3 of 4");
     expect(html).toContain("Maya can&#x27;t receive internal notes.");
-    expect(html).toContain("Continue as Priya");
+    expect(html).toContain("Continue as Paul");
     expect(html).toContain('data-send-variant="secondary"');
     expect(html).not.toContain("Maya&#x27;s reply is in");
     expect(html).not.toContain("FINANCE-INTERNAL-7Q2Z");
@@ -853,18 +844,18 @@ describe("inline guide page wiring", () => {
 
     expect(html).toContain('data-step="4"');
     expect(html).toContain("Step 4 of 4");
-    expect(html).toContain("Priya sees the whole record");
+    expect(html).toContain("Paul sees the whole record");
     expect(html).toContain("Open ticket history");
     expect(html).toContain("Explore freely");
-    expect(html).toContain('href="/o/harbour-supply/tickets/1046"');
+    expect(html).toContain('href="/demo/o/harbour-supply/tickets/1046"');
     expect(html).not.toContain("?tour=free");
     expect(html).not.toMatch(/\border-\d/);
     expect(html.indexOf("<h1")).toBeLessThan(
-      html.indexOf("Priya sees the whole record"),
+      html.indexOf("Paul sees the whole record"),
     );
 
     const free = await renderDashboard({ search: { tour: "free" } });
-    expect(free).not.toContain("Priya sees the whole record");
+    expect(free).not.toContain("Paul sees the whole record");
   });
 
   it("shows the owner missing-evidence next step and awaiting-Maya copy from the snapshot", async () => {

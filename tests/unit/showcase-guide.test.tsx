@@ -79,7 +79,7 @@ describe("guided mission panels", () => {
     expect(html).toMatch(/<a[^>]*href="#tour-reply"[^>]*>Reply below<\/a>/);
     expect(buttonFor(html, "Skip tour")).toContain('type="button"');
     expect(buttonFor(html, "Skip tour")).toContain("min-h-11");
-    expect(html).not.toContain('href="/api/demo/switch"');
+    expect(html).not.toContain('href="/demo/api/switch"');
     const status = statusRegion(html);
     expect(status).toContain("Step 1 of 4 · Your turn. Your turn");
   });
@@ -94,7 +94,7 @@ describe("guided mission panels", () => {
       "Maya&#x27;s reply is now in the thread. Continue as Jordan to answer as support.",
     );
     expect(html).toMatch(
-      /<form[^>]*action="\/api\/demo\/switch"[^>]*method="post"[^>]*>[\s\S]*?<input[^>]*name="persona"[^>]*value="agent"[\s\S]*?<input[^>]*name="intent"[^>]*value="mission"[\s\S]*?<button[^>]*type="submit"[^>]*>Continue as Jordan<\/button>/,
+      /<form[^>]*action="\/demo\/api\/switch"[^>]*method="post"[^>]*>[\s\S]*?<input[^>]*name="persona"[^>]*value="agent"[\s\S]*?<input[^>]*name="intent"[^>]*value="mission"[\s\S]*?<button[^>]*type="submit"[^>]*>Continue as Jordan<\/button>/,
     );
     expect(buttonFor(html, "Skip tour")).toContain('type="button"');
     expect(statusRegion(html)).toContain(
@@ -127,7 +127,7 @@ describe("guided mission panels", () => {
     expect(button).not.toBe("");
     expect(isDisabled(button)).toBe(false);
     expect(html).toMatch(
-      /<form[^>]*action="\/api\/demo\/switch"[^>]*method="post"[^>]*>[\s\S]*?<input[^>]*name="persona"[^>]*value="customer"[\s\S]*?<input[^>]*name="intent"[^>]*value="mission"/,
+      /<form[^>]*action="\/demo\/api\/switch"[^>]*method="post"[^>]*>[\s\S]*?<input[^>]*name="persona"[^>]*value="customer"[\s\S]*?<input[^>]*name="intent"[^>]*value="mission"/,
     );
     expect(statusRegion(html)).toContain(
       "Step 2 of 4. Maya needs to reply first",
@@ -203,11 +203,9 @@ describe("guided mission panels", () => {
       'href="https://github.com/darkside1337/tcktr/blob/eacc10c/docs/adr/0006-derived-record-visibility.md"',
     );
     expect(html).toMatch(
-      /<form[^>]*action="\/api\/demo\/switch"[^>]*method="post"[^>]*>[\s\S]*?<input[^>]*name="persona"[^>]*value="owner"[\s\S]*?<input[^>]*name="intent"[^>]*value="mission"[\s\S]*?<button[^>]*type="submit"[^>]*>Continue as Priya<\/button>/,
+      /<form[^>]*action="\/demo\/api\/switch"[^>]*method="post"[^>]*>[\s\S]*?<input[^>]*name="persona"[^>]*value="owner"[\s\S]*?<input[^>]*name="intent"[^>]*value="mission"[\s\S]*?<button[^>]*type="submit"[^>]*>Continue as Paul<\/button>/,
     );
-    expect(buttonFor(html, "Continue as Priya")).toContain(
-      "max-[720px]:w-full",
-    );
+    expect(buttonFor(html, "Continue as Paul")).toContain("max-[720px]:w-full");
     expect(buttonFor(html, "Skip tour")).toContain('type="button"');
     expect(html).not.toContain("the note you just saw");
     expect(statusRegion(html)).toContain(
@@ -215,7 +213,7 @@ describe("guided mission panels", () => {
     );
     const body = html.indexOf("This is Maya&#x27;s view of TCK-1046");
     const links = html.indexOf("See the RLS policy test");
-    const action = html.indexOf("Continue as Priya");
+    const action = html.indexOf("Continue as Paul");
     expect(links).toBeGreaterThan(body);
     expect(action).toBeGreaterThan(links);
   });
@@ -232,9 +230,9 @@ describe("guided mission panels", () => {
 
     expect(html).toContain('data-step="4"');
     expect(html).toContain("Step 4 of 4");
-    expect(html).toMatch(/<h2[^>]*>Priya sees the whole record<\/h2>/);
+    expect(html).toMatch(/<h2[^>]*>Paul sees the whole record<\/h2>/);
     expect(html).toContain(
-      "You are Priya, the owner. TCK-1046 now shows the work:",
+      "You are Paul, the owner. TCK-1046 now shows the work:",
     );
     const escape = (value: string) =>
       value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -269,7 +267,7 @@ describe("guided mission panels", () => {
     expect(explore).toContain('type="button"');
     expect(explore).toContain("max-[720px]:w-full");
     expect(statusRegion(html)).toContain(
-      "You are Priya, the owner. TCK-1046 now shows the work:",
+      "You are Paul, the owner. TCK-1046 now shows the work:",
     );
   });
 
@@ -286,17 +284,17 @@ describe("guided mission panels", () => {
     expect(html).toContain("Step 4 of 4 · Next step");
     expect(html).toMatch(/<h2[^>]*>One record is still missing<\/h2>/);
     expect(html).toContain(
-      "You are Priya, the owner. One record is still missing for TCK-1046. Add Jordan&#x27;s internal note to complete the receipt.",
+      "You are Paul, the owner. One record is still missing for TCK-1046. Add Jordan&#x27;s internal note to complete the receipt.",
     );
     expect(html).toContain("Not added yet");
     expect(html).toContain("Pending");
     expect(html).toMatch(
-      /<form[^>]*action="\/api\/demo\/switch"[^>]*method="post"[^>]*>[\s\S]*?<input[^>]*name="persona"[^>]*value="agent"[\s\S]*?<input[^>]*name="intent"[^>]*value="mission"[\s\S]*?<button[^>]*type="submit"[^>]*>Continue as Jordan<\/button>/,
+      /<form[^>]*action="\/demo\/api\/switch"[^>]*method="post"[^>]*>[\s\S]*?<input[^>]*name="persona"[^>]*value="agent"[\s\S]*?<input[^>]*name="intent"[^>]*value="mission"[\s\S]*?<button[^>]*type="submit"[^>]*>Continue as Jordan<\/button>/,
     );
     expect(html).toContain('href="/o/harbour-supply-xyz/tickets/1046"');
     expect(buttonFor(html, "Explore freely")).toContain('type="button"');
     expect(statusRegion(html)).toContain(
-      "You are Priya, the owner. One record is still missing for TCK-1046. Add Jordan&#x27;s internal note to complete the receipt.",
+      "You are Paul, the owner. One record is still missing for TCK-1046. Add Jordan&#x27;s internal note to complete the receipt.",
     );
 
     const historyMissing = renderToStaticMarkup(
@@ -335,13 +333,13 @@ describe("guided mission panels", () => {
     expect(html).toContain("Step 4 of 4 · Next step");
     expect(html).toMatch(/<h2[^>]*>Start with Maya&#x27;s reply<\/h2>/);
     expect(html).toContain(
-      "You are Priya, the owner. The receipt needs Maya&#x27;s tour reply first.",
+      "You are Paul, the owner. The receipt needs Maya&#x27;s tour reply first.",
     );
     expect(html).toMatch(
-      /<form[^>]*action="\/api\/demo\/switch"[^>]*method="post"[^>]*>[\s\S]*?<input[^>]*name="persona"[^>]*value="customer"[\s\S]*?<input[^>]*name="intent"[^>]*value="mission"[\s\S]*?<button[^>]*type="submit"[^>]*>Continue as Maya<\/button>/,
+      /<form[^>]*action="\/demo\/api\/switch"[^>]*method="post"[^>]*>[\s\S]*?<input[^>]*name="persona"[^>]*value="customer"[\s\S]*?<input[^>]*name="intent"[^>]*value="mission"[\s\S]*?<button[^>]*type="submit"[^>]*>Continue as Maya<\/button>/,
     );
     expect(statusRegion(html)).toContain(
-      "You are Priya, the owner. The receipt needs Maya&#x27;s tour reply first.",
+      "You are Paul, the owner. The receipt needs Maya&#x27;s tour reply first.",
     );
   });
 });
@@ -398,7 +396,7 @@ describe("RTL ticket-code isolation", () => {
 
     expect(html).not.toContain("<bdi");
     expect(html).toContain(
-      "You are Priya, the owner. TCK-1046 now shows the work:",
+      "You are Paul, the owner. TCK-1046 now shows the work:",
     );
   });
 });

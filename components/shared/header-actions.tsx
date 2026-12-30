@@ -111,6 +111,7 @@ export function HeaderActions({
     if (variant === "drawer") {
       return (
         <span
+          role="group"
           aria-label={t("accountMenu.label", { target: drawerTarget })}
           className="flex min-h-14 w-full items-center gap-2 rounded-md p-2 text-start text-foreground"
         >
@@ -137,6 +138,7 @@ export function HeaderActions({
       <>
         {notificationBell}
         <span
+          role="group"
           aria-label={t("accountMenu.label", { target: auto(labelTarget) })}
           className={
             avatarOnly

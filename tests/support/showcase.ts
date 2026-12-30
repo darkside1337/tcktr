@@ -55,13 +55,13 @@ function decodeSlug(encoded: string): string {
 
 export function missionSlugFromPath(pathname: string): string | null {
   const match = new RegExp(
-    `^/o/([^/]+)/tickets/${DEMO_MISSION_TICKET.number}$`,
+    `^/demo/o/([^/]+)/tickets/${DEMO_MISSION_TICKET.number}$`,
   ).exec(pathname);
   return match ? decodeSlug(match[1]) : null;
 }
 
 function slugFromOrgPath(pathname: string): string | null {
-  const match = /^\/o\/([^/]+)(?:\/|$)/.exec(pathname);
+  const match = /^\/demo\/o\/([^/]+)(?:\/|$)/.exec(pathname);
   return match ? decodeSlug(match[1]) : null;
 }
 
@@ -143,7 +143,7 @@ export const PERSONA_UI = {
   owner: {
     name: DEMO_PEOPLE.owner.name,
     role: "Owner",
-    switchName: "Switch to Priya Nair, owner",
+    switchName: "Switch to Paul Novak, owner",
   },
 } as const satisfies Record<
   DemoPersona,
@@ -153,7 +153,7 @@ export const PERSONA_UI = {
 export const LOBBY = {
   eyebrow: "Live demo · no sign-up",
   title: "Try a real helpdesk in ninety seconds.",
-  lead: "You are Maya, Jordan and Priya in one private, seeded workspace. Reply as a customer, answer as support, then switch back and see what Maya never receives.",
+  lead: "You are Maya, Jordan and Paul in one private, seeded workspace. Reply as a customer, answer as support, then switch back and see what Maya never receives.",
   cta: "Take the 90-second tour",
   caption: "Every visit gets a fresh, temporary workspace.",
   outlineLabel: "Tour outline",
@@ -161,7 +161,7 @@ export const LOBBY = {
     "Reply as Maya, the customer",
     "Answer as Jordan, support",
     "Return to Maya, the customer",
-    "See Priya's receipt, the owner",
+    "See Paul's receipt, the owner",
   ],
   nav: {
     Architecture:
@@ -255,13 +255,13 @@ export const GUIDE = {
         "https://github.com/darkside1337/tcktr/blob/eacc10c/docs/adr/0006-derived-record-visibility.md",
       ],
     ],
-    continueLabel: "Continue as Priya",
+    continueLabel: "Continue as Paul",
     skip: "Skip tour",
   },
   step4: {
     label: "Step 4 of 4",
-    title: "Priya sees the whole record",
-    body: "You are Priya, the owner. TCK-1046 now shows the work:",
+    title: "Paul sees the whole record",
+    body: "You are Paul, the owner. TCK-1046 now shows the work:",
     evidence: [
       ["Ticket history", "Jordan Blake assigned the ticket to Jordan Blake"],
       ["Conversation", "Jordan Blake sent a public reply to Maya Chen"],
@@ -272,10 +272,10 @@ export const GUIDE = {
     nextLabel: "Step 4 of 4 · Next step",
     nextTitle: "One record is still missing",
     nextBody:
-      "You are Priya, the owner. One record is still missing for TCK-1046.",
+      "You are Paul, the owner. One record is still missing for TCK-1046.",
     awaitingMayaTitle: "Start with Maya's reply",
     awaitingMayaBody:
-      "You are Priya, the owner. The receipt needs Maya's tour reply first.",
+      "You are Paul, the owner. The receipt needs Maya's tour reply first.",
     missing: {
       history: "Assign TCK-1046 to Jordan to complete the receipt.",
       conversation: "Send Jordan's public reply to complete the receipt.",
@@ -384,7 +384,7 @@ export async function startShowcase(page: Page): Promise<void> {
     headers: Record<string, string>;
   }> = [];
   const onResponse = (response: Response) => {
-    if (new URL(response.url()).pathname === "/api/demo/start") {
+    if (new URL(response.url()).pathname === "/demo/api/start") {
       starts.push({
         method: response.request().method(),
         status: response.status(),
@@ -401,7 +401,7 @@ export async function startShowcase(page: Page): Promise<void> {
   }
 
   const start = starts.at(-1);
-  expect(start, "the CTA POSTs to /api/demo/start").toBeDefined();
+  expect(start, "the CTA POSTs to /demo/api/start").toBeDefined();
   expect(start?.method).toBe("POST");
   expect([302, 303, 307]).toContain(start?.status);
   const assignment = assignmentFromMissionRedirect(
@@ -452,7 +452,7 @@ export async function expectMissionSwitchForm(
     };
   });
   expect(form, `${label} is a mission switch form`).toEqual({
-    action: "/api/demo/switch",
+    action: "/demo/api/switch",
     method: "post",
     persona,
     intent: "mission",
@@ -828,7 +828,7 @@ export async function expectStep3Reveal(page: Page): Promise<void> {
     },
     { buttonText: GUIDE.step3.continueLabel, bodyText: GUIDE.step3.body },
   );
-  expect(order, "Continue as Priya follows the explanation in DOM order").toBe(
+  expect(order, "Continue as Paul follows the explanation in DOM order").toBe(
     true,
   );
 }
@@ -1013,7 +1013,7 @@ export async function confirmReset(page: Page): Promise<void> {
   const resetResponse = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return (
-      url.pathname === "/api/demo/reset" &&
+      url.pathname === "/demo/api/reset" &&
       response.request().method() === "POST"
     );
   });
@@ -1152,7 +1152,7 @@ export async function cleanupContextAssignment(
 ): Promise<void> {
   if (!(await assignmentCookie(context))) return;
   try {
-    await context.request.post("/api/demo/exit", {
+    await context.request.post("/demo/api/exit", {
       headers: demoOriginHeaders(),
       maxRedirects: 0,
       failOnStatusCode: false,
@@ -1166,7 +1166,7 @@ export async function cleanupContextAssignment(
 export async function createApiAssignment(
   context: APIRequestContext,
 ): Promise<{ status: number; headers: Record<string, string> }> {
-  const response = await context.post("/api/demo/start", {
+  const response = await context.post("/demo/api/start", {
     headers: demoOriginHeaders(),
     maxRedirects: 0,
     failOnStatusCode: false,
@@ -1177,7 +1177,7 @@ export async function createApiAssignment(
 export async function exitApiAssignment(
   context: APIRequestContext,
 ): Promise<void> {
-  await context.post("/api/demo/exit", {
+  await context.post("/demo/api/exit", {
     headers: demoOriginHeaders(),
     maxRedirects: 0,
     failOnStatusCode: false,

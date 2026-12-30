@@ -27,7 +27,7 @@ describe("CustomerHeader account menu label", () => {
   it.each([
     ["Maya Chen", "MC"],
     ["Jordan Blake", "JB"],
-    ["Priya Nair", "PN"],
+    ["Paul Novak", "PN"],
   ])(
     "binds the account menu name to %s and keeps its visible initials %s",
     (userName, initials) => {

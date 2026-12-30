@@ -22,14 +22,12 @@ if (!directDatabaseUrl) {
 }
 
 const mocks = vi.hoisted(() => ({
-  requireUser: vi.fn(),
-  getVerifiedClaims: vi.fn(),
+  getRealSession: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/lib/auth/server", () => ({
-  requireUser: mocks.requireUser,
-  getVerifiedClaims: mocks.getVerifiedClaims,
+  getRealSession: mocks.getRealSession,
 }));
 
 import { markNotificationReadAction } from "@/features/notifications/actions";
@@ -177,11 +175,12 @@ describe("fan-out notification ids", () => {
       )
       .toBe(true);
 
-    mocks.requireUser.mockResolvedValue({
-      id: ids.assignee,
-      email: "fan-out-assignee@example.test",
+    mocks.getRealSession.mockResolvedValue({
+      status: "real",
+      claims: claimsFor(ids.assignee),
+      identity: { status: "real" },
+      source: "real",
     });
-    mocks.getVerifiedClaims.mockResolvedValue(claimsFor(ids.assignee));
 
     expect(await markNotificationReadAction(notification.id)).toEqual({
       status: "ok",
@@ -207,8 +206,6 @@ describe("fan-out notification ids", () => {
 describe("markAllNotificationsRead count query", () => {
   it("returns the count from the update without materialising every id", async () => {
     const execute = vi.fn().mockResolvedValue([{ count: 3 }]);
-    mocks.getVerifiedClaims.mockResolvedValue(claimsFor(ids.assignee));
-
     vi.resetModules();
     vi.doMock("@/lib/db/with-user-transaction", () => ({
       withUserTransaction: async (
@@ -218,13 +215,18 @@ describe("markAllNotificationsRead count query", () => {
     }));
 
     try {
-      const { markAllNotificationsRead } =
+      const { markAllNotificationsReadForClaims } =
         await import("@/features/notifications/mutations");
-      expect(await markAllNotificationsRead(ids.organization)).toBe(3);
+      const claims = claimsFor(ids.assignee);
+      expect(
+        await markAllNotificationsReadForClaims(claims, ids.organization),
+      ).toBe(3);
       expect(execute).toHaveBeenCalledTimes(1);
 
       execute.mockResolvedValueOnce([]);
-      expect(await markAllNotificationsRead(ids.organization)).toBe(0);
+      expect(
+        await markAllNotificationsReadForClaims(claims, ids.organization),
+      ).toBe(0);
     } finally {
       vi.doUnmock("@/lib/db/with-user-transaction");
       vi.resetModules();

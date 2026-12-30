@@ -12,6 +12,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/db/with-user-transaction", () => ({
   withUserTransaction: mocks.withUserTransaction,
 }));
+vi.mock("@/lib/auth/identity", () => ({
+  assertRealIdentityClaims: vi.fn().mockResolvedValue(undefined),
+}));
 
 import {
   bindAttachmentsInTransaction,

@@ -118,7 +118,7 @@ test.describe("showcase inline guided tour", () => {
     );
     expect(
       continueBox.y,
-      "Continue as Priya follows the explanation visually",
+      "Continue as Paul follows the explanation visually",
     ).toBeGreaterThanOrEqual(explanationBox.y + explanationBox.height - 2);
     await clickGuideContinue(page, GUIDE.step3.continueLabel, "owner", {
       focusId: "tk-tour-title",
@@ -266,7 +266,7 @@ test.describe("showcase inline guided tour", () => {
       page.getByText("Jordan Blake added an internal note (staff only)"),
     ).toHaveCount(0);
 
-    // Priya's receipt is not ready: the next step names the missing note.
+    // Paul's receipt is not ready: the next step names the missing note.
     await clickGuideContinue(page, GUIDE.step3.continueLabel, "owner", {
       focusId: "tk-tour-title",
     });
@@ -476,7 +476,7 @@ test.describe("showcase inline guided tour", () => {
     await page.goto(`${staffLanding}?tour=continue`);
     await page.waitForURL(
       (url) =>
-        url.pathname === "/o/" + activeAssignment(page).slug + "/tickets",
+        url.pathname === "/demo/o/" + activeAssignment(page).slug + "/tickets",
     );
     await expect(
       page.getByRole("heading", { level: 1, name: "Your requests" }),
@@ -513,7 +513,10 @@ test.describe("showcase inline guided tour", () => {
         return;
       }
       const url = new URL(request.url());
-      if (url.pathname === "/" && url.searchParams.get("demo") === "expired") {
+      if (
+        url.pathname === "/demo" &&
+        url.searchParams.get("demo") === "expired"
+      ) {
         expiredNavigationUrls.push(request.url());
       }
     });
@@ -539,7 +542,7 @@ test.describe("showcase inline guided tour", () => {
     await page.clock.runFor(600);
     await page.waitForURL(
       (url) =>
-        url.pathname === "/" && url.searchParams.get("demo") === "expired",
+        url.pathname === "/demo" && url.searchParams.get("demo") === "expired",
     );
     await expect(
       page.getByRole("heading", { name: "This workspace has expired" }),
@@ -552,7 +555,7 @@ test.describe("showcase inline guided tour", () => {
       "Content-Type": "application/x-www-form-urlencoded",
     };
     const rejectedSwitch = await page.request.post(
-      `${SHOWCASE_BASE_URL}/api/demo/switch`,
+      `${SHOWCASE_BASE_URL}/demo/api/switch`,
       {
         headers: formHeaders,
         data: "persona=agent&intent=mission",
@@ -561,9 +564,9 @@ test.describe("showcase inline guided tour", () => {
       },
     );
     expect(rejectedSwitch.status()).toBe(303);
-    expect(rejectedSwitch.headers().location).toBe("/?demo=expired");
+    expect(rejectedSwitch.headers().location).toBe("/demo?demo=expired");
     const rejectedReset = await page.request.post(
-      `${SHOWCASE_BASE_URL}/api/demo/reset`,
+      `${SHOWCASE_BASE_URL}/demo/api/reset`,
       {
         headers: formHeaders,
         maxRedirects: 0,
@@ -571,7 +574,7 @@ test.describe("showcase inline guided tour", () => {
       },
     );
     expect(rejectedReset.status()).toBe(303);
-    expect(rejectedReset.headers().location).toBe("/?demo=expired");
+    expect(rejectedReset.headers().location).toBe("/demo?demo=expired");
   });
 
   test("closed mission ticket shows a neutral recovery panel with Reset and Exit confirmations", async ({

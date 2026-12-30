@@ -139,11 +139,15 @@ vi.mock("@/lib/i18n/locale", () => ({
 }));
 
 const mocks = vi.hoisted(() => ({
-  createBrowserSupabaseClient: vi.fn(),
+  getRealBrowserSupabaseClient: vi.fn(),
+  getDemoBrowserSupabaseClient: vi.fn(),
   markAllNotificationsReadAction: vi.fn(),
   markNotificationReadAction: vi.fn(),
+  demoMarkAllNotificationsReadAction: vi.fn(),
+  demoMarkNotificationReadAction: vi.fn(),
   fetchNotifications: vi.fn(),
   fetchUnreadCounts: vi.fn(),
+  mode: "real" as "real" | "demo",
   channel: vi.fn(),
   removeChannel: vi.fn(),
   getSession: vi.fn(),
@@ -153,12 +157,19 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth/browser", () => ({
-  createBrowserSupabaseClient: mocks.createBrowserSupabaseClient,
+  getRealBrowserSupabaseClient: mocks.getRealBrowserSupabaseClient,
+  getDemoBrowserSupabaseClient: mocks.getDemoBrowserSupabaseClient,
+}));
+
+vi.mock("@/components/shared/workspace-mode", () => ({
+  useWorkspaceMode: () => mocks.mode,
 }));
 
 vi.mock("@/features/notifications/actions", () => ({
   markAllNotificationsReadAction: mocks.markAllNotificationsReadAction,
   markNotificationReadAction: mocks.markNotificationReadAction,
+  demoMarkAllNotificationsReadAction: mocks.demoMarkAllNotificationsReadAction,
+  demoMarkNotificationReadAction: mocks.demoMarkNotificationReadAction,
 }));
 
 vi.mock("@/features/notifications/client-reads", () => ({
@@ -194,6 +205,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers();
   resetReact();
+  mocks.mode = "real";
 
   const channels = new Map<string, unknown>();
   mocks.channel.mockImplementation((topic: string) => {
@@ -228,7 +240,7 @@ beforeEach(() => {
   mocks.onAuthStateChange.mockReturnValue({
     data: { subscription: { unsubscribe: mocks.unsubscribe } },
   });
-  mocks.createBrowserSupabaseClient.mockImplementation(() => ({
+  const browserClient = {
     channel: mocks.channel,
     auth: {
       getSession: mocks.getSession,
@@ -236,7 +248,9 @@ beforeEach(() => {
     },
     realtime: { setAuth: mocks.setAuth },
     removeChannel: mocks.removeChannel,
-  }));
+  };
+  mocks.getRealBrowserSupabaseClient.mockReturnValue(browserClient);
+  mocks.getDemoBrowserSupabaseClient.mockReturnValue(browserClient);
 
   mocks.fetchUnreadCounts.mockResolvedValue({ total: 0, organization: 0 });
 });
@@ -567,5 +581,47 @@ describe("useNotifications Realtime subscriptions", () => {
     expect(secondChannel).not.toBe(firstChannel);
     expect(secondChannel.leaving).toBe(false);
     expect(secondChannel.subscribed).toBe(true);
+  });
+
+  it("uses the demo browser client, demo API reads and demo mark actions in demo workspace mode", async () => {
+    mocks.mode = "demo";
+    mocks.fetchNotifications.mockResolvedValue([]);
+    mocks.demoMarkNotificationReadAction.mockResolvedValue({
+      status: "ok",
+      changed: true,
+    });
+
+    const view = renderHook(() =>
+      useNotifications({
+        userId: "u1",
+        initialUnreadCount: 0,
+        organizationId: "org-demo",
+        pageSize: 30,
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(mocks.getDemoBrowserSupabaseClient).toHaveBeenCalled();
+    expect(mocks.getRealBrowserSupabaseClient).not.toHaveBeenCalled();
+    expect(mocks.fetchNotifications).toHaveBeenCalledWith(
+      { limit: 30 },
+      expect.any(AbortSignal),
+      "demo",
+    );
+
+    const row = {
+      ...STALE_UNREAD_ROW,
+      id: "n-demo",
+      organizationId: "org-demo",
+      readAt: null,
+    };
+    mocks.fetchNotifications.mockResolvedValue([row]);
+    const mounted = view.rerender();
+    await mounted.retry();
+    await vi.advanceTimersByTimeAsync(0);
+    const refreshed = view.rerender();
+    await refreshed.markOne("n-demo");
+    expect(mocks.demoMarkNotificationReadAction).toHaveBeenCalledWith("n-demo");
+    expect(mocks.markNotificationReadAction).not.toHaveBeenCalled();
   });
 });

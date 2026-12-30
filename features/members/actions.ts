@@ -1,8 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth/server";
-import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
+import {
+  assertDemoOrganizationId,
+  requireDemoActionSession,
+  requireRealActionSession,
+  type ActionSession,
+} from "@/lib/auth/action-session";
 import {
   errorCodeOrFallback,
   type MessageTranslator,
@@ -48,10 +52,8 @@ export type MemberActionState =
       values: Record<string, string>;
     };
 
-const MEMBERS_PATH = "/o/[orgSlug]/members";
-
-function claimsForUser(user: { id: string }): VerifiedClaims {
-  return { sub: user.id, claims: { sub: user.id } };
+function membersPath(mode: "real" | "demo") {
+  return mode === "demo" ? "/demo/o/[orgSlug]/members" : "/o/[orgSlug]/members";
 }
 
 function readValues(
@@ -128,7 +130,22 @@ const STATUS_KEYS = [
   "expectedStatus",
 ] as const;
 
-export async function changeMemberRoleAction(
+async function resolveMemberSession(
+  mode: "real" | "demo",
+  organizationId: string,
+): Promise<ActionSession> {
+  const session: ActionSession =
+    mode === "demo"
+      ? await requireDemoActionSession()
+      : await requireRealActionSession();
+  if (session.mode === "demo") {
+    assertDemoOrganizationId(session, organizationId);
+  }
+  return session;
+}
+
+async function changeMemberRoleForMode(
+  mode: "real" | "demo",
   _prevState: MemberActionState,
   formData: FormData,
 ): Promise<MemberActionState> {
@@ -144,18 +161,38 @@ export async function changeMemberRoleAction(
   }
 
   try {
-    const user = await requireUser();
-    const member = await updateMemberRole(claimsForUser(user), parsed.data);
-    revalidatePath(MEMBERS_PATH, "page");
+    const session = await resolveMemberSession(
+      mode,
+      parsed.data.organizationId,
+    );
+    const member = await updateMemberRole(session.claims, parsed.data);
+    revalidatePath(membersPath(mode), "page");
     return { status: "success", member, message: "role_changed" };
   } catch (error) {
     if (!isCodedError(error)) {
       await logError("action.members.change_role.failed", error, {
-        action: "changeMemberRoleAction",
+        action:
+          mode === "demo"
+            ? "demoChangeMemberRoleAction"
+            : "changeMemberRoleAction",
       });
     }
     return mapMemberError(t, error, values);
   }
+}
+
+export async function changeMemberRoleAction(
+  _prevState: MemberActionState,
+  formData: FormData,
+): Promise<MemberActionState> {
+  return changeMemberRoleForMode("real", _prevState, formData);
+}
+
+export async function demoChangeMemberRoleAction(
+  _prevState: MemberActionState,
+  formData: FormData,
+): Promise<MemberActionState> {
+  return changeMemberRoleForMode("demo", _prevState, formData);
 }
 
 const STATUS_MESSAGES: Record<
@@ -167,7 +204,8 @@ const STATUS_MESSAGES: Record<
   reactivate: "reactivated",
 };
 
-export async function changeMemberStatusAction(
+async function changeMemberStatusForMode(
+  mode: "real" | "demo",
   _prevState: MemberActionState,
   formData: FormData,
 ): Promise<MemberActionState> {
@@ -183,9 +221,12 @@ export async function changeMemberStatusAction(
   }
 
   try {
-    const user = await requireUser();
-    const member = await updateMemberStatus(claimsForUser(user), parsed.data);
-    revalidatePath(MEMBERS_PATH, "page");
+    const session = await resolveMemberSession(
+      mode,
+      parsed.data.organizationId,
+    );
+    const member = await updateMemberStatus(session.claims, parsed.data);
+    revalidatePath(membersPath(mode), "page");
     return {
       status: "success",
       member,
@@ -194,9 +235,26 @@ export async function changeMemberStatusAction(
   } catch (error) {
     if (!isCodedError(error)) {
       await logError("action.members.change_status.failed", error, {
-        action: "changeMemberStatusAction",
+        action:
+          mode === "demo"
+            ? "demoChangeMemberStatusAction"
+            : "changeMemberStatusAction",
       });
     }
     return mapMemberError(t, error, values);
   }
+}
+
+export async function changeMemberStatusAction(
+  _prevState: MemberActionState,
+  formData: FormData,
+): Promise<MemberActionState> {
+  return changeMemberStatusForMode("real", _prevState, formData);
+}
+
+export async function demoChangeMemberStatusAction(
+  _prevState: MemberActionState,
+  formData: FormData,
+): Promise<MemberActionState> {
+  return changeMemberStatusForMode("demo", _prevState, formData);
 }

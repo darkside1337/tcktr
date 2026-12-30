@@ -6,6 +6,9 @@ const mocks = vi.hoisted(() => ({
   redirect: vi.fn(),
   createServerSupabaseClient: vi.fn(),
   exchangeCodeForSession: vi.fn(),
+  getClaims: vi.fn(),
+  signOut: vi.fn(),
+  classifyCurrentIdentity: vi.fn(),
 }));
 
 // The route imports resolveNextPath from login-view, whose "@/…" UI imports
@@ -23,6 +26,12 @@ vi.mock("next/headers", () => ({ cookies: mocks.cookies }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/lib/auth/server", () => ({
   createServerSupabaseClient: mocks.createServerSupabaseClient,
+  createRealServerSupabaseClient: mocks.createServerSupabaseClient,
+}));
+vi.mock("@/lib/auth/identity", () => ({
+  classifyCurrentIdentity: mocks.classifyCurrentIdentity,
+  isRealIdentity: (identity: { status?: string } | null) =>
+    identity?.status === "real",
 }));
 
 import { GET } from "@/app/auth/callback/route";
@@ -33,6 +42,7 @@ const cookieStore = {
   get: vi.fn(
     (_name: string): { name: string; value: string } | undefined => undefined,
   ),
+  getAll: vi.fn((): { name: string; value: string }[] => []),
   set: vi.fn(),
   delete: vi.fn(),
 };
@@ -67,8 +77,16 @@ beforeEach(() => {
   mocks.cookies.mockResolvedValue(cookieStore);
   cookieStore.get.mockReturnValue(undefined);
   mocks.createServerSupabaseClient.mockReturnValue({
-    auth: { exchangeCodeForSession: mocks.exchangeCodeForSession },
+    auth: {
+      exchangeCodeForSession: mocks.exchangeCodeForSession,
+      getClaims: mocks.getClaims,
+      signOut: mocks.signOut,
+    },
   });
+  mocks.getClaims.mockResolvedValue({
+    data: { claims: { sub: "real-user" } },
+  });
+  mocks.classifyCurrentIdentity.mockResolvedValue({ status: "real" });
 });
 
 describe("GET /auth/callback", () => {

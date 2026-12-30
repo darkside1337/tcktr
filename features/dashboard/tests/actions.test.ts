@@ -2,13 +2,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrganizationRole } from "@/lib/permissions/roles";
 
 const mocks = vi.hoisted(() => ({
-  getVerifiedClaims: vi.fn(),
+  requireRealActionSession: vi.fn(),
+  requireDemoActionSession: vi.fn(),
+  assertDemoOrganizationSlug: vi.fn(),
   resolveOrganizationForClaims: vi.fn(),
   getTicketCountsRevisionForClaims: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/server", () => ({
-  getVerifiedClaims: mocks.getVerifiedClaims,
+vi.mock("@/lib/auth/action-session", () => ({
+  requireRealActionSession: mocks.requireRealActionSession,
+  requireDemoActionSession: mocks.requireDemoActionSession,
+  assertDemoOrganizationSlug: mocks.assertDemoOrganizationSlug,
+  assertDemoOrganizationId: () => {},
 }));
 vi.mock("@/lib/tenant/resolve-organization", () => ({
   resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
@@ -35,7 +40,7 @@ function resolvedOrganization(role: OrganizationRole = "agent") {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.getVerifiedClaims.mockResolvedValue(claims);
+  mocks.requireRealActionSession.mockResolvedValue({ mode: "real", claims });
   mocks.resolveOrganizationForClaims.mockResolvedValue(resolvedOrganization());
   mocks.getTicketCountsRevisionForClaims.mockResolvedValue(REVISION);
 });
@@ -70,14 +75,16 @@ describe("checkTicketCountsRevisionAction", () => {
     "returns null for the invalid slug %j without a session lookup",
     async (slug) => {
       await expect(checkTicketCountsRevisionAction(slug)).resolves.toBeNull();
-      expect(mocks.getVerifiedClaims).not.toHaveBeenCalled();
+      expect(mocks.requireRealActionSession).not.toHaveBeenCalled();
       expect(mocks.resolveOrganizationForClaims).not.toHaveBeenCalled();
       expect(mocks.getTicketCountsRevisionForClaims).not.toHaveBeenCalled();
     },
   );
 
   it("returns null without a verified session", async () => {
-    mocks.getVerifiedClaims.mockResolvedValue(null);
+    mocks.requireRealActionSession.mockRejectedValue(
+      new Error("unauthenticated"),
+    );
 
     await expect(checkTicketCountsRevisionAction(SLUG)).resolves.toBeNull();
     expect(mocks.resolveOrganizationForClaims).not.toHaveBeenCalled();
@@ -85,7 +92,9 @@ describe("checkTicketCountsRevisionAction", () => {
   });
 
   it("returns null when the session lookup rejects", async () => {
-    mocks.getVerifiedClaims.mockRejectedValue(new Error("session failed"));
+    mocks.requireRealActionSession.mockRejectedValue(
+      new Error("session failed"),
+    );
 
     await expect(checkTicketCountsRevisionAction(SLUG)).resolves.toBeNull();
     expect(mocks.resolveOrganizationForClaims).not.toHaveBeenCalled();

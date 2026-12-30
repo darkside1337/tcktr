@@ -14,7 +14,11 @@ import type { StaffRole } from "@/lib/permissions/roles";
 import { sessionExpiredLoginHref } from "@/lib/auth/session-expired-login";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
 import { useTranslations } from "next-intl";
-import { assignTicketAction } from "@/features/tickets/actions";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
+import {
+  assignTicketAction,
+  demoAssignTicketAction,
+} from "@/features/tickets/actions";
 import {
   ASSIGNEE_UNASSIGNED,
   type AssigneeOption,
@@ -88,8 +92,9 @@ export function AssigneeControlLive({
   role,
   reviewHref,
 }: AssigneeControlLiveProps) {
+  const mode = useWorkspaceMode();
   const [state, formAction, pending] = useActionState(
-    assignTicketAction,
+    mode === "demo" ? demoAssignTicketAction : assignTicketAction,
     INITIAL_STATE,
   );
   const t = useTranslations();

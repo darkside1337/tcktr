@@ -8,8 +8,8 @@ const mocks = vi.hoisted(() => ({
   getVerifiedClaims: vi.fn(),
   getVerifiedUser: vi.fn(),
   ensureProfile: vi.fn(),
-  listOrganizationsForUser: vi.fn(),
-  getUnreadCount: vi.fn(),
+  listOrganizationsForClaims: vi.fn(),
+  getUnreadCountForClaims: vi.fn(),
   AccountLine: vi.fn(() => null),
   AuthCard: vi.fn(() => null),
   AuthShell: vi.fn(() => null),
@@ -38,11 +38,11 @@ vi.mock("@/lib/auth/ensure-profile", () => ({
 }));
 
 vi.mock("@/features/organizations/queries", () => ({
-  listOrganizationsForUser: mocks.listOrganizationsForUser,
+  listOrganizationsForClaims: mocks.listOrganizationsForClaims,
 }));
 
 vi.mock("@/features/notifications/queries", () => ({
-  getUnreadCount: mocks.getUnreadCount,
+  getUnreadCountForClaims: mocks.getUnreadCountForClaims,
 }));
 
 vi.mock("@/components/shared/account-line", () => ({
@@ -101,8 +101,8 @@ beforeEach(() => {
   mocks.getVerifiedClaims.mockResolvedValue({ sub: USER.id });
   mocks.getVerifiedUser.mockResolvedValue(USER);
   mocks.ensureProfile.mockResolvedValue(undefined);
-  mocks.listOrganizationsForUser.mockResolvedValue([]);
-  mocks.getUnreadCount.mockResolvedValue(0);
+  mocks.listOrganizationsForClaims.mockResolvedValue([]);
+  mocks.getUnreadCountForClaims.mockResolvedValue(0);
 });
 
 describe("/organisations page profile provisioning", () => {
@@ -152,7 +152,7 @@ describe("/organisations page profile provisioning", () => {
   });
 
   it("keeps the single-organisation straight-through redirect", async () => {
-    mocks.listOrganizationsForUser.mockResolvedValue([ORGANIZATION]);
+    mocks.listOrganizationsForClaims.mockResolvedValue([ORGANIZATION]);
 
     await expect(OrganisationsPage(props())).rejects.toThrow(
       "redirect:/o/northwind",

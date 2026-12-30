@@ -4,9 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useLocale, useTranslations } from "next-intl";
-import { createBrowserSupabaseClient } from "@/lib/auth/browser";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
+import {
+  getDemoBrowserSupabaseClient,
+  getRealBrowserSupabaseClient,
+} from "@/lib/auth/browser";
 import { isRtlLocale } from "@/lib/i18n/locale";
 import {
+  demoMarkAllNotificationsReadAction,
+  demoMarkNotificationReadAction,
   markAllNotificationsReadAction,
   markNotificationReadAction,
 } from "@/features/notifications/actions";
@@ -57,13 +63,12 @@ export type UseNotificationsResult = {
   retry: () => void;
 };
 
-// One browser client per tab: @supabase/ssr expects a singleton, and each
-// extra instance would open its own Realtime socket and auth refresh timer.
-let browserClient: SupabaseClient | undefined;
-
-function notificationClient(): SupabaseClient {
-  browserClient ??= createBrowserSupabaseClient();
-  return browserClient;
+// Each mode owns its stable browser client (real and demo cookies are
+// independent); the hook chooses by workspace mode, never by request data.
+function notificationClient(mode: "real" | "demo"): SupabaseClient {
+  return mode === "demo"
+    ? getDemoBrowserSupabaseClient()
+    : getRealBrowserSupabaseClient();
 }
 
 let lastOptimisticReadAt = 0;
@@ -104,6 +109,7 @@ export function useNotifications({
     [],
   );
   const [markingAll, setMarkingAll] = useState(false);
+  const mode = useWorkspaceMode();
 
   useEffect(() => () => announcements.cancel(), [announcements]);
 
@@ -141,11 +147,12 @@ export function useNotifications({
         const rows = await fetchNotifications(
           { limit: pageSize },
           controller.signal,
+          mode,
         );
         const counts =
           rows.length < pageSize
             ? unreadCountsFromPage(rows, organizationId)
-            : await fetchUnreadCounts(organizationId, controller.signal);
+            : await fetchUnreadCounts(organizationId, controller.signal, mode);
         if (!isCurrentNotificationRequest(request, latestRequest.current)) {
           return;
         }
@@ -190,7 +197,7 @@ export function useNotifications({
         }
       }
     },
-    [announcements, organizationId, pageSize, rtl, t],
+    [announcements, mode, organizationId, pageSize, rtl, t],
   );
 
   // Leaving the screen stops the read it started.
@@ -259,10 +266,18 @@ export function useNotifications({
       };
 
       try {
-        const result = await markNotificationReadAction(id);
+        const result =
+          mode === "demo"
+            ? await demoMarkNotificationReadAction(id)
+            : await markNotificationReadAction(id);
         if (result.status === "unauthenticated") {
           rollback();
           announcements.announce(t("Errors.sessionExpired"));
+          void refresh({ announce: false });
+          return;
+        }
+        if (result.status === "forbidden") {
+          rollback();
           void refresh({ announce: false });
           return;
         }
@@ -278,6 +293,7 @@ export function useNotifications({
     },
     [
       announcements,
+      mode,
       organizationId,
       organizationUnreadCount,
       refresh,
@@ -344,10 +360,16 @@ export function useNotifications({
     };
 
     try {
-      const result = await markAllNotificationsReadAction(organizationId);
+      const result =
+        mode === "demo"
+          ? await demoMarkAllNotificationsReadAction(organizationId)
+          : await markAllNotificationsReadAction(organizationId);
       if (result.status === "unauthenticated") {
         rollback();
         announcements.announce(t("Errors.sessionExpired"));
+      } else if (result.status === "forbidden") {
+        rollback();
+        announcements.announce(t("live.markAllFailed"));
       } else {
         // Mark-all is organisation-scoped while the count is user-global:
         // adjust only the delta not already covered by the optimistic decrement
@@ -369,6 +391,7 @@ export function useNotifications({
   }, [
     announcements,
     markingAll,
+    mode,
     notifications,
     organizationId,
     organizationUnreadCount,
@@ -381,7 +404,7 @@ export function useNotifications({
   // so each subscription gets a fresh topic suffix. The suffix must also change
   // on effect re-run/remount because the previous channel is still leaving.
   useEffect(() => {
-    const client = notificationClient();
+    const client = notificationClient(mode);
     const topic = notificationsRealtimeTopic(
       userId,
       notificationsRealtimeInstanceId(),
@@ -473,7 +496,7 @@ export function useNotifications({
       data.subscription.unsubscribe();
       void client.removeChannel(channel);
     };
-  }, [refresh, userId]);
+  }, [mode, refresh, userId]);
 
   const retry = useCallback(() => {
     void refresh();

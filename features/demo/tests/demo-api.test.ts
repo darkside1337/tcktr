@@ -3,9 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   isDemoEnabled: vi.fn(),
   getDemoVerifiedClaims: vi.fn(),
-  requireUser: vi.fn(),
-  listNotifications: vi.fn(),
-  getUnreadCounts: vi.fn(),
+  requireRealSession: vi.fn(),
   listNotificationsForClaims: vi.fn(),
   getUnreadCountsForClaims: vi.fn(),
   getAttachmentDownload: vi.fn(),
@@ -17,13 +15,11 @@ vi.mock("@/lib/demo/config", () => ({
 }));
 vi.mock("@/lib/auth/server", () => ({
   getDemoVerifiedClaims: mocks.getDemoVerifiedClaims,
-  requireUser: mocks.requireUser,
+  requireRealSession: mocks.requireRealSession,
 }));
 vi.mock("@/features/notifications/queries", () => ({
   listNotificationsForClaims: mocks.listNotificationsForClaims,
   getUnreadCountsForClaims: mocks.getUnreadCountsForClaims,
-  listNotifications: mocks.listNotifications,
-  getUnreadCounts: mocks.getUnreadCounts,
 }));
 vi.mock("@/features/attachments/queries", () => ({
   getAttachmentDownload: mocks.getAttachmentDownload,
@@ -45,9 +41,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.isDemoEnabled.mockReturnValue(true);
   mocks.getDemoVerifiedClaims.mockResolvedValue(CLAIMS);
-  mocks.requireUser.mockResolvedValue({ id: "real-user" });
-  mocks.listNotifications.mockResolvedValue([]);
-  mocks.getUnreadCounts.mockResolvedValue({ total: 0, organization: 0 });
+  mocks.requireRealSession.mockResolvedValue({
+    status: "real",
+    claims: { sub: "real-user", claims: {} },
+    identity: { status: "real" },
+    source: "real",
+  });
   mocks.listNotificationsForClaims.mockResolvedValue([]);
   mocks.getUnreadCountsForClaims.mockResolvedValue({
     total: 0,
@@ -129,12 +128,12 @@ describe("demo API namespace", () => {
   });
 
   it("rejects a demo-only session on the real notifications API", async () => {
-    mocks.requireUser.mockRejectedValue(new UnauthenticatedError());
+    mocks.requireRealSession.mockRejectedValue(new UnauthenticatedError());
     const response = await realNotifications(
       new Request("http://localhost/api/notifications"),
     );
     expect(response.status).toBe(401);
-    expect(mocks.listNotifications).not.toHaveBeenCalled();
-    expect(mocks.getUnreadCounts).not.toHaveBeenCalled();
+    expect(mocks.listNotificationsForClaims).not.toHaveBeenCalled();
+    expect(mocks.getUnreadCountsForClaims).not.toHaveBeenCalled();
   });
 });

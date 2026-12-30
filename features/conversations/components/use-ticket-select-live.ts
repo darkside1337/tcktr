@@ -10,7 +10,11 @@ import {
   type ChangeEvent,
   type KeyboardEvent,
 } from "react";
-import { updateTicketAction } from "@/features/tickets/actions";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
+import {
+  demoUpdateTicketAction,
+  updateTicketAction,
+} from "@/features/tickets/actions";
 import type {
   TicketMutationNotice,
   UpdateTicketActionState,
@@ -79,8 +83,9 @@ export function useTicketSelectLive<T extends string>({
   reviewSelector,
   reviewHref,
 }: UseTicketSelectLiveOptions<T>) {
+  const mode = useWorkspaceMode();
   const [state, formAction, pending] = useActionState(
-    updateTicketAction,
+    mode === "demo" ? demoUpdateTicketAction : updateTicketAction,
     INITIAL_STATE,
   );
   const [value, setValue] = useState(accepted);

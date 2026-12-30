@@ -19,7 +19,7 @@ describe("RevealCard", () => {
       <RevealCard
         action={
           <Button variant="secondary" className="w-full">
-            Continue as Priya
+            Continue as Paul
           </Button>
         }
       />,
@@ -69,7 +69,7 @@ describe("RevealCard", () => {
 
     const testLink = html.indexOf("See the RLS policy test");
     const adrLink = html.indexOf("Read the visibility decision");
-    const action = html.indexOf("Continue as Priya");
+    const action = html.indexOf("Continue as Paul");
     expect(action).toBeGreaterThan(-1);
     expect(testLink).toBeGreaterThan(notSelected);
     expect(adrLink).toBeGreaterThan(testLink);
@@ -90,19 +90,19 @@ describe("RevealCard", () => {
     expect(html).toContain("Custom label");
     expect(html).toContain("Custom value");
     expect(html).not.toContain("Visible to Maya");
-    expect(html).not.toContain("Continue as Priya");
+    expect(html).not.toContain("Continue as Paul");
   });
 
   it("renders aside before the action in the footer group", () => {
     const html = renderToStaticMarkup(
       <RevealCard
         aside={<button type="button">Skip tour</button>}
-        action={<button type="button">Continue as Priya</button>}
+        action={<button type="button">Continue as Paul</button>}
       />,
     );
 
     const aside = html.indexOf("Skip tour");
-    const action = html.indexOf("Continue as Priya");
+    const action = html.indexOf("Continue as Paul");
     expect(aside).toBeGreaterThan(-1);
     expect(action).toBeGreaterThan(aside);
     expect(

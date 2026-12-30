@@ -11,6 +11,7 @@ import {
   readPostgresErrorChain,
 } from "@/lib/db/postgres-error";
 import { deleteAuthUser } from "@/lib/auth/admin";
+import { assertRealIdentityClaims } from "@/lib/auth/identity";
 import { matchesMagicBytes } from "@/lib/storage/magic-bytes";
 import { removeAvatarObject, uploadAvatarObject } from "@/lib/storage";
 import {
@@ -183,6 +184,7 @@ export async function uploadOwnAvatar(
   file: File,
 ): Promise<AvatarUploadResult> {
   const claims = await requireClaims(verifiedClaims);
+  await assertRealIdentityClaims(claims);
   const { bytes, contentType } = await validateAvatar(file);
 
   const uploaded = await uploadAvatarObject({

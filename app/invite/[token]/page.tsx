@@ -13,7 +13,7 @@ import {
   OUTCOME_TITLE_KEYS,
 } from "@/features/invitations/components/invite-acceptance-copy";
 import { NotificationBell } from "@/features/notifications/components/notification-bell";
-import { getUnreadCount } from "@/features/notifications/queries";
+import { getUnreadCountForClaims } from "@/features/notifications/queries";
 import {
   decideMembershipTransition,
   deriveInvitationStatus,
@@ -25,6 +25,7 @@ import {
 } from "@/features/invitations/queries";
 import { invitationTokenSchema } from "@/features/invitations/schemas";
 import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
+import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import { bidiIsolatorsFor } from "@/lib/i18n/bidi";
 import { getAppLocale } from "@/lib/i18n/request-locale";
 
@@ -102,8 +103,8 @@ function AccountDetails({
   );
 }
 
-async function notificationBellFor(claims: { sub: string }) {
-  const unreadCount = await getUnreadCount();
+async function notificationBellFor(claims: VerifiedClaims) {
+  const unreadCount = await getUnreadCountForClaims(claims);
   return (
     <NotificationBell userId={claims.sub} initialUnreadCount={unreadCount} />
   );

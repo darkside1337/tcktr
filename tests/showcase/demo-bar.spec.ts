@@ -33,7 +33,7 @@ function bar(page: Page) {
 async function authCookieSignature(page: Page): Promise<string> {
   const cookies = await page.context().cookies();
   return cookies
-    .filter((cookie) => cookie.name.includes("auth-token"))
+    .filter((cookie) => cookie.name.startsWith("tcktr-demo-auth-token"))
     .map((cookie) => `${cookie.name}=${cookie.value}`)
     .sort()
     .join("|");
@@ -113,7 +113,7 @@ test.describe("showcase DemoBar", () => {
     await expect(
       bar(page).getByRole("button", { name: PERSONA_UI.owner.switchName }),
     ).toHaveAttribute("aria-pressed", "true");
-    await expect(bar(page)).toContainText("Priya Nair");
+    await expect(bar(page)).toContainText("Paul Novak");
     await expect(bar(page)).toContainText("Owner");
     const priyaSession = await authCookieSignature(page);
     expect(priyaSession).not.toBe(jordanSession);

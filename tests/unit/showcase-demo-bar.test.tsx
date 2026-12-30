@@ -109,7 +109,7 @@ describe("DemoBar", () => {
 
     const maya = buttonFor(html, "Maya");
     const jordan = buttonFor(html, "Jordan");
-    const priya = buttonFor(html, "Priya");
+    const priya = buttonFor(html, "Paul");
     expect(maya).toContain('aria-pressed="false"');
     expect(jordan).toContain('aria-pressed="true"');
     expect(priya).toContain('aria-pressed="false"');
@@ -119,7 +119,7 @@ describe("DemoBar", () => {
       ),
     ).not.toBeNull();
     expect(
-      html.match(/<button[^>]*aria-label="Switch to Priya Nair, Owner"[^>]*>/),
+      html.match(/<button[^>]*aria-label="Switch to Paul Novak, Owner"[^>]*>/),
     ).not.toBeNull();
   });
 
@@ -129,14 +129,14 @@ describe("DemoBar", () => {
         persona="priya"
         time="56:10"
         timeIso="PT56M10S"
-        viewer="Priya Nair"
+        viewer="Paul Novak"
         role="Owner"
       />,
     );
 
     expect(buttonFor(html, "Maya")).toContain('aria-pressed="false"');
     expect(buttonFor(html, "Jordan")).toContain('aria-pressed="false"');
-    expect(buttonFor(html, "Priya")).toContain('aria-pressed="true"');
+    expect(buttonFor(html, "Paul")).toContain('aria-pressed="true"');
   });
 
   it("uses a two-row phone grid, logical spacing and 44px phone targets", () => {
@@ -165,7 +165,7 @@ describe("DemoBar", () => {
     expect(html).toContain("max-[900px]:whitespace-normal");
     expect(html).toContain("min-w-0 whitespace-nowrap text-on-surface-variant");
 
-    for (const text of ["Maya", "Jordan", "Priya", "Reset demo", "Exit demo"]) {
+    for (const text of ["Maya", "Jordan", "Paul", "Reset demo", "Exit demo"]) {
       const button = buttonFor(html, text);
       expect(button, text).toContain("max-[900px]:h-11");
       expect(button, text).toContain("max-[900px]:min-w-11");
@@ -232,7 +232,7 @@ describe("DemoBar", () => {
       />,
     );
 
-    for (const text of ["Maya", "Jordan", "Priya", "Reset demo", "Exit demo"]) {
+    for (const text of ["Maya", "Jordan", "Paul", "Reset demo", "Exit demo"]) {
       expect(buttonFor(html, text), text).toContain("disabled");
     }
   });
@@ -294,7 +294,7 @@ describe("DemoBar", () => {
     for (const text of [
       "Maya",
       "Jordan",
-      "Priya",
+      "Paul",
       "Resume tour",
       "Reset demo",
       "Exit demo",
@@ -319,7 +319,7 @@ describe("DemoBar", () => {
     for (const text of [
       "Maya",
       "Jordan",
-      "Priya",
+      "Paul",
       "Resume tour",
       "Reset demo",
       "Exit demo",
@@ -329,7 +329,7 @@ describe("DemoBar", () => {
     for (const label of [
       "Switch to Maya Chen, Customer",
       "Switch to Jordan Blake, Agent",
-      "Switch to Priya Nair, Owner",
+      "Switch to Paul Novak, Owner",
     ]) {
       expect(
         html.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`))?.[0],

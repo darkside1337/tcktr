@@ -1,10 +1,10 @@
 import "server-only";
 
 import { sql } from "drizzle-orm";
-import { getVerifiedClaims } from "@/lib/auth/server";
 import {
   withUserTransaction,
   type DbTransaction,
+  type VerifiedClaims,
 } from "@/lib/db/with-user-transaction";
 import type { NotificationKind } from "./domain";
 
@@ -31,9 +31,12 @@ export async function fanOutTicketNotifications(
   return rows[0]?.inserted ?? 0;
 }
 
-// Marks one own notification read; true when a row changed.
-export async function markNotificationRead(id: string): Promise<boolean> {
-  const claims = await getVerifiedClaims();
+// Marks one own notification read; true when a row changed. The caller passes
+// trusted claims resolved for its fixed session mode (real or demo).
+export async function markNotificationReadForClaims(
+  claims: VerifiedClaims | null,
+  id: string,
+): Promise<boolean> {
   if (!claims) {
     return false;
   }
@@ -53,10 +56,10 @@ export async function markNotificationRead(id: string): Promise<boolean> {
 
 // Marks the caller's unread notifications in one organisation and returns the
 // number marked.
-export async function markAllNotificationsRead(
+export async function markAllNotificationsReadForClaims(
+  claims: VerifiedClaims | null,
   organizationId: string,
 ): Promise<number> {
-  const claims = await getVerifiedClaims();
   if (!claims) {
     return 0;
   }

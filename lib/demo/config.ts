@@ -5,7 +5,3 @@ import "server-only";
 export function isDemoEnabled(): boolean {
   return process.env.DEMO_ENABLED === "1";
 }
-
-export function isDemoUploadsEnabled(): boolean {
-  return process.env.DEMO_UPLOADS_ENABLED === "1";
-}

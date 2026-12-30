@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { assertRealIdentityClaims } from "@/lib/auth/identity";
 import { matchesMagicBytes } from "./magic-bytes";
 
 export const ATTACHMENTS_BUCKET = "attachments";
@@ -177,6 +178,12 @@ export async function uploadAvatarObject(input: {
   bytes: Uint8Array;
   contentType: "image/png" | "image/jpeg" | "image/webp";
 }): Promise<{ path: string }> {
+  // Service-role uploads still require a verified real identity: demo,
+  // legacy, orphan, mismatch and revoked identities are denied here.
+  await assertRealIdentityClaims({
+    sub: input.userId,
+    claims: { sub: input.userId },
+  });
   const admin = storageAdminClient();
   const path = `${input.userId}/${randomUUID()}`;
   const result = await admin.storage

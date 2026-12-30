@@ -16,9 +16,12 @@ import {
   buildMemberListHref,
   type MemberListFilters,
 } from "@/features/members/schemas";
+import { useWorkspaceMode } from "@/components/shared/workspace-mode";
 import {
   changeMemberRoleAction,
   changeMemberStatusAction,
+  demoChangeMemberRoleAction,
+  demoChangeMemberStatusAction,
 } from "@/features/members/actions";
 import { MemberActionDialog } from "./member-action-dialog";
 import {
@@ -77,6 +80,7 @@ export function MembersPanel({
   children,
 }: MembersPanelProps) {
   const t = useTranslations();
+  const mode = useWorkspaceMode();
   // Member names are user content inside the sentence: isolated only on the
   // RTL path so English output stays byte-identical.
   const isolate = bidiIsolatorsFor(isRtlLocale(useLocale())).auto;
@@ -121,8 +125,16 @@ export function MembersPanel({
     startTransition(async () => {
       const result =
         request.type === "role"
-          ? await changeMemberRoleAction(IDLE, formData)
-          : await changeMemberStatusAction(IDLE, formData);
+          ? await (
+              mode === "demo"
+                ? demoChangeMemberRoleAction
+                : changeMemberRoleAction
+            )(IDLE, formData)
+          : await (
+              mode === "demo"
+                ? demoChangeMemberStatusAction
+                : changeMemberStatusAction
+            )(IDLE, formData);
 
       if (result.status === "success") {
         setRequest(null);

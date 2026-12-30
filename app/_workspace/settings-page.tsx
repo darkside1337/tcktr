@@ -80,12 +80,31 @@ export async function WorkspaceSettingsPage({
           </InlineNotice>
         ) : null}
 
-        <OrganizationSettingsForm
-          viewerId={claims.sub}
-          organizationId={organization.id}
-          savedName={organization.name}
-          savedSlug={organization.slug}
-        />
+        {mode === "demo" ? (
+          <SettingsSection title={t("form.sectionTitle")}>
+            <dl className="flex flex-col gap-3 text-base leading-[1.65]">
+              <div className="flex flex-col gap-1">
+                <dt className="text-[13px] leading-5 font-medium text-muted-foreground">
+                  {t("form.nameLabel")}
+                </dt>
+                <dd className="text-foreground">{organization.name}</dd>
+              </div>
+              <div className="flex flex-col gap-1">
+                <dt className="text-[13px] leading-5 font-medium text-muted-foreground">
+                  {t("form.slugLabel")}
+                </dt>
+                <dd className="text-foreground">{organization.slug}</dd>
+              </div>
+            </dl>
+          </SettingsSection>
+        ) : (
+          <OrganizationSettingsForm
+            viewerId={claims.sub}
+            organizationId={organization.id}
+            savedName={organization.name}
+            savedSlug={organization.slug}
+          />
+        )}
 
         <SettingsSection title={t("yourRole")}>
           <p className="text-base leading-[1.65] text-muted-foreground">

@@ -128,7 +128,7 @@ describe("DemoSession expiry redirect", () => {
     vi.advanceTimersByTime(1);
     expect(replace).toHaveBeenCalledTimes(1);
     expect(replace).toHaveBeenCalledWith(DEMO_EXPIRED_REDIRECT_URL);
-    expect(DEMO_EXPIRED_REDIRECT_URL).toBe("/?demo=expired");
+    expect(DEMO_EXPIRED_REDIRECT_URL).toBe("/demo?demo=expired");
 
     redirect.schedule();
     vi.advanceTimersByTime(DEMO_EXPIRY_REDIRECT_DELAY_MS * 4);
@@ -149,7 +149,7 @@ describe("DemoSession expiry redirect", () => {
     const cleanupAgain = redirect.schedule();
     vi.advanceTimersByTime(DEMO_EXPIRY_REDIRECT_DELAY_MS);
     expect(replace).toHaveBeenCalledTimes(1);
-    expect(replace).toHaveBeenCalledWith("/?demo=expired");
+    expect(replace).toHaveBeenCalledWith("/demo?demo=expired");
 
     cleanupAgain();
     vi.advanceTimersByTime(DEMO_EXPIRY_REDIRECT_DELAY_MS * 2);

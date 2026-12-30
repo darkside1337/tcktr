@@ -86,12 +86,12 @@ Declare every server-only value from [SPEC §17](../SPEC.md#17-environment-and-d
 
 Environment split:
 
-| Setting                                    | Normal preview               | Normal production            | Demo Worker                                                |
-| ------------------------------------------ | ---------------------------- | ---------------------------- | ---------------------------------------------------------- |
-| `I18N_ARABIC_ENABLED`                      | `1` (preview exercise)       | `0` until M5                 | `0` unless explicitly approved                             |
-| `DEMO_ENABLED`                             | `0`                          | `0`                          | `1` on the dedicated demo Worker                           |
-| `DEMO_UPLOADS_ENABLED`                     | `0`                          | `0`                          | `0` (unless hosted upload proof needs a controlled toggle) |
-| `NEXT_PUBLIC_APP_URL` / `DEMO_SIGN_IN_URL` | build-time and runtime match | build-time and runtime match | demo origin / normal-app sign-in origin                    |
+| Setting                                    | Normal preview               | Normal production            | Demo Worker                                                  |
+| ------------------------------------------ | ---------------------------- | ---------------------------- | ------------------------------------------------------------ |
+| `I18N_ARABIC_ENABLED`                      | `1` (preview exercise)       | `0` until M5                 | `0` unless explicitly approved                               |
+| `DEMO_ENABLED`                             | `0`                          | `0`                          | `1` on the dedicated demo Worker                             |
+| Demo uploads (historical)                  | —                            | —                            | no upload toggle; demo uploads permanently denied (ADR-0035) |
+| `NEXT_PUBLIC_APP_URL` / `DEMO_SIGN_IN_URL` | build-time and runtime match | build-time and runtime match | demo origin / normal-app sign-in origin                      |
 
 `NEXT_PUBLIC_*` values are build-time inputs; the `DEMO_SIGN_IN_URL` fail-closed validation in `next.config.ts` must pass in the build environment as well as at runtime.
 
@@ -228,7 +228,7 @@ Use both the installed project-scope skills (`.agents/skills/`, locked in `skill
 
 ### Phase 6 — Dedicated Showcase deployment
 
-- Provision a separate disposable Supabase project for the Showcase and deploy the demo Worker separately through the protected `demo` environment via `workflow_dispatch` only (ADR-0032), after the normal Worker CPU gate has passed; demo remains protected/manual initially, with its own build+deploy job and environment-scoped Supabase/build settings and runtime secrets. Set `DEMO_ENABLED=1`, `DEMO_UPLOADS_ENABLED=0`, normal-app `DEMO_SIGN_IN_URL`, demo cron triggers, caps/TTLs and kill switch; lower demo storage limits per plan §7.
+- Provision a separate disposable Supabase project for the Showcase and deploy the demo Worker separately through the protected `demo` environment via `workflow_dispatch` only (ADR-0032), after the normal Worker CPU gate has passed; demo remains protected/manual initially, with its own build+deploy job and environment-scoped Supabase/build settings and runtime secrets. Set `DEMO_ENABLED=1`, normal-app `DEMO_SIGN_IN_URL` (no upload toggle; demo uploads permanently denied per ADR-0035), demo cron triggers, caps/TTLs and kill switch; lower demo storage limits per plan §7.
 - Verify hosted upload refusal, hosted cross-assignment isolation, retired-token/stale-session rejection on reads/writes/organisation creation, resumable purge completeness, and the cron sweep. Use MCP observability/cron-event reads (or `cf` fallback) to confirm the demo Worker's cron runs and logs stay redacted; record results.
 - **Shared-quota / demo-exhaustion isolation tests:** with demo kill switch off the normal app is unchanged; simulate or force demo caps/rate limits and resource/observability exhaustion (and verify the demo failure mode) without disrupting normal app requests, normal cron, or normal logs; document account-level shared quota behaviour.
 - **Exit:** dedicated-demo gates recorded; normal and demo environments share no identity, database or Storage state; `DEMO_ENABLED=0` still leaves the normal app unchanged; demo resource exhaustion cannot starve the normal app; demo was deployed via protected manual workflow and independent demo Worker-version and demo DB-migration rollback are documented.

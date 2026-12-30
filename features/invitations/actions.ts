@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ensureProfile } from "@/lib/auth/ensure-profile";
 import { SESSION_EXPIRED_LOGIN_HREF } from "@/lib/auth/session-expired-login";
-import { requireUser } from "@/lib/auth/server";
+import { requireRealUser } from "@/lib/auth/server";
+import { requireRealActionSession } from "@/lib/auth/action-session";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import {
   ConflictError,
@@ -144,12 +145,6 @@ export type AcceptInvitationActionState =
       notice: string;
       token: string;
     };
-
-// One bridge from the fresh Auth user to the transaction claims, matching
-// features/organizations/actions.ts. Actions never call getClaims() again.
-function claimsForUser(user: { id: string }): VerifiedClaims {
-  return { sub: user.id, claims: { sub: user.id } };
-}
 
 // The link is built from the deployment's public origin. A missing or invalid
 // value is a returned state, never a throw, and it is resolved before the
@@ -318,7 +313,7 @@ export async function createInvitationAction(
       );
     }
 
-    const user = await requireUser();
+    const { claims } = await requireRealActionSession();
 
     origin = appOrigin();
     if (origin === null) {
@@ -329,7 +324,7 @@ export async function createInvitationAction(
       );
     }
 
-    created = await createInvitation(claimsForUser(user), target.data, {
+    created = await createInvitation(claims, target.data, {
       email: parsed.data.email,
       role: parsed.data.role,
     });
@@ -427,7 +422,7 @@ export async function regenerateInvitationAction(
       );
     }
 
-    const user = await requireUser();
+    const { claims } = await requireRealActionSession();
 
     origin = appOrigin();
     if (origin === null) {
@@ -439,7 +434,7 @@ export async function regenerateInvitationAction(
     }
 
     regenerated = await regenerateInvitation(
-      claimsForUser(user),
+      claims,
       parsed.data.organizationId,
       parsed.data.invitationId,
     );
@@ -533,9 +528,9 @@ export async function revokeInvitationAction(
       );
     }
 
-    const user = await requireUser();
+    const { claims } = await requireRealActionSession();
     revoked = await revokeInvitation(
-      claimsForUser(user),
+      claims,
       parsed.data.organizationId,
       parsed.data.invitationId,
     );
@@ -621,10 +616,11 @@ export async function acceptInvitationAction(
       );
     }
 
-    const user = await requireUser();
+    const { claims } = await requireRealActionSession();
+    const user = await requireRealUser();
     await ensureProfile(user);
 
-    accepted = await acceptInvitation(claimsForUser(user), parsed.data.token);
+    accepted = await acceptInvitation(claims, parsed.data.token);
   } catch (error) {
     // The token stays in the returned state and never enters the sign-in URL.
     // A missing session leaves this feature entirely, so the redirect happens

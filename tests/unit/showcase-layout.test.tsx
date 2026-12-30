@@ -7,9 +7,8 @@ const mocks = vi.hoisted(() => ({
   notFound: vi.fn(),
   getVerifiedClaims: vi.fn(),
   getVerifiedUser: vi.fn(),
-  resolveOrganization: vi.fn(),
   resolveOrganizationForClaims: vi.fn(),
-  getUnreadCount: vi.fn(),
+  getUnreadCountForClaims: vi.fn(),
   getDemoRequestContext: vi.fn(),
   getDemoTourContext: vi.fn(),
   headersGet: vi.fn(),
@@ -28,7 +27,6 @@ vi.mock("@/lib/auth/server", () => ({
 }));
 
 vi.mock("@/lib/tenant/resolve-organization", () => ({
-  resolveOrganization: mocks.resolveOrganization,
   resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
 }));
 
@@ -45,7 +43,7 @@ vi.mock("@/components/shared/sign-out-action", async () => {
 });
 
 vi.mock("@/features/notifications/queries", () => ({
-  getUnreadCount: mocks.getUnreadCount,
+  getUnreadCountForClaims: mocks.getUnreadCountForClaims,
 }));
 
 vi.mock("@/features/demo/server/guard", () => ({
@@ -111,7 +109,8 @@ vi.mock("@/features/demo/components/demo-bar-host", async () => {
 });
 
 import OrganizationLayout from "@/app/o/[orgSlug]/layout";
-import OrgNotFound from "@/app/o/[orgSlug]/not-found";
+import DemoOrganizationLayout from "@/app/demo/o/[orgSlug]/layout";
+import OrgNotFound from "@/app/demo/o/[orgSlug]/not-found";
 import { isOrgChromeHidden } from "@/features/demo/components/org-p21-chrome";
 import {
   buildTourSnapshot,
@@ -207,28 +206,63 @@ function activeTour(
   };
 }
 
+function resolvedOrganization(role = "customer", resolved = true) {
+  return resolved
+    ? {
+        organization: {
+          id: "org-1",
+          name: "Harbour Supply",
+          slug: "harbour-supply",
+        },
+        membership: { role, status: "active" },
+        requestedSlug: "harbour-supply",
+      }
+    : null;
+}
+
 function layout(
   orgSlug = "harbour-supply",
   role = "customer",
   resolved = true,
 ) {
-  mocks.resolveOrganization.mockResolvedValue(
-    resolved
-      ? {
-          organization: {
-            id: "org-1",
-            name: "Harbour Supply",
-            slug: "harbour-supply",
-          },
-          membership: { role, status: "active" },
-          requestedSlug: "harbour-supply",
-        }
-      : null,
+  mocks.resolveOrganizationForClaims.mockResolvedValue(
+    resolvedOrganization(role, resolved),
+  );
+  return DemoOrganizationLayout({
+    children: createElement("div", { "data-child": "" }, "child"),
+    params: Promise.resolve({ orgSlug }),
+  });
+}
+
+function realLayout(
+  orgSlug = "harbour-supply",
+  role = "customer",
+  resolved = true,
+) {
+  mocks.resolveOrganizationForClaims.mockResolvedValue(
+    resolvedOrganization(role, resolved),
   );
   return OrganizationLayout({
     children: createElement("div", { "data-child": "" }, "child"),
     params: Promise.resolve({ orgSlug }),
   });
+}
+
+function activeDemoContext(assignment = ASSIGNMENT) {
+  return {
+    status: "active",
+    assignment,
+    claims: { sub: "maya-id", claims: { sub: "maya-id" } },
+    persona: "customer",
+    identity: {
+      status: "active_demo",
+      assignmentId: assignment.assignmentId,
+      organizationId: assignment.organizationId,
+      organizationSlug: assignment.organizationSlug,
+      persona: "customer",
+      assignmentState: "active",
+    },
+  };
 }
 
 beforeEach(() => {
@@ -244,7 +278,7 @@ beforeEach(() => {
     email: "maya@harbour-supply.invalid",
     user_metadata: { full_name: "Maya Chen" },
   });
-  mocks.getUnreadCount.mockResolvedValue(2);
+  mocks.getUnreadCountForClaims.mockResolvedValue(2);
   mocks.getDemoRequestContext.mockReset();
   mocks.getDemoRequestContext.mockResolvedValue({ status: "none" });
   mocks.getDemoTourContext.mockReset();
@@ -254,9 +288,9 @@ beforeEach(() => {
 });
 
 describe("organization layout demo wiring", () => {
-  it("keeps the default bell tone and no DemoBar when no demo is active", async () => {
+  it("keeps the default bell tone and no DemoBar on the real layout", async () => {
     const customer = renderToStaticMarkup(
-      await layout("harbour-supply", "customer"),
+      await realLayout("harbour-supply", "customer"),
     );
 
     expect(customer).toContain('data-bell-tone="unset"');
@@ -265,26 +299,16 @@ describe("organization layout demo wiring", () => {
     expect(customer).toContain('data-child=""');
     expect(mocks.notFound).not.toHaveBeenCalled();
 
-    mocks.resolveOrganization.mockResolvedValue({
-      organization: {
-        id: "org-1",
-        name: "Harbour Supply",
-        slug: "harbour-supply",
-      },
-      membership: { role: "agent", status: "active" },
-      requestedSlug: "harbour-supply",
-    });
-    const staff = renderToStaticMarkup(await layout("harbour-supply", "agent"));
+    const staff = renderToStaticMarkup(
+      await realLayout("harbour-supply", "agent"),
+    );
     expect(staff).toContain('data-bell-tone="unset"');
     expect(staff).not.toContain("data-demo-bar");
     expect(staff).not.toContain("data-demo-session");
   });
 
   it("mounts the DemoBar above the header and passes the neutral bell tone to both shells", async () => {
-    mocks.getDemoRequestContext.mockResolvedValue({
-      status: "active",
-      assignment: ASSIGNMENT,
-    });
+    mocks.getDemoRequestContext.mockResolvedValue(activeDemoContext());
     mocks.getDemoTourContext.mockResolvedValue(activeTour());
 
     const customer = renderToStaticMarkup(
@@ -315,10 +339,7 @@ describe("organization layout demo wiring", () => {
   });
 
   it("passes canResume and remaining time to DemoBarHost and DemoSessionProvider", async () => {
-    mocks.getDemoRequestContext.mockResolvedValue({
-      status: "active",
-      assignment: ASSIGNMENT,
-    });
+    mocks.getDemoRequestContext.mockResolvedValue(activeDemoContext());
     mocks.getDemoTourContext.mockResolvedValue(
       activeTour({
         canResume: true,
@@ -343,10 +364,7 @@ describe("organization layout demo wiring", () => {
   });
 
   it("passes canonical tourResume on a FREE non-guide route instead of relying on canResume", async () => {
-    mocks.getDemoRequestContext.mockResolvedValue({
-      status: "active",
-      assignment: ASSIGNMENT,
-    });
+    mocks.getDemoRequestContext.mockResolvedValue(activeDemoContext());
     mocks.getDemoTourContext.mockResolvedValue(
       activeTour({
         canResume: false,
@@ -369,10 +387,7 @@ describe("organization layout demo wiring", () => {
   });
 
   it("passes a null resumeStep when the mission ticket is closed or missing", async () => {
-    mocks.getDemoRequestContext.mockResolvedValue({
-      status: "active",
-      assignment: ASSIGNMENT,
-    });
+    mocks.getDemoRequestContext.mockResolvedValue(activeDemoContext());
     mocks.getDemoTourContext.mockResolvedValue(
       activeTour({
         tourCookieFree: true,
@@ -391,10 +406,7 @@ describe("organization layout demo wiring", () => {
   });
 
   it("passes a non-FREE tourResume when the tour cookie is not set", async () => {
-    mocks.getDemoRequestContext.mockResolvedValue({
-      status: "active",
-      assignment: ASSIGNMENT,
-    });
+    mocks.getDemoRequestContext.mockResolvedValue(activeDemoContext());
     mocks.getDemoTourContext.mockResolvedValue(
       activeTour({
         canResume: false,
@@ -410,43 +422,34 @@ describe("organization layout demo wiring", () => {
     expect(html).toContain('data-demo-resume-step="null"');
   });
 
-  it("keeps the bar off when the assignment belongs to another organisation slug", async () => {
+  it("rejects a demo route whose slug does not match the active assignment organisation", async () => {
     const otherAssignment = {
       ...ASSIGNMENT,
       organizationSlug: "harbour-supply-other",
     };
-    mocks.getDemoRequestContext.mockResolvedValue({
-      status: "active",
-      assignment: otherAssignment,
-    });
-    mocks.getDemoTourContext.mockResolvedValue({
-      ...inactiveTour({ status: "active", assignment: otherAssignment }),
-    });
-
-    const html = renderToStaticMarkup(
-      await layout("harbour-supply", "customer"),
+    mocks.getDemoRequestContext.mockResolvedValue(
+      activeDemoContext(otherAssignment),
     );
-    expect(html).not.toContain("data-demo-bar");
-    expect(html).not.toContain("data-demo-session");
-    expect(html).toContain('data-bell-tone="unset"');
+
+    await expect(layout("harbour-supply", "customer")).rejects.toThrow(
+      "notFound",
+    );
+    expect(mocks.notFound).toHaveBeenCalledTimes(1);
   });
 
   it("redirects an expired assignment to the lobby expired state", async () => {
     mocks.getDemoRequestContext.mockResolvedValue({ status: "expired" });
 
     await expect(layout("harbour-supply", "customer")).rejects.toThrow(
-      "redirect:/?demo=expired",
+      "redirect:/demo?demo=expired",
     );
-    expect(mocks.redirect).toHaveBeenCalledWith("/?demo=expired");
+    expect(mocks.redirect).toHaveBeenCalledWith("/demo?demo=expired");
     expect(mocks.notFound).not.toHaveBeenCalled();
     expect(mocks.getDemoTourContext).not.toHaveBeenCalled();
   });
 
   it("keeps a minimal DemoBar shell with membership recovery when the active persona membership no longer resolves", async () => {
-    mocks.getDemoRequestContext.mockResolvedValue({
-      status: "active",
-      assignment: ASSIGNMENT,
-    });
+    mocks.getDemoRequestContext.mockResolvedValue(activeDemoContext());
     mocks.getDemoTourContext.mockResolvedValue(
       activeTour({
         persona: "agent",
@@ -472,10 +475,7 @@ describe("organization layout demo wiring", () => {
   });
 
   it("shows the role-lost Reset notice outside the guide in the normal shell even when tour is FREE", async () => {
-    mocks.getDemoRequestContext.mockResolvedValue({
-      status: "active",
-      assignment: ASSIGNMENT,
-    });
+    mocks.getDemoRequestContext.mockResolvedValue(activeDemoContext());
     mocks.getDemoTourContext.mockResolvedValue(
       activeTour({
         persona: "agent",
@@ -500,18 +500,20 @@ describe("organization layout demo wiring", () => {
     expect(mocks.notFound).not.toHaveBeenCalled();
   });
 
-  it("still calls notFound for a missing membership when no demo assignment is active", async () => {
-    await expect(layout("harbour-supply", "agent", false)).rejects.toThrow(
+  it("still calls notFound for a missing real membership and redirects a demo route without an assignment", async () => {
+    await expect(realLayout("harbour-supply", "agent", false)).rejects.toThrow(
       "notFound",
     );
     expect(mocks.notFound).toHaveBeenCalledTimes(1);
+
+    mocks.getDemoRequestContext.mockResolvedValue({ status: "none" });
+    await expect(layout("harbour-supply", "agent")).rejects.toThrow(
+      "redirect:/demo",
+    );
   });
 
   it("renders DemoBar together with the segment P-21 surface for the removed-member recovery shell", async () => {
-    mocks.getDemoRequestContext.mockResolvedValue({
-      status: "active",
-      assignment: ASSIGNMENT,
-    });
+    mocks.getDemoRequestContext.mockResolvedValue(activeDemoContext());
     mocks.getDemoTourContext.mockResolvedValue(
       activeTour({
         persona: "agent",
@@ -522,10 +524,10 @@ describe("organization layout demo wiring", () => {
       }),
     );
     const notFoundView = await OrgNotFound();
-    mocks.resolveOrganization.mockResolvedValue(null);
+    mocks.resolveOrganizationForClaims.mockResolvedValue(null);
 
     const html = renderToStaticMarkup(
-      await OrganizationLayout({
+      await DemoOrganizationLayout({
         children: notFoundView,
         params: Promise.resolve({ orgSlug: "harbour-supply" }),
       }),

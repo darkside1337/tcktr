@@ -42,7 +42,6 @@ import {
   purgeDemoAssignment,
   runDemoSweep,
 } from "@/features/demo/server/purge";
-import { uploadAvatarObject } from "@/lib/storage";
 import { createIntegrationAdminClient } from "@/tests/support/integration-run";
 import { requiredEnv } from "@/tests/support/env";
 import { createMarkedDemoPersona } from "./demo-fixtures";
@@ -141,14 +140,14 @@ describe("demo purge orchestration and sweep", () => {
     );
     expect(row).not.toBeNull();
 
-    const avatar = await uploadAvatarObject({
-      userId: row!.customerId!,
-      bytes: PNG,
-      contentType: "image/png",
-    });
+    const avatarPath = `${row!.customerId}/${randomUUID()}`;
+    const avatarUpload = await admin.storage
+      .from("avatars")
+      .upload(avatarPath, PNG, { contentType: "image/png", upsert: false });
+    expect(avatarUpload.error).toBeNull();
     await postgres.query(
       "update public.profiles set avatar_path = $1 where id = $2",
-      [avatar.path, row!.customerId],
+      [avatarPath, row!.customerId],
     );
     const attachmentPath = randomUUID();
     const upload = await admin.storage
@@ -163,7 +162,7 @@ describe("demo purge orchestration and sweep", () => {
       [attachmentPath, row!.organizationId, row!.customerId, attachmentPath],
     );
     expect(await objectBytes("attachments", attachmentPath)).not.toBeNull();
-    expect(await objectBytes("avatars", avatar.path)).not.toBeNull();
+    expect(await objectBytes("avatars", avatarPath)).not.toBeNull();
 
     storageMock.failAvatarDelete = true;
     await expect(purgeDemoAssignment(row!.id)).rejects.toThrow(
@@ -194,9 +193,9 @@ describe("demo purge orchestration and sweep", () => {
     );
     expect(orgCount.rows[0]?.total).toBe(0);
     expect(await objectBytes("attachments", attachmentPath)).toBeNull();
-    expect(await objectBytes("avatars", avatar.path)).not.toBeNull();
+    expect(await objectBytes("avatars", avatarPath)).not.toBeNull();
     expect(storageMock.calls).toContain(`attachment:${attachmentPath}`);
-    expect(storageMock.calls).toContain(`avatar:${avatar.path}`);
+    expect(storageMock.calls).toContain(`avatar:${avatarPath}`);
 
     storageMock.failAvatarDelete = false;
     const sweep = await runDemoSweep({ limit: 25 });
@@ -214,7 +213,7 @@ describe("demo purge orchestration and sweep", () => {
     );
     expect(completed?.state).toBe("purged");
     expect(completed?.purgedAt).not.toBeNull();
-    expect(await objectBytes("avatars", avatar.path)).toBeNull();
+    expect(await objectBytes("avatars", avatarPath)).toBeNull();
     expect(await objectBytes("attachments", attachmentPath)).toBeNull();
     expect(await countDemoAuthUsers(postgres, row!.id)).toBe(0);
 

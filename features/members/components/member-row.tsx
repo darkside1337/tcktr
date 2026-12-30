@@ -26,13 +26,18 @@ const STATUS_CLASS: Record<MembershipStatus, string> = {
 type MemberRowProps = {
   member: MemberListEntry;
   viewerRole: OrganizationRole;
+  readOnly?: boolean;
 };
 
 // One 64px admin row on the shared six-column grid. Below 900px it becomes a
 // stacked record card with a compact labelled meta line, and the shared
 // RowMenu becomes a sheet. The row renders only legal actions for the viewer
 // and never shows an email address.
-export function MemberRow({ member, viewerRole }: MemberRowProps) {
+export function MemberRow({
+  member,
+  viewerRole,
+  readOnly = false,
+}: MemberRowProps) {
   const t = useTranslations();
   const locale = useLocale();
   const deleted = member.status === "deleted_user";
@@ -54,7 +59,8 @@ export function MemberRow({ member, viewerRole }: MemberRowProps) {
   const canRemove = !deleted && canChangeMemberStatus(actor, target, "remove");
   const canReactivate =
     !deleted && canChangeMemberStatus(actor, target, "reactivate");
-  const hasActions = canChangeRole || canSuspend || canRemove || canReactivate;
+  const hasActions =
+    !readOnly && (canChangeRole || canSuspend || canRemove || canReactivate);
 
   return (
     <li className="rounded-xl border border-border bg-card min-[900px]:rounded-none min-[900px]:border-x-0 min-[900px]:border-t-0 min-[900px]:border-b min-[900px]:border-border min-[900px]:last:border-b-0">

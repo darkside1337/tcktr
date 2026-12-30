@@ -1,7 +1,6 @@
 import "server-only";
 
 import { sql } from "drizzle-orm";
-import { getVerifiedClaims } from "@/lib/auth/server";
 import {
   withUserTransaction,
   type VerifiedClaims,
@@ -86,12 +85,6 @@ export async function listNotificationsForClaims(
   }));
 }
 
-export async function listNotifications(
-  input: ListNotificationsInput,
-): Promise<NotificationDto[]> {
-  return listNotificationsForClaims(await getVerifiedClaims(), input);
-}
-
 export type UnreadCounts = {
   // Everything the caller can see, across every organisation.
   total: number;
@@ -121,16 +114,6 @@ export async function getUnreadCountsForClaims(
     ),
   );
   return rows[0] ?? { total: 0, organization: 0 };
-}
-
-export async function getUnreadCounts(
-  organizationId?: string,
-): Promise<UnreadCounts> {
-  return getUnreadCountsForClaims(await getVerifiedClaims(), organizationId);
-}
-
-export async function getUnreadCount(): Promise<number> {
-  return (await getUnreadCounts()).total;
 }
 
 export async function getUnreadCountForClaims(

@@ -62,8 +62,8 @@ describe("TourGuide", () => {
       <TourGuide
         step={4}
         stepLabel="Step 4 of 4"
-        title="Priya sees the whole record"
-        body="You are Priya, the owner. TCK-1046 now shows the work:"
+        title="Paul sees the whole record"
+        body="You are Paul, the owner. TCK-1046 now shows the work:"
       />,
     );
 

@@ -22,13 +22,17 @@ const STATUS_CLASS: Record<InvitationStatus, string> = {
 
 type InvitationRowProps = {
   invitation: InvitationListEntry;
+  readOnly?: boolean;
 };
 
 // One 64px admin row on the shared six-column grid. Below 900px it becomes a
 // stacked record card with a compact labelled meta line; in the phone layout
 // its action menu becomes a sheet. The row knows an invitation, not a query or
 // an action implementation.
-export function InvitationRow({ invitation }: InvitationRowProps) {
+export function InvitationRow({
+  invitation,
+  readOnly = false,
+}: InvitationRowProps) {
   const t = useTranslations();
   const locale = useLocale();
   const rtl = isRtlLocale(locale);
@@ -83,7 +87,7 @@ export function InvitationRow({ invitation }: InvitationRowProps) {
           </span>
         </div>
 
-        {actionable ? (
+        {actionable && !readOnly ? (
           <div className="absolute top-2 end-2 min-[900px]:static min-[900px]:col-start-6 min-[900px]:row-start-1 min-[900px]:justify-self-end">
             <RowMenu
               label={t("Invitations.row.actions", {

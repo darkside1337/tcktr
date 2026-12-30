@@ -5,10 +5,10 @@ import { AuthCard } from "@/components/shared/auth-card";
 import { AuthShell } from "@/components/shared/auth-shell";
 import { SignOutAction } from "@/components/shared/sign-out-action";
 import { NotificationBell } from "@/features/notifications/components/notification-bell";
-import { getUnreadCount } from "@/features/notifications/queries";
+import { getUnreadCountForClaims } from "@/features/notifications/queries";
 import { CreateOrganizationDialog } from "@/features/organizations/components/create-organization-dialog";
 import { OrgPickerRow } from "@/features/organizations/components/org-picker-row";
-import { listOrganizationsForUser } from "@/features/organizations/queries";
+import { listOrganizationsForClaims } from "@/features/organizations/queries";
 import { ensureProfile } from "@/lib/auth/ensure-profile";
 import { getVerifiedClaims, getVerifiedUser } from "@/lib/auth/server";
 import { ProfileDeletedError } from "@/lib/observability/errors";
@@ -35,7 +35,7 @@ export default async function OrganisationsPage({
   const { create } = await searchParams;
   const openCreate = create === "1";
 
-  const organizations = await listOrganizationsForUser();
+  const organizations = await listOrganizationsForClaims(claims);
 
   // One organisation is not a choice: go straight to that role's landing
   // without rendering the picker. Staff land on the dashboard (P-16),
@@ -67,7 +67,7 @@ export default async function OrganisationsPage({
   const fullName = user.user_metadata?.full_name;
   const displayName = typeof fullName === "string" ? fullName : undefined;
   // The bell ships on every authenticated screen; this picker has no header.
-  const unreadCount = await getUnreadCount();
+  const unreadCount = await getUnreadCountForClaims(claims);
 
   const t = await getTranslations("Organizations.picker");
   const tCommon = await getTranslations("Common");

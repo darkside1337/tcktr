@@ -20,6 +20,26 @@ const mocks = vi.hoisted(() => ({
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/lib/auth/server", () => ({
   requireUser: mocks.requireUser,
+  requireRealUser: mocks.requireUser,
+}));
+vi.mock("@/lib/auth/action-session", () => ({
+  requireRealActionSession: async () => {
+    const user = await mocks.requireUser();
+    return { mode: "real", claims: { sub: user.id, claims: { sub: user.id } } };
+  },
+  requireDemoActionSession: async () => {
+    const user = await mocks.requireUser();
+    return {
+      mode: "demo",
+      claims: { sub: user.id, claims: { sub: user.id } },
+      assignmentId: "00000000-0000-4000-8000-000000000001",
+      organizationId: "00000000-0000-4000-8000-000000000002",
+      organizationSlug: "demo-org",
+      persona: "owner",
+    };
+  },
+  assertDemoOrganizationSlug: () => {},
+  assertDemoOrganizationId: () => {},
 }));
 vi.mock("@/lib/tenant/resolve-organization", () => ({
   resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,

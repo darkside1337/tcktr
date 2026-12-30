@@ -222,7 +222,7 @@ export async function WorkspaceDashboardPage({
             load={load}
             organizationSlug={organization.slug}
             viewerUserId={claims.sub}
-            canInvite={isAdministratorRole(role)}
+            canInvite={mode !== "demo" && isAdministratorRole(role)}
             mode={mode}
           />
         </Suspense>

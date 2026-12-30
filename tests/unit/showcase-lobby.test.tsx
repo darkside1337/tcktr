@@ -6,7 +6,7 @@ import enMessages from "@/messages/en.json";
 
 const mocks = vi.hoisted(() => ({
   redirect: vi.fn(),
-  getVerifiedClaims: vi.fn(),
+  getRealVerifiedClaims: vi.fn(),
   isDemoEnabled: vi.fn(),
   getDemoSignInHref: vi.fn(),
   locale: "en-GB" as "en-GB" | "ar-u-ca-gregory-nu-latn",
@@ -46,12 +46,11 @@ vi.mock("next-intl", async () => {
 });
 
 vi.mock("@/lib/auth/server", () => ({
-  getVerifiedClaims: mocks.getVerifiedClaims,
+  getRealVerifiedClaims: mocks.getRealVerifiedClaims,
 }));
 
 vi.mock("@/lib/demo/config", () => ({
   isDemoEnabled: mocks.isDemoEnabled,
-  isDemoUploadsEnabled: () => false,
 }));
 
 vi.mock("@/lib/demo/sign-in-link", () => ({
@@ -112,7 +111,7 @@ beforeEach(() => {
   mocks.redirect.mockImplementation((url: string) => {
     throw new Error(`redirect:${url}`);
   });
-  mocks.getVerifiedClaims.mockResolvedValue(null);
+  mocks.getRealVerifiedClaims.mockResolvedValue(null);
   mocks.getDemoSignInHref.mockReturnValue(null);
   mocks.locale = "en-GB";
   mocks.cookieLocale = undefined;
@@ -127,11 +126,11 @@ describe("showcase lobby /", () => {
   it("keeps the exact existing redirects when DEMO_ENABLED=0", async () => {
     mocks.isDemoEnabled.mockReturnValue(false);
 
-    mocks.getVerifiedClaims.mockResolvedValue({ sub: "user-1" });
+    mocks.getRealVerifiedClaims.mockResolvedValue({ sub: "user-1" });
     await expect(page()).rejects.toThrow("redirect:/organisations");
     expect(mocks.redirect).toHaveBeenCalledWith("/organisations");
 
-    mocks.getVerifiedClaims.mockResolvedValue(null);
+    mocks.getRealVerifiedClaims.mockResolvedValue(null);
     await expect(page()).rejects.toThrow("redirect:/login");
     expect(mocks.getDemoSignInHref).not.toHaveBeenCalled();
   });
@@ -145,17 +144,17 @@ describe("showcase lobby /", () => {
     );
     expect(html).toContain("Live demo · no sign-up");
     expect(html).toContain(
-      "You are Maya, Jordan and Priya in one private, seeded workspace. Reply as a customer, answer as support, then switch back and see what Maya never receives.",
+      "You are Maya, Jordan and Paul in one private, seeded workspace. Reply as a customer, answer as support, then switch back and see what Maya never receives.",
     );
     expect(html).toContain("Every visit gets a fresh, temporary workspace.");
 
     // One primary CTA, only a real POST form; never an anchor.
     expect(html.match(/Take the 90-second tour/g)).toHaveLength(1);
     expect(html).toMatch(
-      /<form[^>]*action="\/api\/demo\/start"[^>]*method="post"/,
+      /<form[^>]*action="\/demo\/api\/start"[^>]*method="post"/,
     );
     expect(html).toMatch(
-      /<form[^>]*action="\/api\/demo\/start"[^>]*>[\s\S]*?<button[^>]*type="submit"[^>]*>Take the 90-second tour<\/button>/,
+      /<form[^>]*action="\/demo\/api\/start"[^>]*>[\s\S]*?<button[^>]*type="submit"[^>]*>Take the 90-second tour<\/button>/,
     );
     expect(html).not.toMatch(/<a[^>]*>Take the 90-second tour<\/a>/);
 
@@ -182,7 +181,7 @@ describe("showcase lobby /", () => {
     expect(html).toMatch(
       /<a[^>]*href="https:\/\/github\.com\/darkside1337\/tcktr"[^>]*>.*?View the source/s,
     );
-    expect(html).toMatch(/<a[^>]*aria-label="Tcktr home"[^>]*href="\/"/);
+    expect(html).toMatch(/<a[^>]*aria-label="Tcktr home"[^>]*href="\/demo"/);
 
     // Ordered tour outline with the four approved stops on a desktop grid.
     expect(html).toContain('aria-label="Tour outline"');
@@ -201,7 +200,7 @@ describe("showcase lobby /", () => {
     expect(html).toContain(", support");
     expect(html).toContain("Return to ");
     expect(html).toContain("See ");
-    expect(html).toMatch(/<strong[^>]*>Priya&#x27;s receipt<\/strong>/);
+    expect(html).toMatch(/<strong[^>]*>Paul&#x27;s receipt<\/strong>/);
     expect(html).toContain(", the owner");
     expect(html).toContain("text-[19px] leading-[30px]");
     expect(html).not.toContain("text-balance text-[36px]");
@@ -272,7 +271,7 @@ describe("showcase lobby /", () => {
     const busy = renderToStaticMarkup(await page({ demo: "busy" }));
     expect(busy).toContain("New workspaces open as others finish or expire.");
     expect(busy).toContain("Try again");
-    expect(busy).not.toContain("/api/demo/start");
+    expect(busy).not.toContain("/demo/api/start");
 
     const paused = renderToStaticMarkup(await page({ demo: "paused" }));
     expect(busy).not.toContain("w-[calc(100%+2rem)]");
@@ -286,7 +285,7 @@ describe("showcase lobby /", () => {
     );
     expect(paused.match(/border-control/g)?.length).toBeGreaterThanOrEqual(2);
     expect(paused).not.toContain("border-transparent bg-secondary");
-    expect(paused).not.toContain("/api/demo/start");
+    expect(paused).not.toContain("/demo/api/start");
   });
 
   it("offers a fresh POST-only start from the expired state", async () => {
@@ -296,7 +295,7 @@ describe("showcase lobby /", () => {
     expect(html).toContain("Nothing from the expired workspace is kept.");
     expect(html).not.toContain("w-[calc(100%+2rem)]");
     expect(html).toMatch(
-      /<form[^>]*action="\/api\/demo\/start"[^>]*method="post"[^>]*>[\s\S]*?<button[^>]*type="submit"[^>]*>Start a fresh tour<\/button>/,
+      /<form[^>]*action="\/demo\/api\/start"[^>]*method="post"[^>]*>[\s\S]*?<button[^>]*type="submit"[^>]*>Start a fresh tour<\/button>/,
     );
   });
 

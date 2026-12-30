@@ -18,18 +18,13 @@ import { setClaims } from "@/tests/support/attachments";
 import { getPool } from "@/lib/db/client";
 import { withUserTransaction } from "@/lib/db/with-user-transaction";
 
-const mocks = vi.hoisted(() => ({ getVerifiedClaims: vi.fn() }));
-vi.mock("@/lib/auth/server", () => ({
-  getVerifiedClaims: mocks.getVerifiedClaims,
-}));
-
 import {
-  getUnreadCount,
-  listNotifications,
+  getUnreadCountForClaims,
+  listNotificationsForClaims,
 } from "@/features/notifications/queries";
 import {
-  markAllNotificationsRead,
-  markNotificationRead,
+  markAllNotificationsReadForClaims,
+  markNotificationReadForClaims,
 } from "@/features/notifications/mutations";
 import { claimsFor } from "@/tests/support/attachments";
 
@@ -402,7 +397,6 @@ describe("notifications RLS", () => {
 
 describe("notification operations under RLS", () => {
   beforeEach(async () => {
-    mocks.getVerifiedClaims.mockReset();
     await postgres.query(
       "update public.notifications set read_at = null where organization_id = any($1::uuid[])",
       [[ids.orgA, ids.orgB]],
@@ -410,9 +404,11 @@ describe("notification operations under RLS", () => {
   });
 
   it("lists the caller's rows newest first with a keyset cursor and server-derived DTO fields", async () => {
-    mocks.getVerifiedClaims.mockResolvedValue(claimsFor(staff1.id));
+    const staffClaims = claimsFor(staff1.id);
 
-    const firstPage = await listNotifications({ limit: 1 });
+    const firstPage = await listNotificationsForClaims(staffClaims, {
+      limit: 1,
+    });
     expect(firstPage).toHaveLength(1);
     expect(firstPage[0]).toEqual({
       id: ids.notificationNullTicket,
@@ -426,9 +422,9 @@ describe("notification operations under RLS", () => {
       readAt: null,
     });
 
-    const secondPage = await listNotifications({
+    const secondPage = await listNotificationsForClaims(staffClaims, {
       limit: 1,
-      before: { createdAt: firstPage[0].createdAt, id: firstPage[0].id },
+      before: { createdAt: firstPage[0].cursorCreatedAt, id: firstPage[0].id },
     });
     expect(secondPage.map((row) => row.id)).toEqual([ids.notificationStaff1]);
     expect(secondPage[0]).toMatchObject({
@@ -439,7 +435,7 @@ describe("notification operations under RLS", () => {
   });
 
   it("keeps the keyset cursor exact when rows share a millisecond", async () => {
-    mocks.getVerifiedClaims.mockResolvedValue(claimsFor(staff1.id));
+    const staffClaims = claimsFor(staff1.id);
     const newer = run.uuid();
     const older = run.uuid();
     await postgres.query(
@@ -454,13 +450,15 @@ describe("notification operations under RLS", () => {
     );
 
     try {
-      const first = await listNotifications({ limit: 1 });
+      const first = await listNotificationsForClaims(staffClaims, {
+        limit: 1,
+      });
       expect(first[0].id).toBe(newer);
       // createdAt is millisecond display text; the cursor keeps microseconds.
       expect(first[0].createdAt).toBe("2026-12-16T11:00:00.123Z");
       expect(first[0].cursorCreatedAt).toBe("2026-12-16T11:00:00.123999Z");
 
-      const second = await listNotifications({
+      const second = await listNotificationsForClaims(staffClaims, {
         limit: 1,
         before: { createdAt: first[0].cursorCreatedAt, id: first[0].id },
       });
@@ -474,24 +472,25 @@ describe("notification operations under RLS", () => {
   });
 
   it("counts unread rows for the caller only", async () => {
-    mocks.getVerifiedClaims.mockResolvedValue(claimsFor(staff1.id));
-    expect(await getUnreadCount()).toBe(2);
-
-    mocks.getVerifiedClaims.mockResolvedValue(claimsFor(customer.id));
-    expect(await getUnreadCount()).toBe(1);
-
-    mocks.getVerifiedClaims.mockResolvedValue(claimsFor(suspended.id));
-    expect(await getUnreadCount()).toBe(0);
+    expect(await getUnreadCountForClaims(claimsFor(staff1.id))).toBe(2);
+    expect(await getUnreadCountForClaims(claimsFor(customer.id))).toBe(1);
+    expect(await getUnreadCountForClaims(claimsFor(suspended.id))).toBe(0);
   });
 
   it("marks one own row read and leaves foreign rows alone", async () => {
-    mocks.getVerifiedClaims.mockResolvedValue(claimsFor(staff1.id));
+    const staffClaims = claimsFor(staff1.id);
 
-    expect(await markNotificationRead(ids.notificationStaff1)).toBe(true);
-    expect(await getUnreadCount()).toBe(1);
-    expect(await markNotificationRead(ids.notificationStaff1)).toBe(false);
+    expect(
+      await markNotificationReadForClaims(staffClaims, ids.notificationStaff1),
+    ).toBe(true);
+    expect(await getUnreadCountForClaims(staffClaims)).toBe(1);
+    expect(
+      await markNotificationReadForClaims(staffClaims, ids.notificationStaff1),
+    ).toBe(false);
 
-    expect(await markNotificationRead(ids.notificationStaff2)).toBe(false);
+    expect(
+      await markNotificationReadForClaims(staffClaims, ids.notificationStaff2),
+    ).toBe(false);
     const foreign = await postgres.query<{ read_at: Date | null }>(
       "select read_at from public.notifications where id = $1",
       [ids.notificationStaff2],
@@ -500,11 +499,17 @@ describe("notification operations under RLS", () => {
   });
 
   it("marks every unread own row in one organisation only", async () => {
-    mocks.getVerifiedClaims.mockResolvedValue(claimsFor(staff1.id));
+    const staffClaims = claimsFor(staff1.id);
 
-    expect(await markAllNotificationsRead(ids.orgA)).toBe(2);
-    expect(await markAllNotificationsRead(ids.orgA)).toBe(0);
-    expect(await markAllNotificationsRead(ids.orgB)).toBe(0);
+    expect(await markAllNotificationsReadForClaims(staffClaims, ids.orgA)).toBe(
+      2,
+    );
+    expect(await markAllNotificationsReadForClaims(staffClaims, ids.orgA)).toBe(
+      0,
+    );
+    expect(await markAllNotificationsReadForClaims(staffClaims, ids.orgB)).toBe(
+      0,
+    );
 
     const customerRow = await postgres.query<{ read_at: Date | null }>(
       "select read_at from public.notifications where id = $1",
@@ -513,12 +518,12 @@ describe("notification operations under RLS", () => {
     expect(customerRow.rows[0]?.read_at).toBeNull();
   });
 
-  it("returns the neutral values without a session", async () => {
-    mocks.getVerifiedClaims.mockResolvedValue(null);
-
-    expect(await listNotifications({ limit: 10 })).toEqual([]);
-    expect(await getUnreadCount()).toBe(0);
-    expect(await markNotificationRead(ids.notificationStaff1)).toBe(false);
-    expect(await markAllNotificationsRead(ids.orgA)).toBe(0);
+  it("returns the neutral values without claims", async () => {
+    expect(await listNotificationsForClaims(null, { limit: 10 })).toEqual([]);
+    expect(await getUnreadCountForClaims(null)).toBe(0);
+    expect(
+      await markNotificationReadForClaims(null, ids.notificationStaff1),
+    ).toBe(false);
+    expect(await markAllNotificationsReadForClaims(null, ids.orgA)).toBe(0);
   });
 });

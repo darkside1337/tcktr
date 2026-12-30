@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isDemoEnabled, isDemoUploadsEnabled } from "@/lib/demo/config";
+import { isDemoEnabled } from "@/lib/demo/config";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -27,17 +27,9 @@ describe("demo config", () => {
     }
   });
 
-  it("enables uploads only for DEMO_UPLOADS_ENABLED=1", () => {
-    vi.stubEnv("DEMO_UPLOADS_ENABLED", "1");
-    expect(isDemoUploadsEnabled()).toBe(true);
-
-    for (const value of ["0", "true", "", undefined]) {
-      if (value === undefined) {
-        vi.stubEnv("DEMO_UPLOADS_ENABLED", "");
-      } else {
-        vi.stubEnv("DEMO_UPLOADS_ENABLED", value);
-      }
-      expect(isDemoUploadsEnabled()).toBe(false);
-    }
+  it("removes the demo upload toggle entirely", () => {
+    const source = readFileSync("lib/demo/config.ts", "utf8");
+    expect(source).not.toContain("DEMO_UPLOADS_ENABLED");
+    expect(source).not.toContain("isDemoUploadsEnabled");
   });
 });

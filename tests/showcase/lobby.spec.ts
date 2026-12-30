@@ -382,7 +382,7 @@ async function expectDesktopLayout(
     name: t("Demo.lobby.homeLabel"),
   });
   await expect(brand).toBeVisible();
-  await expect(brand).toHaveAttribute("href", "/");
+  await expect(brand).toHaveAttribute("href", "/demo");
 
   const nav = page.getByRole("navigation", { name: t("Demo.lobby.navLabel") });
   await expect(nav).toHaveCount(1);
@@ -447,7 +447,7 @@ async function expectPhoneLayout(
     name: t("Demo.lobby.homeLabel"),
   });
   await expect(brand).toBeVisible();
-  await expect(brand).toHaveAttribute("href", "/");
+  await expect(brand).toHaveAttribute("href", "/demo");
   const switcher = header.getByRole("radiogroup", {
     name: t("Common.language.label"),
   });
@@ -543,7 +543,6 @@ async function startFlagOffServer(): Promise<FlagOffServer> {
     ...fileEnv,
     DEMO_ENABLED: "1",
     DEMO_SIGN_IN_URL: "/login",
-    DEMO_UPLOADS_ENABLED: "0",
     E2E_TEST_AUTH: "1",
     I18N_ARABIC_ENABLED: "0",
     NEXT_PUBLIC_APP_URL: SHOWCASE_BASE_URL,
@@ -670,7 +669,7 @@ test.describe("showcase lobby", () => {
       await expect(source).toHaveAttribute("href", LOBBY.source);
       await expect(
         page.getByRole("link", { name: "Tcktr home" }),
-      ).toHaveAttribute("href", "/");
+      ).toHaveAttribute("href", "/demo");
 
       // Ordered tour outline with the four approved stops.
       const outline = page.getByRole("list", { name: LOBBY.outlineLabel });
@@ -721,7 +720,7 @@ test.describe("showcase lobby", () => {
     const demoRequests: string[] = [];
     let popups = 0;
     const onRequest = (request: Request) => {
-      if (new URL(request.url()).pathname.startsWith("/api/demo/")) {
+      if (new URL(request.url()).pathname.startsWith("/demo/api/")) {
         demoRequests.push(request.url());
       }
     };
@@ -784,7 +783,7 @@ test.describe("showcase lobby", () => {
     const demoRequests: Array<{ method: string; pathname: string }> = [];
     const onRequest = (request: Request) => {
       const url = new URL(request.url());
-      if (url.pathname.startsWith("/api/demo/")) {
+      if (url.pathname.startsWith("/demo/api/")) {
         demoRequests.push({ method: request.method(), pathname: url.pathname });
       }
     };
@@ -870,7 +869,7 @@ test.describe("showcase lobby", () => {
       ).toEqual([]);
       expect(
         demoRequests.filter(
-          (request) => request.pathname === "/api/demo/start",
+          (request) => request.pathname === "/demo/api/start",
         ),
       ).toEqual([]);
     } finally {
@@ -1036,12 +1035,12 @@ test.describe("showcase lobby", () => {
     }
   });
 
-  test("GET /api/demo/start is rejected without provisioning; the CTA POST creates an assignment and redirects to TCK-1046", async ({
+  test("GET /demo/api/start is rejected without provisioning; the CTA POST creates an assignment and redirects to TCK-1046", async ({
     page,
   }) => {
     const getResponse = await page
       .context()
-      .request.get(`${SHOWCASE_BASE_URL}/api/demo/start`, {
+      .request.get(`${SHOWCASE_BASE_URL}/demo/api/start`, {
         headers: demoOriginHeaders(),
         maxRedirects: 0,
         failOnStatusCode: false,
@@ -1105,7 +1104,7 @@ test.describe("showcase lobby", () => {
       await page.goto(LOBBY_PATH);
       const startResponseHeaders: Array<Record<string, string>> = [];
       const onResponse = (response: Response) => {
-        if (new URL(response.url()).pathname === "/api/demo/start") {
+        if (new URL(response.url()).pathname === "/demo/api/start") {
           startResponseHeaders.push(response.headers());
         }
       };

@@ -652,7 +652,7 @@ test.describe("showcase accessibility", () => {
     await expectStep3Reveal(page);
     await expectStateMatrix(page, "step3", "en", bidiViolations, axeViolations);
 
-    // Phone RevealCard: proof links are 44px targets and Continue as Priya is
+    // Phone RevealCard: proof links are 44px targets and Continue as Paul is
     // full-width after the explanation.
     await setShowcaseViewport(page, "phone");
     await expectNoHorizontalOverflow(page, 390);

@@ -21,7 +21,27 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/lib/auth/server", () => ({
   requireUser: mocks.requireUser,
+  requireRealUser: mocks.requireUser,
   signOutCurrentSession: mocks.signOutCurrentSession,
+}));
+vi.mock("@/lib/auth/action-session", () => ({
+  requireRealActionSession: async () => {
+    const user = await mocks.requireUser();
+    return { mode: "real", claims: { sub: user.id, claims: { sub: user.id } } };
+  },
+  requireDemoActionSession: async () => {
+    const user = await mocks.requireUser();
+    return {
+      mode: "demo",
+      claims: { sub: user.id, claims: { sub: user.id } },
+      assignmentId: "00000000-0000-4000-8000-000000000001",
+      organizationId: "00000000-0000-4000-8000-000000000002",
+      organizationSlug: "demo-org",
+      persona: "owner",
+    };
+  },
+  assertDemoOrganizationSlug: () => {},
+  assertDemoOrganizationId: () => {},
 }));
 vi.mock("@/features/account/mutations", () => ({
   updateOwnProfile: mocks.updateOwnProfile,
@@ -171,27 +191,22 @@ describe("avatar actions", () => {
     return formData;
   };
 
-  it("rejects demo avatar uploads when demo uploads are not explicitly enabled", async () => {
-    vi.stubEnv("DEMO_ENABLED", "1");
-    for (const uploads of ["", "0", "true"]) {
-      vi.stubEnv("DEMO_UPLOADS_ENABLED", uploads);
+  it("denies a demo identity at the avatar upload action boundary", async () => {
+    mocks.requireUser.mockRejectedValueOnce(new ForbiddenError());
 
-      expect(await uploadAvatarAction(idle, avatarForm())).toEqual({
-        status: "error",
-        code: "forbidden",
-        operation: "upload",
-        notice:
-          "Avatar could not be uploaded. Nothing has changed. Your current avatar is still in use.",
-      });
-    }
-    expect(mocks.requireUser).not.toHaveBeenCalled();
+    expect(await uploadAvatarAction(idle, avatarForm())).toEqual({
+      status: "error",
+      code: "forbidden",
+      operation: "upload",
+      notice:
+        "Avatar could not be uploaded. Nothing has changed. Your current avatar is still in use.",
+    });
     expect(mocks.uploadOwnAvatar).not.toHaveBeenCalled();
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 
-  it("allows demo avatar uploads when demo explicitly enables uploads", async () => {
+  it("allows real avatar uploads while the Showcase demo is enabled", async () => {
     vi.stubEnv("DEMO_ENABLED", "1");
-    vi.stubEnv("DEMO_UPLOADS_ENABLED", "1");
     mocks.uploadOwnAvatar.mockResolvedValue({
       avatarUrl: `/api/avatars/${user.id}`,
     });
@@ -205,7 +220,6 @@ describe("avatar actions", () => {
 
   it("leaves normal avatar uploads allowed when demo is off", async () => {
     vi.stubEnv("DEMO_ENABLED", "0");
-    vi.stubEnv("DEMO_UPLOADS_ENABLED", "0");
     mocks.uploadOwnAvatar.mockResolvedValue({
       avatarUrl: `/api/avatars/${user.id}`,
     });
@@ -340,7 +354,7 @@ describe("deleteAccountAction", () => {
       await deleteAccountAction(idle, form({ confirmation: EMAIL })),
     ).toMatchObject({ status: "error", code: "unauthenticated" });
 
-    mocks.requireUser.mockResolvedValueOnce({ ...user, email: undefined });
+    mocks.requireUser.mockResolvedValue({ ...user, email: undefined });
     expect(
       await deleteAccountAction(idle, form({ confirmation: EMAIL })),
     ).toMatchObject({ status: "error", code: "unauthenticated" });

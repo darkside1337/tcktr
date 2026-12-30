@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireUser, signOutCurrentSession } from "@/lib/auth/server";
-import { isDemoEnabled, isDemoUploadsEnabled } from "@/lib/demo/config";
+import { requireRealUser, signOutCurrentSession } from "@/lib/auth/server";
+import { requireRealActionSession } from "@/lib/auth/action-session";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import {
   errorCodeOrFallback,
@@ -51,10 +51,6 @@ export type UpdateProfileActionState =
       values: { displayName: string };
     };
 
-function claimsForUser(user: { id: string }): VerifiedClaims {
-  return { sub: user.id, claims: { sub: user.id } };
-}
-
 function stringField(formData: FormData, name: string): string {
   const value = formData.get(name);
   return typeof value === "string" ? value : "";
@@ -98,8 +94,8 @@ export async function updateProfileAction(
   }
 
   try {
-    const user = await requireUser();
-    const updated = await updateOwnProfile(claimsForUser(user), parsed.data);
+    const { claims } = await requireRealActionSession();
+    const updated = await updateOwnProfile(claims, parsed.data);
     revalidatePath("/account");
     return { status: "success", displayName: updated.displayName };
   } catch (error) {
@@ -194,6 +190,14 @@ function avatarActionError(
       notice: resolveAccountMessage(t, code),
     };
   }
+  if (error instanceof ForbiddenError) {
+    return {
+      status: "error",
+      code: "forbidden",
+      operation: "upload",
+      notice: resolveAccountMessage(t, "avatar_unknown"),
+    };
+  }
   return {
     status: "error",
     code: "unknown",
@@ -214,6 +218,14 @@ function removeAvatarActionError(
       notice: resolveAccountMessage(t, "session_expired"),
     };
   }
+  if (error instanceof ForbiddenError) {
+    return {
+      status: "error",
+      code: "forbidden",
+      operation: "remove",
+      notice: resolveAccountMessage(t, "avatar_remove_unknown"),
+    };
+  }
   return {
     status: "error",
     code: "unknown",
@@ -227,14 +239,6 @@ export async function uploadAvatarAction(
   formData: FormData,
 ): Promise<AvatarActionState> {
   const t = await getActionTranslator();
-  if (isDemoEnabled() && !isDemoUploadsEnabled()) {
-    return {
-      status: "error",
-      code: "forbidden",
-      operation: "upload",
-      notice: resolveAccountMessage(t, "avatar_unknown"),
-    };
-  }
   const file = avatarFile(formData);
   if (!file) {
     return {
@@ -246,8 +250,8 @@ export async function uploadAvatarAction(
   }
 
   try {
-    const user = await requireUser();
-    const uploaded = await uploadOwnAvatar(claimsForUser(user), file);
+    const { claims } = await requireRealActionSession();
+    const uploaded = await uploadOwnAvatar(claims, file);
     revalidatePath("/account");
     return { status: "success", avatarUrl: uploaded.avatarUrl };
   } catch (error) {
@@ -263,8 +267,8 @@ export async function uploadAvatarAction(
 export async function removeAvatarAction(): Promise<AvatarActionState> {
   const t = await getActionTranslator();
   try {
-    const user = await requireUser();
-    await removeOwnAvatar(claimsForUser(user));
+    const { claims } = await requireRealActionSession();
+    await removeOwnAvatar(claims);
     revalidatePath("/account");
     return { status: "success", avatarUrl: null };
   } catch (error) {
@@ -318,15 +322,12 @@ export async function deleteAccountAction(
 
   let shouldRedirect = false;
   try {
-    const user = await requireUser();
+    const { claims } = await requireRealActionSession();
+    const user = await requireRealUser();
     if (!user.email) {
       throw new UnauthenticatedError();
     }
-    const result = await deleteOwnAccount(
-      claimsForUser(user),
-      parsed.data,
-      user.email,
-    );
+    const result = await deleteOwnAccount(claims, parsed.data, user.email);
     if (result.status === "owner_blocked") {
       return {
         status: "error",
@@ -338,7 +339,10 @@ export async function deleteAccountAction(
     }
     shouldRedirect = true;
   } catch (error) {
-    if (error instanceof UnauthenticatedError) {
+    if (
+      error instanceof UnauthenticatedError ||
+      error instanceof ForbiddenError
+    ) {
       return {
         status: "error",
         code: "unauthenticated",

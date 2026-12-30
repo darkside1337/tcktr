@@ -25,7 +25,7 @@ describe("AccessLedger", () => {
 
     expect(html).toContain("Maya Chen");
     expect(html).toContain("Jordan Blake");
-    expect(html).toContain("Priya Nair");
+    expect(html).toContain("Paul Novak");
     expect(html).toContain("Customer");
     expect(html).toContain("Agent");
     expect(html).toContain("Owner");

@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/auth/server";
+import { requireRealSession } from "@/lib/auth/server";
 import { noStoreJson } from "@/lib/http/no-store-json";
 import { UnauthenticatedError } from "@/lib/observability/errors";
 import { logError } from "@/lib/observability/logger";
 import { organizationIdSchema } from "@/features/organizations/schemas";
 import {
-  getUnreadCounts,
-  listNotifications,
+  getUnreadCountsForClaims,
+  listNotificationsForClaims,
 } from "@/features/notifications/queries";
 import {
   listNotificationsInputSchema,
@@ -32,7 +32,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   const resource = url.searchParams.get("resource") ?? "list";
 
   try {
-    await requireUser();
+    const { claims } = await requireRealSession();
 
     if (resource === "counts") {
       const rawOrganization = url.searchParams.get("organizationId");
@@ -49,7 +49,7 @@ export async function GET(request: Request): Promise<NextResponse> {
         organizationId = parsed.data;
       }
       return noStoreJson(
-        await getUnreadCounts(organizationId),
+        await getUnreadCountsForClaims(claims, organizationId),
         200,
         NO_STORE_HEADERS,
       );
@@ -81,7 +81,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     }
 
     return noStoreJson(
-      await listNotifications(parsed.data),
+      await listNotificationsForClaims(claims, parsed.data),
       200,
       NO_STORE_HEADERS,
     );

@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { requireUser } from "@/lib/auth/server";
+import { requireRealActionSession } from "@/lib/auth/action-session";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import {
   AttachmentRejectedError,
@@ -21,7 +21,6 @@ import {
   type ResolvedOrganization,
 } from "@/lib/tenant/resolve-organization";
 import { parseAttachmentIntent } from "./domain/validation";
-import { isDemoEnabled, isDemoUploadsEnabled } from "@/lib/demo/config";
 import {
   createAttachmentUpload,
   removeAttachmentUpload,
@@ -39,10 +38,6 @@ import type {
   AttachmentVerifyActionResult,
 } from "./schemas";
 
-function claimsForUser(user: { id: string }): VerifiedClaims {
-  return { sub: user.id, claims: { sub: user.id } };
-}
-
 function rejectionNotice(
   t: MessageTranslator,
   error: AttachmentRejectedError,
@@ -52,22 +47,6 @@ function rejectionNotice(
       ? "not_ready_to_bind"
       : attachmentRejectionCode(error.reason);
   return attachmentMessage(t, code);
-}
-
-function uploadsBlockedByDemo(): boolean {
-  return isDemoEnabled() && !isDemoUploadsEnabled();
-}
-
-function uploadsBlockedResult(t: MessageTranslator): {
-  status: "error";
-  code: "forbidden";
-  notice: string;
-} {
-  return {
-    status: "error",
-    code: "forbidden",
-    notice: attachmentMessage(t, "upload_failed"),
-  };
 }
 
 function uploadFailure(t: MessageTranslator): AttachmentUploadActionResult {
@@ -225,8 +204,7 @@ async function resolveAttachmentCaller(input: unknown): Promise<{
     return null;
   }
 
-  const user = await requireUser();
-  const claims = claimsForUser(user);
+  const { claims } = await requireRealActionSession();
   const organization = await requireActiveOrganization(claims, parsedSlug.data);
   return {
     claims,
@@ -241,9 +219,6 @@ export async function requestAttachmentUploadAction(input: {
 }): Promise<AttachmentUploadActionResult> {
   const t = await getActionTranslator();
   try {
-    if (uploadsBlockedByDemo()) {
-      return uploadsBlockedResult(t);
-    }
     if (!input || typeof input !== "object") {
       return uploadFailure(t);
     }
@@ -268,8 +243,7 @@ export async function requestAttachmentUploadAction(input: {
       };
     }
 
-    const user = await requireUser();
-    const claims = claimsForUser(user);
+    const { claims } = await requireRealActionSession();
     const organization = await requireActiveOrganization(
       claims,
       parsedSlug.data,
@@ -302,9 +276,6 @@ export async function verifyAttachmentUploadAction(input: {
 }): Promise<AttachmentVerifyActionResult> {
   const t = await getActionTranslator();
   try {
-    if (uploadsBlockedByDemo()) {
-      return uploadsBlockedResult(t);
-    }
     const resolved = await resolveAttachmentCaller(input);
     if (!resolved) {
       return verifyFailure(t);

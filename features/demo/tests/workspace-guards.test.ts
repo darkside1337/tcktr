@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getVerifiedClaims: vi.fn(),
   getDemoRequestContext: vi.fn(),
-  resolveOrganization: vi.fn(),
   resolveOrganizationForClaims: vi.fn(),
   redirect: vi.fn(),
   notFound: vi.fn(),
@@ -16,7 +15,6 @@ vi.mock("@/features/demo/server/guard", () => ({
   getDemoRequestContext: mocks.getDemoRequestContext,
 }));
 vi.mock("@/lib/tenant/resolve-organization", () => ({
-  resolveOrganization: mocks.resolveOrganization,
   resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
 }));
 vi.mock("next/navigation", () => ({
@@ -67,13 +65,13 @@ describe("real workspace guard rejects demo identities", () => {
         path: "/tickets",
       }),
     ).rejects.toThrow("REDIRECT:/login?next=%2Fo%2Fharbour-supply%2Ftickets");
-    expect(mocks.resolveOrganization).not.toHaveBeenCalled();
+    expect(mocks.resolveOrganizationForClaims).not.toHaveBeenCalled();
     expect(mocks.getDemoRequestContext).not.toHaveBeenCalled();
   });
 
   it("uses only the real session and never falls back to demo context", async () => {
     mocks.getVerifiedClaims.mockResolvedValue(claims);
-    mocks.resolveOrganization.mockResolvedValue(resolved);
+    mocks.resolveOrganizationForClaims.mockResolvedValue(resolved);
     const result = await requireWorkspaceOrganizationPage(
       "real",
       "harbour-supply",

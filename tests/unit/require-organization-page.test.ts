@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   redirect: vi.fn(),
   notFound: vi.fn(),
   getVerifiedClaims: vi.fn(),
-  resolveOrganization: vi.fn(),
+  resolveOrganizationForClaims: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -17,7 +17,7 @@ vi.mock("@/lib/auth/server", () => ({
 }));
 
 vi.mock("@/lib/tenant/resolve-organization", () => ({
-  resolveOrganization: mocks.resolveOrganization,
+  resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
 }));
 
 import {
@@ -40,7 +40,7 @@ beforeEach(() => {
     throw new Error("notFound");
   });
   mocks.getVerifiedClaims.mockResolvedValue({ sub: "user-1" });
-  mocks.resolveOrganization.mockResolvedValue(canonicalOrganization);
+  mocks.resolveOrganizationForClaims.mockResolvedValue(canonicalOrganization);
 });
 
 describe("canonicalOrganizationHref", () => {
@@ -81,14 +81,14 @@ describe("requireOrganizationPage guards", () => {
     expect(mocks.redirect).toHaveBeenCalledWith(
       "/login?next=%2Fo%2Fmy-org%2Fsettings",
     );
-    expect(mocks.resolveOrganization).not.toHaveBeenCalled();
+    expect(mocks.resolveOrganizationForClaims).not.toHaveBeenCalled();
     expect(mocks.notFound).not.toHaveBeenCalled();
   });
 
   it("denies a removed or suspended member without redirecting", async () => {
     // The resolver filters on an active membership, so a removed or suspended
     // member resolves to null and the page must be a 404 (P-21).
-    mocks.resolveOrganization.mockResolvedValue(null);
+    mocks.resolveOrganizationForClaims.mockResolvedValue(null);
 
     await expect(
       requireOrganizationPage("missing-org", { path: "/settings" }),
@@ -99,7 +99,7 @@ describe("requireOrganizationPage guards", () => {
   });
 
   it("reuses the request-cached tenant resolution for the requested slug", async () => {
-    mocks.resolveOrganization.mockResolvedValue({
+    mocks.resolveOrganizationForClaims.mockResolvedValue({
       ...canonicalOrganization,
       requestedSlug: "canonical",
     });
@@ -113,7 +113,10 @@ describe("requireOrganizationPage guards", () => {
       organization: canonicalOrganization.organization,
       role: "admin",
     });
-    expect(mocks.resolveOrganization).toHaveBeenCalledWith("canonical");
+    expect(mocks.resolveOrganizationForClaims).toHaveBeenCalledWith(
+      { sub: "user-1" },
+      "canonical",
+    );
     expect(mocks.redirect).not.toHaveBeenCalled();
     expect(mocks.notFound).not.toHaveBeenCalled();
   });
@@ -162,7 +165,7 @@ describe("requireOrganizationPage guards", () => {
   });
 
   it("does not role-check inside the helper so callers own P-23 or notFound", async () => {
-    mocks.resolveOrganization.mockResolvedValue({
+    mocks.resolveOrganizationForClaims.mockResolvedValue({
       organization: canonicalOrganization.organization,
       membership: { role: "customer", status: "active" },
       requestedSlug: "canonical",

@@ -3,7 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireUser } from "@/lib/auth/server";
+import {
+  assertDemoOrganizationSlug,
+  requireDemoActionSession,
+  requireRealActionSession,
+  type ActionSession,
+} from "@/lib/auth/action-session";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import {
   ConflictError,
@@ -23,6 +28,7 @@ import {
 } from "@/lib/tenant/resolve-organization";
 import { getActionTranslator } from "@/lib/i18n/server";
 import { resolveMessage } from "@/lib/i18n/error-message";
+import { workspacePath } from "@/lib/routing/workspace-mode";
 import { assignTicket, createTicket, updateTicket } from "./mutations";
 import {
   fieldErrorCodesFromIssues,
@@ -39,8 +45,15 @@ import {
   type UpdateTicketActionState,
 } from "./schemas";
 
-const TICKETS_PATH = "/o/[orgSlug]/tickets";
-const TICKET_DETAIL_PATH = "/o/[orgSlug]/tickets/[ticketNumber]";
+function ticketsPath(mode: "real" | "demo"): string {
+  return mode === "demo" ? "/demo/o/[orgSlug]/tickets" : "/o/[orgSlug]/tickets";
+}
+
+function ticketDetailPath(mode: "real" | "demo"): string {
+  return mode === "demo"
+    ? "/demo/o/[orgSlug]/tickets/[ticketNumber]"
+    : "/o/[orgSlug]/tickets/[ticketNumber]";
+}
 
 export type CreateTicketActionState =
   | { status: "idle" }
@@ -61,12 +74,6 @@ export type CreateTicketActionState =
       };
     };
 
-// One bridge from the fresh Auth user to the transaction claims, matching the
-// other feature actions. Actions never call getClaims() again.
-function claimsForUser(user: { id: string }): VerifiedClaims {
-  return { sub: user.id, claims: { sub: user.id } };
-}
-
 async function resolveActiveOrganization(
   claims: VerifiedClaims,
   organizationSlug: string,
@@ -76,6 +83,28 @@ async function resolveActiveOrganization(
     organizationSlug,
   );
   if (!organization || organization.membership.status !== "active") {
+    throw new ForbiddenError();
+  }
+  return organization;
+}
+
+// Demo wrappers accept only the active assignment's registered organisation;
+// a real org slug, another assignment's slug or a mismatched id fails closed.
+async function resolveSessionOrganization(
+  session: ActionSession,
+  organizationSlug: string,
+): Promise<ResolvedOrganization> {
+  if (session.mode === "demo") {
+    assertDemoOrganizationSlug(session, organizationSlug);
+  }
+  const organization = await resolveActiveOrganization(
+    session.claims,
+    organizationSlug,
+  );
+  if (
+    session.mode === "demo" &&
+    organization.organization.id !== session.organizationId
+  ) {
     throw new ForbiddenError();
   }
   return organization;
@@ -118,7 +147,14 @@ function errorState(
   return { status: "error", code, fieldErrors, notice, values };
 }
 
-export async function createTicketAction(
+async function resolveSession(mode: "real" | "demo"): Promise<ActionSession> {
+  return mode === "demo"
+    ? requireDemoActionSession()
+    : requireRealActionSession();
+}
+
+async function createTicketForMode(
+  mode: "real" | "demo",
   _previous: CreateTicketActionState,
   formData: FormData,
 ): Promise<CreateTicketActionState> {
@@ -144,16 +180,18 @@ export async function createTicketAction(
       );
     }
 
-    const user = await requireUser();
-    const claims = claimsForUser(user);
+    const session = await resolveSession(mode);
+    if (session.mode === "demo" && parsed.data.attachmentIds?.length) {
+      throw new ForbiddenError();
+    }
     // The client never supplies the organisation id; the slug is resolved
-    // again under the caller's claims.
-    const organization = await resolveOrganizationForClaims(
-      claims,
+    // again under the caller's claims and, for demo, must equal the active
+    // assignment's registered slug.
+    const organization = await resolveSessionOrganization(
+      session,
       stringField(formData, "orgSlug"),
     );
     if (
-      !organization ||
       organization.membership.role !== "customer" ||
       organization.membership.status !== "active"
     ) {
@@ -161,7 +199,7 @@ export async function createTicketAction(
     }
 
     created = await createTicket(
-      claims,
+      session.claims,
       organization.organization.id,
       parsed.data,
     );
@@ -200,7 +238,8 @@ export async function createTicketAction(
 
     if (!isCodedError(error)) {
       await logError("action.tickets.create.failed", error, {
-        action: "createTicketAction",
+        action:
+          mode === "demo" ? "demoCreateTicketAction" : "createTicketAction",
       });
     }
     return errorState(
@@ -210,11 +249,28 @@ export async function createTicketAction(
     );
   }
 
-  revalidatePath(TICKETS_PATH, "page");
-  redirect(`/o/${organizationSlug}/tickets/${created.number}`);
+  revalidatePath(ticketsPath(mode), "page");
+  redirect(
+    `${workspacePath(mode, organizationSlug, `/tickets/${created.number}`)}`,
+  );
 }
 
-export async function assignTicketAction(
+export async function createTicketAction(
+  _previous: CreateTicketActionState,
+  formData: FormData,
+): Promise<CreateTicketActionState> {
+  return createTicketForMode("real", _previous, formData);
+}
+
+export async function demoCreateTicketAction(
+  _previous: CreateTicketActionState,
+  formData: FormData,
+): Promise<CreateTicketActionState> {
+  return createTicketForMode("demo", _previous, formData);
+}
+
+async function assignTicketForMode(
+  mode: "real" | "demo",
   _previous: AssignTicketActionState,
   formData: FormData,
 ): Promise<AssignTicketActionState> {
@@ -239,23 +295,22 @@ export async function assignTicketAction(
     const ticketId = parsedTicketId.data;
     const input = parsedInput.data;
 
-    const user = await requireUser();
-    const claims = claimsForUser(user);
-    const organization = await resolveActiveOrganization(
-      claims,
+    const session = await resolveSession(mode);
+    const organization = await resolveSessionOrganization(
+      session,
       organizationSlug,
     );
 
     const result = await assignTicket(
-      claims,
+      session.claims,
       organization.organization.id,
       ticketId,
       input,
     );
 
     if (result.changed) {
-      revalidatePath(TICKET_DETAIL_PATH, "page");
-      revalidatePath(TICKETS_PATH, "page");
+      revalidatePath(ticketDetailPath(mode), "page");
+      revalidatePath(ticketsPath(mode), "page");
     }
 
     return {
@@ -289,7 +344,8 @@ export async function assignTicketAction(
 
     if (!isCodedError(error)) {
       await logError("action.tickets.assign.failed", error, {
-        action: "assignTicketAction",
+        action:
+          mode === "demo" ? "demoAssignTicketAction" : "assignTicketAction",
       });
     }
     return {
@@ -300,7 +356,22 @@ export async function assignTicketAction(
   }
 }
 
-export async function updateTicketAction(
+export async function assignTicketAction(
+  _previous: AssignTicketActionState,
+  formData: FormData,
+): Promise<AssignTicketActionState> {
+  return assignTicketForMode("real", _previous, formData);
+}
+
+export async function demoAssignTicketAction(
+  _previous: AssignTicketActionState,
+  formData: FormData,
+): Promise<AssignTicketActionState> {
+  return assignTicketForMode("demo", _previous, formData);
+}
+
+async function updateTicketForMode(
+  mode: "real" | "demo",
   _previous: UpdateTicketActionState,
   formData: FormData,
 ): Promise<UpdateTicketActionState> {
@@ -335,23 +406,22 @@ export async function updateTicketAction(
   const input = parsedInput.data;
 
   try {
-    const user = await requireUser();
-    const claims = claimsForUser(user);
-    const organization = await resolveActiveOrganization(
-      claims,
+    const session = await resolveSession(mode);
+    const organization = await resolveSessionOrganization(
+      session,
       organizationSlug,
     );
 
     const result = await updateTicket(
-      claims,
+      session.claims,
       organization.organization.id,
       ticketId,
       input,
     );
 
     if (result.changed) {
-      revalidatePath(TICKET_DETAIL_PATH, "page");
-      revalidatePath(TICKETS_PATH, "page");
+      revalidatePath(ticketDetailPath(mode), "page");
+      revalidatePath(ticketsPath(mode), "page");
     }
 
     return {
@@ -379,7 +449,8 @@ export async function updateTicketAction(
     }
     if (!isCodedError(error)) {
       await logError("action.tickets.update.failed", error, {
-        action: "updateTicketAction",
+        action:
+          mode === "demo" ? "demoUpdateTicketAction" : "updateTicketAction",
       });
     }
     return {
@@ -391,4 +462,18 @@ export async function updateTicketAction(
       ),
     };
   }
+}
+
+export async function updateTicketAction(
+  _previous: UpdateTicketActionState,
+  formData: FormData,
+): Promise<UpdateTicketActionState> {
+  return updateTicketForMode("real", _previous, formData);
+}
+
+export async function demoUpdateTicketAction(
+  _previous: UpdateTicketActionState,
+  formData: FormData,
+): Promise<UpdateTicketActionState> {
+  return updateTicketForMode("demo", _previous, formData);
 }

@@ -6,6 +6,10 @@ import {
   withUserTransaction,
   type VerifiedClaims,
 } from "@/lib/db/with-user-transaction";
+import {
+  ForbiddenError,
+  UnauthenticatedError,
+} from "@/lib/observability/errors";
 
 export const DEMO_IDENTITY_STATUSES = [
   "real",
@@ -112,6 +116,20 @@ export function isRealIdentity(
   identity: DemoIdentity | null,
 ): identity is DemoIdentity & { status: "real" } {
   return identity?.status === "real";
+}
+
+// Explicit real-identity guard for service-role upload helpers and shared
+// mutation entry points. Fails closed for every non-real classification.
+export async function assertRealIdentityClaims(
+  claims: VerifiedClaims | null,
+): Promise<void> {
+  if (!claims || !claims.sub) {
+    throw new UnauthenticatedError();
+  }
+  const identity = await classifyCurrentIdentity(claims);
+  if (!isRealIdentity(identity)) {
+    throw new ForbiddenError();
+  }
 }
 
 export function isActiveDemoIdentity(

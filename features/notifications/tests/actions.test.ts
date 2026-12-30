@@ -1,23 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { UnauthenticatedError } from "@/lib/observability/errors";
+import {
+  ForbiddenError,
+  UnauthenticatedError,
+} from "@/lib/observability/errors";
 
 const mocks = vi.hoisted(() => ({
-  requireUser: vi.fn(),
-  markNotificationRead: vi.fn(),
-  markAllNotificationsRead: vi.fn(),
+  requireRealActionSession: vi.fn(),
+  requireDemoActionSession: vi.fn(),
+  assertDemoOrganizationId: vi.fn(),
+  markNotificationReadForClaims: vi.fn(),
+  markAllNotificationsReadForClaims: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-vi.mock("@/lib/auth/server", () => ({
-  requireUser: mocks.requireUser,
+vi.mock("@/lib/auth/action-session", () => ({
+  requireRealActionSession: mocks.requireRealActionSession,
+  requireDemoActionSession: mocks.requireDemoActionSession,
+  assertDemoOrganizationId: mocks.assertDemoOrganizationId,
+  assertDemoOrganizationSlug: () => {},
 }));
 vi.mock("@/features/notifications/mutations", () => ({
-  markNotificationRead: mocks.markNotificationRead,
-  markAllNotificationsRead: mocks.markAllNotificationsRead,
+  markNotificationReadForClaims: mocks.markNotificationReadForClaims,
+  markAllNotificationsReadForClaims: mocks.markAllNotificationsReadForClaims,
 }));
 
 import {
+  demoMarkAllNotificationsReadAction,
+  demoMarkNotificationReadAction,
   markAllNotificationsReadAction,
   markNotificationReadAction,
 } from "@/features/notifications/actions";
@@ -26,14 +36,30 @@ const user = {
   id: "b1000000-0000-4000-8000-000000000001",
   email: "agent@example.test",
 };
+const claims = { sub: user.id, claims: { sub: user.id } };
 const ORGANIZATION_ID = "b1100000-0000-4000-8000-000000000001";
 const NOTIFICATION_ID = "b1200000-0000-4000-8000-000000000001";
+const realSession = { mode: "real" as const, claims };
+const demoSession = {
+  mode: "demo" as const,
+  claims,
+  assignmentId: "b1300000-0000-4000-8000-000000000001",
+  organizationId: ORGANIZATION_ID,
+  organizationSlug: "harbour-supply",
+  persona: "owner" as const,
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.requireUser.mockResolvedValue(user);
-  mocks.markNotificationRead.mockResolvedValue(true);
-  mocks.markAllNotificationsRead.mockResolvedValue(1);
+  mocks.requireRealActionSession.mockResolvedValue(realSession);
+  mocks.requireDemoActionSession.mockResolvedValue(demoSession);
+  mocks.assertDemoOrganizationId.mockImplementation(
+    (_session: unknown, organizationId: string) => {
+      if (organizationId !== ORGANIZATION_ID) throw new ForbiddenError();
+    },
+  );
+  mocks.markNotificationReadForClaims.mockResolvedValue(true);
+  mocks.markAllNotificationsReadForClaims.mockResolvedValue(1);
 });
 
 describe("markNotificationReadAction", () => {
@@ -42,23 +68,24 @@ describe("markNotificationReadAction", () => {
       status: "ok",
       changed: false,
     });
-    expect(mocks.requireUser).not.toHaveBeenCalled();
-    expect(mocks.markNotificationRead).not.toHaveBeenCalled();
+    expect(mocks.requireRealActionSession).not.toHaveBeenCalled();
+    expect(mocks.markNotificationReadForClaims).not.toHaveBeenCalled();
   });
 
   it("returns the mutation's changed flag without revalidating the layout", async () => {
-    // ADR-0026: the bell reconciles from its own RLS re-query, so a read mark
-    // must not purge the whole client cache through `revalidatePath("/")`.
     expect(await markNotificationReadAction(NOTIFICATION_ID)).toEqual({
       status: "ok",
       changed: true,
     });
-    expect(mocks.markNotificationRead).toHaveBeenCalledWith(NOTIFICATION_ID);
+    expect(mocks.markNotificationReadForClaims).toHaveBeenCalledWith(
+      claims,
+      NOTIFICATION_ID,
+    );
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
 
     vi.clearAllMocks();
-    mocks.requireUser.mockResolvedValue(user);
-    mocks.markNotificationRead.mockResolvedValue(false);
+    mocks.requireRealActionSession.mockResolvedValue(realSession);
+    mocks.markNotificationReadForClaims.mockResolvedValue(false);
 
     expect(await markNotificationReadAction(NOTIFICATION_ID)).toEqual({
       status: "ok",
@@ -74,8 +101,8 @@ describe("markAllNotificationsReadAction", () => {
       status: "ok",
       marked: 0,
     });
-    expect(mocks.requireUser).not.toHaveBeenCalled();
-    expect(mocks.markAllNotificationsRead).not.toHaveBeenCalled();
+    expect(mocks.requireRealActionSession).not.toHaveBeenCalled();
+    expect(mocks.markAllNotificationsReadForClaims).not.toHaveBeenCalled();
   });
 
   it("returns the marked count without revalidating the layout", async () => {
@@ -83,14 +110,15 @@ describe("markAllNotificationsReadAction", () => {
       status: "ok",
       marked: 1,
     });
-    expect(mocks.markAllNotificationsRead).toHaveBeenCalledWith(
+    expect(mocks.markAllNotificationsReadForClaims).toHaveBeenCalledWith(
+      claims,
       ORGANIZATION_ID,
     );
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
 
     vi.clearAllMocks();
-    mocks.requireUser.mockResolvedValue(user);
-    mocks.markAllNotificationsRead.mockResolvedValue(0);
+    mocks.requireRealActionSession.mockResolvedValue(realSession);
+    mocks.markAllNotificationsReadForClaims.mockResolvedValue(0);
 
     expect(await markAllNotificationsReadAction(ORGANIZATION_ID)).toEqual({
       status: "ok",
@@ -100,7 +128,9 @@ describe("markAllNotificationsReadAction", () => {
   });
 
   it("returns a serializable session-expired result for both mark actions", async () => {
-    mocks.requireUser.mockRejectedValue(new UnauthenticatedError());
+    mocks.requireRealActionSession.mockRejectedValue(
+      new UnauthenticatedError(),
+    );
 
     expect(await markNotificationReadAction(NOTIFICATION_ID)).toEqual({
       status: "unauthenticated",
@@ -108,7 +138,43 @@ describe("markAllNotificationsReadAction", () => {
     expect(await markAllNotificationsReadAction(ORGANIZATION_ID)).toEqual({
       status: "unauthenticated",
     });
-    expect(mocks.markNotificationRead).not.toHaveBeenCalled();
-    expect(mocks.markAllNotificationsRead).not.toHaveBeenCalled();
+    expect(mocks.markNotificationReadForClaims).not.toHaveBeenCalled();
+    expect(mocks.markAllNotificationsReadForClaims).not.toHaveBeenCalled();
+  });
+
+  it("returns forbidden when a demo identity or tampered organisation is rejected", async () => {
+    mocks.requireRealActionSession.mockRejectedValue(new ForbiddenError());
+    expect(await markNotificationReadAction(NOTIFICATION_ID)).toEqual({
+      status: "forbidden",
+    });
+
+    mocks.requireDemoActionSession.mockResolvedValue(demoSession);
+    expect(
+      await demoMarkAllNotificationsReadAction(
+        "b1400000-0000-4000-8000-000000000001",
+      ),
+    ).toEqual({ status: "forbidden" });
+    expect(mocks.markAllNotificationsReadForClaims).not.toHaveBeenCalled();
+  });
+
+  it("uses the demo-named session and fixed assignment organisation for demo actions", async () => {
+    expect(await demoMarkNotificationReadAction(NOTIFICATION_ID)).toEqual({
+      status: "ok",
+      changed: true,
+    });
+    expect(mocks.requireDemoActionSession).toHaveBeenCalled();
+    expect(mocks.markNotificationReadForClaims).toHaveBeenCalledWith(
+      claims,
+      NOTIFICATION_ID,
+    );
+
+    expect(await demoMarkAllNotificationsReadAction(ORGANIZATION_ID)).toEqual({
+      status: "ok",
+      marked: 1,
+    });
+    expect(mocks.assertDemoOrganizationId).toHaveBeenCalledWith(
+      demoSession,
+      ORGANIZATION_ID,
+    );
   });
 });

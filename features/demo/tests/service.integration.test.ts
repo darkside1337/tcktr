@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import {
@@ -25,7 +26,6 @@ import { createOrganization } from "@/features/organizations/mutations";
 import { listOrganizationsForClaims } from "@/features/organizations/queries";
 import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
 import { withUserTransaction } from "@/lib/db/with-user-transaction";
-import { uploadAvatarObject } from "@/lib/storage";
 import {
   createIntegrationAdminClient,
   createIntegrationRun,
@@ -619,14 +619,14 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     const oldSession = await sessionFromJar(started.jar);
     expect(oldSession.user?.id).toBe(row!.customerId);
 
-    const avatar = await uploadAvatarObject({
-      userId: row!.customerId!,
-      bytes: PNG,
-      contentType: "image/png",
-    });
+    const avatarPath = `${row!.customerId}/${randomUUID()}`;
+    const avatarUpload = await admin.storage
+      .from("avatars")
+      .upload(avatarPath, PNG, { contentType: "image/png", upsert: false });
+    expect(avatarUpload.error).toBeNull();
     await postgres.query(
       "update public.profiles set avatar_path = $1 where id = $2",
-      [avatar.path, row!.customerId],
+      [avatarPath, row!.customerId],
     );
     const attachmentId = run.uuid();
     const attachmentPath = attachmentId;
@@ -642,7 +642,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
       [attachmentId, row!.organizationId, row!.customerId, attachmentPath],
     );
     expect(await objectBytes("attachments", attachmentPath)).not.toBeNull();
-    expect(await objectBytes("avatars", avatar.path)).not.toBeNull();
+    expect(await objectBytes("avatars", avatarPath)).not.toBeNull();
     started.jar.set(DEMO_TOUR_COOKIE, `free:${row!.id}`);
 
     const response = await exitRoute(
@@ -668,7 +668,7 @@ describe("demo lifecycle service over real local Auth, Storage and RLS", () => {
     expect(after?.state).toBe("purged");
     expect(await demoAuthUsersForAssignment(postgres, row!.id)).toEqual([]);
     expect(await objectBytes("attachments", attachmentPath)).toBeNull();
-    expect(await objectBytes("avatars", avatar.path)).toBeNull();
+    expect(await objectBytes("avatars", avatarPath)).toBeNull();
     for (const table of [
       "public.organizations",
       "public.memberships",

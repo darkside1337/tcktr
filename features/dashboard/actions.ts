@@ -1,6 +1,11 @@
 "use server";
 
-import { getVerifiedClaims } from "@/lib/auth/server";
+import {
+  assertDemoOrganizationSlug,
+  requireDemoActionSession,
+  requireRealActionSession,
+  type ActionSession,
+} from "@/lib/auth/action-session";
 import { isCodedError } from "@/lib/observability/errors";
 import { logError } from "@/lib/observability/logger";
 import { isStaffRole } from "@/lib/permissions/roles";
@@ -10,33 +15,39 @@ import { getTicketCountsRevisionForClaims } from "./queries";
 
 export type CountsRevisionActionResult = { revision: string } | null;
 
-// Freshness probe for the dashboard's stale-counts notice. Every failure on
-// the path is the same null answer: the caller keeps its last counts and shows
-// the refresh path, and no ticket row ever crosses this boundary.
-export async function checkTicketCountsRevisionAction(
-  organizationSlug: string,
+async function countsRevisionForSession(
+  session: ActionSession,
+  rawSlug: unknown,
+  actionName: string,
 ): Promise<CountsRevisionActionResult> {
   try {
-    const slug = organizationSlugSchema.safeParse(organizationSlug);
+    const slug = organizationSlugSchema.safeParse(rawSlug);
     if (!slug.success) {
       return null;
     }
-
-    const verifiedClaims = await getVerifiedClaims();
-    if (!verifiedClaims) {
-      return null;
+    if (session.mode === "demo") {
+      try {
+        assertDemoOrganizationSlug(session, slug.data);
+      } catch {
+        return null;
+      }
     }
 
     const resolved = await resolveOrganizationForClaims(
-      verifiedClaims,
+      session.claims,
       slug.data,
     );
-    if (!resolved || !isStaffRole(resolved.membership.role)) {
+    if (
+      !resolved ||
+      !isStaffRole(resolved.membership.role) ||
+      (session.mode === "demo" &&
+        resolved.organization.id !== session.organizationId)
+    ) {
       return null;
     }
 
     const result = await getTicketCountsRevisionForClaims(
-      verifiedClaims,
+      session.claims,
       resolved.organization.id,
     );
 
@@ -44,9 +55,48 @@ export async function checkTicketCountsRevisionAction(
   } catch (error) {
     if (!isCodedError(error)) {
       await logError("action.dashboard.counts_revision.failed", error, {
-        action: "checkTicketCountsRevisionAction",
+        action: actionName,
       });
     }
     return null;
   }
+}
+
+// Freshness probe for the dashboard's stale-counts notice. Every failure on
+// the path is the same null answer: the caller keeps its last counts and shows
+// the refresh path, and no ticket row ever crosses this boundary.
+export async function checkTicketCountsRevisionAction(
+  organizationSlug: string,
+): Promise<CountsRevisionActionResult> {
+  const slug = organizationSlugSchema.safeParse(organizationSlug);
+  if (!slug.success) {
+    return null;
+  }
+  const session = await requireRealActionSession().catch(() => null);
+  if (!session) {
+    return null;
+  }
+  return countsRevisionForSession(
+    session,
+    slug.data,
+    "checkTicketCountsRevisionAction",
+  );
+}
+
+export async function demoCheckTicketCountsRevisionAction(
+  organizationSlug: string,
+): Promise<CountsRevisionActionResult> {
+  const slug = organizationSlugSchema.safeParse(organizationSlug);
+  if (!slug.success) {
+    return null;
+  }
+  const session = await requireDemoActionSession().catch(() => null);
+  if (!session) {
+    return null;
+  }
+  return countsRevisionForSession(
+    session,
+    slug.data,
+    "demoCheckTicketCountsRevisionAction",
+  );
 }

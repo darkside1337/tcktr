@@ -238,7 +238,7 @@ export async function WorkspaceMembersPage({
             </Suspense>
           }
           actions={
-            canManage ? (
+            canManage && mode !== "demo" ? (
               <Link
                 href={workspacePath(mode, organization.slug, "/invitations")}
                 className={buttonVariants({

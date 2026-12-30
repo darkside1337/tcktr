@@ -32,6 +32,7 @@ import {
   type AttachmentUploads,
 } from "@/features/attachments/components/use-attachment-uploads";
 import {
+  demoReplyAction,
   replyAction,
   type ReplyActionState,
 } from "@/features/conversations/actions";
@@ -186,11 +187,11 @@ export function ReplyComposerLive({
   attachmentsOffLabel,
   sendVariant = "default",
 }: ReplyComposerLiveProps) {
+  const mode = useWorkspaceMode();
   const [state, formAction, pending] = useActionState(
-    replyAction,
+    mode === "demo" ? demoReplyAction : replyAction,
     INITIAL_STATE,
   );
-  const mode = useWorkspaceMode();
   const t = useTranslations();
   const [active, setActive] = useState<ReplyVisibility>("public");
   const [drafts, setDrafts] = useState<Record<ReplyVisibility, string>>({

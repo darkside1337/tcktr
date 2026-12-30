@@ -2,7 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireUser } from "@/lib/auth/server";
+import {
+  assertDemoOrganizationSlug,
+  requireDemoActionSession,
+  requireRealActionSession,
+  type ActionSession,
+} from "@/lib/auth/action-session";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import {
   ConflictError,
@@ -32,8 +37,15 @@ import {
   type ReplyVisibility,
 } from "./schemas";
 
-const TICKETS_PATH = "/o/[orgSlug]/tickets";
-const TICKET_DETAIL_PATH = "/o/[orgSlug]/tickets/[ticketNumber]";
+function ticketsPath(mode: "real" | "demo") {
+  return mode === "demo" ? "/demo/o/[orgSlug]/tickets" : "/o/[orgSlug]/tickets";
+}
+
+function ticketDetailPath(mode: "real" | "demo") {
+  return mode === "demo"
+    ? "/demo/o/[orgSlug]/tickets/[ticketNumber]"
+    : "/o/[orgSlug]/tickets/[ticketNumber]";
+}
 
 export type ReplyActionState =
   | { status: "idle" }
@@ -62,10 +74,6 @@ export type ReplyActionState =
       visibility: ReplyVisibility;
       reopened: boolean;
     };
-
-function claimsForUser(user: { id: string }): VerifiedClaims {
-  return { sub: user.id, claims: { sub: user.id } };
-}
 
 // FormData carries `string | File | null`; only a string is ever a field value.
 function stringField(formData: FormData, name: string): string {
@@ -137,7 +145,8 @@ function errorState(
   return { status: "error", code, fieldErrors, notice, values };
 }
 
-export async function replyAction(
+async function replyForMode(
+  mode: "real" | "demo",
   _previous: ReplyActionState,
   formData: FormData,
 ): Promise<ReplyActionState> {
@@ -163,21 +172,36 @@ export async function replyAction(
       );
     }
 
-    const user = await requireUser();
-    const claims = claimsForUser(user);
+    const session: ActionSession =
+      mode === "demo"
+        ? await requireDemoActionSession()
+        : await requireRealActionSession();
+    if (mode === "demo" && parsed.data.attachmentIds?.length) {
+      throw new ForbiddenError();
+    }
+    const orgSlug = stringField(formData, "orgSlug");
+    if (session.mode === "demo") {
+      assertDemoOrganizationSlug(session, orgSlug);
+    }
     // The client never supplies the organisation id; the slug is resolved
     // again under the caller's claims, and any active role may reply.
     const organization = await resolveOrganizationForClaims(
-      claims,
-      stringField(formData, "orgSlug"),
+      session.claims,
+      orgSlug,
     );
     if (!organization || organization.membership.status !== "active") {
+      throw new ForbiddenError();
+    }
+    if (
+      session.mode === "demo" &&
+      organization.organization.id !== session.organizationId
+    ) {
       throw new ForbiddenError();
     }
     isCustomer = organization.membership.role === "customer";
 
     posted = await createReply(
-      claims,
+      session.claims,
       organization.organization.id,
       ticketId,
       parsed.data,
@@ -245,7 +269,7 @@ export async function replyAction(
 
     if (!isCodedError(error)) {
       await logError("action.conversations.reply.failed", error, {
-        action: "replyAction",
+        action: mode === "demo" ? "demoReplyAction" : "replyAction",
       });
     }
     return errorState(
@@ -255,12 +279,26 @@ export async function replyAction(
     );
   }
 
-  revalidatePath(TICKET_DETAIL_PATH, "page");
-  revalidatePath(TICKETS_PATH, "page");
+  revalidatePath(ticketDetailPath(mode), "page");
+  revalidatePath(ticketsPath(mode), "page");
   return {
     status: "sent",
     messageId: posted.message.id,
     visibility: posted.message.visibility,
     reopened: posted.reopened,
   };
+}
+
+export async function replyAction(
+  _previous: ReplyActionState,
+  formData: FormData,
+): Promise<ReplyActionState> {
+  return replyForMode("real", _previous, formData);
+}
+
+export async function demoReplyAction(
+  _previous: ReplyActionState,
+  formData: FormData,
+): Promise<ReplyActionState> {
+  return replyForMode("demo", _previous, formData);
 }

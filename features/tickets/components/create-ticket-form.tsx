@@ -26,6 +26,7 @@ import {
 } from "@/lib/drafts/session-drafts";
 import {
   createTicketAction,
+  demoCreateTicketAction,
   type CreateTicketActionState,
 } from "@/features/tickets/actions";
 import {
@@ -303,7 +304,7 @@ export function CreateTicketForm({
 }: CreateTicketFormProps) {
   const mode = useWorkspaceMode();
   const [state, formAction, pending] = useActionState(
-    createTicketAction,
+    mode === "demo" ? demoCreateTicketAction : createTicketAction,
     INITIAL_STATE,
   );
   const [subject, setSubject] = useState("");

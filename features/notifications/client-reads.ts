@@ -1,3 +1,7 @@
+import {
+  workspaceApiBase,
+  type WorkspaceMode,
+} from "@/lib/routing/workspace-mode";
 import type { NotificationDto, UnreadCounts } from "./queries";
 import type { ListNotificationsInput } from "./schemas";
 
@@ -17,7 +21,10 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   return (await response.json()) as T;
 }
 
-export function notificationsListUrl(input: ListNotificationsInput): string {
+export function notificationsListUrl(
+  input: ListNotificationsInput,
+  mode: WorkspaceMode = "real",
+): string {
   const params = new URLSearchParams({
     resource: "list",
     limit: String(input.limit),
@@ -26,27 +33,35 @@ export function notificationsListUrl(input: ListNotificationsInput): string {
     params.set("beforeCreatedAt", input.before.createdAt);
     params.set("beforeId", input.before.id);
   }
-  return `/api/notifications?${params.toString()}`;
+  return `${workspaceApiBase(mode)}/notifications?${params.toString()}`;
 }
 
-export function notificationsCountsUrl(organizationId?: string): string {
+export function notificationsCountsUrl(
+  organizationId?: string,
+  mode: WorkspaceMode = "real",
+): string {
   const params = new URLSearchParams({ resource: "counts" });
   if (organizationId !== undefined) {
     params.set("organizationId", organizationId);
   }
-  return `/api/notifications?${params.toString()}`;
+  return `${workspaceApiBase(mode)}/notifications?${params.toString()}`;
 }
 
 export function fetchNotifications(
   input: ListNotificationsInput,
   signal?: AbortSignal,
+  mode: WorkspaceMode = "real",
 ): Promise<NotificationDto[]> {
-  return getJson<NotificationDto[]>(notificationsListUrl(input), signal);
+  return getJson<NotificationDto[]>(notificationsListUrl(input, mode), signal);
 }
 
 export function fetchUnreadCounts(
   organizationId?: string,
   signal?: AbortSignal,
+  mode: WorkspaceMode = "real",
 ): Promise<UnreadCounts> {
-  return getJson<UnreadCounts>(notificationsCountsUrl(organizationId), signal);
+  return getJson<UnreadCounts>(
+    notificationsCountsUrl(organizationId, mode),
+    signal,
+  );
 }

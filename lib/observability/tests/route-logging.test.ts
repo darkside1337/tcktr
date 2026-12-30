@@ -3,9 +3,9 @@ import { UnauthenticatedError } from "@/lib/observability/errors";
 
 const mocks = vi.hoisted(() => ({
   headers: vi.fn(),
-  requireUser: vi.fn(),
-  listNotifications: vi.fn(),
-  getUnreadCounts: vi.fn(),
+  requireRealSession: vi.fn(),
+  listNotificationsForClaims: vi.fn(),
+  getUnreadCountsForClaims: vi.fn(),
   runAttachmentCleanup: vi.fn(),
 }));
 
@@ -13,11 +13,11 @@ vi.mock("next/headers", () => ({
   headers: mocks.headers,
 }));
 vi.mock("@/lib/auth/server", () => ({
-  requireUser: mocks.requireUser,
+  requireRealSession: mocks.requireRealSession,
 }));
 vi.mock("@/features/notifications/queries", () => ({
-  listNotifications: mocks.listNotifications,
-  getUnreadCounts: mocks.getUnreadCounts,
+  listNotificationsForClaims: mocks.listNotificationsForClaims,
+  getUnreadCountsForClaims: mocks.getUnreadCountsForClaims,
 }));
 vi.mock("@/features/attachments/maintenance", () => ({
   runAttachmentCleanup: mocks.runAttachmentCleanup,
@@ -41,7 +41,12 @@ function loggedRecord(errorSpy: {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.headers.mockResolvedValue(new Headers({ "x-request-id": "req-500" }));
-  mocks.requireUser.mockResolvedValue({ id: "user-1" });
+  mocks.requireRealSession.mockResolvedValue({
+    status: "real",
+    claims: { sub: "user-1", claims: {} },
+    identity: { status: "real" },
+    source: "real",
+  });
   process.env.CRON_SECRET = "test-cron-secret";
 });
 
@@ -59,7 +64,7 @@ describe("route error logging", () => {
     const errorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
-    mocks.listNotifications.mockRejectedValue(
+    mocks.listNotificationsForClaims.mockRejectedValue(
       new Error("db unavailable for person@example.test"),
     );
 
@@ -85,7 +90,7 @@ describe("route error logging", () => {
     const errorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
-    mocks.requireUser.mockRejectedValue(new UnauthenticatedError());
+    mocks.requireRealSession.mockRejectedValue(new UnauthenticatedError());
 
     const response = await notificationsGET(
       new Request("http://localhost/api/notifications"),

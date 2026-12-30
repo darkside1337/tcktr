@@ -1,6 +1,5 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import { getVerifiedClaims } from "@/lib/auth/server";
 import {
   withUserTransaction,
   type VerifiedClaims,
@@ -50,10 +49,4 @@ export async function listOrganizationsForClaims(
     slug: row.slug,
     role: row.role as OrganizationRole,
   }));
-}
-
-export async function listOrganizationsForUser(): Promise<
-  OrganizationListEntry[]
-> {
-  return listOrganizationsForClaims(await getVerifiedClaims());
 }
