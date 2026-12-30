@@ -20,7 +20,7 @@ export type RevealCardProps = {
   facts?: readonly RevealFactItem[];
   /** Quiet action beside the primary action, e.g. Skip tour. */
   aside?: ReactNode;
-  /** Action shown after the proof links, e.g. Continue as Priya. */
+  /** Action shown after the proof links, e.g. Continue as Paul. */
   action?: ReactNode;
   /** Polite announcement text for in-place step changes. */
   status?: ReactNode;

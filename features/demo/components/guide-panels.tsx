@@ -185,7 +185,7 @@ export function Step3Reveal() {
         <TourSwitchButton
           persona="owner"
           intent="mission"
-          label={t("Demo.tour.continueAsPriya")}
+          label={t("Demo.tour.continueAsPaul")}
           fullWidthOnPhone
         />
       }

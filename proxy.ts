@@ -6,6 +6,7 @@ import {
   REAL_AUTH_COOKIE,
   authCookieNameForMode,
   clearLegacyAuthCookies,
+  clearModeAuthCookies,
   isAuthCookieNameForMode,
   isCookieNameForBase,
   legacyDefaultAuthCookieName,
@@ -16,11 +17,6 @@ import {
   isActiveDemoIdentity,
   isRealIdentity,
 } from "./lib/auth/identity";
-import {
-  clearDemoAssignmentCookie,
-  clearDemoAuthCookies,
-  clearDemoTourCookie,
-} from "./features/demo/server/cookies";
 import {
   applyNoStoreHeaders,
   copyCacheHeaders,
@@ -317,20 +313,16 @@ export async function proxy(request: NextRequest) {
       activeDemo = isActiveDemoIdentity(identity);
     }
     if (hasDemoAuthCookie && !activeDemo) {
-      for (const write of clearDemoAuthCookies(request.cookies.getAll())) {
+      for (const write of clearModeAuthCookies(
+        "demo",
+        request.cookies.getAll(),
+        secureCookies(),
+      )) {
         applyCookie(write.name, write.value, write.options);
       }
     }
-    if (!pathname.startsWith("/demo/api/") && !activeDemo) {
-      const assignmentClear = clearDemoAssignmentCookie();
-      applyCookie(
-        assignmentClear.name,
-        assignmentClear.value,
-        assignmentClear.options,
-      );
-      const tourClear = clearDemoTourCookie();
-      applyCookie(tourClear.name, tourClear.value, tourClear.options);
-    }
+    // Keep the assignment/tour cookies so the server guard can resolve and
+    // retire/purge an expired assignment before the user explicitly exits.
     return finalize(response);
   }
 

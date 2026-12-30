@@ -160,7 +160,7 @@ async function expectStateCopy(
     for (const key of [
       "Demo.tour.continueAsJordan",
       "Demo.tour.continueAsMaya",
-      "Demo.tour.continueAsPriya",
+      "Demo.tour.continueAsPaul",
     ] as const) {
       await expect(actionLocator(page, tr(t, key))).toHaveCount(0);
     }
@@ -268,7 +268,7 @@ async function expectStateCopy(
     await expect(panel.getByText(INTERNAL_NOTE)).toHaveCount(0);
     const continueButton = await expectMissionSwitchForm(
       page,
-      tr(t, "Demo.tour.continueAsPriya"),
+      tr(t, "Demo.tour.continueAsPaul"),
       "owner",
     );
     await expect(continueButton).toBeVisible();

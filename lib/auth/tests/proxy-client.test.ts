@@ -594,7 +594,7 @@ describe("proxy demo namespace stale cookie cleanup", () => {
     mocks.claimsByClient.set(DEMO_AUTH_COOKIE, { sub: "demo-user" });
   }
 
-  it("clears non-active demo auth and stale assignment/tour on /demo pages without touching real cookies", async () => {
+  it("clears non-active demo auth on /demo pages while keeping assignment/tour for the server guard", async () => {
     demoClaimsOnly();
     mocks.classifyIdentity.mockResolvedValue({
       status: "revoked_demo",
@@ -620,8 +620,8 @@ describe("proxy demo namespace stale cookie cleanup", () => {
     expect(cookies).toContain(`${DEMO_AUTH_COOKIE}=;`);
     expect(cookies).toContain(`${DEMO_AUTH_COOKIE}.0=;`);
     expect(cookies).toContain(`${DEMO_AUTH_COOKIE}-code-verifier=;`);
-    expect(cookies).toContain("tcktr_demo_assignment=;");
-    expect(cookies).toContain("tcktr_demo_tour=;");
+    expect(cookies).not.toContain("tcktr_demo_assignment=;");
+    expect(cookies).not.toContain("tcktr_demo_tour=;");
     expect(cookies).not.toContain(`${REAL_AUTH_COOKIE}=;`);
     expect(cookies).not.toContain("sb-127-auth-token=;");
   });
@@ -670,7 +670,7 @@ describe("proxy demo namespace stale cookie cleanup", () => {
     expect(cookies).not.toContain(`${REAL_AUTH_COOKIE}=;`);
   });
 
-  it("clears stale demo assignment/tour/auth on the expired lobby without touching real cookies", async () => {
+  it("clears stale demo auth on the expired lobby while keeping assignment/tour for the server guard", async () => {
     demoClaimsOnly();
     mocks.classifyIdentity.mockResolvedValue({
       status: "revoked_demo",
@@ -691,8 +691,8 @@ describe("proxy demo namespace stale cookie cleanup", () => {
     expect(response.status).toBe(200);
     const cookies = setCookies(response);
     expect(cookies).toContain(`${DEMO_AUTH_COOKIE}=;`);
-    expect(cookies).toContain("tcktr_demo_assignment=;");
-    expect(cookies).toContain("tcktr_demo_tour=;");
+    expect(cookies).not.toContain("tcktr_demo_assignment=;");
+    expect(cookies).not.toContain("tcktr_demo_tour=;");
     expect(cookies).not.toContain(`${REAL_AUTH_COOKIE}=;`);
   });
 });
