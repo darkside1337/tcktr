@@ -63,19 +63,22 @@ create policy message_attachments_select on public.message_attachments
       status = 'available'
       and exists (
         select 1
-          from public.messages m
-         where m.organization_id = message_attachments.organization_id
-           and m.id = message_attachments.message_id
-           and (
-             (
-               m.visibility = 'public'
-               and (select private.can_view_ticket(m.ticket_id))
-             )
-             or (
-               m.visibility = 'internal'
-               and (select private.is_active_staff(m.organization_id))
-             )
-           )
+        from public.messages m
+        where m.organization_id = message_attachments.organization_id
+          and m.id = message_attachments.message_id
+          and (
+            (
+              m.visibility = 'public'
+              and (
+                m.organization_id in (select * from private.my_active_staff_org_ids())
+                or m.ticket_id in (select * from private.my_customer_ticket_ids())
+              )
+            )
+            or (
+              m.visibility = 'internal'
+              and m.organization_id in (select * from private.my_active_staff_org_ids())
+            )
+          )
       )
     )
   );
@@ -506,7 +509,14 @@ begin
          a.state = 'provisioning'
          and a.created_at <= now() - interval '5 minutes'
        )
-    order by coalesce(a.purging_started_at, a.created_at) asc, a.id asc
+    order by
+      case
+        when a.state = 'purging' then 0
+        when a.state in ('active', 'provisioning') then 1
+        else 2
+      end asc,
+      coalesce(a.purging_started_at, a.created_at) asc,
+      a.id asc
     limit v_limit;
 end;
 $$;

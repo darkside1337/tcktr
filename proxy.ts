@@ -193,7 +193,9 @@ export async function proxy(request: NextRequest) {
     });
   }
 
-  function readLegacyClaims() {
+  function readLegacyClaims(
+    onRefresh?: (cookies: readonly StoredCookie[]) => void,
+  ) {
     const legacyBase = legacyDefaultAuthCookieName();
     if (!legacyBase) return null;
     return createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
@@ -203,8 +205,10 @@ export async function proxy(request: NextRequest) {
           request.cookies
             .getAll()
             .filter((cookie) => isCookieNameForBase(cookie.name, legacyBase)),
-        setAll: () => {
-          // Read-only: legacy cookies are only cleared or migrated here.
+        setAll: (cookiesToSet) => {
+          // Legacy cookies are only cleared or migrated here; capture a
+          // refresh so migrated named cookies receive the rotated tokens.
+          onRefresh?.(cookiesToSet);
         },
       },
     });
@@ -213,6 +217,7 @@ export async function proxy(request: NextRequest) {
   // Legacy default cookie handling: classify positively through the DB and
   // clear only the identified legacy demo cookie, or migrate a real legacy
   // session to the named real cookie without overwriting an existing one.
+  // On /demo* real cookies are never migrated, written or cleared.
   const legacyBase = legacyDefaultAuthCookieName();
   const legacyCookies = legacyBase
     ? request.cookies
@@ -220,7 +225,18 @@ export async function proxy(request: NextRequest) {
         .filter((cookie) => isCookieNameForBase(cookie.name, legacyBase))
     : [];
   if (legacyBase && legacyCookies.length > 0) {
-    const legacyClient = readLegacyClaims();
+    const refreshedLegacy = new Map<string, StoredCookie>();
+    const legacyClient = readLegacyClaims((cookiesToSet) => {
+      for (const cookie of cookiesToSet) {
+        if (isCookieNameForBase(cookie.name, legacyBase)) {
+          refreshedLegacy.set(cookie.name, {
+            name: cookie.name,
+            value: cookie.value,
+            options: cookie.options ?? {},
+          });
+        }
+      }
+    });
     const { data } = legacyClient
       ? await legacyClient.auth.getClaims()
       : { data: null };
@@ -239,20 +255,51 @@ export async function proxy(request: NextRequest) {
         .getAll()
         .some((cookie) => isAuthCookieNameForMode(cookie.name, "real"));
       if (isRealIdentity(identity)) {
-        if (!hasNamedReal) {
-          const migrationOptions: CookieOptions = {
-            httpOnly: false,
-            sameSite: "lax",
-            path: "/",
-            maxAge: 60 * 60 * 24 * 400,
-            secure: secureCookies(),
-          };
-          for (const cookie of legacyCookies) {
-            applyCookie(
-              mappedLegacyName(cookie.name, legacyBase),
-              cookie.value,
-              migrationOptions,
-            );
+        if (!isDemoNamespace(pathname)) {
+          if (!hasNamedReal) {
+            const migrationOptions: CookieOptions = {
+              httpOnly: false,
+              sameSite: "lax",
+              path: "/",
+              maxAge: 60 * 60 * 24 * 400,
+              secure: secureCookies(),
+            };
+            const source: readonly StoredCookie[] =
+              refreshedLegacy.size > 0
+                ? [...refreshedLegacy.values()]
+                : legacyCookies.map((cookie) => ({
+                    name: cookie.name,
+                    value: cookie.value,
+                    options: {},
+                  }));
+            for (const cookie of source) {
+              const mappedName = mappedLegacyName(cookie.name, legacyBase);
+              const cleared = cookie.options.maxAge === 0;
+              applyCookie(
+                mappedName,
+                cleared ? "" : cookie.value,
+                cleared
+                  ? {
+                      httpOnly: false,
+                      sameSite: "lax",
+                      path: "/",
+                      maxAge: 0,
+                      expires: new Date(0),
+                      secure: secureCookies(),
+                    }
+                  : migrationOptions,
+              );
+            }
+          }
+          // The named real cookie is now authoritative; remove legacy
+          // base/chunks/verifier so a stale legacy session cannot resurrect
+          // after sign-out or be re-migrated later.
+          for (const write of clearLegacyAuthCookies(
+            request.cookies.getAll(),
+            secureCookies(),
+            legacyBase,
+          )) {
+            applyCookie(write.name, write.value, write.options);
           }
         }
       } else {

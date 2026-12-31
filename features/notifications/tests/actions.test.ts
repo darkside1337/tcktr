@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   assertDemoOrganizationId: vi.fn(),
   markNotificationReadForClaims: vi.fn(),
   markAllNotificationsReadForClaims: vi.fn(),
+  getNotificationOrganizationIdForClaims: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 
@@ -23,6 +24,8 @@ vi.mock("@/lib/auth/action-session", () => ({
 vi.mock("@/features/notifications/mutations", () => ({
   markNotificationReadForClaims: mocks.markNotificationReadForClaims,
   markAllNotificationsReadForClaims: mocks.markAllNotificationsReadForClaims,
+  getNotificationOrganizationIdForClaims:
+    mocks.getNotificationOrganizationIdForClaims,
 }));
 
 import {
@@ -60,6 +63,9 @@ beforeEach(() => {
   );
   mocks.markNotificationReadForClaims.mockResolvedValue(true);
   mocks.markAllNotificationsReadForClaims.mockResolvedValue(1);
+  mocks.getNotificationOrganizationIdForClaims.mockResolvedValue(
+    ORGANIZATION_ID,
+  );
 });
 
 describe("markNotificationReadAction", () => {
@@ -163,6 +169,10 @@ describe("markAllNotificationsReadAction", () => {
       changed: true,
     });
     expect(mocks.requireDemoActionSession).toHaveBeenCalled();
+    expect(mocks.getNotificationOrganizationIdForClaims).toHaveBeenCalledWith(
+      claims,
+      NOTIFICATION_ID,
+    );
     expect(mocks.markNotificationReadForClaims).toHaveBeenCalledWith(
       claims,
       NOTIFICATION_ID,
@@ -176,5 +186,26 @@ describe("markAllNotificationsReadAction", () => {
       demoSession,
       ORGANIZATION_ID,
     );
+  });
+
+  it("rejects demo mark-one for a foreign or invisible notification id", async () => {
+    const FOREIGN_ORG_ID = "b1100000-0000-4000-8000-000000000099";
+    for (const organizationId of [FOREIGN_ORG_ID, null]) {
+      mocks.getNotificationOrganizationIdForClaims.mockResolvedValueOnce(
+        organizationId,
+      );
+      expect(await demoMarkNotificationReadAction(NOTIFICATION_ID)).toEqual({
+        status: "forbidden",
+      });
+    }
+    expect(mocks.markNotificationReadForClaims).not.toHaveBeenCalled();
+  });
+
+  it("keeps real notification mark-one unchanged without a demo ownership lookup", async () => {
+    expect(await markNotificationReadAction(NOTIFICATION_ID)).toEqual({
+      status: "ok",
+      changed: true,
+    });
+    expect(mocks.getNotificationOrganizationIdForClaims).not.toHaveBeenCalled();
   });
 });

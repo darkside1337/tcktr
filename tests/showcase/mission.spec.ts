@@ -106,7 +106,7 @@ test.describe("showcase mission", () => {
     ).toBeVisible();
   });
 
-  test("owner removes Jordan in free play, switching behaves like the real product, and Reset restores a working assignment", async ({
+  test("demo owner sees read-only members, switching works like the real product, and Reset restores a working assignment", async ({
     page,
   }) => {
     test.setTimeout(180_000);
@@ -121,56 +121,28 @@ test.describe("showcase mission", () => {
       hasText: PERSONA_UI.agent.name,
     });
     await expect(jordanRow).toBeVisible();
-    await page
-      .getByRole("button", {
+    await expect(jordanRow).not.toContainText("Removed");
+    // Demo member management is read-only: owner rows expose no mutation menu.
+    await expect(
+      page.getByRole("button", {
         name: `Actions for ${PERSONA_UI.agent.name}`,
         exact: true,
-      })
-      .click();
-    const menu = page.getByRole("dialog", {
-      name: `Actions for ${PERSONA_UI.agent.name}`,
-    });
-    await expect(menu).toBeVisible();
-    await menu
-      .getByRole("button", { name: "Remove member", exact: true })
-      .click();
-    const removeDialog = page.getByRole("alertdialog", {
-      name: `Remove ${PERSONA_UI.agent.name}?`,
-    });
-    await expect(removeDialog).toBeVisible();
-    await removeDialog
-      .getByRole("button", {
-        name: `Remove ${PERSONA_UI.agent.name}`,
-        exact: true,
-      })
-      .click();
+      }),
+    ).toHaveCount(0);
     await expect(
-      page.getByText(
-        `${PERSONA_UI.agent.name} no longer has access. Assigned tickets are unassigned; history and past replies stay.`,
-      ),
-    ).toBeVisible();
-    await expect(jordanRow).toContainText("Removed");
+      page.getByRole("button", { name: "Remove member", exact: true }),
+    ).toHaveCount(0);
 
-    // Switching to the removed agent mints the real session but is refused by
-    // the product's normal membership/RLS path: P-21, never a permission branch.
+    // Switching to Jordan still mints a real session and shows the dashboard.
     await page
       .getByRole("button", { name: PERSONA_UI.agent.switchName })
       .click();
     await page.waitForURL((url) => url.pathname === staffLanding);
     await expect(
-      page.getByRole("heading", { name: "This page does not exist" }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", {
-        level: 2,
-        name: GUIDE.recovery.membership.title,
-      }),
-    ).toBeVisible();
-    await expect(
-      page.getByText(GUIDE.recovery.membership.body, { exact: true }),
-    ).toBeVisible();
-    await expect(
       page.getByRole("heading", { level: 1, name: "Dashboard" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "This page does not exist" }),
     ).toHaveCount(0);
 
     // The demo bar/recovery panel offers Reset; it provisions a fresh workspace.

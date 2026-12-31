@@ -67,6 +67,7 @@ type MembersPanelProps = {
   organizationId: string;
   organizationSlug: string;
   filters: MemberListFilters;
+  readOnly?: boolean;
   children?: ReactNode;
 };
 
@@ -77,6 +78,7 @@ export function MembersPanel({
   organizationId,
   organizationSlug,
   filters,
+  readOnly = false,
   children,
 }: MembersPanelProps) {
   const t = useTranslations();
@@ -89,13 +91,17 @@ export function MembersPanel({
   const [notice, setNotice] = useState<MemberNotice | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const reloadHref = buildMemberListHref(organizationSlug, filters);
+  const reloadHref = buildMemberListHref(organizationSlug, filters, mode);
 
-  const requestAction = useCallback((next: MemberActionRequest) => {
-    setDialogError(null);
-    setNotice(null);
-    setRequest(next);
-  }, []);
+  const requestAction = useCallback(
+    (next: MemberActionRequest) => {
+      if (readOnly) return;
+      setDialogError(null);
+      setNotice(null);
+      setRequest(next);
+    },
+    [readOnly],
+  );
 
   function handleOpenChange(open: boolean) {
     if (!open && !pending) {
@@ -105,7 +111,7 @@ export function MembersPanel({
   }
 
   function confirmAction() {
-    if (!request || pending) return;
+    if (readOnly || !request || pending) return;
 
     const formData = new FormData();
     formData.set("organizationId", organizationId);

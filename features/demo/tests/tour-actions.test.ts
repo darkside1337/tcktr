@@ -21,7 +21,10 @@ import {
 } from "@/features/demo/server/cookies";
 import { DEMO_LIMITS } from "@/features/demo/domain";
 import { hashDemoToken } from "@/features/demo/server/request";
-import { setDemoTourModeAction } from "@/features/demo/server/tour-actions";
+import {
+  clearStaleDemoTourCookieAction,
+  setDemoTourModeAction,
+} from "@/features/demo/server/tour-actions";
 
 const TOKEN = "a".repeat(43);
 const NOW = new Date("2026-12-25T12:00:00.000Z");
@@ -300,5 +303,110 @@ describe("setDemoTourModeAction", () => {
     expect(source).not.toContain("localStorage");
     expect(source).not.toContain("searchParams");
     expect(source).not.toContain("window.location");
+  });
+});
+
+describe("clearStaleDemoTourCookieAction", () => {
+  it("clears only tcktr_demo_tour for an active demo assignment", async () => {
+    stubAssignmentCookie(TOKEN);
+    mocks.resolve.mockResolvedValue(assignment);
+    cookieStore.get.mockImplementation((name: string) =>
+      name === DEMO_ASSIGNMENT_COOKIE
+        ? { name, value: TOKEN }
+        : name === DEMO_TOUR_COOKIE
+          ? { name, value: "free:11111111-1111-4111-8111-111111111111" }
+          : undefined,
+    );
+
+    await expect(clearStaleDemoTourCookieAction()).resolves.toEqual({
+      ok: true,
+    });
+
+    expect(cookieStore.set).toHaveBeenCalledTimes(1);
+    expect(cookieStore.set).toHaveBeenCalledWith(DEMO_TOUR_COOKIE, "", {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 0,
+      expires: new Date(0),
+      secure: false,
+    });
+  });
+
+  it("does not rewrite a matching free tour cookie or missing tour cookie", async () => {
+    stubAssignmentCookie(TOKEN);
+    mocks.resolve.mockResolvedValue(assignment);
+    for (const value of [`free:${assignment.assignmentId}`, undefined]) {
+      cookieStore.set.mockClear();
+      cookieStore.get.mockImplementation((name: string) =>
+        name === DEMO_ASSIGNMENT_COOKIE
+          ? { name, value: TOKEN }
+          : name === DEMO_TOUR_COOKIE && value !== undefined
+            ? { name, value }
+            : undefined,
+      );
+      await expect(clearStaleDemoTourCookieAction()).resolves.toEqual({
+        ok: true,
+      });
+      expect(cookieStore.set).not.toHaveBeenCalled();
+    }
+  });
+
+  it("rejects without writes when disabled, unauthenticated, expired or mismatched", async () => {
+    stubAssignmentCookie(TOKEN);
+    mocks.resolve.mockResolvedValue(assignment);
+
+    delete process.env.DEMO_ENABLED;
+    await expect(clearStaleDemoTourCookieAction()).resolves.toEqual({
+      ok: false,
+    });
+    process.env.DEMO_ENABLED = "1";
+
+    for (const setup of [
+      async () => {
+        stubAssignmentCookie(undefined);
+      },
+      async () => {
+        stubAssignmentCookie(TOKEN);
+        mocks.resolve.mockResolvedValue(null);
+      },
+      async () => {
+        stubAssignmentCookie(TOKEN);
+        mocks.resolve.mockResolvedValue(assignment);
+        mocks.getDemoSession.mockResolvedValue({ status: "unauthenticated" });
+      },
+      async () => {
+        stubAssignmentCookie(TOKEN);
+        mocks.resolve.mockResolvedValue({
+          ...assignment,
+          assignmentId: "11111111-1111-4111-8111-111111111111",
+        });
+      },
+    ]) {
+      cookieStore.set.mockClear();
+      mocks.resolve.mockResolvedValue(assignment);
+      mocks.getDemoSession.mockResolvedValue({
+        status: "active",
+        claims: {
+          sub: assignment.personaUserIds.customer,
+          claims: { sub: assignment.personaUserIds.customer },
+        },
+        identity: {
+          status: "active_demo",
+          assignmentId: assignment.assignmentId,
+          organizationId: assignment.organizationId,
+          organizationSlug: assignment.organizationSlug,
+          persona: "customer",
+          assignmentState: "active",
+          idleExpiresAt: assignment.idleExpiresAt,
+          expiresAt: assignment.expiresAt,
+        },
+      });
+      await setup();
+      await expect(clearStaleDemoTourCookieAction()).resolves.toEqual({
+        ok: false,
+      });
+      expect(cookieStore.set).not.toHaveBeenCalled();
+    }
   });
 });

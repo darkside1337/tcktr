@@ -110,3 +110,18 @@ export function clearLegacyAuthCookies(
   if (!legacyBase) return [];
   return clearAuthCookiesForBase(legacyBase, existing, secure);
 }
+
+// Browser-side deletion statements for legacy default cookies. Legacy cookies
+// are non-HttpOnly, so document.cookie can remove the base, chunks and PKCE
+// verifier names that the named real client never touches.
+export function legacyCookieClearStatements(
+  existingNames: readonly string[] = [],
+  legacyBase: string | null = legacyDefaultAuthCookieName(),
+): string[] {
+  if (!legacyBase) return [];
+  const pairs = existingNames.map((name) => ({ name, value: "" }));
+  return collectAuthCookieNames(legacyBase, pairs).map(
+    (name) =>
+      `${name}=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; SameSite=Lax`,
+  );
+}

@@ -9,6 +9,7 @@ import { WorkspaceModeProvider } from "@/components/shared/workspace-mode";
 import { DemoBarHost } from "@/features/demo/components/demo-bar-host";
 import { DemoSessionProvider } from "@/features/demo/components/demo-session";
 import { RecoveryPanel } from "@/features/demo/components/guide-panels";
+import { StaleTourCookieClear } from "@/features/demo/components/stale-tour-cookie-clear";
 import { DEMO_PEOPLE } from "@/features/demo/domain";
 import { getDemoRequestContext } from "@/features/demo/server/guard";
 import { getDemoTourContext } from "@/features/demo/server/tour-snapshot";
@@ -79,6 +80,7 @@ export default async function DemoOrganizationLayout({
     <WorkspaceModeProvider mode="demo">
       <DemoSessionProvider initialRemainingSeconds={tour.remainingSeconds}>
         {content}
+        {tour.tourCookieClear ? <StaleTourCookieClear /> : null}
       </DemoSessionProvider>
     </WorkspaceModeProvider>
   );

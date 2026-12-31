@@ -8,6 +8,8 @@ import {
   DEMO_AUTH_COOKIE,
   REAL_AUTH_COOKIE,
   authCookieNameForMode,
+  clearLegacyAuthCookies,
+  clearModeAuthCookies,
   isAuthCookieNameForMode,
   isCookieNameForBase,
   legacyDefaultAuthCookieName,
@@ -163,6 +165,17 @@ async function migrateLegacyRealCookies(
       // Server Components cannot write cookies; the proxy performs migration.
     }
   }
+  try {
+    for (const write of clearLegacyAuthCookies(
+      cookieStore.getAll(),
+      secureCookies(),
+      legacyBase,
+    )) {
+      cookieStore.set(write.name, write.value, write.options);
+    }
+  } catch {
+    // Best effort: the proxy clears legacy cookies on the next request.
+  }
 }
 
 export type RealSession =
@@ -310,12 +323,29 @@ export async function requireDemoSession(): Promise<
 // Best-effort server session clear used after account deletion commits. A
 // sign-out failure must never block the deletion success redirect.
 export async function signOutCurrentSession(): Promise<void> {
+  let cookieStore: ServerCookieStore | null = null;
   try {
-    const supabase = await getRealServerSupabaseClient();
+    cookieStore = await cookies();
+    const supabase = createRealServerSupabaseClient(cookieStore);
     await supabase.auth.signOut();
   } catch (error) {
     // Intentionally swallowed: the caller still lands on the deleted notice.
     await logError("auth.session.sign_out.failed", error);
+  }
+  // Clear both the named real namespace and any legacy default cookie
+  // (base, chunks and verifier) so a signed-out session cannot be
+  // re-migrated from a lingering legacy cookie.
+  try {
+    cookieStore ??= await cookies();
+    const existing = cookieStore.getAll();
+    for (const write of [
+      ...clearModeAuthCookies("real", existing, secureCookies()),
+      ...clearLegacyAuthCookies(existing, secureCookies()),
+    ]) {
+      cookieStore.set(write.name, write.value, write.options);
+    }
+  } catch {
+    // Best effort: the sign-out still resolves so account deletion succeeds.
   }
 }
 

@@ -447,6 +447,13 @@ describe("signOutCurrentSession", () => {
       data: { claims: { sub: "user-1" } },
       error: null,
     });
+    mocks.cookiePairs = [
+      { name: REAL_AUTH_COOKIE, value: "real-cookie" },
+      { name: `${REAL_AUTH_COOKIE}.0`, value: "real-chunk" },
+      { name: "sb-127-auth-token", value: "legacy-real" },
+      { name: "sb-127-auth-token.0", value: "legacy-chunk" },
+      { name: DEMO_AUTH_COOKIE, value: "demo-cookie" },
+    ];
     const failure = new Error("sign out unavailable");
     mocks.signOut.mockRejectedValueOnce(failure);
 
@@ -455,5 +462,24 @@ describe("signOutCurrentSession", () => {
       "auth.session.sign_out.failed",
       failure,
     );
+    const cleared = mocks.cookieSet.mock.calls.map(
+      ([name, value, options]) => ({
+        name,
+        value,
+        options,
+      }),
+    );
+    const clearedNames = cleared.map((call) => call.name);
+    expect(clearedNames).toContain(REAL_AUTH_COOKIE);
+    expect(clearedNames).toContain(`${REAL_AUTH_COOKIE}.0`);
+    expect(clearedNames).toContain(`${REAL_AUTH_COOKIE}-code-verifier`);
+    expect(clearedNames).toContain("sb-127-auth-token");
+    expect(clearedNames).toContain("sb-127-auth-token.0");
+    expect(clearedNames).toContain("sb-127-auth-token-code-verifier");
+    expect(clearedNames).not.toContain(DEMO_AUTH_COOKIE);
+    for (const call of cleared) {
+      expect(call.value).toBe("");
+      expect(call.options.maxAge).toBe(0);
+    }
   });
 });

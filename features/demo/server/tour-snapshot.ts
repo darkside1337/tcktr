@@ -42,6 +42,7 @@ export type DemoTourContext = {
   readonly persona: DemoPersonaKey | null;
   readonly snapshot: TourSnapshot | null;
   readonly tourCookieFree: boolean;
+  readonly tourCookieClear?: boolean;
   readonly canResume: boolean;
   readonly resumeStep?: TourStep | null;
   readonly remainingSeconds: number;
@@ -76,6 +77,7 @@ function emptyTourContext(
     persona: null,
     snapshot: null,
     tourCookieFree: false,
+    tourCookieClear: false,
     canResume: false,
     resumeStep: null,
     remainingSeconds,
@@ -308,6 +310,7 @@ export const getDemoTourContext = cache(
       persona,
       snapshot,
       tourCookieFree,
+      tourCookieClear: tourCookie.clear,
       canResume,
       resumeStep,
       remainingSeconds,

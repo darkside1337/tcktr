@@ -79,3 +79,24 @@ export async function markAllNotificationsReadForClaims(
   );
   return rows[0]?.count ?? 0;
 }
+
+// Resolves the owning organisation of one notification visible to the
+// caller's RLS scope; null when the id is missing or foreign.
+export async function getNotificationOrganizationIdForClaims(
+  claims: VerifiedClaims | null,
+  id: string,
+): Promise<string | null> {
+  if (!claims) {
+    return null;
+  }
+  const rows = await withUserTransaction(claims, (tx) =>
+    tx.execute<{ organization_id: string }>(
+      sql`select organization_id
+            from public.notifications
+           where id = ${id}
+           limit 1`,
+      "objects",
+    ),
+  );
+  return rows[0]?.organization_id ?? null;
+}

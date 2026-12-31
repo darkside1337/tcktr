@@ -528,9 +528,8 @@ describe("proxy legacy default cookie treatment", () => {
     expect(setCookies(response)).toContain("sb-127-auth-token=;");
   });
 
-  it("migrates a legacy real session to the named real cookie without clearing legacy", async () => {
-    legacyClientClaims({ sub: "real-user" });
-    mocks.classifyIdentity.mockResolvedValue({
+  function realIdentity() {
+    return {
       status: "real",
       assignmentId: null,
       organizationId: null,
@@ -539,10 +538,16 @@ describe("proxy legacy default cookie treatment", () => {
       assignmentState: null,
       idleExpiresAt: null,
       expiresAt: null,
-    });
+    };
+  }
+
+  it("migrates a legacy real session to the named real cookie and clears legacy cookies", async () => {
+    legacyClientClaims({ sub: "real-user" });
+    mocks.classifyIdentity.mockResolvedValue(realIdentity());
     const request = new NextRequest("http://localhost/o/acme/tickets", {
       headers: {
-        cookie: "sb-127-auth-token=legacy-real; sb-127-auth-token.0=chunk",
+        cookie:
+          "sb-127-auth-token=legacy-real; sb-127-auth-token.0=chunk; sb-127-auth-token-code-verifier=verifier",
       },
     });
     const response = await proxy(request);
@@ -550,26 +555,56 @@ describe("proxy legacy default cookie treatment", () => {
     const cookies = setCookies(response);
     expect(cookies).toContain(`${REAL_AUTH_COOKIE}=legacy-real`);
     expect(cookies).toContain(`${REAL_AUTH_COOKIE}.0=chunk`);
-    expect(cookies).not.toContain("sb-127-auth-token=;");
+    expect(cookies).toContain("sb-127-auth-token=;");
+    expect(cookies).toContain("sb-127-auth-token.0=;");
+    expect(cookies).toContain("sb-127-auth-token-code-verifier=;");
+    expect(cookies).not.toContain(`${REAL_AUTH_COOKIE}=;`);
     expect(
       request.cookies
         .getAll()
         .some((cookie) => cookie.name === REAL_AUTH_COOKIE),
     ).toBe(true);
+    expect(
+      request.cookies
+        .getAll()
+        .some((cookie) => cookie.name === "sb-127-auth-token"),
+    ).toBe(false);
   });
 
-  it("preserves an existing valid named real cookie instead of migrating over it", async () => {
+  it("migrates refreshed legacy token values instead of the stale request cookies", async () => {
     legacyClientClaims({ sub: "real-user" });
-    mocks.classifyIdentity.mockResolvedValue({
-      status: "real",
-      assignmentId: null,
-      organizationId: null,
-      organizationSlug: null,
-      persona: null,
-      assignmentState: null,
-      idleExpiresAt: null,
-      expiresAt: null,
+    mocks.classifyIdentity.mockResolvedValue(realIdentity());
+    mocks.refreshByClient.set("legacy", {
+      cookies: [
+        {
+          name: "sb-127-auth-token",
+          value: "rotated-session",
+          options: { path: "/", httpOnly: false, maxAge: 3600 },
+        },
+        {
+          name: "sb-127-auth-token.0",
+          value: "",
+          options: { path: "/", maxAge: 0 },
+        },
+      ],
+      headers: { "Cache-Control": "private, no-store" },
     });
+    const request = new NextRequest("http://localhost/o/acme/tickets", {
+      headers: { cookie: "sb-127-auth-token=stale-session" },
+    });
+    const response = await proxy(request);
+    const cookies = setCookies(response);
+    expect(cookies).toContain(`${REAL_AUTH_COOKIE}=rotated-session`);
+    expect(cookies).not.toContain(`${REAL_AUTH_COOKIE}=stale-session`);
+    expect(cookies).toContain("sb-127-auth-token=;");
+    expect(
+      request.cookies.getAll().find((c) => c.name === REAL_AUTH_COOKIE)?.value,
+    ).toBe("rotated-session");
+  });
+
+  it("preserves an existing valid named real cookie and clears the legacy real cookie", async () => {
+    legacyClientClaims({ sub: "real-user" });
+    mocks.classifyIdentity.mockResolvedValue(realIdentity());
     const request = new NextRequest("http://localhost/o/acme/tickets", {
       headers: {
         cookie: `sb-127-auth-token=legacy-real; ${REAL_AUTH_COOKIE}=named-real`,
@@ -578,6 +613,29 @@ describe("proxy legacy default cookie treatment", () => {
     const response = await proxy(request);
     const cookies = setCookies(response);
     expect(cookies).not.toContain(`${REAL_AUTH_COOKIE}=legacy-real`);
+    expect(cookies).toContain("sb-127-auth-token=;");
+    expect(cookies).not.toContain(`${REAL_AUTH_COOKIE}=;`);
+    expect(
+      request.cookies.getAll().find((c) => c.name === REAL_AUTH_COOKIE)?.value,
+    ).toBe("named-real");
+    expect(
+      request.cookies
+        .getAll()
+        .some((cookie) => cookie.name === "sb-127-auth-token"),
+    ).toBe(false);
+  });
+
+  it("skips legacy real migration and writes on /demo* routes without touching real cookies", async () => {
+    legacyClientClaims({ sub: "real-user" });
+    mocks.classifyIdentity.mockResolvedValue(realIdentity());
+    const request = new NextRequest("http://localhost/demo/o/harbour-supply", {
+      headers: {
+        cookie: `sb-127-auth-token=legacy-real; ${REAL_AUTH_COOKIE}=named-real`,
+      },
+    });
+    const response = await proxy(request);
+    const cookies = setCookies(response);
+    expect(cookies).not.toContain(`${REAL_AUTH_COOKIE}=`);
     expect(cookies).not.toContain("sb-127-auth-token=;");
     expect(
       request.cookies.getAll().find((c) => c.name === REAL_AUTH_COOKIE)?.value,

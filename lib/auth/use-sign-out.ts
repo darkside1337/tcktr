@@ -3,6 +3,18 @@
 import { useState } from "react";
 import { clearAllDrafts } from "@/lib/drafts/session-drafts";
 import { getRealBrowserSupabaseClient } from "./browser";
+import { legacyCookieClearStatements } from "./cookies";
+
+function clearLegacyRealCookies(): void {
+  for (const statement of legacyCookieClearStatements(
+    document.cookie
+      .split(";")
+      .map((part) => part.trim().split("=")[0] ?? "")
+      .filter(Boolean),
+  )) {
+    document.cookie = statement;
+  }
+}
 
 export function useSignOut() {
   const [pending, setPending] = useState(false);
@@ -37,6 +49,11 @@ export function useSignOut() {
       setPending(false);
       return;
     }
+
+    // A legacy default cookie is not owned by the named real client, so
+    // signOut() leaves it in place; remove it so it cannot resurrect the
+    // signed-out session on the next request.
+    clearLegacyRealCookies();
 
     // Full navigation drops the client router cache; replacing the entry
     // keeps Back from returning to the signed-in page. Drafts are cleared only

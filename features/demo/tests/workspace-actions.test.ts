@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   getTicketCountsRevisionForClaims: vi.fn(),
   markNotificationReadForClaims: vi.fn(),
   markAllNotificationsReadForClaims: vi.fn(),
+  getNotificationOrganizationIdForClaims: vi.fn(),
   updateMemberRole: vi.fn(),
   updateMemberStatus: vi.fn(),
   revalidatePath: vi.fn(),
@@ -93,6 +94,8 @@ vi.mock("@/features/dashboard/queries", () => ({
 vi.mock("@/features/notifications/mutations", () => ({
   markNotificationReadForClaims: mocks.markNotificationReadForClaims,
   markAllNotificationsReadForClaims: mocks.markAllNotificationsReadForClaims,
+  getNotificationOrganizationIdForClaims:
+    mocks.getNotificationOrganizationIdForClaims,
 }));
 vi.mock("@/features/members/mutations", () => ({
   updateMemberRole: mocks.updateMemberRole,
@@ -193,6 +196,7 @@ beforeEach(() => {
   });
   mocks.markNotificationReadForClaims.mockResolvedValue(true);
   mocks.markAllNotificationsReadForClaims.mockResolvedValue(1);
+  mocks.getNotificationOrganizationIdForClaims.mockResolvedValue(DEMO_ORG_ID);
   mocks.updateMemberRole.mockResolvedValue({
     membershipId: "20000000-0000-4000-8000-000000000030",
     userId: "20000000-0000-4000-8000-000000000031",
@@ -348,11 +352,24 @@ describe("demo action tamper resistance", () => {
     ).toEqual({ status: "forbidden" });
     expect(mocks.markAllNotificationsReadForClaims).not.toHaveBeenCalled();
 
+    mocks.getNotificationOrganizationIdForClaims.mockResolvedValueOnce(
+      REAL_ORG_ID,
+    );
     expect(
       await demoMarkNotificationReadAction(
         "20000000-0000-4000-8000-000000000099",
       ),
+    ).toEqual({ status: "forbidden" });
+    expect(mocks.markNotificationReadForClaims).not.toHaveBeenCalled();
+    expect(
+      await demoMarkNotificationReadAction(
+        "20000000-0000-4000-8000-000000000031",
+      ),
     ).toEqual({ status: "ok", changed: true });
+    expect(mocks.markNotificationReadForClaims).toHaveBeenCalledWith(
+      DEMO_SESSION.claims,
+      "20000000-0000-4000-8000-000000000031",
+    );
   });
 
   it("never lets a client-supplied mode choose authentication", async () => {

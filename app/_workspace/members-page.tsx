@@ -137,6 +137,7 @@ async function MembersList({
             key={member.membershipId}
             member={member}
             viewerRole={viewerRole}
+            readOnly={mode === "demo"}
           />
         ))}
       </ul>
@@ -228,6 +229,7 @@ export async function WorkspaceMembersPage({
       organizationId={organization.id}
       organizationSlug={organization.slug}
       filters={filters}
+      readOnly={mode === "demo"}
     >
       <div className="flex min-h-0 flex-1 flex-col p-4 md:p-8">
         <PageHeader

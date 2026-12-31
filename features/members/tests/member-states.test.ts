@@ -120,7 +120,11 @@ import {
 import { MembersEmpty } from "@/features/members/components/members-empty";
 import { MembersFailure } from "@/features/members/components/members-failure";
 import { MembersLoading } from "@/features/members/components/members-loading";
-import { MembersPanel } from "@/features/members/components/members-panel";
+import {
+  MembersPanel,
+  useMembersPanel,
+} from "@/features/members/components/members-panel";
+import { WorkspaceModeProvider } from "@/components/shared/workspace-mode";
 import type { MemberListFilters } from "@/features/members/schemas";
 import { createTestTranslator } from "@/tests/support/i18n";
 

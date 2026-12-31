@@ -246,6 +246,67 @@ describe("H1 bounded legacy purged reconciliation", () => {
   });
 });
 
+describe("H2 due queue prioritizes lifecycle work", () => {
+  it("returns and purges an expired active row despite more than 25 older reconciliation rows", async () => {
+    const insertedIds: string[] = [];
+    try {
+      for (let index = 0; index < 26; index += 1) {
+        const rows = await postgres.query<{ id: string }>(
+          `insert into private.demo_assignments
+             (token_hash, ip_hash, state, created_at, updated_at,
+              purging_started_at, domain_purged_at, purged_at,
+              snapshot_captured, storage_reconcile_until)
+           values ($1, $2, 'purged',
+                   now() - interval '1 day' + ($3 * interval '1 second'),
+                   now(), now() - interval '1 day' + ($3 * interval '1 second'),
+                   now() - interval '1 day', now() - interval '1 day',
+                   true, now() + interval '10 minutes')
+           returning id`,
+          [
+            sha256(`h2-purged-token:${run.id}:${index}`),
+            sha256(`h2-purged-ip:${run.id}:${index}`),
+            index,
+          ],
+        );
+        insertedIds.push(rows.rows[0]!.id);
+      }
+
+      const active = await claimDemoSlot({
+        tokenHash: sha256(`h2-active:${randomUUID()}`),
+        ipHash: sha256(`h2-active-ip:${randomUUID()}`),
+      });
+      insertedIds.push(active.assignmentId);
+      await postgres.query(
+        `update private.demo_assignments
+            set state = 'active',
+                created_at = now() - interval '5 minutes',
+                idle_expires_at = now() - interval '2 minutes',
+                expires_at = now() - interval '1 minute'
+          where id = $1`,
+        [active.assignmentId],
+      );
+
+      const due = await listDueDemoAssignments(25);
+      expect(
+        due.find((entry) => entry.assignmentId === active.assignmentId),
+      ).toMatchObject({ state: "active", reason: "expired" });
+
+      const purged = await purgeDemoAssignment(active.assignmentId);
+      expect(purged.status).toBe("purged");
+      if (purged.status !== "preflight_failed") {
+        expect(purged.state).toBe("purged");
+      }
+    } finally {
+      if (insertedIds.length > 0) {
+        await postgres.query(
+          "delete from private.demo_assignments where id = any($1::uuid[])",
+          [insertedIds],
+        );
+      }
+    }
+  });
+});
+
 describe("M1 scoped own membership visibility", () => {
   it("hides a real user's legacy membership in a demo org while keeping own real membership", async () => {
     const seeded = await seedActiveDemoAssignment(run, "m1-real");

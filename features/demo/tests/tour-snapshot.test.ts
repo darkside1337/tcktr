@@ -234,6 +234,7 @@ describe("getDemoTourContext inactive and unauthenticated contexts", () => {
         persona: null,
         snapshot: null,
         tourCookieFree: false,
+        tourCookieClear: false,
         canResume: false,
         resumeStep: null,
         remainingSeconds: 0,
@@ -534,6 +535,7 @@ describe("getDemoTourContext tour cookie modes", () => {
     const context = await getDemoTourContext(ORG_SLUG);
 
     expect(context.tourCookieFree).toBe(true);
+    expect(context.tourCookieClear).toBe(false);
     expect(context.snapshot).toMatchObject({
       state: "FREE",
       step: null,
@@ -553,6 +555,7 @@ describe("getDemoTourContext tour cookie modes", () => {
     const context = await getDemoTourContext(ORG_SLUG);
 
     expect(context.tourCookieFree).toBe(false);
+    expect(context.tourCookieClear).toBe(true);
     expect(context.snapshot).toMatchObject({
       state: "GUIDE",
       step: "pre",

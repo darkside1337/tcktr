@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDemoVerifiedClaims } from "@/lib/auth/server";
+import { getDemoSession } from "@/lib/auth/server";
 import { isDemoEnabled } from "@/lib/demo/config";
 import { noStoreJson } from "@/lib/http/no-store-json";
 import { logError } from "@/lib/observability/logger";
@@ -31,10 +31,18 @@ export async function GET(request: Request): Promise<NextResponse> {
   try {
     // Demo namespace only: reads the demo-named cookie and requires an active
     // demo identity. Never falls back to the real cookie.
-    const claims = await getDemoVerifiedClaims();
-    if (!claims) {
-      return noStoreJson({ error: "unauthenticated" }, 401, NO_STORE_HEADERS);
+    const session = await getDemoSession();
+    if (session.status !== "active") {
+      return noStoreJson(
+        {
+          error:
+            session.status === "rejected" ? "forbidden" : "unauthenticated",
+        },
+        session.status === "rejected" ? 403 : 401,
+        NO_STORE_HEADERS,
+      );
     }
+    const claims = session.claims;
 
     if (resource === "counts") {
       const rawOrganization = url.searchParams.get("organizationId");
@@ -47,6 +55,9 @@ export async function GET(request: Request): Promise<NextResponse> {
             400,
             NO_STORE_HEADERS,
           );
+        }
+        if (parsed.data !== session.identity.organizationId) {
+          return noStoreJson({ error: "forbidden" }, 403, NO_STORE_HEADERS);
         }
         organizationId = parsed.data;
       }

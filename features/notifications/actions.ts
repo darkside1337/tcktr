@@ -11,6 +11,7 @@ import {
 } from "@/lib/observability/errors";
 import { organizationIdSchema } from "@/features/organizations/schemas";
 import {
+  getNotificationOrganizationIdForClaims,
   markAllNotificationsReadForClaims,
   markNotificationReadForClaims,
 } from "./mutations";
@@ -63,6 +64,20 @@ async function markOne(mode: "real" | "demo", id: string) {
     mode === "demo"
       ? await requireDemoActionSession()
       : await requireRealActionSession();
+  if (session.mode === "demo") {
+    const organizationId = await getNotificationOrganizationIdForClaims(
+      session.claims,
+      parsed.data,
+    );
+    if (!organizationId) {
+      return { status: "forbidden" } as const;
+    }
+    try {
+      assertDemoOrganizationId(session, organizationId);
+    } catch {
+      return { status: "forbidden" } as const;
+    }
+  }
   return {
     status: "ok",
     changed: await markNotificationReadForClaims(session.claims, parsed.data),

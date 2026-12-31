@@ -10,6 +10,7 @@ import {
   collectAuthCookieNames,
   isAuthCookieNameForMode,
   isCookieNameForBase,
+  legacyCookieClearStatements,
   legacyDefaultAuthCookieName,
 } from "@/lib/auth/cookies";
 
@@ -154,5 +155,26 @@ describe("precise cookie clearing", () => {
     expect(writes.every((write) => write.name.startsWith("tcktr-real-"))).toBe(
       true,
     );
+  });
+});
+
+describe("browser legacy cookie clearing", () => {
+  it("enumerates legacy base, chunks and verifier deletions without named cookies", () => {
+    const statements = legacyCookieClearStatements(
+      ["sb-127-auth-token", "tcktr-real-auth-token"],
+      "sb-127-auth-token",
+    );
+    const names = statements.map((statement) => statement.split("=")[0]);
+    expect(names).toContain("sb-127-auth-token");
+    expect(names).toContain("sb-127-auth-token.0");
+    expect(names).toContain("sb-127-auth-token.1");
+    expect(names).toContain("sb-127-auth-token-code-verifier");
+    expect(names).not.toContain(REAL_AUTH_COOKIE);
+    expect(names).not.toContain(DEMO_AUTH_COOKIE);
+    for (const statement of statements) {
+      expect(statement).toContain("Max-Age=0");
+      expect(statement).toContain("Path=/");
+    }
+    expect(legacyCookieClearStatements([], null)).toEqual([]);
   });
 });

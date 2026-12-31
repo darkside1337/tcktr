@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   isDemoEnabled: vi.fn(),
+  getDemoSession: vi.fn(),
   getDemoVerifiedClaims: vi.fn(),
   requireRealSession: vi.fn(),
   listNotificationsForClaims: vi.fn(),
@@ -14,6 +15,7 @@ vi.mock("@/lib/demo/config", () => ({
   isDemoEnabled: mocks.isDemoEnabled,
 }));
 vi.mock("@/lib/auth/server", () => ({
+  getDemoSession: mocks.getDemoSession,
   getDemoVerifiedClaims: mocks.getDemoVerifiedClaims,
   requireRealSession: mocks.requireRealSession,
 }));
@@ -36,10 +38,26 @@ import { UnauthenticatedError } from "@/lib/observability/errors";
 
 const CLAIMS = { sub: "demo-user", claims: { sub: "demo-user" } };
 const ID = "8c0f9a84-4b7c-4bb2-9eb3-2c4f1e4f7a10";
+const FOREIGN_ID = "8c0f9a84-4b7c-4bb2-9eb3-2c4f1e4f7a99";
+const DEMO_SESSION = {
+  status: "active" as const,
+  claims: CLAIMS,
+  identity: {
+    status: "active_demo" as const,
+    assignmentId: "8c0f9a84-4b7c-4bb2-9eb3-2c4f1e4f7a01",
+    organizationId: ID,
+    organizationSlug: "harbour-supply",
+    persona: "customer" as const,
+    assignmentState: "active",
+    idleExpiresAt: "2030-01-01T00:00:00.000Z",
+    expiresAt: "2030-01-01T00:00:00.000Z",
+  },
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.isDemoEnabled.mockReturnValue(true);
+  mocks.getDemoSession.mockResolvedValue(DEMO_SESSION);
   mocks.getDemoVerifiedClaims.mockResolvedValue(CLAIMS);
   mocks.requireRealSession.mockResolvedValue({
     status: "real",
@@ -63,7 +81,7 @@ describe("demo API namespace", () => {
       new Request("http://localhost/demo/api/notifications"),
     );
     expect(notifications.status).toBe(404);
-    expect(mocks.getDemoVerifiedClaims).not.toHaveBeenCalled();
+    expect(mocks.getDemoSession).not.toHaveBeenCalled();
 
     const download = await demoDownload(
       new Request(`http://localhost/demo/api/attachments/${ID}/download`),
@@ -80,11 +98,21 @@ describe("demo API namespace", () => {
   });
 
   it("requires an active demo session and never consumes the real cookie", async () => {
-    mocks.getDemoVerifiedClaims.mockResolvedValue(null);
+    mocks.getDemoSession.mockResolvedValue({ status: "unauthenticated" });
     const response = await demoNotifications(
       new Request("http://localhost/demo/api/notifications"),
     );
     expect(response.status).toBe(401);
+    expect(mocks.listNotificationsForClaims).not.toHaveBeenCalled();
+
+    mocks.getDemoSession.mockResolvedValue({
+      status: "rejected",
+      identity: null,
+    });
+    const rejected = await demoNotifications(
+      new Request("http://localhost/demo/api/notifications"),
+    );
+    expect(rejected.status).toBe(403);
     expect(mocks.listNotificationsForClaims).not.toHaveBeenCalled();
   });
 
@@ -109,6 +137,16 @@ describe("demo API namespace", () => {
     );
     expect(counts.status).toBe(200);
     expect(mocks.getUnreadCountsForClaims).toHaveBeenCalledWith(CLAIMS, ID);
+
+    mocks.getUnreadCountsForClaims.mockClear();
+    const foreign = await demoNotifications(
+      new Request(
+        `http://localhost/demo/api/notifications?resource=counts&organizationId=${FOREIGN_ID}`,
+      ),
+    );
+    expect(foreign.status).toBe(403);
+    expect(await foreign.json()).toEqual({ error: "forbidden" });
+    expect(mocks.getUnreadCountsForClaims).not.toHaveBeenCalled();
   });
 
   it("serves demo downloads/avatars only with demo claims", async () => {
