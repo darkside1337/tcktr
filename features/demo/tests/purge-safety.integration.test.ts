@@ -28,7 +28,10 @@ import {
 } from "@/features/demo/server/assignments";
 import { purgeDemoAssignment } from "@/features/demo/server/purge";
 import { updateDemoAuthUserPassword } from "@/features/demo/server/auth-users";
-import { seedActiveDemoAssignment } from "./demo-fixtures";
+import {
+  seedActiveDemoAssignment,
+  withDemoFixtureTriggersDisabled,
+} from "./demo-fixtures";
 import {
   assignmentByTokenHash,
   baselineAssignmentIds,
@@ -99,12 +102,14 @@ async function createDemoAttachmentFixture(seeded: {
   owner: { id: string; email: string };
 }) {
   const path = run.uuid();
-  await postgres.query(
-    `insert into public.message_attachments
-       (id, organization_id, uploaded_by, storage_path, original_filename,
-        content_type, size_bytes, status)
-     values ($1, $2, $3, $4, 'probe.png', 'image/png', 10, 'pending')`,
-    [path, seeded.organizationId, seeded.customer.id, path],
+  await withDemoFixtureTriggersDisabled(postgres, () =>
+    postgres.query(
+      `insert into public.message_attachments
+         (id, organization_id, uploaded_by, storage_path, original_filename,
+          content_type, size_bytes, status)
+       values ($1, $2, $3, $4, 'probe.png', 'image/png', 10, 'pending')`,
+      [path, seeded.organizationId, seeded.customer.id, path],
+    ),
   );
   await uploadAttachmentFixture(path);
   return path;
@@ -181,9 +186,11 @@ describe("demo purge preflight safety", () => {
       .upload(avatarPath, PNG, { contentType: "image/png", upsert: false });
     expect(avatarUpload.error).toBeNull();
     run.trackAvatarPath(avatarPath);
-    await postgres.query(
-      "update public.profiles set avatar_path = $1 where id = $2",
-      [avatarPath, seeded.customer.id],
+    await withDemoFixtureTriggersDisabled(postgres, () =>
+      postgres.query(
+        "update public.profiles set avatar_path = $1 where id = $2",
+        [avatarPath, seeded.customer.id],
+      ),
     );
     const attachmentPath = await createDemoAttachmentFixture(seeded);
     const decoy = await createDecoyOrganization("preflight-decoy");

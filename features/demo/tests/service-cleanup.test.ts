@@ -9,6 +9,9 @@ const mocks = vi.hoisted(() => ({
   seedAndActivateDemoAssignment: vi.fn(),
   createDemoAuthUser: vi.fn(),
   deleteVerifiedDemoAuthUsers: vi.fn(),
+  revokeDemoAuthSession: vi.fn(),
+  extractDemoAccessTokenFromCookies: vi.fn(),
+  verifyActiveDemoPersona: vi.fn(),
   runLazyDemoSweep: vi.fn(),
   purgeDemoAssignment: vi.fn(),
   mintDemoPersonaSession: vi.fn(),
@@ -29,16 +32,19 @@ vi.mock("@/features/demo/server/assignments", () => ({
   resolveDemoAssignment: mocks.resolveDemoAssignment,
   retireDemoAssignment: mocks.retireDemoAssignment,
   seedAndActivateDemoAssignment: mocks.seedAndActivateDemoAssignment,
+  verifyActiveDemoPersona: mocks.verifyActiveDemoPersona,
 }));
 vi.mock("@/features/demo/server/auth-users", () => ({
   createDemoAuthUser: mocks.createDemoAuthUser,
   deleteVerifiedDemoAuthUsers: mocks.deleteVerifiedDemoAuthUsers,
+  revokeDemoAuthSession: mocks.revokeDemoAuthSession,
 }));
 vi.mock("@/features/demo/server/purge", () => ({
   runLazyDemoSweep: mocks.runLazyDemoSweep,
   purgeDemoAssignment: mocks.purgeDemoAssignment,
 }));
 vi.mock("@/features/demo/server/session", () => ({
+  extractDemoAccessTokenFromCookies: mocks.extractDemoAccessTokenFromCookies,
   mintDemoPersonaSession: mocks.mintDemoPersonaSession,
 }));
 
@@ -94,6 +100,9 @@ function expectDemoCookieClears(
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.logError.mockResolvedValue(undefined);
+  mocks.extractDemoAccessTokenFromCookies.mockReturnValue(null);
+  mocks.verifyActiveDemoPersona.mockResolvedValue(true);
+  mocks.revokeDemoAuthSession.mockResolvedValue(undefined);
   mocks.runLazyDemoSweep.mockResolvedValue({
     reaped: 0,
     due: 0,

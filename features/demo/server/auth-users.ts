@@ -151,6 +151,23 @@ export async function updateDemoAuthUserPassword(
   return password;
 }
 
+// Best-effort server-side revocation of a demo persona session using the old
+// session's access JWT. GoTrue revokes the refresh session; an unexpired
+// stateless access JWT still verifies locally until it expires.
+export async function revokeDemoAuthSession(
+  accessToken: string,
+): Promise<void> {
+  const { error } = await demoAdminClient().auth.admin.signOut(
+    accessToken,
+    "global",
+  );
+  if (error) {
+    throw new Error(
+      `Could not revoke demo auth session: ${error.message ?? "unknown error"}`,
+    );
+  }
+}
+
 export async function verifyDemoAuthUser(
   assignmentId: string,
   entry: DemoAuthUserEntry,

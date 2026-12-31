@@ -44,7 +44,10 @@ import {
 } from "@/features/demo/server/purge";
 import { createIntegrationAdminClient } from "@/tests/support/integration-run";
 import { requiredEnv } from "@/tests/support/env";
-import { createMarkedDemoPersona } from "./demo-fixtures";
+import {
+  createMarkedDemoPersona,
+  withDemoFixtureTriggersDisabled,
+} from "./demo-fixtures";
 import {
   activeDemoCount,
   assignmentByTokenHash,
@@ -145,22 +148,24 @@ describe("demo purge orchestration and sweep", () => {
       .from("avatars")
       .upload(avatarPath, PNG, { contentType: "image/png", upsert: false });
     expect(avatarUpload.error).toBeNull();
-    await postgres.query(
-      "update public.profiles set avatar_path = $1 where id = $2",
-      [avatarPath, row!.customerId],
-    );
     const attachmentPath = randomUUID();
     const upload = await admin.storage
       .from("attachments")
       .upload(attachmentPath, PNG, { contentType: "image/png", upsert: false });
     expect(upload.error).toBeNull();
-    await postgres.query(
-      `insert into public.message_attachments
-         (id, organization_id, uploaded_by, storage_path, original_filename,
-          content_type, size_bytes, status)
-       values ($1, $2, $3, $4, 'receipt.png', 'image/png', 10, 'pending')`,
-      [attachmentPath, row!.organizationId, row!.customerId, attachmentPath],
-    );
+    await withDemoFixtureTriggersDisabled(postgres, async () => {
+      await postgres.query(
+        "update public.profiles set avatar_path = $1 where id = $2",
+        [avatarPath, row!.customerId],
+      );
+      await postgres.query(
+        `insert into public.message_attachments
+           (id, organization_id, uploaded_by, storage_path, original_filename,
+            content_type, size_bytes, status)
+         values ($1, $2, $3, $4, 'receipt.png', 'image/png', 10, 'pending')`,
+        [attachmentPath, row!.organizationId, row!.customerId, attachmentPath],
+      );
+    });
     expect(await objectBytes("attachments", attachmentPath)).not.toBeNull();
     expect(await objectBytes("avatars", avatarPath)).not.toBeNull();
 

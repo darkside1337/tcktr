@@ -29,7 +29,6 @@ const NEW_FUNCTIONS = [
   "private.is_demo_organization(uuid)",
   "private.membership_scope_visible(uuid,uuid)",
   "private.my_accessible_profile_ids()",
-  "private.my_real_admin_or_owner_org_ids()",
 ];
 const INTERNAL_IDENTITY_FUNCTIONS = [
   "private.demo_identity_status(uuid)",

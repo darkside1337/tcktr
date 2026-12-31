@@ -194,6 +194,65 @@ export async function seedAndActivateDemoAssignment(input: {
   };
 }
 
+export async function getDemoIdentityForUser(userId: string): Promise<{
+  status: string;
+  assignmentId: string | null;
+  organizationId: string | null;
+  organizationSlug: string | null;
+  persona: string | null;
+  assignmentState: string | null;
+  idleExpiresAt: string | null;
+  expiresAt: string | null;
+} | null> {
+  const rows = await withUserTransaction(
+    { sub: userId, claims: { sub: userId, role: "authenticated" } },
+    (tx) =>
+      tx.execute<{
+        status: string;
+        assignment_id: string | null;
+        organization_id: string | null;
+        organization_slug: string | null;
+        persona: string | null;
+        assignment_state: string | null;
+        idle_expires_at: Timestamp | null;
+        expires_at: Timestamp | null;
+      }>(
+        sql`select status, assignment_id, organization_id, organization_slug,
+                   persona, assignment_state, idle_expires_at, expires_at
+              from private.demo_current_identity()`,
+        "objects",
+      ),
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    status: row.status,
+    assignmentId: row.assignment_id,
+    organizationId: row.organization_id,
+    organizationSlug: row.organization_slug,
+    persona: row.persona,
+    assignmentState: row.assignment_state,
+    idleExpiresAt: isoOrNull(row.idle_expires_at),
+    expiresAt: isoOrNull(row.expires_at),
+  };
+}
+
+export async function verifyActiveDemoPersona(input: {
+  assignmentId: string;
+  organizationId: string;
+  persona: DemoPersonaKey;
+  userId: string;
+}): Promise<boolean> {
+  const identity = await getDemoIdentityForUser(input.userId);
+  return (
+    identity !== null &&
+    identity.status === "active_demo" &&
+    identity.assignmentId === input.assignmentId &&
+    identity.organizationId === input.organizationId &&
+    identity.persona === input.persona
+  );
+}
+
 export async function resolveDemoAssignment(input: {
   tokenHash: string;
   touch?: boolean;

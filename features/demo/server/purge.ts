@@ -195,6 +195,12 @@ export async function purgeDemoAssignment(
     };
   }
 
+  // Domain purge revalidates ownership atomically and runs before Auth
+  // deletion, so any preflight/revalidation failure leaves Auth users, domain
+  // rows and Storage untouched.
+  reserveExternalCalls(meter);
+  await purgeDemoDomain(assignmentId);
+
   const entries = personaEntries(preflight.personaUserIds);
   if (entries.length > 0) {
     reserveExternalCalls(meter, entries.length * 2);
@@ -209,9 +215,6 @@ export async function purgeDemoAssignment(
       return failure;
     }
   }
-
-  reserveExternalCalls(meter);
-  await purgeDemoDomain(assignmentId);
 
   await deleteSnapshotPaths(
     {

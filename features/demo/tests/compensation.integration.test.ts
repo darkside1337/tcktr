@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   failSeed: false,
   failRegisterOnCall: 0,
   registerCalls: 0,
-  forceUnverified: false,
+  mutateMarkerOnCreateCall: 0,
 }));
 
 vi.mock("@/features/demo/server/auth-users", async (importOriginal) => {
@@ -33,19 +33,32 @@ vi.mock("@/features/demo/server/auth-users", async (importOriginal) => {
       ) {
         throw new Error("simulated auth create failure");
       }
-      return actual.createDemoAuthUser(input);
-    },
-    deleteVerifiedDemoAuthUsers: async (
-      ...args: Parameters<typeof actual.deleteVerifiedDemoAuthUsers>
-    ) => {
-      if (mocks.forceUnverified) {
-        return {
-          deleted: [],
-          missing: [],
-          unverified: args[1].map((entry) => entry),
-        };
+      const user = await actual.createDemoAuthUser(input);
+      if (
+        mocks.mutateMarkerOnCreateCall > 0 &&
+        mocks.createCalls === mocks.mutateMarkerOnCreateCall
+      ) {
+        const pg = (await import("pg")).default;
+        const client = new pg.Client({
+          connectionString: process.env.DIRECT_DATABASE_URL,
+        });
+        await client.connect();
+        try {
+          await client.query(
+            `update auth.users
+                set raw_app_meta_data = jsonb_set(
+                      raw_app_meta_data,
+                      '{demo_persona}',
+                      '"owner"'::jsonb
+                    )
+              where id = $1`,
+            [user.id],
+          );
+        } finally {
+          await client.end();
+        }
       }
-      return actual.deleteVerifiedDemoAuthUsers(...args);
+      return user;
     },
   };
 });
@@ -119,7 +132,7 @@ afterEach(async () => {
   mocks.failSeed = false;
   mocks.failRegisterOnCall = 0;
   mocks.registerCalls = 0;
-  mocks.forceUnverified = false;
+  mocks.mutateMarkerOnCreateCall = 0;
   await purgeAndDeleteNewAssignments(postgres, baseline, (id) =>
     purgeDemoAssignment(id),
   );
@@ -221,9 +234,8 @@ describe("demo provisioning failure compensation", () => {
     expect(await activeDemoCount(postgres)).toBe(0);
   });
 
-  it("leaves identities untouched and blocks the assignment when ownership cannot be established", async () => {
-    mocks.failRegisterOnCall = 2;
-    mocks.forceUnverified = true;
+  it("leaves identities untouched and blocks the assignment when real Auth ownership cannot be established", async () => {
+    mocks.mutateMarkerOnCreateCall = 2;
     await expect(startDemoAssignment({ ip: "203.0.113.64" })).rejects.toThrow(
       "demo_provisioning_compensation_ownership_unverified",
     );
@@ -235,6 +247,15 @@ describe("demo provisioning failure compensation", () => {
     expect(await activeDemoCount(postgres)).toBe(0);
     const users = await demoAuthUsersForAssignment(postgres, assignmentId);
     expect(users).toHaveLength(2);
+    const mismatched = users.find((user) =>
+      user.email.includes("-agent@demo.invalid"),
+    );
+    expect(mismatched?.persona).toBe("owner");
+    for (const user of users) {
+      const live = await admin.auth.admin.getUserById(user.id);
+      expect(live.error).toBeNull();
+      expect(live.data.user?.id).toBe(user.id);
+    }
 
     // Cleanup blocked fixture explicitly so later tests see a clean slate.
     for (const user of users) {

@@ -19,10 +19,12 @@ import {
   resolveDemoAssignment,
   retireDemoAssignment,
   seedAndActivateDemoAssignment,
+  verifyActiveDemoPersona,
 } from "./assignments";
 import {
   createDemoAuthUser,
   deleteVerifiedDemoAuthUsers,
+  revokeDemoAuthSession,
   type DemoAuthUserEntry,
 } from "./auth-users";
 import {
@@ -40,7 +42,10 @@ import {
   hashDemoToken,
   type DemoSwitchIntent,
 } from "./request";
-import { mintDemoPersonaSession } from "./session";
+import {
+  extractDemoAccessTokenFromCookies,
+  mintDemoPersonaSession,
+} from "./session";
 
 export type DemoStartResult =
   | {
@@ -118,6 +123,19 @@ async function logDemoError(
   },
 ): Promise<void> {
   await logError(event, error, context).catch(() => undefined);
+}
+
+async function revokeOldDemoSession(
+  existingCookies: readonly RequestCookiePair[],
+  event: string,
+): Promise<void> {
+  const accessToken = extractDemoAccessTokenFromCookies(existingCookies);
+  if (!accessToken) return;
+  try {
+    await revokeDemoAuthSession(accessToken);
+  } catch (error) {
+    await logDemoError(event, error, { route: "demo.service" });
+  }
 }
 
 function withTourContinueHint(location: string): string {
@@ -346,13 +364,14 @@ export async function switchDemoPersona(input: {
 }): Promise<DemoSwitchResult> {
   await runLazyDemoSweep();
   const existingCookies = input.existingCookies ?? [];
+  await revokeOldDemoSession(existingCookies, "demo.switch.revoke.failed");
   if (!input.token) {
     return expiredDemoResult(existingCookies);
   }
   const tokenHash = hashDemoToken(input.token);
   let resolved;
   try {
-    resolved = await resolveDemoAssignment({ tokenHash, touch: true });
+    resolved = await resolveDemoAssignment({ tokenHash, touch: false });
   } catch (error) {
     await logDemoError("demo.switch.resolve.failed", error, {
       route: "demo.service",
@@ -364,8 +383,40 @@ export async function switchDemoPersona(input: {
     return expiredDemoResult(existingCookies);
   }
   const userId = resolved.personaUserIds[input.persona];
+  let verified = false;
+  if (typeof userId === "string") {
+    try {
+      verified = await verifyActiveDemoPersona({
+        assignmentId: resolved.assignmentId,
+        organizationId: resolved.organizationId,
+        persona: input.persona,
+        userId,
+      });
+    } catch (error) {
+      await logDemoError("demo.switch.verify.failed", error, {
+        route: "demo.service",
+        assignmentId: resolved.assignmentId,
+      });
+    }
+  }
+  if (!verified) {
+    await logDemoError(
+      "demo.switch.identity_unverified",
+      new Error("demo persona identity is not active for this assignment"),
+      {
+        route: "demo.service",
+        assignmentId: resolved.assignmentId,
+      },
+    );
+    return expiredDemoResult(existingCookies);
+  }
+  const touched = await resolveDemoAssignment({ tokenHash, touch: true });
+  if (!touched || touched.assignmentId !== resolved.assignmentId) {
+    await retireAndPurgeExpiredToken(tokenHash);
+    return expiredDemoResult(existingCookies);
+  }
   const cookies = await mintDemoPersonaSession({
-    assignmentId: resolved.assignmentId,
+    assignmentId: touched.assignmentId,
     persona: input.persona,
     userId,
     existingCookies: input.existingCookies,
@@ -375,12 +426,12 @@ export async function switchDemoPersona(input: {
       ? withTourContinueHint(
           await resolveMissionLocation({
             persona: input.persona,
-            organizationId: resolved.organizationId,
-            organizationSlug: resolved.organizationSlug,
+            organizationId: touched.organizationId,
+            organizationSlug: touched.organizationSlug,
             userId,
           }),
         )
-      : demoLandingPath(input.persona, resolved.organizationSlug);
+      : demoLandingPath(input.persona, touched.organizationSlug);
   return {
     status: "switched",
     persona: input.persona,
@@ -396,6 +447,7 @@ export async function resetDemoAssignment(input: {
 }): Promise<DemoResetResult> {
   await runLazyDemoSweep();
   const existingCookies = input.existingCookies ?? [];
+  await revokeOldDemoSession(existingCookies, "demo.reset.revoke.failed");
   if (!input.token) {
     return expiredDemoResult(existingCookies);
   }
@@ -458,6 +510,7 @@ export async function exitDemoAssignment(input: {
   existingCookies?: readonly RequestCookiePair[];
 }): Promise<DemoExitResult> {
   const existingCookies = input.existingCookies ?? [];
+  await revokeOldDemoSession(existingCookies, "demo.exit.revoke.failed");
   let assignmentId: string | undefined;
   if (input.token) {
     try {

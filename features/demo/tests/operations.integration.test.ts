@@ -19,7 +19,10 @@ import {
   touchDemoAssignment,
 } from "@/features/demo/server/assignments";
 import { purgeDemoAssignment } from "@/features/demo/server/purge";
-import { createMarkedDemoPersona } from "./demo-fixtures";
+import {
+  createMarkedDemoPersona,
+  withDemoFixtureTriggersDisabled,
+} from "./demo-fixtures";
 
 const directDatabaseUrl = requiredEnv("DIRECT_DATABASE_URL");
 const appDatabaseUrl = requiredEnv("DATABASE_URL");
@@ -367,18 +370,20 @@ describe("showcase resolve, retire and purge lifecycle", () => {
     await cleanupDirect();
     const seeded = await seedAssignment("purge");
     const avatarPath = `${seeded.maya.id}/${run.uuid()}`;
-    await postgres.query(
-      "update public.profiles set avatar_path = $2 where id = $1",
-      [seeded.maya.id, avatarPath],
-    );
     const attachmentId = run.uuid();
-    await postgres.query(
-      `insert into public.message_attachments
-         (id, organization_id, message_id, uploaded_by, storage_path,
-          original_filename, content_type, size_bytes, status)
-       values ($1, $2, null, $3, $4::text, 'receipt.pdf', 'application/pdf', 128, 'pending')`,
-      [attachmentId, seeded.organizationId, seeded.maya.id, attachmentId],
-    );
+    await withDemoFixtureTriggersDisabled(postgres, async () => {
+      await postgres.query(
+        "update public.profiles set avatar_path = $2 where id = $1",
+        [seeded.maya.id, avatarPath],
+      );
+      await postgres.query(
+        `insert into public.message_attachments
+           (id, organization_id, message_id, uploaded_by, storage_path,
+            original_filename, content_type, size_bytes, status)
+         values ($1, $2, null, $3, $4::text, 'receipt.pdf', 'application/pdf', 128, 'pending')`,
+        [attachmentId, seeded.organizationId, seeded.maya.id, attachmentId],
+      );
+    });
     await postgres.query(
       `insert into private.rate_limit_counters (user_id, bucket, window_start, count)
        values ($1, 'tickets', now(), 1)`,

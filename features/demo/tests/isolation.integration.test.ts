@@ -21,7 +21,10 @@ import { removeOwnAvatar, uploadOwnAvatar } from "@/features/account/mutations";
 import { uploadAvatarObject } from "@/lib/storage";
 import { ForbiddenError } from "@/lib/observability/errors";
 import { updateDemoAuthUserPassword } from "@/features/demo/server/auth-users";
-import { seedActiveDemoAssignment } from "./demo-fixtures";
+import {
+  seedActiveDemoAssignment,
+  withDemoFixtureTriggersDisabled,
+} from "./demo-fixtures";
 import {
   baselineAssignmentIds,
   purgeAndDeleteNewAssignments,
@@ -827,12 +830,14 @@ describe("demo/real database isolation", () => {
   it("denies demo attachment/avatar writes and direct Storage upload while real uploads work", async () => {
     const seeded = await seedActiveDemoAssignment(run, "uploads");
     const pendingPath = run.uuid();
-    await postgres.query(
-      `insert into public.message_attachments
-         (id, organization_id, uploaded_by, storage_path, original_filename,
-          content_type, size_bytes, status)
-       values ($1, $2, $3, $4, 'demo.png', 'image/png', 10, 'pending')`,
-      [pendingPath, seeded.organizationId, seeded.customer.id, pendingPath],
+    await withDemoFixtureTriggersDisabled(postgres, () =>
+      postgres.query(
+        `insert into public.message_attachments
+           (id, organization_id, uploaded_by, storage_path, original_filename,
+            content_type, size_bytes, status)
+         values ($1, $2, $3, $4, 'demo.png', 'image/png', 10, 'pending')`,
+        [pendingPath, seeded.organizationId, seeded.customer.id, pendingPath],
+      ),
     );
 
     const demoPassword = await updateDemoAuthUserPassword(seeded.customer.id);

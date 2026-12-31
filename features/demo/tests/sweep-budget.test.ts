@@ -444,7 +444,7 @@ describe("runDemoSweep bounded continuation", () => {
 });
 
 describe("purgeDemoAssignment bounded external calls", () => {
-  it("does not delete auth users when verification/deletion budget is too small", async () => {
+  it("does not delete auth users when the post-domain auth budget is too small", async () => {
     mocks.runDemoPurgePreflight.mockResolvedValue(
       preflightOk("a", {
         personaUserIds: { customer: "u1", agent: "u2", owner: "u3" },
@@ -461,13 +461,37 @@ describe("purgeDemoAssignment bounded external calls", () => {
     await expect(purgeDemoAssignment("a", { meter })).rejects.toBeInstanceOf(
       CronBudgetExceededError,
     );
+    expect(mocks.purgeDemoDomain).toHaveBeenCalledTimes(1);
     expect(mocks.deleteVerifiedDemoAuthUsers).not.toHaveBeenCalled();
-    expect(mocks.purgeDemoDomain).not.toHaveBeenCalled();
+    expect(mocks.deleteStoredObjects).not.toHaveBeenCalled();
+    expect(mocks.removeAvatarObjects).not.toHaveBeenCalled();
     expect(mocks.completeDemoPurge).not.toHaveBeenCalled();
     expect(meter.snapshot()).toMatchObject({
       stopReason: "external_calls",
-      budget: { externalCalls: 2 },
+      budget: { externalCalls: 3 },
     });
+  });
+
+  it("leaves Auth and Storage untouched when domain revalidation fails after preflight", async () => {
+    mocks.runDemoPurgePreflight.mockResolvedValue(
+      preflightOk("a", {
+        personaUserIds: { customer: "u1", agent: "u2", owner: "u3" },
+        attachmentPaths: ["p1"],
+        avatarPaths: ["v1"],
+      }),
+    );
+    mocks.purgeDemoDomain.mockRejectedValue(
+      new Error("demo_purge_preflight_failed"),
+    );
+
+    await expect(purgeDemoAssignment("a")).rejects.toThrow(
+      "demo_purge_preflight_failed",
+    );
+    expect(mocks.purgeDemoDomain).toHaveBeenCalledTimes(1);
+    expect(mocks.deleteVerifiedDemoAuthUsers).not.toHaveBeenCalled();
+    expect(mocks.deleteStoredObjects).not.toHaveBeenCalled();
+    expect(mocks.removeAvatarObjects).not.toHaveBeenCalled();
+    expect(mocks.completeDemoPurge).not.toHaveBeenCalled();
   });
 
   it("returns a structured preflight failure before Auth, domain or storage deletion", async () => {

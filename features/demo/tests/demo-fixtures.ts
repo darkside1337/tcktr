@@ -20,10 +20,36 @@ export async function createMarkedDemoPersona(input: {
 }
 
 import { createHash, randomUUID } from "node:crypto";
+import type pg from "pg";
 import {
   claimDemoSlot,
   seedAndActivateDemoAssignment,
 } from "@/features/demo/server/assignments";
+
+// Tests seed pre-existing demo attachment/avatar rows directly to emulate
+// legacy data or in-flight uploads; the production triggers reject new demo
+// writes even from trusted/null-claims connections.
+export async function withDemoFixtureTriggersDisabled<T>(
+  postgres: pg.Client,
+  fn: () => Promise<T>,
+): Promise<T> {
+  await postgres.query(
+    "alter table public.message_attachments disable trigger message_attachments_enforce_demo_upload",
+  );
+  await postgres.query(
+    "alter table public.profiles disable trigger profiles_enforce_demo_avatar",
+  );
+  try {
+    return await fn();
+  } finally {
+    await postgres.query(
+      "alter table public.message_attachments enable trigger message_attachments_enforce_demo_upload",
+    );
+    await postgres.query(
+      "alter table public.profiles enable trigger profiles_enforce_demo_avatar",
+    );
+  }
+}
 
 export function freshDemoHashes() {
   const hash = (value: string) =>

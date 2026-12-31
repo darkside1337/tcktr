@@ -149,7 +149,6 @@ const expectedFunctions = [
   "my_active_customer_org_ids",
   "my_active_staff_org_ids",
   "my_customer_ticket_ids",
-  "my_real_admin_or_owner_org_ids",
   "preview_invitation",
   "protect_organization_next_ticket_number",
   "protect_organization_storage_used_bytes",
