@@ -104,7 +104,8 @@ export default defineConfig({
   outputDir: e2eOutputDir(),
   fullyParallel: false,
   // One Next server and one Chromium per worker share a single 4-vCPU CI
-  // runner; 2 workers pushed individual tests past their expect budget.
+  // runner; 2 workers previously pushed individual tests past their expect
+  // budget. Three 2-worker CI runs on cf0da54b passed 320 tests on 2027-01-01.
   workers: process.env.PW_WORKERS
     ? Number(process.env.PW_WORKERS)
     : process.env.CI
