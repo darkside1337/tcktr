@@ -34,6 +34,14 @@ export type DemoIdentity = {
   readonly expiresAt: string | null;
 };
 
+export type ActiveDemoIdentity = DemoIdentity & {
+  status: "active_demo";
+  assignmentId: string;
+  organizationId: string;
+  organizationSlug: string;
+  persona: DemoPersonaKey;
+};
+
 type IdentityRow = {
   status: string;
   assignment_id: string | null;
@@ -134,13 +142,7 @@ export async function assertRealIdentityClaims(
 
 export function isActiveDemoIdentity(
   identity: DemoIdentity | null,
-): identity is DemoIdentity & {
-  status: "active_demo";
-  assignmentId: string;
-  organizationId: string;
-  organizationSlug: string;
-  persona: DemoPersonaKey;
-} {
+): identity is ActiveDemoIdentity {
   return (
     identity?.status === "active_demo" &&
     typeof identity.assignmentId === "string" &&

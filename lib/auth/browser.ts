@@ -1,7 +1,11 @@
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabasePublishableKey, getSupabaseUrl } from "./env";
-import { authCookieNameForMode, type AuthMode } from "./cookies";
+import {
+  authCookieNameForMode,
+  secureAuthCookies,
+  type AuthMode,
+} from "./cookies";
 
 type CachedBrowserClient = {
   url: string;
@@ -25,7 +29,7 @@ function getBrowserClientForMode(mode: AuthMode): SupabaseClient {
   const client = createBrowserClient(url, key, {
     cookieOptions: {
       name: authCookieNameForMode(mode),
-      secure: process.env.NODE_ENV === "production",
+      secure: secureAuthCookies(),
     },
     isSingleton: false,
   });

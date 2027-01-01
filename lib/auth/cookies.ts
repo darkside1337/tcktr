@@ -28,6 +28,18 @@ export function authCookieNameForMode(mode: AuthMode): string {
   return mode === "real" ? REAL_AUTH_COOKIE : DEMO_AUTH_COOKIE;
 }
 
+export function secureAuthCookies(): boolean {
+  return process.env.NODE_ENV === "production";
+}
+
+export function mappedLegacyAuthCookieName(
+  name: string,
+  legacyBase: string,
+): string {
+  if (name === legacyBase) return REAL_AUTH_COOKIE;
+  return `${REAL_AUTH_COOKIE}${name.slice(legacyBase.length)}`;
+}
+
 // Matches @supabase/supabase-js defaultStorageKey for the legacy default
 // cookie: `sb-${projectRef}-auth-token`.
 export function legacyDefaultAuthCookieName(
@@ -77,7 +89,7 @@ export function collectAuthCookieNames(
 export function clearAuthCookiesForBase(
   base: string,
   existing: readonly RequestCookiePair[] = [],
-  secure: boolean = process.env.NODE_ENV === "production",
+  secure: boolean = secureAuthCookies(),
 ): AuthCookieWrite[] {
   const options = {
     httpOnly: false,
@@ -97,14 +109,14 @@ export function clearAuthCookiesForBase(
 export function clearModeAuthCookies(
   mode: AuthMode,
   existing: readonly RequestCookiePair[] = [],
-  secure: boolean = process.env.NODE_ENV === "production",
+  secure: boolean = secureAuthCookies(),
 ): AuthCookieWrite[] {
   return clearAuthCookiesForBase(authCookieNameForMode(mode), existing, secure);
 }
 
 export function clearLegacyAuthCookies(
   existing: readonly RequestCookiePair[] = [],
-  secure: boolean = process.env.NODE_ENV === "production",
+  secure: boolean = secureAuthCookies(),
   legacyBase: string | null = legacyDefaultAuthCookieName(),
 ): AuthCookieWrite[] {
   if (!legacyBase) return [];

@@ -60,6 +60,14 @@ vi.mock("@/lib/auth/action-session", () => ({
     if (mocks.demoSessionError) throw mocks.demoSessionError;
     return DEMO_SESSION;
   },
+  requireActionSession: async (mode: "real" | "demo") => {
+    if (mode === "demo") {
+      if (mocks.demoSessionError) throw mocks.demoSessionError;
+      return DEMO_SESSION;
+    }
+    if (mocks.realSessionError) throw mocks.realSessionError;
+    return { mode: "real" as const, claims: REAL_CLAIMS };
+  },
   assertDemoOrganizationSlug: (
     session: { organizationSlug: string },
     slug: string,

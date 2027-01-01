@@ -1,9 +1,9 @@
 "use server";
 
 import {
-  requireDemoActionSession,
-  requireRealActionSession,
+  requireActionSession,
   assertDemoOrganizationId,
+  type ActionSession,
 } from "@/lib/auth/action-session";
 import {
   ForbiddenError,
@@ -30,22 +30,23 @@ export type MarkAllNotificationsReadActionResult =
 // Input is parsed before any session lookup. Missing/denied sessions return a
 // serializable result so the client can show the session notice; thrown
 // Server Action errors lose their class/digest across the boundary.
-async function resolveSession(
+type ActionSessionResolution =
+  | { status: "ok"; session: ActionSession }
+  | { status: "unauthenticated" }
+  | { status: "forbidden" };
+
+async function resolveActionSessionResult(
   mode: "real" | "demo",
-): Promise<"ok" | "unauthenticated" | "forbidden"> {
+): Promise<ActionSessionResolution> {
   try {
-    if (mode === "demo") {
-      await requireDemoActionSession();
-    } else {
-      await requireRealActionSession();
-    }
-    return "ok";
+    const session = await requireActionSession(mode);
+    return { status: "ok", session };
   } catch (error) {
     if (error instanceof UnauthenticatedError) {
-      return "unauthenticated";
+      return { status: "unauthenticated" };
     }
     if (error instanceof ForbiddenError) {
-      return "forbidden";
+      return { status: "forbidden" };
     }
     throw error;
   }
@@ -56,14 +57,11 @@ async function markOne(mode: "real" | "demo", id: string) {
   if (!parsed.success) {
     return { status: "ok", changed: false } as const;
   }
-  const sessionStatus = await resolveSession(mode);
-  if (sessionStatus !== "ok") {
-    return { status: sessionStatus } as const;
+  const resolution = await resolveActionSessionResult(mode);
+  if (resolution.status !== "ok") {
+    return { status: resolution.status } as const;
   }
-  const session =
-    mode === "demo"
-      ? await requireDemoActionSession()
-      : await requireRealActionSession();
+  const { session } = resolution;
   if (session.mode === "demo") {
     const organizationId = await getNotificationOrganizationIdForClaims(
       session.claims,
@@ -89,14 +87,11 @@ async function markAll(mode: "real" | "demo", organizationId: string) {
   if (!parsed.success) {
     return { status: "ok", marked: 0 } as const;
   }
-  const sessionStatus = await resolveSession(mode);
-  if (sessionStatus !== "ok") {
-    return { status: sessionStatus } as const;
+  const resolution = await resolveActionSessionResult(mode);
+  if (resolution.status !== "ok") {
+    return { status: resolution.status } as const;
   }
-  const session =
-    mode === "demo"
-      ? await requireDemoActionSession()
-      : await requireRealActionSession();
+  const { session } = resolution;
   if (session.mode === "demo") {
     try {
       assertDemoOrganizationId(session, parsed.data);

@@ -18,7 +18,12 @@ vi.mock("@/features/demo/server/assignments", () => ({
   retireDemoAssignment: mocks.retire,
 }));
 vi.mock("@/features/demo/server/purge", () => ({
-  purgeDemoAssignment: mocks.purge,
+  purgeDemoTokenByHash: async (tokenHash: string) => {
+    const retired = await mocks.retire(tokenHash);
+    if (!retired) return null;
+    await mocks.purge(retired.assignmentId);
+    return retired.assignmentId;
+  },
 }));
 vi.mock("@/lib/observability/logger", () => ({
   logError: mocks.logError,

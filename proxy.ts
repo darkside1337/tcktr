@@ -3,15 +3,17 @@ import { NextResponse, type NextRequest } from "next/server";
 import { invitationTokenSchema } from "./features/invitations/schemas";
 import { getSupabasePublishableKey, getSupabaseUrl } from "./lib/auth/env";
 import {
-  REAL_AUTH_COOKIE,
   authCookieNameForMode,
   clearLegacyAuthCookies,
   clearModeAuthCookies,
   isAuthCookieNameForMode,
   isCookieNameForBase,
   legacyDefaultAuthCookieName,
+  mappedLegacyAuthCookieName,
+  secureAuthCookies,
   type AuthMode,
 } from "./lib/auth/cookies";
+import { verifiedClaimsFromSupabaseClaims } from "./lib/auth/claims";
 import {
   classifyCurrentIdentity,
   isActiveDemoIdentity,
@@ -61,7 +63,9 @@ export function inviteReturnPath(
   return invitationTokenSchema.safeParse(token).success ? pathname : null;
 }
 
-function verifiedSubject(claims: unknown): boolean {
+function verifiedSubject(
+  claims: unknown,
+): claims is { sub: string } & Record<string, unknown> {
   if (typeof claims !== "object" || claims === null) {
     return false;
   }
@@ -80,15 +84,6 @@ function isCronRoute(pathname: string): boolean {
 
 function demoEnabled(): boolean {
   return process.env.DEMO_ENABLED === "1";
-}
-
-function secureCookies(): boolean {
-  return process.env.NODE_ENV === "production";
-}
-
-function mappedLegacyName(name: string, legacyBase: string): string {
-  if (name === legacyBase) return REAL_AUTH_COOKIE;
-  return `${REAL_AUTH_COOKIE}${name.slice(legacyBase.length)}`;
 }
 
 // Session refresh and routing hints only. This is never an authorization
@@ -140,6 +135,18 @@ export async function proxy(request: NextRequest) {
     rebuildResponse();
   }
 
+  function applyWrites(
+    writes: ReadonlyArray<{
+      name: string;
+      value: string;
+      options: CookieOptions;
+    }>,
+  ) {
+    for (const write of writes) {
+      applyCookie(write.name, write.value, write.options);
+    }
+  }
+
   function applySetAll(
     cookiesToSet: ReadonlyArray<StoredCookie>,
     headers?: Record<string, string>,
@@ -175,7 +182,7 @@ export async function proxy(request: NextRequest) {
   function createModeClient(mode: AuthMode) {
     const name = authCookieNameForMode(mode);
     return createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
-      cookieOptions: { name, secure: secureCookies() },
+      cookieOptions: { name, secure: secureAuthCookies() },
       cookies: {
         getAll: () =>
           request.cookies
@@ -199,7 +206,7 @@ export async function proxy(request: NextRequest) {
     const legacyBase = legacyDefaultAuthCookieName();
     if (!legacyBase) return null;
     return createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
-      cookieOptions: { secure: secureCookies() },
+      cookieOptions: { secure: secureAuthCookies() },
       cookies: {
         getAll: () =>
           request.cookies
@@ -240,16 +247,8 @@ export async function proxy(request: NextRequest) {
     const { data } = legacyClient
       ? await legacyClient.auth.getClaims()
       : { data: null };
-    const legacyClaims = data?.claims;
-    if (
-      legacyClaims &&
-      verifiedSubject(legacyClaims) &&
-      typeof legacyClaims.sub === "string"
-    ) {
-      const typedClaims = {
-        sub: legacyClaims.sub,
-        claims: Object.fromEntries(Object.entries(legacyClaims)),
-      };
+    const typedClaims = verifiedClaimsFromSupabaseClaims(data?.claims);
+    if (typedClaims) {
       const identity = await classifyCurrentIdentity(typedClaims);
       const hasNamedReal = request.cookies
         .getAll()
@@ -262,7 +261,7 @@ export async function proxy(request: NextRequest) {
               sameSite: "lax",
               path: "/",
               maxAge: 60 * 60 * 24 * 400,
-              secure: secureCookies(),
+              secure: secureAuthCookies(),
             };
             const source: readonly StoredCookie[] =
               refreshedLegacy.size > 0
@@ -273,7 +272,10 @@ export async function proxy(request: NextRequest) {
                     options: {},
                   }));
             for (const cookie of source) {
-              const mappedName = mappedLegacyName(cookie.name, legacyBase);
+              const mappedName = mappedLegacyAuthCookieName(
+                cookie.name,
+                legacyBase,
+              );
               const cleared = cookie.options.maxAge === 0;
               applyCookie(
                 mappedName,
@@ -285,7 +287,7 @@ export async function proxy(request: NextRequest) {
                       path: "/",
                       maxAge: 0,
                       expires: new Date(0),
-                      secure: secureCookies(),
+                      secure: secureAuthCookies(),
                     }
                   : migrationOptions,
               );
@@ -294,38 +296,36 @@ export async function proxy(request: NextRequest) {
           // The named real cookie is now authoritative; remove legacy
           // base/chunks/verifier so a stale legacy session cannot resurrect
           // after sign-out or be re-migrated later.
-          for (const write of clearLegacyAuthCookies(
-            request.cookies.getAll(),
-            secureCookies(),
-            legacyBase,
-          )) {
-            applyCookie(write.name, write.value, write.options);
-          }
+          applyWrites(
+            clearLegacyAuthCookies(
+              request.cookies.getAll(),
+              secureAuthCookies(),
+              legacyBase,
+            ),
+          );
         }
       } else {
         // Positively identified legacy demo identity: clear only legacy
         // base/chunks/verifier names, never named real or demo cookies.
-        const clears = clearLegacyAuthCookies(
-          request.cookies.getAll(),
-          secureCookies(),
-          legacyBase,
+        applyWrites(
+          clearLegacyAuthCookies(
+            request.cookies.getAll(),
+            secureAuthCookies(),
+            legacyBase,
+          ),
         );
-        for (const write of clears) {
-          applyCookie(write.name, write.value, write.options);
-        }
-        if (isDemoNamespace(pathname) || pathname === "/") {
-          // Demo routes continue with demo logic; root treats as visitor.
-        } else if (hasNamedReal) {
-          // A valid named real session coexists with the stale legacy cookie;
-          // continue normal real route logic instead of poisoning it.
-        } else if (pathname.startsWith("/api/")) {
-          return finalize(
-            NextResponse.json(
-              { error: "demo_session_expired" },
-              { status: 401 },
-            ),
-          );
-        } else {
+        // Demo routes continue with demo logic; root treats as visitor. A
+        // valid named real session coexists with the stale legacy cookie;
+        // continue normal real route logic instead of poisoning it.
+        if (!isDemoNamespace(pathname) && pathname !== "/" && !hasNamedReal) {
+          if (pathname.startsWith("/api/")) {
+            return finalize(
+              NextResponse.json(
+                { error: "demo_session_expired" },
+                { status: 401 },
+              ),
+            );
+          }
           const location = demoEnabled()
             ? "/demo?demo=expired"
             : "/login?reason=session-expired";
@@ -346,27 +346,19 @@ export async function proxy(request: NextRequest) {
     const demoClient = createModeClient("demo");
     const { data: demoData } = await demoClient.auth.getClaims();
     let activeDemo = false;
-    const demoClaims = demoData?.claims;
-    if (
-      hasDemoAuthCookie &&
-      demoClaims &&
-      verifiedSubject(demoClaims) &&
-      typeof demoClaims.sub === "string"
-    ) {
-      const identity = await classifyCurrentIdentity({
-        sub: demoClaims.sub,
-        claims: Object.fromEntries(Object.entries(demoClaims)),
-      });
+    const typedDemoClaims = verifiedClaimsFromSupabaseClaims(demoData?.claims);
+    if (hasDemoAuthCookie && typedDemoClaims) {
+      const identity = await classifyCurrentIdentity(typedDemoClaims);
       activeDemo = isActiveDemoIdentity(identity);
     }
     if (hasDemoAuthCookie && !activeDemo) {
-      for (const write of clearModeAuthCookies(
-        "demo",
-        request.cookies.getAll(),
-        secureCookies(),
-      )) {
-        applyCookie(write.name, write.value, write.options);
-      }
+      applyWrites(
+        clearModeAuthCookies(
+          "demo",
+          request.cookies.getAll(),
+          secureAuthCookies(),
+        ),
+      );
     }
     // Keep the assignment/tour cookies so the server guard can resolve and
     // retire/purge an expired assignment before the user explicitly exits.
@@ -384,7 +376,7 @@ export async function proxy(request: NextRequest) {
     applyCookie(INVITE_RETURN_COOKIE, invitePath, {
       httpOnly: true,
       sameSite: "lax",
-      secure: secureCookies(),
+      secure: secureAuthCookies(),
       path: "/",
       maxAge: INVITE_RETURN_MAX_AGE,
     });

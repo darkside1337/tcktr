@@ -3,8 +3,7 @@
 import { revalidatePath } from "next/cache";
 import {
   assertDemoOrganizationId,
-  requireDemoActionSession,
-  requireRealActionSession,
+  requireActionSession,
   type ActionSession,
 } from "@/lib/auth/action-session";
 import {
@@ -21,6 +20,7 @@ import {
   isCodedError,
 } from "@/lib/observability/errors";
 import { logError } from "@/lib/observability/logger";
+import { workspaceRoutePattern } from "@/lib/routing/workspace-mode";
 import {
   updateMemberRole,
   updateMemberStatus,
@@ -51,10 +51,6 @@ export type MemberActionState =
       notice: string;
       values: Record<string, string>;
     };
-
-function membersPath(mode: "real" | "demo") {
-  return mode === "demo" ? "/demo/o/[orgSlug]/members" : "/o/[orgSlug]/members";
-}
 
 function readValues(
   formData: FormData,
@@ -134,10 +130,7 @@ async function resolveMemberSession(
   mode: "real" | "demo",
   organizationId: string,
 ): Promise<ActionSession> {
-  const session: ActionSession =
-    mode === "demo"
-      ? await requireDemoActionSession()
-      : await requireRealActionSession();
+  const session: ActionSession = await requireActionSession(mode);
   if (session.mode === "demo") {
     assertDemoOrganizationId(session, organizationId);
   }
@@ -166,7 +159,7 @@ async function changeMemberRoleForMode(
       parsed.data.organizationId,
     );
     const member = await updateMemberRole(session.claims, parsed.data);
-    revalidatePath(membersPath(mode), "page");
+    revalidatePath(workspaceRoutePattern(mode, "/[orgSlug]/members"), "page");
     return { status: "success", member, message: "role_changed" };
   } catch (error) {
     if (!isCodedError(error)) {
@@ -226,7 +219,7 @@ async function changeMemberStatusForMode(
       parsed.data.organizationId,
     );
     const member = await updateMemberStatus(session.claims, parsed.data);
-    revalidatePath(membersPath(mode), "page");
+    revalidatePath(workspaceRoutePattern(mode, "/[orgSlug]/members"), "page");
     return {
       status: "success",
       member,

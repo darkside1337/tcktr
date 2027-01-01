@@ -42,6 +42,12 @@ vi.mock("@/features/demo/server/auth-users", () => ({
 vi.mock("@/features/demo/server/purge", () => ({
   runLazyDemoSweep: mocks.runLazyDemoSweep,
   purgeDemoAssignment: mocks.purgeDemoAssignment,
+  purgeDemoTokenByHash: async (tokenHash: string) => {
+    const retired = await mocks.retireDemoAssignment(tokenHash);
+    if (!retired) return null;
+    await mocks.purgeDemoAssignment(retired.assignmentId);
+    return retired.assignmentId;
+  },
 }));
 vi.mock("@/features/demo/server/session", () => ({
   extractDemoAccessTokenFromCookies: mocks.extractDemoAccessTokenFromCookies,

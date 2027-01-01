@@ -12,6 +12,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth/action-session", () => ({
   requireRealActionSession: mocks.requireRealActionSession,
   requireDemoActionSession: mocks.requireDemoActionSession,
+  requireActionSession: (mode: "real" | "demo") =>
+    mode === "demo"
+      ? mocks.requireDemoActionSession()
+      : mocks.requireRealActionSession(),
   assertDemoOrganizationSlug: mocks.assertDemoOrganizationSlug,
   assertDemoOrganizationId: () => {},
 }));

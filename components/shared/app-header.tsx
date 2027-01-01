@@ -13,6 +13,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { HeaderActions, OrganisationSwitchLink } from "./header-actions";
+import { workspaceHomeHref } from "@/lib/routing/workspace-mode";
 import { HeaderLockup } from "./header-lockup";
 import { useWorkspaceMode } from "@/components/shared/workspace-mode";
 
@@ -34,7 +35,7 @@ function MobileNavigationSheet({
 }: Pick<AppHeaderProps, "organizationName" | "roleLabel" | "navigation">) {
   const t = useTranslations("Common");
   const mode = useWorkspaceMode();
-  const homeHref = mode === "demo" ? "/demo" : "/";
+  const homeHref = workspaceHomeHref(mode);
   const [open, setOpen] = useState(false);
 
   return (
@@ -92,7 +93,7 @@ export function AppHeader({
   const t = useTranslations("Common");
   const pathname = usePathname();
   const mode = useWorkspaceMode();
-  const homeHref = mode === "demo" ? "/demo" : "/";
+  const homeHref = workspaceHomeHref(mode);
 
   return (
     <header className="flex h-14 w-full shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-4 max-md:gap-1.5">

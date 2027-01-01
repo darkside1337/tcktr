@@ -3,7 +3,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { resolveNextPath } from "@/features/auth/components/login-view";
 import { createRealServerSupabaseClient } from "@/lib/auth/server";
-import { clearModeAuthCookies } from "@/lib/auth/cookies";
+import { verifiedClaimsFromSupabaseClaims } from "@/lib/auth/claims";
+import { clearModeAuthCookies, secureAuthCookies } from "@/lib/auth/cookies";
 import { classifyCurrentIdentity, isRealIdentity } from "@/lib/auth/identity";
 import { INVITE_RETURN_COOKIE, inviteReturnPath } from "@/proxy";
 
@@ -15,10 +16,6 @@ function loginPath(reason: string, next?: string) {
     params.set("next", next);
   }
   return `/login?${params.toString()}`;
-}
-
-function secureCookies(): boolean {
-  return process.env.NODE_ENV === "production";
 }
 
 export async function GET(request: NextRequest) {
@@ -56,12 +53,9 @@ export async function GET(request: NextRequest) {
   let realIdentity = false;
   try {
     const { data } = await supabase.auth.getClaims();
-    const raw = data?.claims;
-    if (raw && typeof raw.sub === "string" && raw.sub !== "") {
-      const identity = await classifyCurrentIdentity({
-        sub: raw.sub,
-        claims: Object.fromEntries(Object.entries(raw)),
-      });
+    const typedClaims = verifiedClaimsFromSupabaseClaims(data?.claims);
+    if (typedClaims) {
+      const identity = await classifyCurrentIdentity(typedClaims);
       realIdentity = isRealIdentity(identity);
     }
   } catch {
@@ -76,7 +70,7 @@ export async function GET(request: NextRequest) {
     for (const write of clearModeAuthCookies(
       "real",
       cookieStore.getAll(),
-      secureCookies(),
+      secureAuthCookies(),
     )) {
       cookieStore.set(write.name, write.value, write.options);
     }

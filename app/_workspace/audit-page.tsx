@@ -25,10 +25,7 @@ import {
 import { isAdministratorRole, isStaffRole } from "@/lib/permissions/roles";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import { requireWorkspaceOrganizationPage } from "@/app/_workspace/guards";
-import {
-  workspacePath,
-  type WorkspaceMode,
-} from "@/lib/routing/workspace-mode";
+import type { WorkspaceMode } from "@/lib/routing/workspace-mode";
 
 export const dynamic = "force-dynamic";
 
@@ -109,7 +106,6 @@ export async function WorkspaceAuditLogPage({
     {
       path: "/audit",
       searchParams: rawSearchParams,
-      loginNext: workspacePath(mode, orgSlug, "/audit"),
     },
   );
 

@@ -1,4 +1,3 @@
-import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { AppHeader } from "@/components/shared/app-header";
 import { CustomerHeader } from "@/components/shared/customer-header";
@@ -11,7 +10,7 @@ import { DemoSessionProvider } from "@/features/demo/components/demo-session";
 import { RecoveryPanel } from "@/features/demo/components/guide-panels";
 import { StaleTourCookieClear } from "@/features/demo/components/stale-tour-cookie-clear";
 import { DEMO_PEOPLE } from "@/features/demo/domain";
-import { getDemoRequestContext } from "@/features/demo/server/guard";
+import { requireActiveDemoPageContext } from "@/features/demo/server/page-guard";
 import { getDemoTourContext } from "@/features/demo/server/tour-snapshot";
 import { NotificationBell } from "@/features/notifications/components/notification-bell";
 import { getUnreadCountForClaims } from "@/features/notifications/queries";
@@ -37,30 +36,13 @@ export default async function DemoOrganizationLayout({
   children: React.ReactNode;
   params: Promise<{ orgSlug: string }>;
 }) {
-  const [{ orgSlug }, demo] = await Promise.all([
-    params,
-    getDemoRequestContext(),
-  ]);
-
-  if (demo.status === "disabled") {
-    notFound();
-  }
-  if (demo.status === "none") {
-    redirect("/demo");
-  }
-  if (demo.status === "expired") {
-    redirect("/demo?demo=expired");
-  }
-  if (!demo.claims || !demo.persona) {
-    redirect("/demo?demo=expired");
-  }
-  if (demo.assignment.organizationSlug !== orgSlug) {
-    notFound();
-  }
-
-  const claims = demo.claims;
+  const { orgSlug } = await params;
+  const {
+    assignment: activeAssignment,
+    claims,
+    persona,
+  } = await requireActiveDemoPageContext(orgSlug);
   const tour = await getDemoTourContext(orgSlug);
-  const activeAssignment = demo.assignment;
   const recoveryReason =
     tour.snapshot?.membershipRecovery === true
       ? tour.snapshot.accessIssue
@@ -90,7 +72,7 @@ export default async function DemoOrganizationLayout({
     getUnreadCountForClaims(claims),
   ]);
 
-  const personaName = DEMO_PEOPLE[demo.persona].name;
+  const personaName = DEMO_PEOPLE[persona].name;
   const userEmail =
     typeof claims.claims.email === "string" ? claims.claims.email : "";
 

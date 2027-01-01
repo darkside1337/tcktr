@@ -179,15 +179,22 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await postgres.end();
-  if (demoAssignmentId) {
-    try {
-      await purgeDemoAssignment(demoAssignmentId);
-    } catch {
-      // best effort
+  try {
+    if (demoAssignmentId) {
+      try {
+        await purgeDemoAssignment(demoAssignmentId);
+      } catch {
+        // best effort
+      }
+      await postgres.query(
+        "delete from private.demo_assignments where id = $1",
+        [demoAssignmentId],
+      );
     }
+  } finally {
+    await postgres.end();
+    await run.cleanup({ admin, db: undefined });
   }
-  await run.cleanup({ admin, db: undefined });
 });
 
 describe("local PostgREST/Storage surface with real publishable/anon/authenticated roles", () => {

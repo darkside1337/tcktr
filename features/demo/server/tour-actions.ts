@@ -5,18 +5,57 @@ import { isDemoEnabled } from "@/lib/demo/config";
 import { getDemoSession } from "@/lib/auth/server";
 import { DEMO_LIMITS } from "@/features/demo/domain";
 import { demoRemainingSeconds } from "@/features/demo/components/demo-bar-state";
-import { resolveDemoAssignment } from "./assignments";
+import {
+  resolveDemoAssignment,
+  type DemoResolvedAssignment,
+} from "./assignments";
 import {
   clearDemoTourCookie,
   DEMO_ASSIGNMENT_COOKIE,
   DEMO_TOUR_COOKIE,
   demoTourCookie,
 } from "./cookies";
+import { demoIdentityMatchesAssignment } from "./identity-match";
 import { hashDemoToken, isValidDemoAssignmentToken } from "./request";
 
 export type DemoTourMode = "free" | "resume";
 
 export type DemoTourModeResult = { ok: true } | { ok: false };
+
+async function resolveActiveDemoTourContext(): Promise<{
+  cookieStore: Awaited<ReturnType<typeof cookies>>;
+  resolved: DemoResolvedAssignment;
+} | null> {
+  if (!isDemoEnabled()) {
+    return null;
+  }
+  const cookieStore = await cookies();
+  const token = cookieStore.get(DEMO_ASSIGNMENT_COOKIE)?.value;
+  if (!token || !isValidDemoAssignmentToken(token)) {
+    return null;
+  }
+  const session = await getDemoSession();
+  if (session.status !== "active") {
+    return null;
+  }
+  const resolved = await resolveDemoAssignment({
+    tokenHash: hashDemoToken(token),
+    touch: false,
+  });
+  if (!resolved) {
+    return null;
+  }
+  if (
+    !demoIdentityMatchesAssignment(
+      session.identity,
+      resolved,
+      session.claims.sub,
+    )
+  ) {
+    return null;
+  }
+  return { cookieStore, resolved };
+}
 
 export async function setDemoTourModeAction(
   mode: DemoTourMode,
@@ -24,39 +63,11 @@ export async function setDemoTourModeAction(
   if (mode !== "free" && mode !== "resume") {
     return { ok: false };
   }
-  if (!isDemoEnabled()) {
+  const context = await resolveActiveDemoTourContext();
+  if (!context) {
     return { ok: false };
   }
-
-  const cookieStore = await cookies();
-  const token = cookieStore.get(DEMO_ASSIGNMENT_COOKIE)?.value;
-  if (!token || !isValidDemoAssignmentToken(token)) {
-    return { ok: false };
-  }
-
-  const session = await getDemoSession();
-  if (session.status !== "active") {
-    return { ok: false };
-  }
-
-  const resolved = await resolveDemoAssignment({
-    tokenHash: hashDemoToken(token),
-    touch: false,
-  });
-  if (!resolved) {
-    return { ok: false };
-  }
-
-  const { identity, claims } = session;
-  if (
-    identity.assignmentId !== resolved.assignmentId ||
-    identity.organizationId !== resolved.organizationId ||
-    identity.organizationSlug !== resolved.organizationSlug ||
-    identity.persona === null ||
-    resolved.personaUserIds[identity.persona] !== claims.sub
-  ) {
-    return { ok: false };
-  }
+  const { cookieStore, resolved } = context;
 
   if (mode === "resume") {
     const write = clearDemoTourCookie();
@@ -82,35 +93,11 @@ export async function setDemoTourModeAction(
 export async function clearStaleDemoTourCookieAction(): Promise<{
   ok: boolean;
 }> {
-  if (!isDemoEnabled()) {
+  const context = await resolveActiveDemoTourContext();
+  if (!context) {
     return { ok: false };
   }
-  const cookieStore = await cookies();
-  const token = cookieStore.get(DEMO_ASSIGNMENT_COOKIE)?.value;
-  if (!token || !isValidDemoAssignmentToken(token)) {
-    return { ok: false };
-  }
-  const session = await getDemoSession();
-  if (session.status !== "active") {
-    return { ok: false };
-  }
-  const resolved = await resolveDemoAssignment({
-    tokenHash: hashDemoToken(token),
-    touch: false,
-  });
-  if (!resolved) {
-    return { ok: false };
-  }
-  const { identity, claims } = session;
-  if (
-    identity.assignmentId !== resolved.assignmentId ||
-    identity.organizationId !== resolved.organizationId ||
-    identity.organizationSlug !== resolved.organizationSlug ||
-    identity.persona === null ||
-    resolved.personaUserIds[identity.persona] !== claims.sub
-  ) {
-    return { ok: false };
-  }
+  const { cookieStore, resolved } = context;
   const current = cookieStore.get(DEMO_TOUR_COOKIE)?.value;
   if (current === undefined || current === `free:${resolved.assignmentId}`) {
     return { ok: true };

@@ -6,8 +6,8 @@ import {
   type WorkspaceMode,
 } from "@/lib/routing/workspace-mode";
 import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
-import { getDemoRequestContext } from "@/features/demo/server/guard";
-import type { OrganizationRole } from "@/lib/permissions/roles";
+import { requireActiveDemoPageContext } from "@/features/demo/server/page-guard";
+import { STAFF_ROLES, type OrganizationRole } from "@/lib/permissions/roles";
 
 export type OrganizationPageSearchParams = Record<
   string,
@@ -41,35 +41,19 @@ export function canonicalOrganizationHrefForMode(
 async function resolveWorkspaceSession(
   mode: WorkspaceMode,
   orgSlug: string,
-  loginNext?: string,
-): Promise<{ claims: VerifiedClaims }> {
+  loginNext: string,
+): Promise<VerifiedClaims> {
   if (mode === "real") {
     const claims = await getVerifiedClaims();
     if (!claims) {
-      const target = loginNext ?? workspacePath("real", orgSlug, "/tickets");
-      const next = encodeURIComponent(target);
+      const next = encodeURIComponent(loginNext);
       redirect(`/login?next=${next}`);
     }
-    return { claims };
+    return claims;
   }
 
-  const demo = await getDemoRequestContext();
-  if (demo.status === "disabled") {
-    notFound();
-  }
-  if (demo.status === "none") {
-    redirect("/demo");
-  }
-  if (demo.status === "expired") {
-    redirect("/demo?demo=expired");
-  }
-  if (!demo.claims || !demo.persona) {
-    redirect("/demo?demo=expired");
-  }
-  if (demo.assignment.organizationSlug !== orgSlug) {
-    notFound();
-  }
-  return { claims: demo.claims };
+  const { claims } = await requireActiveDemoPageContext(orgSlug);
+  return claims;
 }
 
 export async function requireWorkspaceOrganizationPage(
@@ -81,7 +65,7 @@ export async function requireWorkspaceOrganizationPage(
     loginNext?: string;
   },
 ): Promise<WorkspacePageGuard> {
-  const { claims } = await resolveWorkspaceSession(
+  const claims = await resolveWorkspaceSession(
     mode,
     orgSlug,
     options.loginNext ?? workspacePath(mode, orgSlug, options.path),
@@ -141,7 +125,6 @@ export async function requireWorkspaceTicketPage(
   subPath = "",
   searchParams: OrganizationPageSearchParams = {},
 ): Promise<WorkspacePageGuard> {
-  const { STAFF_ROLES } = await import("@/lib/permissions/roles");
   return requireWorkspaceTicketRolePage(mode, orgSlug, subPath, searchParams, [
     ...STAFF_ROLES,
     "customer",

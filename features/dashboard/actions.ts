@@ -2,8 +2,7 @@
 
 import {
   assertDemoOrganizationSlug,
-  requireDemoActionSession,
-  requireRealActionSession,
+  requireActionSession,
   type ActionSession,
 } from "@/lib/auth/action-session";
 import { isCodedError } from "@/lib/observability/errors";
@@ -62,23 +61,31 @@ async function countsRevisionForSession(
   }
 }
 
+async function checkTicketCountsRevisionForMode(
+  mode: "real" | "demo",
+  organizationSlug: string,
+  actionName: string,
+): Promise<CountsRevisionActionResult> {
+  const slug = organizationSlugSchema.safeParse(organizationSlug);
+  if (!slug.success) {
+    return null;
+  }
+  const session = await requireActionSession(mode).catch(() => null);
+  if (!session) {
+    return null;
+  }
+  return countsRevisionForSession(session, slug.data, actionName);
+}
+
 // Freshness probe for the dashboard's stale-counts notice. Every failure on
 // the path is the same null answer: the caller keeps its last counts and shows
 // the refresh path, and no ticket row ever crosses this boundary.
 export async function checkTicketCountsRevisionAction(
   organizationSlug: string,
 ): Promise<CountsRevisionActionResult> {
-  const slug = organizationSlugSchema.safeParse(organizationSlug);
-  if (!slug.success) {
-    return null;
-  }
-  const session = await requireRealActionSession().catch(() => null);
-  if (!session) {
-    return null;
-  }
-  return countsRevisionForSession(
-    session,
-    slug.data,
+  return checkTicketCountsRevisionForMode(
+    "real",
+    organizationSlug,
     "checkTicketCountsRevisionAction",
   );
 }
@@ -86,17 +93,9 @@ export async function checkTicketCountsRevisionAction(
 export async function demoCheckTicketCountsRevisionAction(
   organizationSlug: string,
 ): Promise<CountsRevisionActionResult> {
-  const slug = organizationSlugSchema.safeParse(organizationSlug);
-  if (!slug.success) {
-    return null;
-  }
-  const session = await requireDemoActionSession().catch(() => null);
-  if (!session) {
-    return null;
-  }
-  return countsRevisionForSession(
-    session,
-    slug.data,
+  return checkTicketCountsRevisionForMode(
+    "demo",
+    organizationSlug,
     "demoCheckTicketCountsRevisionAction",
   );
 }

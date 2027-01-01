@@ -1,10 +1,6 @@
 "use server";
 
-import {
-  assertDemoOrganizationSlug,
-  requireDemoActionSession,
-  requireRealActionSession,
-} from "@/lib/auth/action-session";
+import { requireActionSession } from "@/lib/auth/action-session";
 import {
   UnauthenticatedError,
   ForbiddenError,
@@ -13,7 +9,7 @@ import {
 import { logError } from "@/lib/observability/logger";
 import { isStaffRole } from "@/lib/permissions/roles";
 import { getActionTranslator } from "@/lib/i18n/server";
-import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
+import { resolveActiveOrganizationForActionSession } from "@/lib/tenant/resolve-action-organization";
 import { decodeMessageCursor } from "./cursor";
 import {
   listPublicMessages,
@@ -64,28 +60,14 @@ async function loadEarlierForMode(
   }
 
   try {
-    const session =
-      mode === "demo"
-        ? await requireDemoActionSession()
-        : await requireRealActionSession();
-    if (session.mode === "demo") {
-      assertDemoOrganizationSlug(session, parsed.data.orgSlug);
-    }
+    const session = await requireActionSession(mode);
     const claims = session.claims;
     // The client never supplies the organisation id; the slug is resolved
     // again under the caller's claims.
-    const organization = await resolveOrganizationForClaims(
-      claims,
+    const organization = await resolveActiveOrganizationForActionSession(
+      session,
       parsed.data.orgSlug,
     );
-    if (
-      !organization ||
-      organization.membership.status !== "active" ||
-      (session.mode === "demo" &&
-        organization.organization.id !== session.organizationId)
-    ) {
-      return failure("forbidden", conversationMessage(t, "thread_forbidden"));
-    }
 
     if (organization.membership.role === "customer") {
       const page = await listPublicMessages(

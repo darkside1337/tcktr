@@ -2,13 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import {
-  assertDemoOrganizationSlug,
-  requireDemoActionSession,
-  requireRealActionSession,
-  type ActionSession,
-} from "@/lib/auth/action-session";
-import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
+import { requireActionSession } from "@/lib/auth/action-session";
 import {
   ConflictError,
   ForbiddenError,
@@ -23,7 +17,8 @@ import { logError } from "@/lib/observability/logger";
 import { retryAfterMinutes } from "@/lib/rate-limit";
 import type { MessageTranslator } from "@/lib/i18n/error-message";
 import { getActionTranslator } from "@/lib/i18n/server";
-import { resolveOrganizationForClaims } from "@/lib/tenant/resolve-organization";
+import { workspaceRoutePattern } from "@/lib/routing/workspace-mode";
+import { resolveActiveOrganizationForActionSession } from "@/lib/tenant/resolve-action-organization";
 import { createReply } from "./mutations";
 import {
   conversationMessage,
@@ -36,16 +31,6 @@ import {
   type ReplyFieldErrors,
   type ReplyVisibility,
 } from "./schemas";
-
-function ticketsPath(mode: "real" | "demo") {
-  return mode === "demo" ? "/demo/o/[orgSlug]/tickets" : "/o/[orgSlug]/tickets";
-}
-
-function ticketDetailPath(mode: "real" | "demo") {
-  return mode === "demo"
-    ? "/demo/o/[orgSlug]/tickets/[ticketNumber]"
-    : "/o/[orgSlug]/tickets/[ticketNumber]";
-}
 
 export type ReplyActionState =
   | { status: "idle" }
@@ -172,32 +157,17 @@ async function replyForMode(
       );
     }
 
-    const session: ActionSession =
-      mode === "demo"
-        ? await requireDemoActionSession()
-        : await requireRealActionSession();
+    const session = await requireActionSession(mode);
     if (mode === "demo" && parsed.data.attachmentIds?.length) {
       throw new ForbiddenError();
     }
     const orgSlug = stringField(formData, "orgSlug");
-    if (session.mode === "demo") {
-      assertDemoOrganizationSlug(session, orgSlug);
-    }
     // The client never supplies the organisation id; the slug is resolved
     // again under the caller's claims, and any active role may reply.
-    const organization = await resolveOrganizationForClaims(
-      session.claims,
+    const organization = await resolveActiveOrganizationForActionSession(
+      session,
       orgSlug,
     );
-    if (!organization || organization.membership.status !== "active") {
-      throw new ForbiddenError();
-    }
-    if (
-      session.mode === "demo" &&
-      organization.organization.id !== session.organizationId
-    ) {
-      throw new ForbiddenError();
-    }
     isCustomer = organization.membership.role === "customer";
 
     posted = await createReply(
@@ -279,8 +249,11 @@ async function replyForMode(
     );
   }
 
-  revalidatePath(ticketDetailPath(mode), "page");
-  revalidatePath(ticketsPath(mode), "page");
+  revalidatePath(
+    workspaceRoutePattern(mode, "/[orgSlug]/tickets/[ticketNumber]"),
+    "page",
+  );
+  revalidatePath(workspaceRoutePattern(mode, "/[orgSlug]/tickets"), "page");
   return {
     status: "sent",
     messageId: posted.message.id,

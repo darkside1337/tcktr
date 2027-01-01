@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   createIntegrationAdminClient,
@@ -113,10 +114,22 @@ describe("real local Supabase Auth token rotation and expiry", () => {
 
 afterAll(async () => {
   if (demoAssignmentId) {
+    const postgres = new pg.Client({
+      connectionString: requiredEnv("DIRECT_DATABASE_URL"),
+    });
+    await postgres.connect();
     try {
-      await purgeDemoAssignment(demoAssignmentId);
-    } catch {
-      // Best-effort fixture cleanup; the run sweep/marker owns the rest.
+      try {
+        await purgeDemoAssignment(demoAssignmentId);
+      } catch {
+        // Best-effort fixture cleanup; still remove the registry row below.
+      }
+      await postgres.query(
+        "delete from private.demo_assignments where id = $1",
+        [demoAssignmentId],
+      );
+    } finally {
+      await postgres.end();
     }
   }
   await run.cleanup();

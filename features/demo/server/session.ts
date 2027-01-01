@@ -34,8 +34,7 @@ export function extractDemoAccessTokenFromCookies(
   if (!raw) return null;
   let payload: string;
   try {
-    const decodedUri = decodeURIComponent(raw);
-    if (decodedUri !== raw) raw = decodedUri;
+    raw = decodeURIComponent(raw);
     payload = raw.startsWith("base64-")
       ? Buffer.from(raw.slice("base64-".length), "base64url").toString("utf8")
       : raw;

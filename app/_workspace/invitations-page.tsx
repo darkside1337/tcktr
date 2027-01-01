@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
+import {
+  ADMIN_GRID,
+  ADMIN_GRID_VARIABLE,
+} from "@/components/shared/admin-grid";
 import { PageHeader } from "@/components/shared/page-header";
 import { RoleDenied } from "@/components/shared/role-denied";
 import { StateSurface } from "@/components/shared/state-surface";
@@ -31,15 +35,6 @@ import {
 } from "@/lib/routing/workspace-mode";
 
 export const dynamic = "force-dynamic";
-
-const ADMIN_GRID = {
-  gridTemplateColumns: "var(--admin-grid)",
-} as React.CSSProperties;
-
-// DESIGN §Admin tables: the six-column grid is set per table, never assumed.
-const ADMIN_GRID_VARIABLE = {
-  "--admin-grid": "minmax(0, 1fr) 148px 132px 112px 128px 56px",
-} as React.CSSProperties;
 
 type InvitationsPageProps = {
   mode: WorkspaceMode;

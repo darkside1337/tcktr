@@ -13,13 +13,17 @@ import {
   isAuthCookieNameForMode,
   isCookieNameForBase,
   legacyDefaultAuthCookieName,
+  mappedLegacyAuthCookieName,
+  secureAuthCookies,
   type AuthCookieWrite,
   type AuthMode,
 } from "./cookies";
+import { verifiedClaimsFromSupabaseClaims } from "./claims";
 import {
   getCurrentIdentity,
   isActiveDemoIdentity,
   isRealIdentity,
+  type ActiveDemoIdentity,
   type DemoIdentity,
 } from "./identity";
 import { UnauthenticatedError } from "@/lib/observability/errors";
@@ -28,17 +32,13 @@ import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 
 export type ServerCookieStore = Awaited<ReturnType<typeof cookies>>;
 
-function secureCookies(): boolean {
-  return process.env.NODE_ENV === "production";
-}
-
 function createModeServerSupabaseClient(
   cookieStore: ServerCookieStore,
   mode: AuthMode,
 ) {
   const name = authCookieNameForMode(mode);
   return createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
-    cookieOptions: { name, secure: secureCookies() },
+    cookieOptions: { name, secure: secureAuthCookies() },
     cookies: {
       getAll: () =>
         cookieStore
@@ -72,7 +72,7 @@ export function createLegacyServerSupabaseClient(
 ) {
   const legacyBase = legacyDefaultAuthCookieName();
   return createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
-    cookieOptions: { secure: secureCookies() },
+    cookieOptions: { secure: secureAuthCookies() },
     cookies: {
       getAll: () =>
         legacyBase
@@ -105,14 +105,7 @@ async function readVerifiedClaims(
   supabase: Awaited<ReturnType<typeof createRealServerSupabaseClient>>,
 ): Promise<VerifiedClaims | null> {
   const { data } = await supabase.auth.getClaims();
-  const claims = data?.claims;
-  if (!claims || typeof claims.sub !== "string" || claims.sub === "") {
-    return null;
-  }
-  return {
-    sub: claims.sub,
-    claims: Object.fromEntries(Object.entries(claims)),
-  };
+  return verifiedClaimsFromSupabaseClaims(data?.claims);
 }
 
 function hasModeCookies(
@@ -132,11 +125,6 @@ function hasLegacyCookies(cookieStore: ServerCookieStore): boolean {
     .some((cookie) => isCookieNameForBase(cookie.name, legacyBase));
 }
 
-function mappedLegacyName(name: string, legacyBase: string): string {
-  if (name === legacyBase) return REAL_AUTH_COOKIE;
-  return `${REAL_AUTH_COOKIE}${name.slice(legacyBase.length)}`;
-}
-
 async function migrateLegacyRealCookies(
   cookieStore: ServerCookieStore,
 ): Promise<void> {
@@ -152,12 +140,12 @@ async function migrateLegacyRealCookies(
     sameSite: "lax" as const,
     path: "/",
     maxAge: 60 * 60 * 24 * 400,
-    secure: secureCookies(),
+    secure: secureAuthCookies(),
   };
   for (const cookie of legacyCookies) {
     try {
       cookieStore.set(
-        mappedLegacyName(cookie.name, legacyBase),
+        mappedLegacyAuthCookieName(cookie.name, legacyBase),
         cookie.value,
         options,
       );
@@ -168,7 +156,7 @@ async function migrateLegacyRealCookies(
   try {
     for (const write of clearLegacyAuthCookies(
       cookieStore.getAll(),
-      secureCookies(),
+      secureAuthCookies(),
       legacyBase,
     )) {
       cookieStore.set(write.name, write.value, write.options);
@@ -271,7 +259,7 @@ export type DemoSession =
   | {
       readonly status: "active";
       readonly claims: VerifiedClaims;
-      readonly identity: DemoIdentity;
+      readonly identity: ActiveDemoIdentity;
     }
   | { readonly status: "unauthenticated" }
   | { readonly status: "rejected"; readonly identity: DemoIdentity | null };
@@ -339,8 +327,8 @@ export async function signOutCurrentSession(): Promise<void> {
     cookieStore ??= await cookies();
     const existing = cookieStore.getAll();
     for (const write of [
-      ...clearModeAuthCookies("real", existing, secureCookies()),
-      ...clearLegacyAuthCookies(existing, secureCookies()),
+      ...clearModeAuthCookies("real", existing, secureAuthCookies()),
+      ...clearLegacyAuthCookies(existing, secureAuthCookies()),
     ]) {
       cookieStore.set(write.name, write.value, write.options);
     }

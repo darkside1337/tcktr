@@ -38,6 +38,22 @@ vi.mock("@/lib/auth/action-session", () => ({
       persona: "owner",
     };
   },
+  requireActionSession: async (mode: "real" | "demo") => {
+    const user = await mocks.requireUser();
+    return mode === "demo"
+      ? {
+          mode: "demo",
+          claims: { sub: user.id, claims: { sub: user.id } },
+          assignmentId: "00000000-0000-4000-8000-000000000001",
+          organizationId: "00000000-0000-4000-8000-000000000002",
+          organizationSlug: "demo-org",
+          persona: "owner",
+        }
+      : {
+          mode: "real",
+          claims: { sub: user.id, claims: { sub: user.id } },
+        };
+  },
   assertDemoOrganizationSlug: () => {},
   assertDemoOrganizationId: () => {},
 }));

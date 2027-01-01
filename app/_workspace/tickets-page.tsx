@@ -278,6 +278,11 @@ async function RequestResults({
   );
 }
 
+type TicketsOrganization = Pick<
+  ResolvedOrganization,
+  "organization" | "membership"
+>;
+
 async function StaffTickets({
   claims,
   resolved,
@@ -285,18 +290,13 @@ async function StaffTickets({
   mode,
 }: {
   claims: VerifiedClaims;
-  resolved: ResolvedOrganization;
+  resolved: TicketsOrganization;
   searchParams: SearchParams;
   mode: WorkspaceMode;
 }) {
   const filters = parseQueueSearchParams(searchParams);
   const organization = resolved.organization;
   const t = await getTranslations("Tickets.queue");
-
-  if (resolved.requestedSlug !== organization.slug) {
-    // The canonical address keeps the whole filter state, not just the slug.
-    redirect(buildQueueHref(organization.slug, filters, mode));
-  }
 
   // Two independent reads: the filtered summary paired with its counts
   // revision, and the assignee options. A failed summary read renders the
@@ -414,17 +414,13 @@ async function CustomerTickets({
   mode,
 }: {
   claims: VerifiedClaims;
-  resolved: ResolvedOrganization;
+  resolved: TicketsOrganization;
   searchParams: SearchParams;
   mode: WorkspaceMode;
 }) {
   const filters = parseRequestSearchParams(searchParams);
   const organization = resolved.organization;
   const t = await getTranslations("Tickets.list");
-
-  if (resolved.requestedSlug !== organization.slug) {
-    redirect(buildQueueHref(organization.slug, filters, mode));
-  }
 
   // The header count and the page-past-end redirect need the summary before the
   // rows stream; the list itself is read once, inside the Suspense child.
@@ -523,13 +519,11 @@ export async function WorkspaceTicketsPage({
     {
       path: "/tickets",
       searchParams: query,
-      loginNext: workspacePath(mode, orgSlug, "/tickets"),
     },
   );
-  const resolved: ResolvedOrganization = {
+  const resolved: TicketsOrganization = {
     organization,
     membership: { role, status: "active" },
-    requestedSlug: orgSlug,
   };
 
   if (role === "customer") {

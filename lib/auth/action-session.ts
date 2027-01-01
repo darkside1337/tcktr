@@ -67,6 +67,14 @@ export async function requireDemoActionSession(): Promise<DemoActionSession> {
   };
 }
 
+export async function requireActionSession(
+  mode: "real" | "demo",
+): Promise<ActionSession> {
+  return mode === "demo"
+    ? requireDemoActionSession()
+    : requireRealActionSession();
+}
+
 export function assertDemoOrganizationSlug(
   session: DemoActionSession,
   orgSlug: string,

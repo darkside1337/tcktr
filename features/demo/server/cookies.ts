@@ -1,5 +1,10 @@
 import "server-only";
 import type { CookieOptions } from "@supabase/ssr";
+import {
+  clearModeAuthCookies,
+  secureAuthCookies,
+  type AuthCookieWrite,
+} from "@/lib/auth/cookies";
 import { DEMO_LIMITS } from "@/features/demo/domain";
 
 export const DEMO_ASSIGNMENT_COOKIE = "tcktr_demo_assignment";
@@ -17,7 +22,7 @@ export type DemoCookieWrite = {
 };
 
 export function shouldUseSecureDemoCookies(): boolean {
-  return process.env.NODE_ENV === "production";
+  return secureAuthCookies();
 }
 
 export function parseCookieHeader(header: string | null): RequestCookiePair[] {
@@ -118,8 +123,6 @@ export function readDemoTourMode(
   if (value === `free:${assignmentId}`) return { mode: "free", clear: false };
   return { mode: "active", clear: true };
 }
-
-import { clearModeAuthCookies, type AuthCookieWrite } from "@/lib/auth/cookies";
 
 // Demo exit/login clears only the demo namespace's auth cookies (base, chunks
 // and PKCE verifier); never real named cookies and never broad sb-* names.

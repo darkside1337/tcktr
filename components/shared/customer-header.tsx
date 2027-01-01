@@ -3,7 +3,10 @@ import { useTranslations } from "next-intl";
 import { CustomerRequestsLink } from "./customer-requests-link";
 import { HeaderActions, OrganisationSwitchLink } from "./header-actions";
 import { HeaderLockup } from "./header-lockup";
-import type { WorkspaceMode } from "@/lib/routing/workspace-mode";
+import {
+  workspaceHomeHref,
+  type WorkspaceMode,
+} from "@/lib/routing/workspace-mode";
 
 type CustomerHeaderProps = {
   organizationName: string;
@@ -30,7 +33,7 @@ export function CustomerHeader({
   mode = "real",
 }: CustomerHeaderProps) {
   const t = useTranslations("Common");
-  const homeHref = mode === "demo" ? "/demo" : "/";
+  const homeHref = workspaceHomeHref(mode);
 
   return (
     <header className="flex h-14 w-full shrink-0 items-center border-b border-border bg-card px-4 md:px-0">

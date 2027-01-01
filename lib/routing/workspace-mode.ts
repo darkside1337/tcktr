@@ -17,6 +17,19 @@ export function workspacePath(
   return `${workspaceBasePath(mode)}/${organizationSlug}${path}`;
 }
 
+export function workspaceRoutePattern(
+  mode: WorkspaceMode,
+  path: string,
+): string {
+  return mode === "demo"
+    ? `${DEMO_WORKSPACE_BASE}${path}`
+    : `${REAL_WORKSPACE_BASE}${path}`;
+}
+
+export function workspaceHomeHref(mode: WorkspaceMode): string {
+  return mode === "demo" ? DEMO_LOBBY_PATH : "/";
+}
+
 export function workspaceApiBase(mode: WorkspaceMode): string {
   return mode === "demo" ? "/demo/api" : "/api";
 }

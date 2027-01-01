@@ -3,12 +3,13 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { isDemoEnabled } from "@/lib/demo/config";
 import { getDemoSession } from "@/lib/auth/server";
-import { isActiveDemoIdentity, type DemoIdentity } from "@/lib/auth/identity";
+import type { ActiveDemoIdentity } from "@/lib/auth/identity";
 import type { VerifiedClaims } from "@/lib/db/with-user-transaction";
 import { logError } from "@/lib/observability/logger";
-import { resolveDemoAssignment, retireDemoAssignment } from "./assignments";
+import { resolveDemoAssignment } from "./assignments";
 import { DEMO_ASSIGNMENT_COOKIE } from "./cookies";
-import { purgeDemoAssignment } from "./purge";
+import { demoIdentityMatchesAssignment } from "./identity-match";
+import { purgeDemoTokenByHash } from "./purge";
 import { hashDemoToken } from "./request";
 import type {
   DemoAssignmentSummary,
@@ -25,25 +26,9 @@ export type DemoRequestContext =
       status: "active";
       assignment: DemoAssignmentSummary;
       claims?: VerifiedClaims;
-      identity?: DemoIdentity & { status: "active_demo" };
+      identity?: ActiveDemoIdentity;
       persona?: DemoPersonaKey;
     };
-
-function sessionMatchesAssignment(
-  resolved: DemoAssignmentSummary,
-  identity: DemoIdentity,
-  userId: string,
-): identity is DemoIdentity & {
-  status: "active_demo";
-  persona: DemoPersonaKey;
-} {
-  if (!isActiveDemoIdentity(identity)) return false;
-  if (identity.assignmentId !== resolved.assignmentId) return false;
-  if (identity.organizationId !== resolved.organizationId) return false;
-  if (identity.organizationSlug !== resolved.organizationSlug) return false;
-  if (resolved.personaUserIds[identity.persona] !== userId) return false;
-  return true;
-}
 
 export const getDemoRequestContext = cache(
   async (): Promise<DemoRequestContext> => {
@@ -58,10 +43,7 @@ export const getDemoRequestContext = cache(
     const resolved = await resolveDemoAssignment({ tokenHash, touch: true });
     if (!resolved) {
       try {
-        const retired = await retireDemoAssignment(tokenHash);
-        if (retired) {
-          await purgeDemoAssignment(retired.assignmentId);
-        }
+        await purgeDemoTokenByHash(tokenHash);
       } catch (error) {
         await logError("demo.guard.expire.failed", error, {
           route: "demo.guard",
@@ -78,14 +60,14 @@ export const getDemoRequestContext = cache(
       return { status: "expired" };
     }
     const { claims, identity } = session;
-    if (!sessionMatchesAssignment(resolved, identity, claims.sub)) {
+    if (!demoIdentityMatchesAssignment(identity, resolved, claims.sub)) {
       return { status: "expired" };
     }
     return {
       status: "active",
       assignment: resolved,
       claims,
-      identity: { ...identity, status: "active_demo" },
+      identity,
       persona: identity.persona,
     };
   },

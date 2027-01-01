@@ -1,17 +1,23 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
+import {
+  ADMIN_GRID,
+  ADMIN_GRID_VARIABLE,
+} from "@/components/shared/admin-grid";
 import { PageHeader } from "@/components/shared/page-header";
 import { RoleDenied } from "@/components/shared/role-denied";
 import { buttonVariants } from "@/components/ui/button";
 import { MemberRow } from "@/features/members/components/member-row";
 import { MemberToolbar } from "@/features/members/components/member-toolbar";
-import { MemberNotices } from "@/features/members/components/members-panel";
+import {
+  MemberNotices,
+  MembersPanel,
+} from "@/features/members/components/members-panel";
 import { MembersEmpty } from "@/features/members/components/members-empty";
 import { MembersFailure } from "@/features/members/components/members-failure";
 import { MembersOutOfRange } from "@/features/members/components/members-out-of-range";
 import { MembersLoading } from "@/features/members/components/members-loading";
-import { MembersPanel } from "@/features/members/components/members-panel";
 import {
   listMembersForClaims,
   type MemberListPage,
@@ -38,15 +44,6 @@ import {
 } from "@/lib/routing/workspace-mode";
 
 export const dynamic = "force-dynamic";
-
-const ADMIN_GRID = {
-  gridTemplateColumns: "var(--admin-grid)",
-} as React.CSSProperties;
-
-// DESIGN §Admin tables: the six-column grid is set per table, never assumed.
-const ADMIN_GRID_VARIABLE = {
-  "--admin-grid": "minmax(0, 1fr) 148px 132px 112px 128px 56px",
-} as React.CSSProperties;
 
 type MembersPageProps = {
   mode: WorkspaceMode;
