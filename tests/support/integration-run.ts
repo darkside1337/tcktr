@@ -21,6 +21,7 @@ import {
   deleteRunAvatarObjects,
   deleteRunOwnedRows,
   findRunAttachmentPaths,
+  findRunAvatarPaths,
   type RunOwnedIds,
   type TrackedIds,
   type TrackedTable,
@@ -297,9 +298,10 @@ export class IntegrationRun {
   }
 
   /**
-   * Deletes tracked attachment objects, then every owned row, then tracked auth
-   * users, and removes the crash marker only after all of that succeeds.
-   * Attachment paths are tracked paths plus paths found through owned rows.
+   * Deletes tracked attachment and avatar objects, then every owned row, then
+   * tracked auth users, and removes the crash marker only after all of that
+   * succeeds. Attachment and avatar paths are tracked paths plus paths found
+   * through owned rows.
    * Tracked organization ids are authoritative; a live run never discovers
    * organizations, because the global setup's recovery sweep owns that after a
    * crash.
@@ -325,9 +327,10 @@ export class IntegrationRun {
       const paths = [
         ...new Set([...this.attachmentPathSet, ...dbPaths]),
       ].filter((path) => path.length > 0);
-      const avatarPaths = [...this.avatarPathSet].filter(
-        (path) => path.length > 0,
-      );
+      const dbAvatarPaths = await findRunAvatarPaths(db, owned);
+      const avatarPaths = [
+        ...new Set([...this.avatarPathSet, ...dbAvatarPaths]),
+      ].filter((path) => path.length > 0);
       if (paths.length > 0 || avatarPaths.length > 0) {
         const admin = options.admin ?? createIntegrationAdminClient();
         if (paths.length > 0) {
