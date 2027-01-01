@@ -47,3 +47,6 @@ docs/DESIGN-BATCHES.md
 docs/HANDOFF.md
 # Local RBAC explainer working file
 docs/rbac-explainer.html
+# Local working reports
+docs/reports/cleanup-audit.md
+docs/reports/improve.md
