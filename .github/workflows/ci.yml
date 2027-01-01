@@ -185,10 +185,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.heavy == 'true'
     runs-on: ubuntu-24.04
-    # Playwright projects across both servers with CI workers:1; the
+    # Playwright projects across both servers with CI workers:2; the
     # Playwright globalTimeout must stay below this so reports are written.
     # Static, unit and integration checks run in their own jobs.
     timeout-minutes: 45
+    env:
+      PW_WORKERS: "2"
     steps:
       - name: Reserve Supabase ports
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
