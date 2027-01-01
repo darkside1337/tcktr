@@ -7,6 +7,7 @@ import {
   deleteRunAvatarObjects,
   deleteRunOwnedRows,
   findRunAttachmentPaths,
+  findRunAvatarPaths,
   findRunOrganizationIds,
   TRACKED_TABLES,
   type TrackedIds,
@@ -179,8 +180,9 @@ function readJournal(path: string): IntegrationRunDelta[] {
 /**
  * Sweeps crash-recovery markers in a single directory. A run is the union of
  * its marker snapshot and its append-only journal (either file can survive
- * alone). Each run's attachment objects, owned rows and auth users are deleted
- * (local stack only); its files are removed only when it cleans up completely.
+ * alone). Each run's attachment and avatar objects, owned rows and auth users
+ * are deleted (local stack only); its files are removed only when it cleans up
+ * completely.
  * Every run is attempted, failures and unparseable markers are kept and
  * reported together as one thrown error.
  *
@@ -285,8 +287,14 @@ async function sweepMarkerFilesInDir(markersDir: string): Promise<void> {
         if (paths.length > 0) {
           await deleteRunAttachmentObjects(admin, paths);
         }
-        if (marker.avatarPaths.length > 0) {
-          await deleteRunAvatarObjects(admin, marker.avatarPaths);
+        const avatarPaths = [
+          ...new Set([
+            ...marker.avatarPaths,
+            ...(await findRunAvatarPaths(database, owned)),
+          ]),
+        ];
+        if (avatarPaths.length > 0) {
+          await deleteRunAvatarObjects(admin, avatarPaths);
         }
         await deleteRunOwnedRows(database, owned);
 
