@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   headersGet: vi.fn(),
   getVerifiedClaims: vi.fn(),
   resolveOrganizationForClaims: vi.fn(),
+  getDemoRequestContext: vi.fn(),
 }));
 
 vi.mock("next/headers", () => ({
@@ -18,6 +19,10 @@ vi.mock("@/lib/auth/server", () => ({
 
 vi.mock("@/lib/tenant/resolve-organization", () => ({
   resolveOrganizationForClaims: mocks.resolveOrganizationForClaims,
+}));
+
+vi.mock("@/features/demo/server/guard", () => ({
+  getDemoRequestContext: mocks.getDemoRequestContext,
 }));
 
 vi.mock("next/link", async () => {
@@ -75,6 +80,9 @@ import NotFound, {
 import OrgNotFound, {
   generateMetadata as generateOrgMetadata,
 } from "@/app/o/[orgSlug]/not-found";
+import DemoOrgNotFound, {
+  generateMetadata as generateDemoOrgMetadata,
+} from "@/app/demo/o/[orgSlug]/not-found";
 
 const CLAIMS = { sub: "user-1" };
 
@@ -94,11 +102,29 @@ function renderOrg() {
   return OrgNotFound().then((view) => renderToStaticMarkup(view));
 }
 
+function renderDemoOrg() {
+  return DemoOrgNotFound().then((view) => renderToStaticMarkup(view));
+}
+
+function expectOrgP21Shell(html: string) {
+  expect(html).toContain("data-org-p21");
+  expect(html).toContain("data-hide-org-chrome");
+  expect(html).not.toContain("<main");
+  expect(html).toContain('href="#auth-card"');
+  expect(html).toContain("Skip to content");
+  expect(html).toContain('id="auth-card"');
+  expect(html).toContain("This page does not exist");
+  expect(html).toContain(
+    "The link may be out of date or mistyped. Nothing has changed in your account.",
+  );
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.headersGet.mockReturnValue("/");
   mocks.getVerifiedClaims.mockResolvedValue(null);
   mocks.resolveOrganizationForClaims.mockResolvedValue(null);
+  mocks.getDemoRequestContext.mockResolvedValue({ status: "none" });
 });
 
 describe("root P-21 boundary", () => {
@@ -248,11 +274,15 @@ describe("organisation P-21 boundary", () => {
     await expect(generateOrgMetadata()).resolves.toEqual({
       title: "No access · Tcktr",
     });
-    const html = await renderOrg();
+    await expect(generateDemoOrgMetadata()).resolves.toEqual({
+      title: "No access · Tcktr",
+    });
 
-    expect(html).toContain("data-org-p21");
-    expect(html).toContain("data-hide-org-chrome");
-    expect(html).not.toContain("<main");
+    const html = await renderOrg();
+    const demoHtml = await renderDemoOrg();
+
+    expect(demoHtml).toBe(html);
+    expectOrgP21Shell(html);
     expect(html).toContain(
       '<a href="/organisations" class="button-variants">Go to organisations</a>',
     );
@@ -272,8 +302,15 @@ describe("organisation P-21 boundary", () => {
     await expect(generateOrgMetadata()).resolves.toEqual({
       title: "Ticket not available · Tcktr",
     });
-    const html = await renderOrg();
+    await expect(generateDemoOrgMetadata()).resolves.toEqual({
+      title: "Ticket not available · Tcktr",
+    });
 
+    const html = await renderOrg();
+    const demoHtml = await renderDemoOrg();
+
+    expect(demoHtml).toBe(html);
+    expectOrgP21Shell(html);
     expect(html).toContain(
       '<a href="/o/northwind/tickets" class="button-variants">Go to the queue</a>',
     );
@@ -289,5 +326,36 @@ describe("organisation P-21 boundary", () => {
     await expect(generateOrgMetadata()).resolves.toEqual({
       title: "Page not found · Tcktr",
     });
+    await expect(generateDemoOrgMetadata()).resolves.toEqual({
+      title: "Page not found · Tcktr",
+    });
+    expect(await renderDemoOrg()).toBe(await renderOrg());
+  });
+
+  it("keeps the demo no-access path on the demo exit and demo sign-in", async () => {
+    mocks.headersGet.mockReturnValue("/demo/o/northwind/tickets/7");
+    mocks.getDemoRequestContext.mockResolvedValue({ status: "none" });
+
+    await expect(generateOrgMetadata()).resolves.toEqual({
+      title: "No access · Tcktr",
+    });
+    await expect(generateDemoOrgMetadata()).resolves.toEqual({
+      title: "No access · Tcktr",
+    });
+
+    const html = await renderOrg();
+    const demoHtml = await renderDemoOrg();
+
+    expect(demoHtml).toBe(html);
+    expectOrgP21Shell(html);
+    expect(html).toContain(
+      '<a href="/demo" class="button-variants">Go to organisations</a>',
+    );
+    expect(html).toContain(
+      '<a href="/demo" class="button-variants">Sign in</a>',
+    );
+    expect(html).not.toContain('href="/login"');
+    expect(html).not.toContain('href="/organisations"');
+    expect(mocks.getVerifiedClaims).not.toHaveBeenCalled();
   });
 });
