@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -109,8 +110,13 @@ export function DemoSessionProvider({
     return redirectRef.current?.schedule();
   }, [expired]);
 
+  const contextValue = useMemo(
+    () => ({ remainingSeconds, expired }),
+    [remainingSeconds, expired],
+  );
+
   return (
-    <DemoSessionContext.Provider value={{ remainingSeconds, expired }}>
+    <DemoSessionContext.Provider value={contextValue}>
       {children}
       <p
         role="status"

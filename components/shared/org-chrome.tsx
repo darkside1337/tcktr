@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
@@ -68,9 +69,10 @@ export function OrgChrome({
     setHiddenPathname((current) => (current === pathname ? null : current));
   }, [pathname]);
   const hidden = isOrgChromeHidden(hiddenPathname, pathname);
+  const contextValue = useMemo(() => ({ hide, restore }), [hide, restore]);
 
   return (
-    <OrgChromeContext.Provider value={{ hide, restore }}>
+    <OrgChromeContext.Provider value={contextValue}>
       <style dangerouslySetInnerHTML={{ __html: ORG_P21_CHROME_CSS }} />
       <div data-org-shell="" className="flex min-h-svh flex-col bg-background">
         {hidden ? null : (

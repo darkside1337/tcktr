@@ -129,15 +129,17 @@ export function useThreadPagination<T extends ThreadMessageLike>({
   const loadInFlight = useRef(false);
   const generation = useRef(0);
   const requestToken = useRef(0);
-  const previousInitialIds = useRef(
-    initialMessages.map((message) => message.id).join(","),
-  );
+  const previousInitialIds = useRef<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const scrollAnchor = useRef<ThreadScrollAnchor | null>(null);
   const prependPending = useRef(false);
 
   useEffect(() => {
     const ids = initialMessages.map((message) => message.id).join(",");
+    if (previousInitialIds.current === null) {
+      previousInitialIds.current = ids;
+      return;
+    }
     if (ids === previousInitialIds.current) {
       return;
     }

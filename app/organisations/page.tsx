@@ -67,10 +67,11 @@ export default async function OrganisationsPage({
   const fullName = user.user_metadata?.full_name;
   const displayName = typeof fullName === "string" ? fullName : undefined;
   // The bell ships on every authenticated screen; this picker has no header.
-  const unreadCount = await getUnreadCountForClaims(claims);
-
-  const t = await getTranslations("Organizations.picker");
-  const tCommon = await getTranslations("Common");
+  const [unreadCount, t, tCommon] = await Promise.all([
+    getUnreadCountForClaims(claims),
+    getTranslations("Organizations.picker"),
+    getTranslations("Common"),
+  ]);
 
   return (
     <AuthShell

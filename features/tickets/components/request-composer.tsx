@@ -10,6 +10,7 @@ import {
 import type { AttachmentFileState } from "@/features/attachments/components/attachment-state";
 
 const HELD_HELPER_ID = "request-held-helper";
+const EMPTY_ATTACHMENT_FILES: readonly AttachmentFileState[] = [];
 
 export type RequestComposerProps = {
   draft?: string;
@@ -48,7 +49,7 @@ export function RequestComposer({
   heldByUploads = false,
   bodyError,
   notice,
-  attachmentFiles = [],
+  attachmentFiles = EMPTY_ATTACHMENT_FILES,
   attachmentNotice,
   attachmentsDisabled = false,
   attachmentsOff = false,

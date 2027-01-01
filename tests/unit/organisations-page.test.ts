@@ -89,6 +89,14 @@ function props(searchParams: Record<string, string> = {}) {
   return { searchParams: Promise.resolve(searchParams) };
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((resolver) => {
+    resolve = resolver;
+  });
+  return { promise, resolve };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.redirect.mockImplementation((url: string) => {
@@ -159,5 +167,35 @@ describe("/organisations page profile provisioning", () => {
     );
 
     expect(mocks.ensureProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe("/organisations page independent awaits", () => {
+  it("starts unread count and both translations before resolving any", async () => {
+    const unread = deferred<number>();
+    const picker = deferred<(key: string) => string>();
+    const common = deferred<(key: string) => string>();
+    mocks.getUnreadCountForClaims.mockReturnValue(unread.promise);
+    mocks.getTranslations.mockImplementation((namespace: string) =>
+      namespace === "Organizations.picker" ? picker.promise : common.promise,
+    );
+
+    const pending = OrganisationsPage(props());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(mocks.getUnreadCountForClaims).toHaveBeenCalledWith({
+      sub: USER.id,
+    });
+    expect(mocks.getTranslations).toHaveBeenCalledWith("Organizations.picker");
+    expect(mocks.getTranslations).toHaveBeenCalledWith("Common");
+    expect(mocks.getTranslations).toHaveBeenCalledTimes(2);
+
+    const translate = (key: string) => key;
+    unread.resolve(3);
+    picker.resolve(translate);
+    common.resolve(translate);
+
+    const view = await pending;
+    expect(view).toMatchObject({ type: mocks.AuthShell });
   });
 });
