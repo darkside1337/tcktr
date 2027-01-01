@@ -21,7 +21,7 @@ The approved architecture replaces the pre-hardening shared-cookie, shared-route
 - Demo uploads are permanently denied at actions, service-role/avatar helpers, `private.can_upload_attachment`, Storage policy and triggers (including trusted null-claims writes after the follow-up migration), with the upload toggle removed from current code/docs/environment examples. Real uploads continue with `DEMO_ENABLED=1`.
 - Demo member management is read-only in the UI with mode-correct `/demo/o/...` conflict/retry links; stale/mismatched tour cookies are lazily cleared through a validated server action/client effect; demo notification requests for a foreign organisation/notification fail with `403`/forbidden.
 
-**Local verification:** phase-interim results known at report update are recorded in §16; the orchestrator patches final verification results into `FINAL_VERIFY_RESULT`, `FINAL_FULL_E2E_RESULT`, `FINAL_SHOWCASE_E2E_RESULT` and `FINAL_SIMPLIFICATION_NOTE` after the final verification post-simplification. No final claim is made here before those runs.
+**Local verification:** final post-simplification verification passed locally: `db:reset`/`db:env`/`db:gate`/`db:gate:selftest`, `pnpm verify` (300 files / 3304 tests), `pnpm build` (passed), full Playwright E2E (320 passed) and Showcase Playwright (40 passed). Details are recorded in §16.
 
 **Not proven / residual constraints:** production data and hosted Auth/Storage/Data API settings were never inspected or changed; unmarked, unregistered legacy Auth users cannot be identified reliably at runtime and block cutover until the approval-gated audit; the shared Supabase project retains shared GoTrue/IP limits and residual token lifetime for stateless access JWTs (best-effort `admin.signOut` revokes the refresh session/global logout but an unexpired access JWT still verifies locally until expiry); the upgrade path is tested by fixtures/forward-migration tests over a current schema, not by replaying a pre-migration database dump; Realtime authorization is verified through local PostgREST/RLS policy predicates, not live websocket delivery; an RSC guard cannot emit `Set-Cookie`, so a stale demo assignment/tour cookie can linger without granting access (tour cookies are lazily cleared on active demo pages).
 
@@ -200,7 +200,7 @@ Demo/legacy/orphan/mismatch/revoked identities are permanently denied uploads; t
 
 ## 15. Files changed
 
-Commit range `e80cd00..eb154615`: **254 files changed, 22,929 insertions(+), 4,917 deletions(-)** (pending final simplification/docs report commit additional). Summary by category:
+Commit range `e80cd00..490b2f07`: **260 files changed, 23,180 insertions(+), 5,069 deletions(-)** (plus this final docs result update). Summary by category:
 
 - **Database:** `drizzle/migrations/20261230120000_demo_owner_paul_novak/{migration.sql,snapshot.json}`, `drizzle/migrations/20261230130000_demo_isolation_hardening/{migration.sql,snapshot.json}`, `drizzle/migrations/20261231000000_demo_isolation_hardening_followup/{migration.sql,snapshot.json}` (the 3,460-line hardening migration plus the 520-line follow-up), `scripts/db/gate.mts`, `scripts/db/gate-snapshot.json`.
 - **Auth/session/proxy:** `lib/auth/{cookies,identity,server,browser,action-session}.ts` (+ `use-sign-out.ts`), `proxy.ts`, `lib/routing/workspace-mode.ts`, `app/auth/callback/route.ts`, `app/account/page.tsx`, and tests under `lib/auth/tests/`. Invitation domain work lives under `features/invitations/**` (no `app/invitations` path).
@@ -220,12 +220,13 @@ Commit range `e80cd00..eb154615`: **254 files changed, 22,929 insertions(+), 4,9
 - **Phase 2b targeted verification:** reported 47 targeted tests passing and `db:gate` passing.
 - **Earlier branch baseline (pre-review-fix):** an earlier `pnpm verify` (295 files / 3275 tests) and build passed on `ce265ea`; earlier Playwright runs were 320 full E2E / 32 Showcase, but those predate commits `595a2688` and `eb154615` and are **not** current verification. An earlier ignored `.test-runs/showcase` artifact recorded one accessibility failure (`aria-prohibited-attr` on the account-menu span at `accessibility.spec.ts:591`) from a pre-final run; it was fixed/rerun historically, and the current final Showcase result is patched below rather than claimed from that artifact.
 
-**Final verification placeholders (orchestrator patches after final verification post-simplification):**
+**Final verification after review fixes and code-simplification (local loopback only):**
 
-- `FINAL_VERIFY_RESULT` — full local gate set (`db:reset`, `db:env`, `db:gate`, `db:gate:selftest`, `pnpm verify`, `pnpm build`).
-- `FINAL_FULL_E2E_RESULT` — full Playwright E2E result.
-- `FINAL_SHOWCASE_E2E_RESULT` — full Showcase Playwright result (including new single-context `session-isolation.spec.ts`, `demo-disabled.spec.ts` and updated `mission.spec.ts`).
-- `FINAL_SIMPLIFICATION_NOTE` — code-simplification audit result.
+- **Database/migrations/gate:** `pnpm db:reset` passed (all 38 migrations including follow-up `20261231000000`), `pnpm db:env`, `pnpm db:gate` passed (10 tables, 23 policies, 66 functions, 42 indexes; catalog hash `eaf82ad64757d48471caa1b28977bcb7376890b2fb3473b3d962c00bca268c27`), `pnpm db:gate:selftest` PASS.
+- **Static/full Vitest:** `pnpm verify` passed: **300 files / 3304 tests** (includes generated-files check, Prettier, TypeScript, ESLint, unit and integration suites). `pnpm build` passed.
+- **Playwright full E2E:** **320 passed (2.9m)**.
+- **Playwright Showcase E2E:** **40 passed (1.9m)** including the new single-context `session-isolation.spec.ts`, `demo-disabled.spec.ts`, and updated `mission.spec.ts`.
+- **Code-simplification audit/refactor:** read-only audit found 5 High, 6 Medium, 7 Selective Low opportunities; all applied (H1–H5, M1–M6, L1–L7) in commit `490b2f07` with module paths/mock alignment where needed, no behavior/security assertion changes, and the full final verification above passed after the refactor. Net simplification reduced production duplication (shared auth cookie/claims helpers, action session/organization resolution, notifications route handler, demo guard/context helpers, retry/revalidate helpers); no skipped findings.
 
 **Not executed / unverified:** no production read-only audit, no production migration/backup, no hosted Vercel/Supabase deployment, and no hosted Storage/Realtime/Data API verification of this branch. Local PostgREST/Storage surface tests (`features/demo/tests/surface.integration.test.ts`) verify anon/authenticated grants/RLS, private-schema/RPC non-exposure, Storage policy behavior and Realtime policy predicates locally; Realtime delivery over a live websocket was not tested. Update-path evidence uses local fixtures and forward migrations, not replaying a pre-migration production-shaped database dump.
 
