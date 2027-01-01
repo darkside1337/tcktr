@@ -257,16 +257,8 @@ export function useThreadPagination<T extends ThreadMessageLike>({
           return;
         }
         const olderMessages = result.messages as unknown as T[];
-        setMessages((current) => {
-          const next = prependOlderMessages(current, olderMessages);
-          if (next === current) {
-            scrollAnchor.current = null;
-            prependPending.current = false;
-            return current;
-          }
-          prependPending.current = true;
-          return next;
-        });
+        prependPending.current = true;
+        setMessages((current) => prependOlderMessages(current, olderMessages));
         setHasMore(result.hasMore);
         setNextCursor(result.nextCursor);
         setAnnouncement(
