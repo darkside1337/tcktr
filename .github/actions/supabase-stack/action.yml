@@ -36,7 +36,7 @@ runs:
       id: supabase-cache
       if: steps.supabase-version.outputs.version != ''
       continue-on-error: true
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/supabase-images
         key: ${{ steps.supabase-cache-key.outputs.key }}
@@ -110,7 +110,7 @@ runs:
     - name: Save Supabase image cache
       if: inputs.cache-writer == 'true' && steps.supabase-version.outputs.version != '' && steps.supabase-cache.outputs.cache-hit != 'true' && steps.supabase-images-save.outputs.saved == 'true'
       continue-on-error: true
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/supabase-images
         key: ${{ steps.supabase-cache-key.outputs.key }}
