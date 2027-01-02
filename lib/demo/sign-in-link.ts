@@ -176,10 +176,6 @@ export function resolveDemoSignInLink(
   const isAbsolute = SCHEME_PREFIX.test(trimmed);
 
   if (!isAbsolute) {
-    if (!appIsLoopback) {
-      return invalid("a hosted app requires an absolute https destination");
-    }
-
     if (!trimmed.startsWith("/")) {
       return invalid("relative destination must start with /");
     }
@@ -230,10 +226,6 @@ export function resolveDemoSignInLink(
 
   if (isLoopbackHostname(destination.hostname)) {
     return invalid("a hosted app must not target a loopback destination");
-  }
-
-  if (canonicalOrigin(destination) === canonicalOrigin(appOrigin)) {
-    return invalid("destination must use a different origin from the app");
   }
 
   return { status: "link", href: destination.href };

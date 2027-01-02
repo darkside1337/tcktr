@@ -68,12 +68,20 @@ describe("next.config DEMO_SIGN_IN_URL validation", () => {
     await expect(evaluateConfig()).rejects.toThrow(/DEMO_SIGN_IN_URL|invalid/i);
   });
 
-  it("throws for a hosted-relative or missing-app-origin configuration", async () => {
+  it("throws for a missing-app-origin configuration", async () => {
     process.env.DEMO_ENABLED = "1";
     process.env.DEMO_SIGN_IN_URL = "/login";
     delete process.env.NEXT_PUBLIC_APP_URL;
 
     await expect(evaluateConfig()).rejects.toThrow(/DEMO_SIGN_IN_URL|invalid/i);
+  });
+
+  it("does not throw when DEMO_ENABLED=1 and a hosted /login value is valid", async () => {
+    process.env.DEMO_ENABLED = "1";
+    process.env.DEMO_SIGN_IN_URL = "/login";
+    process.env.NEXT_PUBLIC_APP_URL = "https://tcktr.example.com";
+
+    await expect(evaluateConfig()).resolves.toHaveProperty("nextConfig");
   });
 
   it("does not throw when DEMO_ENABLED=0 even with invalid DEMO_SIGN_IN_URL", async () => {

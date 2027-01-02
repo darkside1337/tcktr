@@ -265,14 +265,46 @@ describe("demo sign-in link: hosted app origin", () => {
     }
   });
 
-  it("rejects http, same-origin and relative destinations", () => {
+  it("accepts same-origin absolute https and root-relative destinations", () => {
+    for (const signInUrl of [
+      "https://tcktr.example.com/login",
+      "https://TCKTR.example.com:443/login?next=%2F",
+      "/login",
+      "  /login?next=%2Ftickets#top  ",
+    ]) {
+      expect(
+        resolveDemoSignInLink({
+          demoEnabled: "1",
+          signInUrl,
+          appUrl: HOSTED_APP,
+        }).status,
+      ).toBe("link");
+    }
+
+    expect(
+      resolveDemoSignInLink({
+        demoEnabled: "1",
+        signInUrl: "https://tcktr.example.com/login",
+        appUrl: HOSTED_APP,
+      }),
+    ).toEqual({ status: "link", href: "https://tcktr.example.com/login" });
+
+    expect(
+      resolveDemoSignInLink({
+        demoEnabled: "1",
+        signInUrl: "  /login?next=%2Ftickets#top  ",
+        appUrl: HOSTED_APP,
+      }),
+    ).toEqual({ status: "link", href: "/login?next=%2Ftickets#top" });
+  });
+
+  it("rejects http, bare relative and protocol-relative destinations", () => {
     const values = [
       "http://app.example.com/login",
       "http://other.example.com/login",
-      "https://tcktr.example.com/login",
-      "https://TCKTR.example.com:443/login",
-      "/login",
       "login",
+      "./login",
+      "//tcktr.example.com/login",
     ];
 
     for (const signInUrl of values) {
@@ -286,7 +318,7 @@ describe("demo sign-in link: hosted app origin", () => {
     }
   });
 
-  it("rejects same-origin hosts with trailing dots in either direction", () => {
+  it("accepts same-origin hosts with trailing dots in either direction", () => {
     const cases = [
       [HOSTED_APP, "https://tcktr.example.com./login"],
       ["https://tcktr.example.com.", "https://tcktr.example.com/login"],
@@ -300,18 +332,18 @@ describe("demo sign-in link: hosted app origin", () => {
         signInUrl,
         appUrl,
       });
-      expect(result.status).toBe("invalid");
+      expect(result.status).toBe("link");
     }
   });
 
-  it("rejects the default port as same-origin but allows a distinct port", () => {
+  it("accepts the default port as same-origin and a distinct port as its own origin", () => {
     expect(
       resolveDemoSignInLink({
         demoEnabled: "1",
         signInUrl: "https://tcktr.example.com:443/login",
         appUrl: HOSTED_APP,
-      }).status,
-    ).toBe("invalid");
+      }),
+    ).toEqual({ status: "link", href: "https://tcktr.example.com/login" });
 
     expect(
       resolveDemoSignInLink({
@@ -331,8 +363,8 @@ describe("demo sign-in link: hosted app origin", () => {
         demoEnabled: "1",
         signInUrl: "/login",
         appUrl: "http://127.example.com",
-      }).status,
-    ).toBe("invalid");
+      }),
+    ).toEqual({ status: "link", href: "/login" });
 
     expect(
       resolveDemoSignInLink({
